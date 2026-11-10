@@ -221,7 +221,16 @@ fn apply_clipboard_window_layout(app_handle: &AppHandle) -> Result<()> {
     }
 
     let window = get_window(app_handle, CLIPBOARD_WINDOW_LABEL)?;
-    position::position_window(&window, position)
+    position::position_window(&window, position)?;
+
+    #[cfg(target_os = "windows")]
+    if matches!(position, WindowPosition::Bottom) {
+        if let Err(err) = windows::apply_shelf_backdrop(app_handle) {
+            log::warn!("apply shelf backdrop failed: {err}");
+        }
+    }
+
+    Ok(())
 }
 
 /// 保存当前所有窗口的几何信息。供应用退出（`RunEvent::ExitRequested`）时调用，

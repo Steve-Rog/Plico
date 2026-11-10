@@ -132,3 +132,33 @@ pub fn show_taskbar_icon(app_handle: &AppHandle, visible: bool) -> Result<()> {
         .map_err(|e| anyhow::anyhow!(e))?;
     Ok(())
 }
+
+/// Paste-style shelf backdrop: native acrylic blur behind the (transparent) WebView plus
+/// Windows 11 rounded corners, which borderless popup windows do not get by default.
+pub fn apply_shelf_backdrop(app_handle: &AppHandle) -> Result<()> {
+    use tauri::utils::config::WindowEffectsConfig;
+    use tauri::window::{Effect, EffectsBuilder};
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    };
+
+    let window = get_window(app_handle, CLIPBOARD_WINDOW_LABEL)?;
+    let effects: WindowEffectsConfig = EffectsBuilder::new().effect(Effect::Acrylic).build();
+    if let Err(err) = window.set_effects(effects) {
+        log::warn!("apply shelf acrylic failed: {err:?}");
+    }
+
+    let raw = window.hwnd().map_err(|e| anyhow::anyhow!(e))?;
+    let hwnd = HWND(raw.0 as isize);
+    let preference = DWMWCP_ROUND;
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &preference as *const _ as *const core::ffi::c_void,
+            std::mem::size_of_val(&preference) as u32,
+        );
+    }
+
+    Ok(())
+}

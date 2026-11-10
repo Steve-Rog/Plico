@@ -1,11 +1,64 @@
+import { useRef } from "react";
+import { useSnapshot } from "valtio";
+import { TAURI_EVENT } from "@/constants/events";
+import { WINDOW_LABEL } from "@/constants/windows";
 import { useClipboardWindowEditableFocus } from "@/hooks/useClipboardWindowEditableFocus";
+import { useTauriListen } from "@/hooks/useTauriListen";
+import { settingsState } from "@/stores/settings";
 import Footer from "./components/Footer";
 import Group from "./components/Group";
 import Header from "./components/Header";
 import List from "./components/List";
 
+interface WindowVisibilityPayload {
+  label: string;
+  visible: boolean;
+}
+
 const Clipboard = () => {
   useClipboardWindowEditableFocus();
+
+  const settings = useSnapshot(settingsState);
+  const isShelf = settings.clipboard.window.position === "bottom";
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useTauriListen<WindowVisibilityPayload>(
+    TAURI_EVENT.WINDOW_VISIBILITY,
+    (event) => {
+      const { label, visible } = event.payload;
+      if (label !== WINDOW_LABEL.CLIPBOARD || !visible) return;
+
+      // Paste-style entrance: the panel slides up from the bottom edge on every show.
+      panelRef.current?.animate(
+        [
+          { opacity: 0.4, transform: "translateY(100%)" },
+          { opacity: 1, transform: "translateY(0)" },
+        ],
+        { duration: 220, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" },
+      );
+    },
+  );
+
+  if (isShelf) {
+    return (
+      <div
+        className="shelf-panel flex size-screen flex-col overflow-hidden rounded-4"
+        data-tauri-drag-region
+        ref={panelRef}
+      >
+        <div
+          className="flex shrink-0 items-center gap-3 px-5 pt-3 pb-1"
+          data-tauri-drag-region
+        >
+          <Header />
+
+          <Group />
+        </div>
+
+        <List />
+      </div>
+    );
+  }
 
   return (
     <div

@@ -23,3 +23,23 @@ html {
   --os-handle-bg-hover: var(--ant-color-text-tertiary);
   --os-handle-bg-active: var(--ant-color-text-secondary);
 }
+
+// Paste-style bottom shelf: translucent panel over the window's acrylic backdrop.
+html,
+html body {
+  &:has(.shelf-panel) {
+    background: transparent;
+  }
+}
+
+.shelf-panel {
+  background: rgba(243, 243, 246, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+
+  html.dark & {
+    background: rgba(28, 28, 32, 0.66);
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
+}

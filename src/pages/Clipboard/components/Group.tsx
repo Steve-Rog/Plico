@@ -633,7 +633,10 @@ const Group: FC = () => {
   return (
     <>
       <div
-        className="flex items-center gap-1 overflow-hidden px-3 pb-2"
+        className={cn(
+          "flex items-center gap-1 overflow-hidden",
+          isShelf ? "order-2 min-w-0 flex-1 justify-center" : "px-3 pb-2",
+        )}
         data-tauri-drag-region
         ref={toolbarRef}
       >

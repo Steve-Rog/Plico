@@ -48,6 +48,8 @@ const PREFERENCE_SHORTCUT = formatShortcutDisplay("CmdOrCtrl+,", " ");
 const Header: FC = () => {
   const { t } = useTranslation("clipboard");
   const settings = useSnapshot(settingsState);
+  // Bottom shelf: header children join the shared top bar (search left, groups center, actions right).
+  const isShelf = settings.clipboard.window.position === "bottom";
   const [pinned, setPinned] = useState(false);
   const [searchBlurToken, setSearchBlurToken] = useState(0);
   const [searchClearToken, setSearchClearToken] = useState(0);
@@ -238,16 +240,20 @@ const Header: FC = () => {
 
   return (
     <div
-      className="flex items-center justify-between p-3 pb-2"
+      className={
+        isShelf ? "contents" : "flex items-center justify-between p-3 pb-2"
+      }
       data-tauri-drag-region
     >
-      <img alt={t("header.logoAlt")} className="size-5" src="/logo.png" />
+      {isShelf ? null : (
+        <img alt={t("header.logoAlt")} className="size-5" src="/logo.png" />
+      )}
 
-      <div className="flex items-center gap-1">
+      <div className={isShelf ? "contents" : "flex items-center gap-1"}>
         <SearchInput
           allowClear
           blurToken={searchBlurToken}
-          className="w-40"
+          className={isShelf ? "order-1 w-60 shrink-0 rounded-full" : "w-40"}
           clearToken={searchClearToken}
           focusToken={searchFocusToken}
           onChange={handleSearchChange}
@@ -256,38 +262,40 @@ const Header: FC = () => {
           typedValue={typedQuery}
         />
 
-        <Tooltip title={t(pinned ? "header.unpin" : "header.pin")}>
-          <CustomIconButton
-            icon={
-              <KeyHint
-                hintKey="P"
-                iconName="i-lets-icons:pin"
-                onKeyPress={handleTogglePinned}
-              />
-            }
-            onClick={handleTogglePinned}
-            size="small"
-            type={pinned ? "primary" : "text"}
-          />
-        </Tooltip>
+        <div className="order-3 flex shrink-0 items-center gap-1">
+          <Tooltip title={t(pinned ? "header.unpin" : "header.pin")}>
+            <CustomIconButton
+              icon={
+                <KeyHint
+                  hintKey="P"
+                  iconName="i-lets-icons:pin"
+                  onKeyPress={handleTogglePinned}
+                />
+              }
+              onClick={handleTogglePinned}
+              size="small"
+              type={pinned ? "primary" : "text"}
+            />
+          </Tooltip>
 
-        <Dropdown
-          menu={{ items: moreMenuItems, onClick: handleMoreMenuClick }}
-          tooltip={t("header.moreActions")}
-          trigger={MORE_ACTION_TRIGGER}
-        >
-          <CustomIconButton
-            icon={
-              <KeyHint
-                hintKey=","
-                iconName="i-lets-icons:meatballs-menu"
-                onKeyPress={handleOpenPreference}
-              />
-            }
-            size="small"
-            type="text"
-          />
-        </Dropdown>
+          <Dropdown
+            menu={{ items: moreMenuItems, onClick: handleMoreMenuClick }}
+            tooltip={t("header.moreActions")}
+            trigger={MORE_ACTION_TRIGGER}
+          >
+            <CustomIconButton
+              icon={
+                <KeyHint
+                  hintKey=","
+                  iconName="i-lets-icons:meatballs-menu"
+                  onKeyPress={handleOpenPreference}
+                />
+              }
+              size="small"
+              type="text"
+            />
+          </Dropdown>
+        </div>
       </div>
     </div>
   );

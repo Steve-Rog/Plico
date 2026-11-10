@@ -1,0 +1,281 @@
+import type {
+  CSSProperties,
+  DragEvent,
+  FC,
+  MouseEvent,
+  PointerEvent,
+  Ref,
+} from "react";
+import { useTranslation } from "react-i18next";
+import { useSnapshot } from "valtio";
+import { popupClipboardItemMenu, startDragClipboardItem } from "@/commands";
+import AssetImage from "@/components/AssetImage";
+import Highlight from "@/components/Highlight";
+import KeyHint from "@/components/KeyHint";
+import { useAppColor } from "@/hooks/useAppColor";
+import { clipboardViewState } from "@/stores/clipboardView";
+import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
+import { cn } from "@/utils/cn";
+
+interface ShelfCardProps {
+  item: ClipboardItem;
+  isSelected?: boolean;
+  /** "1"–"9" / "0": shown on the app icon while Ctrl is held; Ctrl+digit quick-pastes. */
+  hintKey?: string;
+  onQuickPaste?: () => void;
+  onPointerEnter?: (event: PointerEvent<HTMLDivElement>) => void;
+  onPointerLeave?: () => void;
+  onPointerMove?: (event: PointerEvent<HTMLDivElement>) => void;
+  onMouseDown?: (event: MouseEvent<HTMLDivElement>) => void;
+  onAuxClick?: (event: MouseEvent<HTMLDivElement>) => void;
+  onDoubleClick?: (event: MouseEvent<HTMLDivElement>) => void;
+  availableActions?: ClipboardAction[];
+  rootRef?: Ref<HTMLDivElement>;
+}
+
+/**
+ * Paste-style card for the bottom shelf: a header tinted with the source app's color
+ * (type + relative time + large app icon), a big content preview, and a metadata footer.
+ */
+const ShelfCard: FC<ShelfCardProps> = (props) => {
+  const {
+    item,
+    isSelected,
+    hintKey,
+    onQuickPaste,
+    onPointerEnter,
+    onPointerLeave,
+    onPointerMove,
+    onMouseDown,
+    onAuxClick,
+    onDoubleClick,
+    availableActions,
+    rootRef,
+  } = props;
+  const { t, i18n } = useTranslation("clipboard");
+  const color = useAppColor(item.sourceAppIconPath, item.sourceAppName);
+  const typeLabel =
+    item.note?.trim() || t(`types.${item.subKind ?? item.kind}`);
+  const headerStyle: CSSProperties = { background: color };
+
+  const appIcon = item.sourceAppId ? (
+    <AssetImage
+      alt={item.sourceAppName}
+      className="size-11 drop-shadow-md"
+      src={item.sourceAppIconPath}
+    />
+  ) : (
+    <img
+      alt=""
+      className="pointer-events-none size-11 drop-shadow-md"
+      src="/logo.png"
+    />
+  );
+
+  const handleDragStart = async (event: DragEvent) => {
+    event.preventDefault();
+    await startDragClipboardItem(item.id);
+  };
+
+  const handleContextMenu = async (event: MouseEvent) => {
+    event.preventDefault();
+    const actions = availableActions ?? item.availableActions ?? [];
+    if (actions.length === 0) return;
+
+    await popupClipboardItemMenu(
+      item.id,
+      [...actions],
+      item.groupId,
+      item.isFavorite,
+      item.isPinned,
+      Boolean(item.note),
+    );
+  };
+
+  return (
+    <div
+      aria-selected={isSelected}
+      className={cn(
+        "relative flex h-full flex-col overflow-hidden rounded-3 bg-ant-container shadow-[0_2px_10px_rgba(0,0,0,0.25)] outline-4 outline-solid outline-transparent transition-[outline-color,transform] duration-150 ease-out motion-reduce:transition-none",
+        { "outline-[#2f7bf6]": isSelected },
+      )}
+      draggable
+      onAuxClick={onAuxClick}
+      onContextMenu={handleContextMenu}
+      onDoubleClick={onDoubleClick}
+      onDragStart={handleDragStart}
+      onMouseDown={onMouseDown}
+      onPointerEnter={onPointerEnter}
+      onPointerLeave={onPointerLeave}
+      onPointerMove={onPointerMove}
+      ref={rootRef}
+      role="option"
+      tabIndex={-1}
+    >
+      <div
+        className="relative flex h-15 shrink-0 items-center justify-between overflow-hidden pr-2 pl-3 text-white"
+        style={headerStyle}
+      >
+        <div className="flex min-w-0 flex-col">
+          <span className="truncate font-semibold text-[15px] leading-5">
+            {typeLabel}
+          </span>
+          <span className="truncate text-[11px] text-white/75 leading-4">
+            {relativeTime(item.createdAt, i18n.language, t("shelf.justNow"))}
+          </span>
+        </div>
+
+        <div className="shrink-0 translate-x-1">
+          {hintKey ? (
+            <KeyHint hintKey={hintKey} onKeyPress={onQuickPaste}>
+              {appIcon}
+            </KeyHint>
+          ) : (
+            appIcon
+          )}
+        </div>
+
+        {item.isPinned ? (
+          <i
+            aria-hidden="true"
+            className="i-ph:push-pin-fill absolute top-1.5 right-14 size-3.5 text-white/80"
+          />
+        ) : null}
+      </div>
+
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <ShelfCardBody item={item} />
+      </div>
+
+      <div className="flex h-7 shrink-0 items-center px-3 text-[11px] text-ant-tertiary">
+        <span className="truncate">{footerText(item, t)}</span>
+      </div>
+    </div>
+  );
+};
+
+const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
+  const { item } = props;
+  const { keyword } = useSnapshot(clipboardViewState);
+
+  if (item.kind === "image") {
+    return (
+      <div className="flex size-full items-center justify-center bg-[length:16px_16px] bg-[repeating-conic-gradient(rgba(128,128,128,0.12)_0_25%,transparent_0_50%)]">
+        <AssetImage
+          className="max-h-full max-w-full object-contain"
+          src={item.imageThumbnailPath}
+        />
+      </div>
+    );
+  }
+
+  if (item.kind === "files") {
+    const entries = item.fileEntries ?? [];
+    if (item.filesPreviewKind === "imagePreview" && entries[0]) {
+      return (
+        <AssetImage className="size-full object-cover" src={entries[0].path} />
+      );
+    }
+
+    return (
+      <div className="flex flex-col gap-1.5 p-3 text-[13px]">
+        {entries.slice(0, 6).map((entry) => (
+          <div
+            className="flex items-center gap-2"
+            key={entry.path}
+            title={entry.path}
+          >
+            <AssetImage className="size-6 shrink-0" src={entry.iconPath} />
+            <Highlight
+              className={cn("truncate", { "line-through": !entry.exists })}
+              keyword={keyword}
+              text={entry.name}
+            />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
+  if (item.subKind === "color" && item.colorPreview) {
+    const style: CSSProperties = { background: item.colorPreview };
+
+    return (
+      <div className="flex size-full items-end p-3" style={style}>
+        <span className="rounded-1.5 bg-black/35 px-1.5 py-0.5 font-mono text-[12px] text-white">
+          {item.colorPreview}
+        </span>
+      </div>
+    );
+  }
+
+  if (item.subKind === "url" || item.subKind === "email") {
+    const text = item.summary ?? "";
+
+    return (
+      <div className="flex size-full flex-col justify-center gap-1 p-3">
+        <span className="truncate font-semibold text-[16px] text-ant-text">
+          {linkHost(text)}
+        </span>
+        <span className="line-clamp-4 break-all text-[12px] text-ant-primary">
+          <Highlight keyword={keyword} text={text} />
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="line-clamp-9 whitespace-pre-wrap break-words p-3 text-[13px] text-ant-text leading-[18px]">
+      <Highlight keyword={keyword} text={item.summary ?? ""} />
+    </div>
+  );
+};
+
+function linkHost(text: string) {
+  try {
+    return new URL(text.trim()).hostname.replace(/^www\./, "");
+  } catch {
+    return text.split("@").pop() ?? text;
+  }
+}
+
+function relativeTime(iso: string, locale: string, justNow: string) {
+  const seconds = Math.round((Date.parse(iso) - Date.now()) / 1000);
+  if (Number.isNaN(seconds)) return "";
+  if (Math.abs(seconds) < 45) return justNow;
+
+  const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ["year", 31_536_000],
+    ["month", 2_592_000],
+    ["week", 604_800],
+    ["day", 86_400],
+    ["hour", 3_600],
+    ["minute", 60],
+  ];
+  for (const [unit, size] of units) {
+    if (Math.abs(seconds) >= size)
+      return format.format(Math.round(seconds / size), unit);
+  }
+
+  return justNow;
+}
+
+function footerText(
+  item: ClipboardItem,
+  t: (key: string, options?: Record<string, unknown>) => string,
+) {
+  if (item.kind === "image" && item.width && item.height) {
+    return `${item.width} × ${item.height}`;
+  }
+
+  if (item.kind === "files") {
+    return t("shelf.files", { count: item.fileEntries?.length ?? 0 });
+  }
+
+  const count = item.size ?? item.summary?.length ?? 0;
+
+  return t("shelf.characters", { count });
+}
+
+export default ShelfCard;

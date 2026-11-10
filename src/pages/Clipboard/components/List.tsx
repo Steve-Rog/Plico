@@ -60,6 +60,7 @@ import {
   useClipboardPreviewController,
 } from "../hooks/useClipboardPreviewController";
 import ClipboardCard from "./cards/ClipboardCard";
+import ShelfCard from "./cards/ShelfCard";
 import NoteModal from "./NoteModal";
 
 /** 前 10 项的快捷键：index 0-8 对应 1-9，index 9 对应 0 */
@@ -1017,14 +1018,36 @@ const List: FC = () => {
       canDeleteItem,
     );
 
+    const isItemSelected =
+      selectedId === null
+        ? index === firstVisibleIndex
+        : item.id === selectedId;
+
+    if (isShelf) {
+      return (
+        <div
+          className={cn("h-full w-[252px] py-2 pr-4", { "pl-5": index === 0 })}
+        >
+          <ShelfCard
+            availableActions={availableActions}
+            hintKey={hintKey}
+            isSelected={isItemSelected}
+            item={item}
+            onAuxClick={handleAuxClick}
+            onDoubleClick={handleDoubleClick}
+            onMouseDown={handleMouseDown}
+            onPointerEnter={handlePointerEnter}
+            onPointerLeave={handlePointerLeave}
+            onPointerMove={handlePointerMove}
+            onQuickPaste={hintKey ? handleQuickPaste : void 0}
+            rootRef={registerItemElement(item.id)}
+          />
+        </div>
+      );
+    }
+
     return (
-      <div
-        className={
-          isShelf
-            ? cn("h-full w-64 py-1 pr-3", { "pl-3": index === 0 })
-            : cn("px-3", { "pt-3": index !== 0 })
-        }
-      >
+      <div className={cn("px-3", { "pt-3": index !== 0 })}>
         <ClipboardCard
           availableActions={availableActions}
           hintKey={hintKey}
@@ -1054,6 +1077,17 @@ const List: FC = () => {
   }
 
   function renderPlaceholderItem(index: number) {
+    if (isShelf) {
+      return (
+        <div
+          aria-hidden="true"
+          className={cn("h-full w-[252px] py-2 pr-4", { "pl-5": index === 0 })}
+        >
+          <div className="size-full rounded-3 bg-ant-fill-quaternary" />
+        </div>
+      );
+    }
+
     return (
       <div aria-hidden="true" className={cn("px-3", { "pt-3": index !== 0 })}>
         <div className="min-h-24 rounded-2 border border-ant-border-secondary bg-ant-fill-quaternary p-2">

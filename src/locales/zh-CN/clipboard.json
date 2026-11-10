@@ -80,6 +80,13 @@
     "star": "收藏",
     "starActive": "取消收藏"
   },
+  "shelf": {
+    "characters_one": "{{count}} 个字符",
+    "characters_other": "{{count}} 个字符",
+    "files_one": "{{count}} 个文件",
+    "files_other": "{{count}} 个文件",
+    "justNow": "刚刚"
+  },
   "shortcuts": {
     "closePreviewFilterWindow": "关闭预览 / 筛选 / 窗口",
     "copySelected": "复制选中项",
