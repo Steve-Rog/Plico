@@ -23,10 +23,16 @@ interface HighlightProps {
  * 设计为纯展示组件：不读取任何 store，keyword 由调用方注入，便于在非剪贴板
  * 场景复用。空 keyword 走快路径直接返回原文，零分配。
  */
+const APP_FILTER_TOKEN = /(^|\s)app:("[^"]*"|\S*)/gi;
+
 const Highlight: FC<HighlightProps> = (props) => {
   const { text, keyword, className } = props;
 
-  const kw = keyword?.trim() ?? "";
+  // `app:name` / `app:"name"` are filters handled by Rust, not text to highlight.
+  const kw = (keyword ?? "")
+    .replace(APP_FILTER_TOKEN, " ")
+    .replace(/\s+/g, " ")
+    .trim();
 
   if (!kw) return <span className={className}>{text}</span>;
 

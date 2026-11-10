@@ -140,7 +140,7 @@ pub async fn insert_item(pool: &SqlitePool, item: &ClipboardItem) -> Result<()> 
 /// 本函数留给单元测试做断言。
 #[cfg(test)]
 pub async fn query_items(pool: &SqlitePool, q: &ClipboardItemQuery) -> Result<Vec<ClipboardItem>> {
-    fetch_items(pool, q, KeywordFilter::from_keyword(q.keyword.as_deref())).await
+    fetch_items(pool, q, SearchFilter::parse(q.keyword.as_deref())).await
 }
 
 /// 列表 + 总数一次返回，供命令层组装 [`ClipboardItemPage`]：
@@ -151,9 +151,9 @@ pub async fn query_items_page(
     pool: &SqlitePool,
     q: &ClipboardItemQuery,
 ) -> Result<(Vec<ClipboardItem>, i64)> {
-    let keyword = KeywordFilter::from_keyword(q.keyword.as_deref());
-    let items = fetch_items(pool, q, keyword.clone()).await?;
-    let total = fetch_items_count(pool, q, keyword).await?;
+    let search = SearchFilter::parse(q.keyword.as_deref());
+    let items = fetch_items(pool, q, search.clone()).await?;
+    let total = fetch_items_count(pool, q, search).await?;
     Ok((items, total))
 }
 
@@ -393,6 +393,67 @@ pub async fn clear_items(
     Ok(outcome)
 }
 
+/// Parsed search box input: free-text keyword plus Paste/OpenPaste-style `app:` filters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SearchFilter {
+    keyword: KeywordFilter,
+    apps: Vec<String>,
+}
+
+impl SearchFilter {
+    fn parse(input: Option<&str>) -> Self {
+        let (rest, apps) = split_app_filters(input.unwrap_or_default());
+
+        Self {
+            keyword: KeywordFilter::from_keyword(Some(rest.as_str())),
+            apps,
+        }
+    }
+}
+
+/// Splits `app:name` and `app:"name with spaces"` tokens out of the search text.
+/// Returns the remaining text (other tokens joined by single spaces) and the app terms.
+fn split_app_filters(input: &str) -> (String, Vec<String>) {
+    let mut rest: Vec<String> = Vec::new();
+    let mut apps = Vec::new();
+    let mut chars = input.chars().peekable();
+
+    while chars.peek().is_some() {
+        while chars.peek().is_some_and(|c| c.is_whitespace()) {
+            chars.next();
+        }
+        let mut token = String::new();
+        let mut in_quotes = false;
+        while let Some(&c) = chars.peek() {
+            if c == '"' {
+                in_quotes = !in_quotes;
+            } else if c.is_whitespace() && !in_quotes {
+                break;
+            }
+            token.push(c);
+            chars.next();
+        }
+        if token.is_empty() {
+            continue;
+        }
+
+        match token
+            .strip_prefix("app:")
+            .or_else(|| token.strip_prefix("APP:"))
+        {
+            Some(app) => {
+                let app = app.trim_matches('"').trim();
+                if !app.is_empty() {
+                    apps.push(app.to_owned());
+                }
+            }
+            None => rest.push(token),
+        }
+    }
+
+    (rest.join(" "), apps)
+}
+
 /// 关键词过滤分流：≥3 字符走 FTS5（trigram），1–2 字符走 LIKE 兜底，空 / 仅空白不过滤。
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum KeywordFilter {
@@ -459,11 +520,11 @@ fn escape_like(keyword: &str) -> String {
 async fn fetch_items(
     pool: &SqlitePool,
     q: &ClipboardItemQuery,
-    keyword: KeywordFilter,
+    search: SearchFilter,
 ) -> Result<Vec<ClipboardItem>> {
     let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(LIST_SELECT_ITEM);
     qb.push(" WHERE 1 = 1");
-    push_filter_clauses(&mut qb, q, &keyword);
+    push_filter_clauses(&mut qb, q, &search);
 
     qb.push(" ORDER BY clipboard_items.is_pinned DESC, ");
     match q.sort {
@@ -493,11 +554,11 @@ async fn fetch_items(
 async fn fetch_items_count(
     pool: &SqlitePool,
     q: &ClipboardItemQuery,
-    keyword: KeywordFilter,
+    search: SearchFilter,
 ) -> Result<i64> {
     let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new("SELECT COUNT(*) FROM clipboard_items");
     qb.push(" WHERE 1 = 1");
-    push_filter_clauses(&mut qb, q, &keyword);
+    push_filter_clauses(&mut qb, q, &search);
 
     let row: (i64,) = qb
         .build_query_as()
@@ -511,9 +572,26 @@ async fn fetch_items_count(
 fn push_filter_clauses(
     qb: &mut QueryBuilder<Sqlite>,
     q: &ClipboardItemQuery,
-    keyword: &KeywordFilter,
+    search: &SearchFilter,
 ) {
-    match keyword {
+    if !search.apps.is_empty() {
+        // `app:` filters: OR between apps, AND with everything else. Matches the app name or id,
+        // case-insensitively (SQLite LIKE is ASCII case-insensitive).
+        qb.push(" AND clipboard_items.source_app_id IN (SELECT id FROM clipboard_apps WHERE ");
+        for (index, app) in search.apps.iter().enumerate() {
+            if index > 0 {
+                qb.push(" OR ");
+            }
+            let pattern = format!("%{}%", escape_like(app));
+            qb.push("name LIKE ")
+                .push_bind(pattern.clone())
+                .push(" ESCAPE '\\' OR id LIKE ")
+                .push_bind(pattern)
+                .push(" ESCAPE '\\'");
+        }
+        qb.push(")");
+    }
+    match &search.keyword {
         KeywordFilter::None => {}
         KeywordFilter::Fts(expr) => {
             qb.push(
@@ -763,6 +841,82 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(ids(&pins), ["pin"]);
+    }
+
+    #[test]
+    fn split_app_filters_extracts_app_tokens() {
+        assert_eq!(
+            split_app_filters("hello app:chrome world"),
+            ("hello world".to_owned(), vec!["chrome".to_owned()])
+        );
+        assert_eq!(
+            split_app_filters("app:\"Visual Studio Code\" fn"),
+            ("fn".to_owned(), vec!["Visual Studio Code".to_owned()])
+        );
+        assert_eq!(
+            split_app_filters("app: app:edge"),
+            (String::new(), vec!["edge".to_owned()])
+        );
+        assert_eq!(
+            split_app_filters("  plain  text "),
+            ("plain text".to_owned(), vec![])
+        );
+    }
+
+    #[tokio::test]
+    async fn query_filters_by_app() {
+        let pool = memory_pool().await;
+        let ts = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        for (id, name) in [
+            ("chrome.exe", "Google Chrome"),
+            ("code.exe", "Visual Studio Code"),
+        ] {
+            crate::db::apps::upsert_app(
+                &pool,
+                &crate::db::models::ClipboardApp {
+                    id: id.to_owned(),
+                    name: name.to_owned(),
+                    icon_file: None,
+                    platform: Platform::Windows,
+                    created_at: ts,
+                    updated_at: ts,
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let mut from_chrome = sample_item("from-chrome");
+        from_chrome.source_app_id = Some("chrome.exe".to_owned());
+        insert_item(&pool, &from_chrome).await.unwrap();
+        let mut from_code = sample_item("from-code");
+        from_code.source_app_id = Some("code.exe".to_owned());
+        insert_item(&pool, &from_code).await.unwrap();
+        insert_item(&pool, &sample_item("no-app")).await.unwrap();
+
+        let query = |keyword: &str| ClipboardItemQuery {
+            keyword: Some(keyword.to_owned()),
+            ..Default::default()
+        };
+        assert_eq!(
+            ids(&query_items(&pool, &query("app:chrome")).await.unwrap()),
+            ["from-chrome"]
+        );
+        assert_eq!(
+            ids(&query_items(&pool, &query("app:\"studio code\""))
+                .await
+                .unwrap()),
+            ["from-code"]
+        );
+        let both_items = query_items(&pool, &query("app:CHROME app:code"))
+            .await
+            .unwrap();
+        let mut both = ids(&both_items);
+        both.sort_unstable();
+        assert_eq!(both, ["from-chrome", "from-code"]);
+        assert!(query_items(&pool, &query("app:slack"))
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]

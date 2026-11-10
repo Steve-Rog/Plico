@@ -58,7 +58,7 @@
     "moreActions": "More actions",
     "openPreference": "Preferences",
     "pin": "Pin window",
-    "searchPlaceholder": "Search clipboard...",
+    "searchPlaceholder": "Search… (or app:name)",
     "unpin": "Unpin"
   },
   "note": {
