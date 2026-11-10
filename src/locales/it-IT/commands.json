@@ -43,6 +43,7 @@
     "loadSettings": "Caricamento impostazioni",
     "loadStorageLocation": "Lettura cartella dati",
     "loadStorageUsage": "Calcolo spazio occupato",
+    "loadText": "Apri testo",
     "loadUpdateStatus": "Lettura stato aggiornamenti",
     "moveToGroup": "Sposta nella raccolta",
     "openDirectory": "Apri cartella",
@@ -67,6 +68,7 @@
     "saveNote": "Salva titolo",
     "saveOnboarding": "Salva avanzamento configurazione",
     "saveSettings": "Salva impostazioni",
+    "saveText": "Salva testo",
     "setAutostart": "Imposta avvio automatico",
     "setClipboardSearchTyping": "Aggiorna stato ricerca",
     "setClipboardWindowAutoHideSuspended": "Mantieni finestra visibile",
@@ -105,6 +107,7 @@
     "noteSavedAndFavorited": "Salvato e aggiunto ai preferiti",
     "settingsReset": "Impostazioni ripristinate",
     "storageLocationChanged": "Cartella dati cambiata",
-    "storageLocationReset": "Cartella dati ripristinata"
+    "storageLocationReset": "Cartella dati ripristinata",
+    "textSaved": "Testo aggiornato"
   }
 }

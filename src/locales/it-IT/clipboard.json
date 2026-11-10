@@ -129,6 +129,11 @@
     "switchCustomGroup": "Cambia raccolta",
     "toggleRange": "Alterna cronologia / preferiti"
   },
+  "textEdit": {
+    "placeholder": "Testo dell'elemento",
+    "richTextWarning": "Questo elemento è formattato (HTML/RTF): salvando diventa testo semplice e la formattazione si perde.",
+    "title": "Modifica testo"
+  },
   "types": {
     "color": "Colore",
     "email": "Email",

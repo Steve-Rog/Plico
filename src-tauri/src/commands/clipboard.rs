@@ -1589,6 +1589,39 @@ pub async fn update_clipboard_item_note(
     })
 }
 
+/// Full plain text of a text item for the editor (the list only carries the summary). Refused for
+/// sensitive items while secrets are masked, so the editor never shows a masked secret in clear.
+#[tauri::command]
+pub async fn get_clipboard_item_text(
+    app: AppHandle,
+    db: State<'_, DatabaseState>,
+    id: String,
+) -> Result<String> {
+    let pool = db.pool().await;
+    let item = find_item_by_id(&pool, &id)
+        .await?
+        .filter(|item| item.kind == ClipboardKind::Text)
+        .ok_or_else(|| AppError::Clipboard(format!("text item not found: {id}")))?;
+
+    let redact = app
+        .state::<SettingsStore>()
+        .snapshot()
+        .clipboard
+        .sensitive
+        .redact_secrets;
+    if redact && item.is_sensitive {
+        return Err(AppError::Clipboard(
+            crate::i18n::commands::label(
+                crate::i18n::current_language(&app),
+                crate::i18n::commands::Key::EditSensitiveMasked,
+            )
+            .to_owned(),
+        ));
+    }
+
+    Ok(preview_text(&item, false))
+}
+
 /// Saves text the user edited and returns the refreshed card. Empty text is refused.
 #[tauri::command]
 pub async fn update_clipboard_item_text(

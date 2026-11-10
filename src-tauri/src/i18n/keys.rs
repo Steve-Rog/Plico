@@ -28,6 +28,7 @@ pub enum CommandKey {
     ExternalUrlUnsupported,
     LegacyMigrationFailed,
     EditedTextEmpty,
+    EditSensitiveMasked,
 }
 
 #[derive(Debug, Clone, Copy)]

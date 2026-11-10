@@ -129,6 +129,11 @@
     "switchCustomGroup": "Switch custom group",
     "toggleRange": "Toggle all / favorites"
   },
+  "textEdit": {
+    "placeholder": "Item text",
+    "richTextWarning": "This item is formatted (HTML/RTF): saving turns it into plain text and the formatting is lost.",
+    "title": "Edit text"
+  },
   "types": {
     "color": "Color",
     "email": "Email",

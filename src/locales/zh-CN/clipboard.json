@@ -129,6 +129,11 @@
     "switchCustomGroup": "切换自定义分组",
     "toggleRange": "切换全部 / 收藏"
   },
+  "textEdit": {
+    "placeholder": "条目文本",
+    "richTextWarning": "此条目带格式（HTML/RTF）：保存后将变为纯文本，格式会丢失。",
+    "title": "编辑文本"
+  },
   "types": {
     "color": "颜色",
     "email": "邮箱",

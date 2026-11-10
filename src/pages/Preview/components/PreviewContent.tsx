@@ -13,6 +13,7 @@ import VirtuosoScroller, {
   type VirtuosoScrollerChildrenProps,
 } from "@/components/VirtuosoScroller";
 import { cn } from "@/utils/cn";
+import { isMac } from "@/utils/is";
 import { PREVIEW_TEXT_SOFT_WRAP_CHARS } from "../constants";
 
 export interface PreviewContentProps {
@@ -60,8 +61,15 @@ export const PreviewHeader: FC<PreviewHeaderProps> = (props) => {
       </div>
 
       {payload && (
-        <span className="shrink-0 rounded-1 bg-ant-fill-secondary px-2 py-0.5 text-ant-secondary text-xs">
-          {typeLabel}
+        <span className="flex shrink-0 items-center gap-2">
+          {payload.kind === "text" && (
+            <span className="text-ant-secondary text-xs">
+              {t("editHint", { shortcut: isMac ? "⌘E" : "Ctrl+E" })}
+            </span>
+          )}
+          <span className="rounded-1 bg-ant-fill-secondary px-2 py-0.5 text-ant-secondary text-xs">
+            {typeLabel}
+          </span>
         </span>
       )}
     </div>

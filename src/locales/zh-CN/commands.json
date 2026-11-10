@@ -43,6 +43,7 @@
     "loadSettings": "加载设置",
     "loadStorageLocation": "读取数据目录",
     "loadStorageUsage": "读取存储占用",
+    "loadText": "打开文本",
     "loadUpdateStatus": "读取更新状态",
     "moveToGroup": "移动到分组",
     "openDirectory": "打开目录",
@@ -67,6 +68,7 @@
     "saveNote": "保存备注",
     "saveOnboarding": "保存引导进度",
     "saveSettings": "保存设置",
+    "saveText": "保存文本",
     "setAutostart": "设置开机启动",
     "setClipboardSearchTyping": "更新搜索输入状态",
     "setClipboardWindowAutoHideSuspended": "保持窗口显示",
@@ -105,6 +107,7 @@
     "noteSavedAndFavorited": "已保存并收藏",
     "settingsReset": "偏好已重置",
     "storageLocationChanged": "数据目录已更改",
-    "storageLocationReset": "数据目录已还原"
+    "storageLocationReset": "数据目录已还原",
+    "textSaved": "文本已更新"
   }
 }

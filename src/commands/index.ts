@@ -17,6 +17,7 @@ import type {
   ClipboardApp,
   ClipboardGroupInput,
   ClipboardGroupRecord,
+  ClipboardItem,
   ClipboardItemPage,
   ClipboardItemQuery,
   ClipboardKind,
@@ -1199,6 +1200,32 @@ export const clearClipboardItems = async (): Promise<boolean> => {
  * 调用方用返回的 `note` 回填本地镜像，避免「输入纯空白时镜像非空但 DB 为 NULL」的漂移。
  * 成功后统一 toast：触发 auto-favorite 时「已保存并收藏」，否则「已保存」。
  */
+/**
+ * Full plain text of a text item for the editor (the list only has the summary).
+ */
+export const getClipboardItemText = (id: string) => {
+  return call<string>(
+    TAURI_COMMAND.GET_CLIPBOARD_ITEM_TEXT,
+    "commands:labels.loadText",
+    { id },
+  );
+};
+
+/**
+ * Saves edited text and returns the refreshed item.
+ */
+export const updateClipboardItemText = async (id: string, text: string) => {
+  const item = await call<ClipboardItem | null>(
+    TAURI_COMMAND.UPDATE_CLIPBOARD_ITEM_TEXT,
+    "commands:labels.saveText",
+    { id, text },
+  );
+
+  getMessageApi().success(i18n.t("commands:messages.textSaved"));
+
+  return item;
+};
+
 export const updateClipboardItemNote = async (
   id: string,
   note: string | null,

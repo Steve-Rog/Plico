@@ -16,6 +16,7 @@ import {
 import { useSnapshot } from "valtio";
 import {
   deleteClipboardItem,
+  getClipboardItemText,
   hideWindow,
   listClipboardGroups,
   openClipboardItemLink,
@@ -67,6 +68,7 @@ import {
 import ClipboardCard from "./cards/ClipboardCard";
 import ShelfCard from "./cards/ShelfCard";
 import NoteModal from "./NoteModal";
+import TextEditModal, { type TextEditTarget } from "./TextEditModal";
 
 /** 前 10 项的快捷键：index 0-8 对应 1-9，index 9 对应 0 */
 const KEY_HINTS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
@@ -102,6 +104,9 @@ const List: FC = () => {
   const [isShiftPressed, setIsShiftPressed] = useState(false);
   const [customGroups, setCustomGroups] = useState<ClipboardGroupRecord[]>([]);
   const [noteTarget, setNoteTarget] = useState<ClipboardItem | null>(null);
+  const [textEditTarget, setTextEditTarget] = useState<TextEditTarget | null>(
+    null,
+  );
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const isAtTopRef = useRef(true);
   const itemElementMapRef = useRef(new Map<string, HTMLDivElement>());
@@ -405,6 +410,31 @@ const List: FC = () => {
   };
 
   /**
+   * Opens the text editor for a text item, closing its preview first (the shortcut also works while
+   * the preview is open). The full text is loaded from Rust; a refusal (masked sensitive item) was
+   * already shown by `call`.
+   */
+  const handleOpenTextEdit = async (item: ClipboardItem, reason: string) => {
+    if (!item.availableActions?.includes("editText")) return;
+    if (previewSession) closePreview(reason);
+
+    try {
+      const text = await getClipboardItemText(item.id);
+      setTextEditTarget({ item, text });
+    } catch {
+      // `call` already reported the reason.
+    }
+  };
+
+  const handleCloseTextEdit = () => {
+    setTextEditTarget(null);
+  };
+
+  const handleTextSaved = (updated: ClipboardItem) => {
+    patchItem(updated.id, updated);
+  };
+
+  /**
    * 右键菜单移动分组后同步本地镜像；当前分组视图下移出其它分组时直接移除。
    */
   const handleMoveToGroup = async (
@@ -595,6 +625,9 @@ const List: FC = () => {
 
         void handleMoveToGroup(target, targetGroupId);
         return;
+      case "editText":
+        void handleOpenTextEdit(target, "editText");
+        return;
       case "editNote":
         handleOpenNote(target, "editNote");
         return;
@@ -748,6 +781,18 @@ const List: FC = () => {
       return;
     }
 
+    if (eventModifierPressed && event.key.toLowerCase() === "e") {
+      event.preventDefault();
+
+      const activeItem = getActiveItem();
+
+      if (!activeItem) return;
+
+      void handleOpenTextEdit(activeItem, "shortcutEditText");
+
+      return;
+    }
+
     if (eventModifierPressed && event.key.toLowerCase() === "m") {
       event.preventDefault();
 
@@ -895,6 +940,12 @@ const List: FC = () => {
         item={noteTarget}
         onClose={handleCloseNote}
         onSaved={handleNoteSaved}
+      />
+
+      <TextEditModal
+        onClose={handleCloseTextEdit}
+        onSaved={handleTextSaved}
+        target={textEditTarget}
       />
     </div>
   );

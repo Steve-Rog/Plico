@@ -43,6 +43,7 @@
     "loadSettings": "Load settings",
     "loadStorageLocation": "Load data directory",
     "loadStorageUsage": "Load storage usage",
+    "loadText": "Open text",
     "loadUpdateStatus": "Load update status",
     "moveToGroup": "Move to Group",
     "openDirectory": "Open directory",
@@ -67,6 +68,7 @@
     "saveNote": "Save note",
     "saveOnboarding": "Save onboarding progress",
     "saveSettings": "Save settings",
+    "saveText": "Save text",
     "setAutostart": "Set launch at login",
     "setClipboardSearchTyping": "Update search typing state",
     "setClipboardWindowAutoHideSuspended": "Keep window visible",
@@ -105,6 +107,7 @@
     "noteSavedAndFavorited": "Saved and favorited",
     "settingsReset": "Preferences reset",
     "storageLocationChanged": "Data directory changed",
-    "storageLocationReset": "Data directory reset"
+    "storageLocationReset": "Data directory reset",
+    "textSaved": "Text updated"
   }
 }
