@@ -60,9 +60,9 @@ const ClipboardGroupIcon: FC<ClipboardGroupIconProps> = (props) => {
   } = props;
 
   const stateClassName = cn({
-    "text-ant-bg-base": selected && !disabled && !inheritColor,
     "text-ant-disabled": disabled && !inheritColor,
     "text-ant-secondary": !selected && !disabled && !inheritColor,
+    "text-ant-text": selected && !disabled && !inheritColor,
   });
 
   if (isCustomSvgIcon(icon)) {

@@ -33,19 +33,76 @@ html body {
 }
 
 .shelf-panel {
-  // Plico paper (light) / ink (dark) over the window's acrylic, with a warm cream rim.
-  background: rgba(246, 243, 239, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.6);
+  // Liquid glass: light enough that the window's native blur (desktop behind) shows through.
+  background: rgba(246, 243, 239, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.55);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    0 12px 40px rgba(20, 21, 25, 0.18);
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 12px 40px rgba(20, 21, 25, 0.16);
 
   html.dark & {
-    background: rgba(20, 21, 25, 0.74);
-    border-color: rgba(255, 228, 210, 0.09);
+    background: rgba(20, 21, 25, 0.42);
+    border-color: rgba(255, 255, 255, 0.14);
     box-shadow:
-      inset 0 1px 0 rgba(255, 228, 210, 0.06),
-      0 12px 40px rgba(0, 0, 0, 0.35);
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      0 12px 40px rgba(0, 0, 0, 0.3);
+  }
+}
+
+// Glass card tinted by its content type (`--card-tint`, set inline from TYPE_HEADER_COLORS):
+// the tint is strongest under the header and fades into clear glass.
+.shelf-card {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--card-tint) 32%, transparent) 0%,
+    color-mix(in srgb, var(--card-tint) 10%, transparent) 45%,
+    rgba(255, 255, 255, 0.55) 100%
+  );
+  backdrop-filter: blur(18px) saturate(1.4);
+  border: 1px solid color-mix(in srgb, var(--card-tint) 35%, rgba(255, 255, 255, 0.7));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 6px 18px rgba(20, 21, 25, 0.12);
+
+  html.dark & {
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--card-tint) 45%, transparent) 0%,
+      color-mix(in srgb, var(--card-tint) 12%, transparent) 45%,
+      rgba(255, 255, 255, 0.05) 100%
+    );
+    border-color: color-mix(in srgb, var(--card-tint) 45%, rgba(255, 255, 255, 0.25));
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.22),
+      0 8px 22px rgba(0, 0, 0, 0.3);
+  }
+}
+
+// Selected pill in the shelf top bar: coral-tinted glass with a soft glow instead of a solid fill.
+.shelf-pill-active {
+  background: linear-gradient(180deg, rgba(173, 61, 38, 0.22), rgba(173, 61, 38, 0.12));
+  border: 1px solid rgba(173, 61, 38, 0.45);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 4px 12px rgba(173, 61, 38, 0.2);
+
+  html.dark & {
+    background: linear-gradient(180deg, rgba(255, 170, 130, 0.5), rgba(255, 149, 99, 0.3));
+    border-color: rgba(255, 200, 170, 0.7);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.45),
+      0 4px 12px rgba(255, 149, 99, 0.35);
+  }
+}
+
+// Frosted glass for small controls in the shelf (filter chips, search field).
+.shelf-glass {
+  background: rgba(255, 255, 255, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+
+  html.dark & {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.14);
   }
 }
 

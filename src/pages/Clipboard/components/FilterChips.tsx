@@ -58,7 +58,7 @@ const FilterChip: FC<FilterChipProps> = (props) => {
   };
 
   return (
-    <span className="inline-flex h-5 shrink-0 items-center gap-1 rounded-full bg-ant-fill-secondary pr-0.5 pl-1.5 text-xs">
+    <span className="shelf-glass inline-flex h-5 shrink-0 items-center gap-1 rounded-full pr-0.5 pl-1.5 text-xs">
       {icon}
       <span className="max-w-24 truncate">{label}</span>
       <button

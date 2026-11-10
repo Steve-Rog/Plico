@@ -337,7 +337,8 @@ unsafe fn render_text_preview_image(text: &str) -> Retained<NSImage> {
     );
     clip_path.addClip();
 
-    let bg = NSColor::textBackgroundColor();
+    // Glass-like: the dragged card lets the content below show through (matches the shelf cards).
+    let bg = NSColor::textBackgroundColor().colorWithAlphaComponent(0.72);
     bg.setFill();
     clip_path.fill();
 

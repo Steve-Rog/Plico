@@ -68,9 +68,10 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   const { t, i18n } = useTranslation("clipboard");
   const typeKey = item.subKind ?? item.kind;
   const typeLabel = item.note?.trim() || t(`types.${typeKey}`);
-  const headerStyle: CSSProperties = {
-    background: TYPE_HEADER_COLORS[typeKey] ?? TYPE_HEADER_COLORS.text,
-  };
+  // The card is tinted glass in the color of its type (see `.shelf-card` in global.scss).
+  const cardStyle = {
+    "--card-tint": TYPE_HEADER_COLORS[typeKey] ?? TYPE_HEADER_COLORS.text,
+  } as CSSProperties;
 
   const appIcon = item.sourceAppId ? (
     <AssetImage
@@ -110,7 +111,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     <div
       aria-selected={isSelected || isMultiSelected}
       className={cn(
-        "relative flex h-full flex-col overflow-hidden rounded-4 bg-ant-container shadow-lg outline-3 outline-solid outline-transparent transition-[outline-color,transform] duration-150 ease-out motion-reduce:transition-none",
+        "shelf-card relative flex h-full flex-col overflow-hidden rounded-4 outline-3 outline-solid outline-transparent transition-[outline-color,transform] duration-150 ease-out motion-reduce:transition-none",
         {
           "outline-ant-primary": isSelected || isMultiSelected,
         },
@@ -126,6 +127,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
       onPointerMove={onPointerMove}
       ref={rootRef}
       role="option"
+      style={cardStyle}
       tabIndex={-1}
     >
       {isMultiSelected && (
@@ -134,10 +136,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
         </span>
       )}
 
-      <div
-        className="relative flex h-15 shrink-0 items-center justify-between overflow-hidden pr-2 pl-3 text-ant-light-solid"
-        style={headerStyle}
-      >
+      <div className="relative flex h-15 shrink-0 items-center justify-between overflow-hidden pr-2 pl-3 text-ant-text">
         <div className="flex min-w-0 flex-col">
           <span className="truncate font-semibold text-base leading-5">
             {typeLabel}
@@ -180,7 +179,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
         {item.isPinned ? (
           <i
             aria-hidden="true"
-            className="i-ph:push-pin-fill absolute top-1.5 right-14 size-3.5 text-ant-light-solid opacity-80"
+            className="i-ph:push-pin-fill absolute top-1.5 right-14 size-3.5 text-ant-text opacity-80"
           />
         ) : null}
       </div>

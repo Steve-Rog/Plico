@@ -298,7 +298,9 @@ const Header: FC = () => {
         <SearchInput
           allowClear
           blurToken={searchBlurToken}
-          className={isShelf ? "order-1 w-80 shrink-0 rounded-full" : "w-56"}
+          className={
+            isShelf ? "shelf-glass order-1 w-80 shrink-0 rounded-full" : "w-56"
+          }
           clearToken={searchClearToken}
           filters={<FilterChips />}
           focusToken={searchFocusToken}
@@ -307,7 +309,7 @@ const Header: FC = () => {
           placeholder={t("header.searchPlaceholder")}
           size="small"
           typedValue={typedQuery}
-          variant={isShelf ? "filled" : "outlined"}
+          variant={isShelf ? "borderless" : "outlined"}
         />
 
         <div className="order-3 flex shrink-0 items-center gap-1">

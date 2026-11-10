@@ -19,7 +19,13 @@
   `MEDIUM_TEXT_CHARS`), filled search field and 28 px top-bar buttons in the shelf, coral storage
   meter in Preferences (warning / error colors kept).
 
+- Third pass, variant C "tinted glass" chosen from the design study (2026-11-11): glass shelf panel
+  (more translucent), cards as glass tinted with their type color (`.shelf-card`, `--card-tint`),
+  selected pills as coral-tinted glass with glow (`.shelf-pill-active`), frosted chips and search
+  field (`.shelf-glass`), translucent text drag preview on macOS (72% background).
+
 ## Acceptance Criteria
 - [x] Shelf and Preferences show the Plico colors in dark mode (checked by eye, 2026-11-11).
 - [x] Light mode looked at (2026-11-11): paper/white surfaces, deep coral accents, type colors readable.
 - [ ] User happy with the look; follow-up tweaks from their feedback.
+- [ ] Variant C checked over a colorful wallpaper, in light mode and while dragging (agent could only see it over a black desktop).
