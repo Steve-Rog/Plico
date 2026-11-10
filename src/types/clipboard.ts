@@ -36,6 +36,13 @@ export type ClipboardAction =
   | "editNote"
   | "delete";
 
+export interface LinkPreview {
+  title: string | null;
+  siteName: string | null;
+  imagePath: string | null;
+  iconPath: string | null;
+}
+
 export interface ClipboardItem {
   id: string;
   kind: ClipboardKind;
@@ -81,6 +88,8 @@ export interface ClipboardItem {
   filesPreviewKind?: "imagePreview" | "list";
   /** Rust 按本地时区做三档格式化的 createdAt：HH:mm / MM-DD HH:mm / YYYY-MM-DD HH:mm。 */
   displayCreatedAt?: string;
+  /** Preview of a copied link, when one was fetched (Rust `LinkPreviewView`). */
+  linkPreview?: LinkPreview;
 }
 
 export interface ClipboardApp {

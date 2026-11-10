@@ -352,6 +352,15 @@ const PREFERENCE_TABS: PreferenceTab[] = [
               return settings.clipboard.feedback.copySound;
             },
           },
+          {
+            control: { type: "switch" },
+            id: "copy.linkPreview",
+            keywords: ["link", "preview", "url", "network", "privacy"],
+            path: ["clipboard", "linkPreview", "enabled"],
+            value: (settings) => {
+              return settings.clipboard.linkPreview.enabled;
+            },
+          },
         ],
       },
       {

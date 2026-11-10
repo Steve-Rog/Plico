@@ -164,6 +164,11 @@ export interface Feedback {
   copySound: boolean;
 }
 
+/** Rich previews of copied links (Rust `settings::LinkPreview`). */
+export interface LinkPreviewSettings {
+  enabled: boolean;
+}
+
 export interface Filters {
   excludedAppIds: string[];
 }
@@ -194,6 +199,7 @@ export interface Clipboard {
   preview: Preview;
   feedback: Feedback;
   filters: Filters;
+  linkPreview: LinkPreviewSettings;
 }
 
 export interface Update {

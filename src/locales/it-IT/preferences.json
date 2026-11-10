@@ -317,6 +317,10 @@
           "description": "Dopo aver copiato un elemento dalla cronologia, nascondi automaticamente la finestra.",
           "title": "Nascondi dopo la copia"
         },
+        "linkPreview": {
+          "description": "Per i link copiati scarica dal sito titolo, immagine e icona. Mai per elementi sensibili o indirizzi della rete locale.",
+          "title": "Anteprima dei link"
+        },
         "plainDefault": {
           "description": "Copiando elementi di testo, rimuovi la formattazione HTML/RTF e copia testo semplice.",
           "title": "Copia come testo semplice"

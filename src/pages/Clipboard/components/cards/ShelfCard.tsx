@@ -249,6 +249,44 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
     );
   }
 
+  const preview = item.linkPreview;
+  if (
+    item.subKind === "url" &&
+    preview &&
+    (preview.imagePath || preview.title)
+  ) {
+    const text = item.summary ?? "";
+
+    return (
+      <div className="flex size-full flex-col overflow-hidden">
+        {preview.imagePath && (
+          <AssetImage
+            className="h-28 w-full shrink-0 object-cover"
+            src={preview.imagePath}
+          />
+        )}
+        <div className="flex min-h-0 flex-1 flex-col gap-1 p-3">
+          {preview.title && (
+            <span className="line-clamp-2 font-semibold text-ant-text text-sm leading-snug">
+              <Highlight keyword={keyword} text={preview.title} />
+            </span>
+          )}
+          <span className="mt-auto flex min-w-0 items-center gap-1.5 text-ant-secondary text-xs">
+            {preview.iconPath && (
+              <AssetImage
+                className="size-3.5 shrink-0 rounded-0.5"
+                src={preview.iconPath}
+              />
+            )}
+            <span className="truncate">
+              {preview.siteName ?? linkHost(text)}
+            </span>
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   if (item.subKind === "url" || item.subKind === "email") {
     const text = item.summary ?? "";
 

@@ -1,0 +1,33 @@
+# Rich link previews in cards
+
+## Goal
+A copied link shows like in Paste: the site's image, the page title, the site icon and the domain.
+
+## Decisions (user, 2026-11-10)
+- On by default; can be turned off in Preferences. Never fetched for sensitive items, for local or
+  private addresses (localhost, 127.x, 10.x, 172.16–31.x, 192.168.x, link-local, `.local`), or for
+  apps already ignored (they are not captured at all).
+- The card shows image (og:image), title, favicon and domain.
+
+## Requirements
+- Fetch happens in Rust, in the background, after the link is captured; the card first shows today's
+  domain + URL and switches to the preview when it arrives. Links already in the history get their
+  preview the first time the card is shown.
+- Privacy and safety: http/https only, ports 80/443, at most 3 redirects (each re-checked), 5 s
+  timeout, at most 512 KB of HTML and 2 MB per image, no cookies, generic User-Agent, nothing sent
+  but the GET. Private/local addresses are refused after DNS resolution too (no DNS rebinding).
+- Images and icons are saved under the resources dir (the CSP blocks remote images); files are
+  checked by content (PNG / JPEG / GIF / WebP / ICO), not by what the site claims.
+- Title and description are plain text (no HTML), trimmed.
+- One preview per URL, shared by duplicates; a failed fetch is remembered and retried after 24 h.
+- Turning the setting off stops new fetches; existing previews stay until the item is deleted.
+  "Clear history" and the orphan sweep also remove preview files.
+- Texts in it-IT, en-US, zh-CN; works on macOS and Windows.
+
+## Acceptance Criteria
+- [ ] Copying a public link shows image + title + favicon within a few seconds.
+- [ ] `http://localhost:…`, `http://192.168.…`, a sensitive item: no request made (unit tests on
+      the address checks, log on the Mac).
+- [ ] Setting off → no new fetches.
+- [ ] Rust tests: URL/IP policy, HTML metadata parsing, image type sniffing, size limits.
+- [ ] Gates green; checked by hand on macOS.

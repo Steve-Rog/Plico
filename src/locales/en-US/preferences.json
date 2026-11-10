@@ -317,6 +317,10 @@
           "description": "After copying a history record, automatically hide the clipboard window.",
           "title": "Hide Window After Copy"
         },
+        "linkPreview": {
+          "description": "For copied links, fetch the title, image and icon from the site. Never for sensitive items or local network addresses.",
+          "title": "Link previews"
+        },
         "plainDefault": {
           "description": "When copying text records, strip HTML/RTF formatting and copy plain text by default.",
           "title": "Copy as Plain Text by Default"

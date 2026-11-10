@@ -317,6 +317,10 @@
           "description": "从历史复制记录后，自动隐藏剪贴板窗口。",
           "title": "复制后隐藏窗口"
         },
+        "linkPreview": {
+          "description": "为复制的链接从网站获取标题、图片和图标。敏感条目和本地网络地址除外。",
+          "title": "链接预览"
+        },
         "plainDefault": {
           "description": "复制文本记录时默认去除 HTML/RTF 等格式，只复制纯文本。",
           "title": "默认复制为纯文本"

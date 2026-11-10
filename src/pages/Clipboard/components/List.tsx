@@ -502,6 +502,11 @@ const List: FC = () => {
     message.success(t("shelf.dropAddedToPinboard", { name }));
   };
 
+  // A link preview arrived: reload the visible cards so the link card picks it up.
+  useTauriListen(TAURI_EVENT.LINK_PREVIEW_UPDATED, () => {
+    reloadCurrentRangeRef.current();
+  });
+
   useTauriListen<DragEndedPayload>(TAURI_EVENT.DRAG_OUT_ENDED, (event) => {
     void handleCardDropped(event.payload);
   });
