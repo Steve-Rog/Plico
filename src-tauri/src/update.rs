@@ -212,6 +212,10 @@ pub async fn check(app: &AppHandle, mode: CheckMode) -> Result<AppUpdateStatus> 
 }
 
 pub async fn download(app: &AppHandle, version: String) -> Result<UpdateMetadata> {
+    if !UPDATES_ENABLED {
+        return Err(AppError::Other(anyhow::anyhow!("updates are disabled")));
+    }
+
     let update = {
         let state = app.state::<UpdateState>();
         state.with_current(|current| {
@@ -246,6 +250,10 @@ pub async fn download(app: &AppHandle, version: String) -> Result<UpdateMetadata
 }
 
 pub fn install(app: &AppHandle, version: String) -> Result<()> {
+    if !UPDATES_ENABLED {
+        return Err(AppError::Other(anyhow::anyhow!("updates are disabled")));
+    }
+
     log::info!("installing downloaded update {version}");
     app.state::<UpdateState>().install_downloaded(&version)?;
     log::info!("update {version} installed, requesting app restart");

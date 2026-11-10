@@ -9,13 +9,17 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
+use anyhow::Context;
 use sqlx::SqlitePool;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::storage::ImageStore;
 use super::watcher::CLIPBOARD_UPDATED_EVENT;
 use crate::core::Result;
-use crate::db::items::{delete_item, find_item_by_content_hash, find_item_by_id, insert_item};
+use crate::db::items::{
+    delete_item, find_item_by_content_hash, find_item_by_id, insert_item, toggle_item_favorite,
+    toggle_item_pinned, update_item_note,
+};
 use crate::db::models::{ClipboardItem, ClipboardKind};
 use crate::db::DatabaseState;
 
@@ -127,25 +131,35 @@ pub async fn restore_last(app: &AppHandle, pool: &SqlitePool) -> Result<Option<S
         return Ok(None);
     };
 
+    let group_ids: Vec<String> = item
+        .group_ids
+        .as_deref()
+        .unwrap_or_default()
+        .split(',')
+        .filter(|id| !id.is_empty())
+        .map(str::to_owned)
+        .collect();
+
     let restored_id = match find_item_by_content_hash(pool, &item.content_hash).await? {
-        Some(existing) => existing.id,
+        Some(existing) => {
+            merge_into_existing(pool, &existing, &item, &group_ids).await?;
+            existing.id
+        }
         None => {
-            if let Err(err) = insert_item(pool, &item).await {
-                // Its pinboard or source app may have been deleted meanwhile (foreign keys).
-                log::warn!("restore deleted item with relations failed, retrying without: {err}");
-                item.group_id = None;
-                item.source_app_id = None;
-                insert_item(pool, &item).await?;
+            // The pinboard or source app may have been deleted meanwhile; drop dangling references.
+            if let Some(source_app_id) = &item.source_app_id {
+                if !app_exists(pool, source_app_id).await? {
+                    item.source_app_id = None;
+                }
             }
+            if let Some(legacy_group_id) = &item.group_id {
+                if !group_exists(pool, legacy_group_id).await? {
+                    item.group_id = None;
+                }
+            }
+
+            insert_item(pool, &item).await?;
             // Memberships were removed by the cascade on delete; bring back those still valid.
-            let group_ids: Vec<String> = item
-                .group_ids
-                .as_deref()
-                .unwrap_or_default()
-                .split(',')
-                .filter(|id| !id.is_empty())
-                .map(str::to_owned)
-                .collect();
             crate::db::groups::add_item_groups(pool, &item.id, &group_ids).await?;
             item.id
         }
@@ -159,6 +173,51 @@ pub async fn restore_last(app: &AppHandle, pool: &SqlitePool) -> Result<Option<S
     }
 
     Ok(Some(restored_id))
+}
+
+async fn app_exists(pool: &SqlitePool, id: &str) -> Result<bool> {
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM clipboard_apps WHERE id = ?)")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+            .context("failed to check source app")?;
+
+    Ok(exists)
+}
+
+async fn group_exists(pool: &SqlitePool, id: &str) -> Result<bool> {
+    let exists: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM clipboard_groups WHERE id = ?)")
+            .bind(id)
+            .fetch_one(pool)
+            .await
+            .context("failed to check pinboard")?;
+
+    Ok(exists)
+}
+
+/// The same content was copied again during the undo window: keep that copy and carry over what
+/// the deleted item had (pinboards, favorite, pin, note) so nothing is lost.
+async fn merge_into_existing(
+    pool: &SqlitePool,
+    existing: &ClipboardItem,
+    deleted: &ClipboardItem,
+    group_ids: &[String],
+) -> Result<()> {
+    crate::db::groups::add_item_groups(pool, &existing.id, group_ids).await?;
+
+    if deleted.is_favorite && !existing.is_favorite {
+        toggle_item_favorite(pool, &existing.id).await?;
+    }
+    if deleted.is_pinned && !existing.is_pinned {
+        toggle_item_pinned(pool, &existing.id).await?;
+    }
+    if existing.note.is_none() && deleted.note.is_some() {
+        update_item_note(pool, &existing.id, deleted.note.as_deref()).await?;
+    }
+
+    Ok(())
 }
 
 /// Commits a deletion: removes the image file unless another item now uses the same content.

@@ -18,6 +18,9 @@ import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
 
+/** Most pinboard dots shown in the card header; more would overflow the time line. */
+const MAX_PINBOARD_DOTS = 4;
+
 interface ShelfCardProps {
   item: ClipboardItem;
   isSelected?: boolean;
@@ -128,11 +131,13 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
             <span className="truncate opacity-75">
               {relativeTime(item.createdAt, i18n.language, t("shelf.justNow"))}
             </span>
-            {pinboards.map((pinboard) => {
+            {pinboards.slice(0, MAX_PINBOARD_DOTS).map((pinboard) => {
               return (
                 <span
+                  aria-label={pinboard.name}
                   className="size-2 shrink-0 rounded-full bg-ant-light-solid ring-1 ring-ant-light-solid"
                   key={pinboard.id}
+                  role="img"
                   style={
                     pinboard.color ? { background: pinboard.color } : void 0
                   }

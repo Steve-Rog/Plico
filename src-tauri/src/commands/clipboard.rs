@@ -1494,13 +1494,6 @@ pub async fn toggle_clipboard_item_group(
     group_id: String,
 ) -> Result<bool> {
     let pool = db.pool().await;
-    let exists = crate::db::groups::list_groups(&pool)
-        .await?
-        .iter()
-        .any(|group| group.id == group_id);
-    if !exists {
-        return Err(AppError::Clipboard("pinboard not found".to_owned()));
-    }
 
     crate::db::groups::toggle_item_group(&pool, &id, &group_id).await
 }

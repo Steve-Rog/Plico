@@ -1,7 +1,7 @@
 use anyhow::Context;
 use sqlx::SqlitePool;
 
-use crate::core::Result;
+use crate::core::{AppError, Result};
 use crate::db::models::ClipboardGroup;
 
 const LIST_GROUPS_SQL: &str =
@@ -110,20 +110,42 @@ pub async fn delete_group(pool: &SqlitePool, id: &str) -> Result<()> {
 
 /// Adds `item_id` to pinboard `group_id`, or removes it when already there (Paste-style
 /// multi-pinboard). Returns whether the item is a member afterwards.
+/// Runs in one transaction; fails when the item or the pinboard does not exist.
 pub async fn toggle_item_group(pool: &SqlitePool, item_id: &str, group_id: &str) -> Result<bool> {
+    let mut tx = pool.begin().await.context("failed to start group toggle")?;
+
     let removed =
         sqlx::query("DELETE FROM clipboard_item_groups WHERE item_id = ? AND group_id = ?")
             .bind(item_id)
             .bind(group_id)
-            .execute(pool)
+            .execute(&mut *tx)
             .await
             .context("failed to remove item from group")?
             .rows_affected();
     if removed > 0 {
+        tx.commit().await.context("failed to commit group toggle")?;
         return Ok(false);
     }
 
-    add_item_groups(pool, item_id, &[group_id.to_owned()]).await?;
+    let now = chrono::Utc::now();
+    let added = sqlx::query(
+        "INSERT INTO clipboard_item_groups (item_id, group_id, created_at, updated_at) \
+         SELECT i.id, g.id, ?, ? FROM clipboard_items i, clipboard_groups g \
+         WHERE i.id = ? AND g.id = ?",
+    )
+    .bind(now)
+    .bind(now)
+    .bind(item_id)
+    .bind(group_id)
+    .execute(&mut *tx)
+    .await
+    .context("failed to add item to group")?
+    .rows_affected();
+    if added == 0 {
+        return Err(AppError::Clipboard("item or pinboard not found".to_owned()));
+    }
+
+    tx.commit().await.context("failed to commit group toggle")?;
     Ok(true)
 }
 
@@ -327,6 +349,17 @@ mod tests {
         add_item_groups(&pool, "x", &["missing".to_owned()])
             .await
             .unwrap();
+        assert!(item_group_ids(&pool, "x").await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn toggle_fails_for_unknown_item_or_pinboard() {
+        let pool = memory_pool().await;
+        insert_group(&pool, &sample_group("work", 0)).await.unwrap();
+        find_or_insert_text_item(&pool, "x").await;
+
+        assert!(toggle_item_group(&pool, "missing", "work").await.is_err());
+        assert!(toggle_item_group(&pool, "x", "missing").await.is_err());
         assert!(item_group_ids(&pool, "x").await.unwrap().is_empty());
     }
 

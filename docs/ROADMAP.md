@@ -89,11 +89,11 @@ State: branch `main`, P1 batch 1 committed (see "Current position"). The release
 
 ### Review of P1 batch 1 (`104238e..7124d7e`, 2026-11-10)
 Gates green; Rust, React and security reviewers: no Blocker, verdict "approve with fixes". Fix before release:
-- ✅ fixed (uncommitted) **High** `clipboard/trash.rs`: quit inside the 10 s undo window left the image file orphaned. `finalize_pending` now runs on `RunEvent::Exit`. Still open: a crash or kill leaves the orphan; a startup sweep of unreferenced image files would cover it.
-- ✅ fixed (uncommitted) **Medium** `List.tsx` Ctrl+Z handler: now returns early inside input / textarea / contenteditable. Not checked: on Windows the keyboard hook may still consume Ctrl+Z before a focused text field sees it.
-- **Medium** `db/items.rs` `split_app_filters`: rebuilds the keyword with `join(" ")` (changes whitespace for the LIKE path) and only matches `app:` / `APP:`; pass the original input through when no token is found and match case-insensitively.
-- **Medium** `trash.rs` `restore_last`: if the same content was re-copied, the deleted item's pinboards, favorite, pinned and note are dropped; the fallback retry also masks non-FK errors.
-- **Medium** `db/groups.rs` `toggle_item_group`: not atomic, returns `true` for a missing item/group; legacy `clipboard_items.group_id` is no longer kept in step.
-- **Medium** `backup/mod.rs` `merge_item_groups`: memberships of items deduplicated by `content_hash` are skipped.
-- **Medium** updater leftovers: `/update` route, `download`/`install` not gated, dead endpoint in `tauri.conf.json`.
-- **Medium/Nit** `ShelfCard` dots have no `aria-label` and no cap; `Highlight` const placed between JSDoc and component; unused `updateClipboardItemGroup`.
+- ✅ fixed 6825078 **High** `clipboard/trash.rs`: quit inside the 10 s undo window left the image file orphaned. `finalize_pending` now runs on `RunEvent::Exit`. Still open: a crash or kill leaves the orphan; a startup sweep of unreferenced image files would cover it.
+- ✅ fixed 6825078 **Medium** `List.tsx` Ctrl+Z handler: now returns early inside input / textarea / contenteditable. Not checked: on Windows the keyboard hook may still consume Ctrl+Z before a focused text field sees it.
+- ✅ fixed (uncommitted) **Medium** `split_app_filters`: text without an `app:` token is passed through untouched; the prefix is case-insensitive (`App:`).
+- ✅ fixed (uncommitted) **Medium** `restore_last`: when the same content was re-copied, pinboards, favorite, pin and note are merged into that copy; dangling source app / pinboard references are cleared up front instead of retrying on any error.
+- ✅ fixed (uncommitted) **Medium** `toggle_item_group`: one transaction, errors for a missing item or pinboard (test added). Open: legacy `clipboard_items.group_id` is still not kept in step.
+- ✅ fixed (uncommitted) **Medium** `merge_item_groups`: memberships are matched by `content_hash`, so deduplicated items keep their pinboards; skipped rows are logged.
+- 🟡 partly fixed (uncommitted) updater leftovers: `download`/`install` are gated by `UPDATES_ENABLED`. Open: the `/update` route and the dead endpoint in `tauri.conf.json` (left alone: plugin config is needed to build).
+- ✅ fixed (uncommitted) **Nit** `ShelfCard` dots have `aria-label` and a cap of 4; `Highlight` const moved above its JSDoc and whitespace collapsed only when an `app:` token was removed; unused `updateClipboardItemGroup` removed.

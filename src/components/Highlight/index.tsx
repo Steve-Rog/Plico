@@ -16,6 +16,8 @@ interface HighlightProps {
   className?: string;
 }
 
+const APP_FILTER_TOKEN = /(^|\s)app:("[^"]*"|\S*)/gi;
+
 /**
  * 在 `text` 中把 `keyword` 命中的子串包成 `<mark>`，命中规则与后端 SQL
  * `LIKE '%kw%'` / FTS5 trigram 等价（大小写不敏感、按 Unicode 码元切分）。
@@ -23,16 +25,16 @@ interface HighlightProps {
  * 设计为纯展示组件：不读取任何 store，keyword 由调用方注入，便于在非剪贴板
  * 场景复用。空 keyword 走快路径直接返回原文，零分配。
  */
-const APP_FILTER_TOKEN = /(^|\s)app:("[^"]*"|\S*)/gi;
-
 const Highlight: FC<HighlightProps> = (props) => {
   const { text, keyword, className } = props;
 
-  // `app:name` / `app:"name"` are filters handled by Rust, not text to highlight.
-  const kw = (keyword ?? "")
-    .replace(APP_FILTER_TOKEN, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  // `app:name` / `app:"name"` are filters handled by Rust, not text to highlight. Whitespace is
+  // only collapsed when a token was removed, mirroring the Rust side (otherwise text is untouched).
+  const raw = keyword ?? "";
+  const withoutFilters = raw.replace(APP_FILTER_TOKEN, " ");
+  const kw = (
+    withoutFilters === raw ? raw : withoutFilters.replace(/\s+/g, " ")
+  ).trim();
 
   if (!kw) return <span className={className}>{text}</span>;
 

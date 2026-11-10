@@ -1127,10 +1127,13 @@ async fn merge_item_groups(
     .fetch_one(backup)
     .await
     .context("failed to inspect backup pinboard memberships")?;
+    // Items are matched by content hash: an item deduplicated against an existing one keeps the
+    // current DB's id, so the backup's own item id cannot be used to find it.
     let select = if has_table > 0 {
-        "SELECT item_id, group_id FROM clipboard_item_groups"
+        "SELECT i.content_hash, g.group_id FROM clipboard_item_groups g \
+         JOIN clipboard_items i ON i.id = g.item_id"
     } else {
-        "SELECT id, group_id FROM clipboard_items WHERE group_id IS NOT NULL"
+        "SELECT content_hash, group_id FROM clipboard_items WHERE group_id IS NOT NULL"
     };
     let rows: Vec<(String, String)> = sqlx::query_as(select)
         .fetch_all(backup)
@@ -1138,19 +1141,29 @@ async fn merge_item_groups(
         .context("failed to read backup pinboard memberships")?;
 
     let now = Utc::now();
-    for (item_id, group_id) in rows {
-        sqlx::query(
-            "INSERT OR IGNORE INTO clipboard_item_groups (item_id, group_id, created_at, updated_at) \n             SELECT ?, ?, ?, ? \n             WHERE EXISTS (SELECT 1 FROM clipboard_items WHERE id = ?) \n               AND EXISTS (SELECT 1 FROM clipboard_groups WHERE id = ?)",
+    let mut skipped = 0usize;
+    for (content_hash, group_id) in rows {
+        let inserted = sqlx::query(
+            "INSERT OR IGNORE INTO clipboard_item_groups (item_id, group_id, created_at, updated_at) \
+             SELECT i.id, g.id, ?, ? FROM clipboard_items i, clipboard_groups g \
+             WHERE i.content_hash = ? AND g.id = ?",
         )
-        .bind(&item_id)
-        .bind(&group_id)
         .bind(now)
         .bind(now)
-        .bind(&item_id)
+        .bind(&content_hash)
         .bind(&group_id)
         .execute(&mut **tx)
         .await
-        .context("failed to import pinboard membership")?;
+        .context("failed to import pinboard membership")?
+        .rows_affected();
+        if inserted == 0 {
+            skipped += 1;
+        }
+    }
+    if skipped > 0 {
+        log::info!(
+            "backup import: {skipped} pinboard memberships skipped (already set or unknown)"
+        );
     }
 
     Ok(())

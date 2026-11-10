@@ -446,10 +446,11 @@ fn split_app_filters(input: &str) -> (String, Vec<String>) {
             continue;
         }
 
-        match token
-            .strip_prefix("app:")
-            .or_else(|| token.strip_prefix("APP:"))
-        {
+        let app_value = token
+            .get(..4)
+            .filter(|prefix| prefix.eq_ignore_ascii_case("app:"))
+            .map(|_| &token[4..]);
+        match app_value {
             Some(app) => {
                 let app = app.trim_matches('"').trim();
                 if !app.is_empty() {
@@ -458,6 +459,11 @@ fn split_app_filters(input: &str) -> (String, Vec<String>) {
             }
             None => rest.push(token),
         }
+    }
+
+    if apps.is_empty() {
+        // No `app:` token: keep the text exactly as typed (whitespace matters for LIKE matching).
+        return (input.to_owned(), apps);
     }
 
     (rest.join(" "), apps)
@@ -873,7 +879,11 @@ mod tests {
         );
         assert_eq!(
             split_app_filters("  plain  text "),
-            ("plain text".to_owned(), vec![])
+            ("  plain  text ".to_owned(), vec![])
+        );
+        assert_eq!(
+            split_app_filters("App:Chrome x"),
+            ("x".to_owned(), vec!["Chrome".to_owned()])
         );
     }
 

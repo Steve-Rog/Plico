@@ -908,19 +908,6 @@ export const deleteClipboardGroup = async (id: string) => {
 };
 
 /**
- * 将单条剪贴板记录移动到指定自定义分组。
- */
-export const updateClipboardItemGroup = async (id: string, groupId: string) => {
-  await call<void>(
-    TAURI_COMMAND.UPDATE_CLIPBOARD_ITEM_GROUP,
-    "commands:labels.moveToGroup",
-    { groupId, id },
-  );
-
-  getMessageApi().success(i18n.t("commands:messages.itemMovedToGroup"));
-};
-
-/**
  * Adds the item to a pinboard or removes it (an item can be in several pinboards).
  * Returns whether the item is in the pinboard afterwards.
  */
