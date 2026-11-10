@@ -108,6 +108,8 @@ const List: FC = () => {
   const autoPaste = settings.clipboard.content.autoPaste;
   const middleClick = settings.clipboard.content.middleClick;
   const display = settings.clipboard.display;
+  // Paste-style shelf: horizontal card strip docked to the bottom of the screen.
+  const isShelf = settings.clipboard.window.position === "bottom";
   const sort = settings.clipboard.content.sort;
   const redactSecrets = settings.clipboard.sensitive.redactSecrets;
   const quickActions = settings.clipboard.content.itemActions;
@@ -701,11 +703,19 @@ const List: FC = () => {
       return;
     }
 
-    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    // In the shelf, Left/Right move between cards (mapped onto the list's Up/Down logic).
+    const navEvent =
+      isShelf && (event.key === "ArrowLeft" || event.key === "ArrowRight")
+        ? new KeyboardEvent("keydown", {
+            key: event.key === "ArrowLeft" ? "ArrowUp" : "ArrowDown",
+          })
+        : event;
+
+    if (navEvent.key !== "ArrowUp" && navEvent.key !== "ArrowDown") return;
 
     event.preventDefault();
 
-    const next = getNextKeyboardTarget(event);
+    const next = getNextKeyboardTarget(navEvent);
 
     if (!next) return;
 
@@ -821,13 +831,14 @@ const List: FC = () => {
     return (
       <Virtuoso
         atTopStateChange={handleAtTopStateChange}
-        components={{ TopItemList }}
+        components={isShelf ? SHELF_COMPONENTS : LIST_COMPONENTS}
         computeItemKey={computeItemKey}
+        horizontalDirection={isShelf}
         itemContent={renderItemContent}
         rangeChanged={handleRangeChanged}
         ref={virtuosoRef}
         scrollerRef={scrollerRef}
-        topItemCount={topItemCount}
+        topItemCount={isShelf ? 0 : topItemCount}
         totalCount={total}
       />
     );
@@ -1007,7 +1018,13 @@ const List: FC = () => {
     );
 
     return (
-      <div className={cn("px-3", { "pt-3": index !== 0 })}>
+      <div
+        className={
+          isShelf
+            ? cn("h-full w-64 py-1 pr-3", { "pl-3": index === 0 })
+            : cn("px-3", { "pt-3": index !== 0 })
+        }
+      >
         <ClipboardCard
           availableActions={availableActions}
           hintKey={hintKey}
@@ -1369,6 +1386,10 @@ const TopItemList: FC<TopItemListProps> = (props) => {
     </div>
   );
 };
+
+// Stable references: Virtuoso reads `components` on every render and must never get `undefined`.
+const LIST_COMPONENTS = { TopItemList };
+const SHELF_COMPONENTS = {};
 
 /**
  * 统计当前已加载页开头连续置顶条目数，供 Virtuoso sticky top items 使用。

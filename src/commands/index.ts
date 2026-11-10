@@ -1478,3 +1478,17 @@ export const hideContextMenus = async () => {
     log.error("hide context menus failed", toAppError(error));
   }
 };
+
+/**
+ * Type-to-search (Windows shelf): tells the keyboard hook whether the search query is
+ * non-empty, so Space types a space instead of opening the preview.
+ */
+export const setClipboardSearchTyping = (active: boolean) => {
+  return call<void>(
+    TAURI_COMMAND.SET_CLIPBOARD_SEARCH_TYPING,
+    "commands:labels.setClipboardSearchTyping",
+    {
+      active,
+    },
+  );
+};

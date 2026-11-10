@@ -593,6 +593,7 @@
         "position": {
           "description": "选择每次打开剪贴板窗口时的位置。",
           "options": {
+            "bottom": "底部横条",
             "center": "屏幕中间",
             "followCursor": "跟随光标",
             "remember": "记住位置"

@@ -26,6 +26,7 @@ import { TAURI_EVENT } from "@/constants/events";
 import { useKeyboardEvent } from "@/hooks/useKeyboardEvent";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardViewState } from "@/stores/clipboardView";
+import { settingsState } from "@/stores/settings";
 import type {
   ClipboardCategory,
   ClipboardGroupIcon as ClipboardGroupIconValue,
@@ -109,6 +110,9 @@ const GROUP_SEPARATOR_MARGIN = 4;
 const Group: FC = () => {
   const { t } = useTranslation(["clipboard", "common"]);
   const { category, groupId, range } = useSnapshot(clipboardViewState);
+  // In the bottom shelf Left/Right navigate cards, so they must not switch categories.
+  const isShelf =
+    useSnapshot(settingsState).clipboard.window.position === "bottom";
 
   const [customGroups, setCustomGroups] = useState<ClipboardGroupRecord[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -269,6 +273,7 @@ const Group: FC = () => {
     }
 
     if (
+      !isShelf &&
       (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
       !shouldUseNativeHorizontalNavigation(event)
     ) {

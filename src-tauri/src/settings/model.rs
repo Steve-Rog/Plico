@@ -579,7 +579,7 @@ pub struct Window {
 impl Default for Window {
     fn default() -> Self {
         Self {
-            position: WindowPosition::FollowCursor,
+            position: WindowPosition::Bottom,
             scroll_to_top_on_open: true,
             select_range_on_open: WindowOpenRangeSelection::Preserve,
             select_category_on_open: WindowOpenCategorySelection::Preserve,
@@ -614,9 +614,11 @@ pub enum WindowOpenCategorySelection {
 #[serde(rename_all = "camelCase")]
 pub enum WindowPosition {
     Remember,
-    #[default]
     FollowCursor,
     Center,
+    /// Paste-style shelf: full width of the cursor monitor work area, docked to the bottom edge.
+    #[default]
+    Bottom,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]

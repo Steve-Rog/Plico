@@ -132,3 +132,13 @@ pub async fn close_clipboard_preview(app: AppHandle) -> Result<()> {
 pub async fn get_clipboard_preview_state() -> Result<Option<ClipboardPreviewState>> {
     window::preview::get_clipboard_preview_state()
 }
+
+/// Type-to-search: the frontend reports whether the search query is non-empty, so the
+/// Windows keyboard hook can turn Space into a typed space instead of the preview key.
+#[tauri::command]
+pub async fn set_clipboard_search_typing(active: bool) {
+    #[cfg(target_os = "windows")]
+    crate::keyboard::set_search_typing(active);
+    #[cfg(not(target_os = "windows"))]
+    let _ = active;
+}

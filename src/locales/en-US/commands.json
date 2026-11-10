@@ -67,6 +67,7 @@
     "saveOnboarding": "Save onboarding progress",
     "saveSettings": "Save settings",
     "setAutostart": "Set launch at login",
+    "setClipboardSearchTyping": "Update search typing state",
     "setClipboardWindowAutoHideSuspended": "Keep window visible",
     "setClipboardWindowPinned": "Pin window",
     "setRunAsAdmin": "Set administrator launch",

@@ -430,6 +430,7 @@ export const preferenceTabs: PreferenceTab[] = [
           {
             control: {
               options: [
+                { value: "bottom" },
                 { value: "followCursor" },
                 { value: "center" },
                 { value: "remember" },

@@ -593,6 +593,7 @@
         "position": {
           "description": "Choose where the clipboard window opens each time.",
           "options": {
+            "bottom": "Bottom Shelf",
             "center": "Center of Screen",
             "followCursor": "Follow Cursor",
             "remember": "Remember Position"

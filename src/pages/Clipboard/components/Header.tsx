@@ -1,11 +1,12 @@
 import { useDebounceFn } from "ahooks";
 import type { MenuProps } from "antd";
 import type { ChangeEvent, FC } from "react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnapshot } from "valtio";
 import {
   clearClipboardItems,
+  setClipboardSearchTyping,
   setClipboardWindowPinned,
   showWindow,
 } from "@/commands";
@@ -21,8 +22,15 @@ import { WINDOW_LABEL } from "@/constants/windows";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
+import { isWinClipboardWindow } from "@/utils/is";
 import { formatShortcutDisplay } from "@/utils/shortcut";
 import SearchInput from "./SearchInput";
+
+interface NavTypingPayload {
+  type: "keydown" | "keyup";
+  key: string;
+  text?: string;
+}
 
 interface WindowVisibilityPayload {
   label: string;
@@ -44,6 +52,9 @@ const Header: FC = () => {
   const [searchBlurToken, setSearchBlurToken] = useState(0);
   const [searchClearToken, setSearchClearToken] = useState(0);
   const [searchFocusToken, setSearchFocusToken] = useState(0);
+  // Query typed through the keyboard hook while the window stays non-focusable.
+  const [typedQuery, setTypedQuery] = useState("");
+  const typedQueryRef = useRef("");
 
   /**
    * 统一处理偏好设置入口（按钮点击/快捷键）。
@@ -102,6 +113,9 @@ const Header: FC = () => {
   const clearSearch = () => {
     cancelKeywordChange();
     clipboardViewState.keyword = "";
+    typedQueryRef.current = "";
+    setTypedQuery("");
+    void setClipboardSearchTyping(false);
 
     setSearchClearToken((current) => {
       return current + 1;
@@ -163,6 +177,50 @@ const Header: FC = () => {
     handleWindowVisibility,
   );
 
+  /**
+   * Paste-style type-to-search on Windows: the clipboard window is not focusable, so the
+   * keyboard hook forwards printable characters (and Backspace) as nav events. They edit the
+   * query here without ever moving focus away from the app that will receive the paste.
+   */
+  const applyTypedQuery = (next: string) => {
+    typedQueryRef.current = next;
+    setTypedQuery(next);
+    cancelKeywordChange();
+    clipboardViewState.keyword = next.trim();
+    void setClipboardSearchTyping(next.length > 0);
+  };
+
+  useTauriListen<NavTypingPayload>(TAURI_EVENT.KEYBOARD_NAV, (event) => {
+    if (!isWinClipboardWindow()) return;
+
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLInputElement ||
+      active instanceof HTMLTextAreaElement
+    )
+      return;
+
+    const { type, key, text } = event.payload;
+    if (type !== "keydown") return;
+
+    if (text) {
+      applyTypedQuery(typedQueryRef.current + text);
+
+      return;
+    }
+
+    if (key === "Backspace" && typedQueryRef.current.length > 0) {
+      applyTypedQuery(Array.from(typedQueryRef.current).slice(0, -1).join(""));
+    }
+  });
+
+  const handleSearchChange = (event: ChangeEvent<HTMLInputElement>) => {
+    typedQueryRef.current = event.target.value;
+    setTypedQuery(event.target.value);
+    void setClipboardSearchTyping(event.target.value.length > 0);
+    handleKeywordChange(event);
+  };
+
   const moreMenuItems: DropdownMenuItems = [
     {
       extra: PREFERENCE_SHORTCUT,
@@ -192,9 +250,10 @@ const Header: FC = () => {
           className="w-40"
           clearToken={searchClearToken}
           focusToken={searchFocusToken}
-          onChange={handleKeywordChange}
+          onChange={handleSearchChange}
           placeholder={t("header.searchPlaceholder")}
           size="small"
+          typedValue={typedQuery}
         />
 
         <Tooltip title={t(pinned ? "header.unpin" : "header.pin")}>

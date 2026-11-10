@@ -8,6 +8,11 @@ interface SearchInputProps extends Omit<InputProps, "prefix"> {
   blurToken?: number;
   clearToken?: number;
   focusToken?: number;
+  /**
+   * Text typed while the window is not focusable (Windows shelf type-to-search).
+   * Mirrored into the uncontrolled input so the user sees what they type.
+   */
+  typedValue?: string;
 }
 
 /**
@@ -20,6 +25,7 @@ const SearchInput: FC<SearchInputProps> = (props) => {
     blurToken = 0,
     clearToken = 0,
     focusToken = 0,
+    typedValue,
     onChange,
     onCompositionStart,
     onCompositionEnd,
@@ -38,6 +44,13 @@ const SearchInput: FC<SearchInputProps> = (props) => {
     await prepareClipboardWindowEditableFocus();
     inputRef.current?.focus({ cursor: "all" });
   }, []);
+
+  useEffect(() => {
+    if (typedValue === void 0) return;
+
+    const input = inputRef.current?.input;
+    if (input && input.value !== typedValue) input.value = typedValue;
+  }, [typedValue]);
 
   useEffect(() => {
     if (blurToken <= 0) return;

@@ -8,15 +8,73 @@ use tauri::{AppHandle, Emitter};
 use winapi::shared::minwindef::{LPARAM, LRESULT, UINT, WPARAM};
 use winapi::um::processthreadsapi::GetCurrentThreadId;
 use winapi::um::winuser::{
-    CallNextHookEx, GetAsyncKeyState, GetMessageW, PostThreadMessageW, SetWindowsHookExW,
-    UnhookWindowsHookEx, KBDLLHOOKSTRUCT, MSG, VK_BACK, VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE,
-    VK_LCONTROL, VK_LEFT, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
-    WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    CallNextHookEx, GetAsyncKeyState, GetForegroundWindow, GetKeyState, GetKeyboardLayout,
+    GetMessageW, GetWindowThreadProcessId, PostThreadMessageW, SetWindowsHookExW, ToUnicodeEx,
+    UnhookWindowsHookEx, KBDLLHOOKSTRUCT, MSG, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN,
+    VK_ESCAPE, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RETURN, VK_RIGHT,
+    VK_RMENU, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP,
+    WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
 use super::NAV_EVENT;
 
 static NAV_ENABLED: AtomicBool = AtomicBool::new(false);
+/// Set by the frontend while the search query is non-empty: Space then types a space
+/// instead of opening the preview (Paste-style type-to-search).
+static SEARCH_TYPING: AtomicBool = AtomicBool::new(false);
+
+pub fn set_search_typing(active: bool) {
+    SEARCH_TYPING.store(active, Ordering::Relaxed);
+}
+
+fn key_down(vk: i32) -> bool {
+    unsafe { (GetAsyncKeyState(vk) as u16) & 0x8000 != 0 }
+}
+
+/// Translates a key press into the text it would type in the foreground app, using that
+/// app's keyboard layout. Returns `None` for non-printable keys and dead keys.
+///
+/// The window is `focusable=false`, so the WebView never sees these keys; forwarding them
+/// lets the user type to search without the shelf ever taking focus from the paste target.
+unsafe fn typed_text(vk: u32, scan_code: u32) -> Option<String> {
+    let fg = GetForegroundWindow();
+    let thread = GetWindowThreadProcessId(fg, null_mut());
+    let layout = GetKeyboardLayout(thread);
+
+    let mut state = [0u8; 256];
+    if key_down(VK_SHIFT) {
+        state[VK_SHIFT as usize] = 0x80;
+    }
+    if (GetKeyState(VK_CAPITAL) & 1) != 0 {
+        state[VK_CAPITAL as usize] = 0x01;
+    }
+    // AltGr arrives as RAlt (+ a synthetic LCtrl); ToUnicodeEx expects Ctrl+Alt set.
+    if key_down(VK_RMENU) {
+        state[VK_CONTROL as usize] = 0x80;
+        state[VK_MENU as usize] = 0x80;
+    }
+
+    let mut buf = [0u16; 8];
+    // Flag 0x4: do not change the kernel keyboard state (Windows 10 1607+), so dead-key
+    // sequences typed afterwards in the foreground app are not corrupted.
+    let n = ToUnicodeEx(
+        vk,
+        scan_code,
+        state.as_ptr(),
+        buf.as_mut_ptr(),
+        buf.len() as i32,
+        0x4,
+        layout,
+    );
+    if n <= 0 {
+        return None;
+    }
+    let text = String::from_utf16_lossy(&buf[..n as usize]);
+    if text.chars().any(|c| c.is_control()) {
+        return None;
+    }
+    Some(text)
+}
 static HOOK_THREAD_ID: Mutex<Option<u32>> = Mutex::new(None);
 static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
 
@@ -128,6 +186,14 @@ pub fn disable_navigation_keys() {
     }
 }
 
+fn emit_nav(payload: serde_json::Value) {
+    if let Some(app) = APP_HANDLE.get() {
+        if let Err(err) = app.emit(NAV_EVENT, payload) {
+            log::warn!("emit nav event failed: {err:?}");
+        }
+    }
+}
+
 unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code < 0 || !NAV_ENABLED.load(Ordering::Relaxed) {
         return CallNextHookEx(null_mut(), code, wparam, lparam);
@@ -173,6 +239,39 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
     };
 
     if msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN {
+        // ── Type-to-search ────────────────────────────────────────────────
+        // Plain Backspace edits the search query instead of reaching the app behind.
+        if vk as i32 == VK_BACK && !ctrl_down {
+            emit_nav(json!({ "type": "keydown", "key": "Backspace" }));
+            consumed_keys()
+                .lock()
+                .expect("consumed keys poisoned")
+                .insert(vk);
+            return 1;
+        }
+
+        let alt_gr = key_down(VK_RMENU);
+        let plain_alt = key_down(VK_LMENU);
+        let win = key_down(VK_LWIN) || key_down(VK_RWIN);
+        let typing_space = vk as i32 == VK_SPACE && SEARCH_TYPING.load(Ordering::Relaxed);
+        let printable_candidate = (!ctrl_down || alt_gr)
+            && !plain_alt
+            && !win
+            && nav_key.is_none()
+            && (preview_key.is_none() || typing_space);
+        if printable_candidate {
+            if let Some(text) = typed_text(vk, kbd.scanCode) {
+                // `key` stays neutral so existing handlers (Space = preview, digits, …) ignore
+                // it; the search box reads `text`.
+                emit_nav(json!({ "type": "keydown", "key": "Unidentified", "text": text }));
+                consumed_keys()
+                    .lock()
+                    .expect("consumed keys poisoned")
+                    .insert(vk);
+                return 1;
+            }
+        }
+
         if let Some(shortcut_key) = shortcut_key {
             if let Some(app) = APP_HANDLE.get() {
                 if let Err(err) = app.emit(

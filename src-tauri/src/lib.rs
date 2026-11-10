@@ -152,6 +152,7 @@ pub fn run() {
             commands::import_legacy_data,
             commands::show_taskbar_icon,
             commands::position_window,
+            commands::set_clipboard_search_typing,
             commands::set_clipboard_window_pinned,
             commands::set_clipboard_window_auto_hide_suspended,
             commands::set_clipboard_window_editing,
