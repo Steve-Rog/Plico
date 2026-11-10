@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/database-and-storage.md", "reason": "data dir, storage.json manifest and custom data dir rules the migration must respect"}
+{"file": ".trellis/spec/backend/settings-window-platform.md", "reason": "setup order, autostart, admin launch and platform split touched by identifier change"}
+{"file": ".trellis/spec/backend/architecture.md", "reason": "module boundaries for the new core/legacy_migration module"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "i18n and asset conventions for renamed texts and logos"}

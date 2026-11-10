@@ -24,7 +24,7 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 | # | Milestone | Status | Done | Left |
 |---|---|---|---|---|
 | M0 | Baseline | 🔄 | fork, Windows release build, RAM/CPU/latency measurements (AUDIT §9) | compatibility matrix: Chrome, Edge, VS Code, Office, Terminal, WPS (Shift+Insert vs Ctrl+V) |
-| M1 | Fork cleanup | 🔄 | it-IT frontend + Rust, default language; CSP set and `asset:` scope limited to the resources dir (checked on the release build: thumbnails and app icons load) | updater off (P1, in progress); rebranding (name, icon, identifier ⛔); key Chinese comments |
+| M1 | Fork cleanup | 🔄 | it-IT frontend + Rust, default language; CSP set and `asset:` scope limited to the resources dir (checked on the release build: thumbnails and app icons load) | rebranding to Plico done on macOS (name, icons, identifier `app.plico`, data migration); Windows build and checks pending; key Chinese comments; backup error texts are Chinese-only |
 | M2 | Backend | 🔄 | password-manager markers (Windows + macOS); pinboard colors (migration 0002) | N:N item ↔ pinboard table (P1, in progress); app filter (P1, in progress); undo delete buffer (P1, in progress); date filter (P2); `(is_pinned, updated_at)` index; read pool separate from write pool; image processing off the watcher thread |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, slide-up; tested 1920×1200 + 3440×1440 | verify acrylic stays blurred while inactive; mixed-DPI multi-monitor (moved to M6) |
 | M4 | Paste-style UI | ✅ | done natively on EcoPaste instead of porting the OpenPaste renderer: horizontal cards, app-color headers, pinboard tabs, type-to-search, Space preview | light-theme colors; type filter chips; IME / dead keys in type-to-search (all P1) |
@@ -35,7 +35,7 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 ## Next
 
 1. Close P1 rows still open in PARITY: check Ctrl/Shift+click of multi-select by hand, IME / dead keys, type filter chips, drag onto tab, light theme. (M4/M5)
-2. M1: rebranding once the name is decided. (M1)
+2. M1: check the Plico rebrand on Windows (see handover). (M1)
 3. M0 compatibility matrix + start M6 load tests (10k items, images). (M0/M6)
 4. M7 prep: installer config and release workflow, ready for when signing and CI are available.
 
@@ -46,7 +46,7 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 | Code-signing certificate (OV/EV or Azure Trusted Signing) | Defender false positives on unsigned builds (upstream #1380) | M7 signed installer |
 | A macOS CI runner (a Mac is now available) | macOS build checked by hand on 2026-11-10; CI still needed for releases | M7 macOS |
 | Re-enable GitHub Actions on `Steve-Rog/ClipboardSuper` (currently disabled) + secrets | CI gates and release builds | M6/M7 automation |
-| Final product name, icon, bundle identifier | rebranding; changing `com.ayangweb.eco-paste` moves the data dir → needs a migration | M1 rebranding |
+| Look at Plico on Windows and on the Mac (icons, tray, texts) | the agent could not see the running app | M1 done |
 | Updater decision: off for good, or own endpoint + signing key | upstream endpoint is an expired domain | M1, M7 |
 | Opt-in policy for network features (link previews, sync) | privacy | P2 items |
 
@@ -57,6 +57,15 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 - WebView2 memory: ~190 MB private at idle; fewer preloaded webviews / light mode in M6.
 - Upstream drift: large diffs in files EcoPaste changes often make merges costly.
 - Unsigned builds flagged by Defender until M7.
+
+## Plico rebrand (2026-11-10, Trellis task `11-10-plico-rebrand`)
+
+- Name Plico everywhere the user sees it; `Plico.app` / `Plico.exe` (`mainBinaryName`); identifier `app.plico`; icons, tray and in-app logos from `branding/plico/` (`pnpm build:icon` copies the kit's `.ico`/`.icns`).
+- First launch copies the EcoPaste data (`com.ayangweb.eco-paste/<env>`) into `app.plico/<env>` (`core/legacy_migration.rs`): staging folder + rename, DB through `VACUUM INTO`, old folder never written (checked on this Mac: file hashes identical, 4/4 items). It also removes the old "EcoPaste" login item and, on Windows, the `EcoPasteAdmin` task. On failure: error dialog, quit, retry next launch.
+- Backups: export `.plicobak`, import `.plicobak` and `.ecopastebak` (same format).
+- Not checked: the running app by eye (access to Plico was not granted to the agent), Windows entirely.
+- **On Windows:** build, then check: installer and exe named Plico; history, pinboards, settings and images present after first launch; `%LOCALAPPDATA%\com.ayangweb.eco-paste` unchanged; Task Manager → Startup has no "EcoPaste"; `schtasks /Query /TN EcoPasteAdmin` finds nothing; tray icon readable on dark and light taskbar (only the white glyph is wired, light taskbar may need the black one); uninstall the old EcoPaste.
+- macOS: Plico needs the accessibility permission again (new identifier).
 
 ## macOS build (2026-11-10, evening, on a Mac)
 

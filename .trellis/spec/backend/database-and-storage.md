@@ -87,7 +87,15 @@ Examples:
   subdirectories.
 - Dev and release data are separated by `dev/` and `prod/`.
 - A bootstrap `storage.json` can point at a custom data root with an
-  `.ecopaste-storage.json` identity file.
+  `.ecopaste-storage.json` identity file. The identity filename and the legacy
+  container name `EcoPasteData` are published data: keep accepting them (new
+  custom roots are created under `PlicoData`).
+- The bundle identifier (`app.plico`, `core::APP_IDENTIFIER`, checked against the
+  Tauri configs by a test) decides `app_local_data_dir`. Changing it moves every
+  user's data; it needs a migration like `core::legacy_migration`, which copies
+  `com.ayangweb.eco-paste/<env>` once, before setup resolves any path: staging
+  folder + rename, database through `VACUUM INTO` (opened `immutable` when no WAL
+  exists so the old folder gets no new files), old folder never written.
 
 Do not resolve `app_local_data_dir` independently in feature modules. Leaf file
 names remain owned by the modules that write them, such as `settings.json`,
