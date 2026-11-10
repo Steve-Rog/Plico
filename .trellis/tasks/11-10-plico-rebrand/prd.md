@@ -57,11 +57,11 @@ user's existing history, settings and images after the switch. Nothing visible s
 
 ## Acceptance Criteria
 
-- [ ] No user-visible "EcoPaste" in the running app on macOS (shelf, tray, menus, onboarding,
+- [x] No user-visible "EcoPaste" in the running app on macOS (shelf, tray, menus, onboarding,
       preferences, dialogs, About, notifications) — checked by searching the locale files and Rust i18n,
       and by looking at each screen.
 - [ ] Windows build produces `Plico.exe` and an installer named Plico; macOS build produces `Plico.app`.
-- [ ] App, tray and in-app icons are the Plico ones on macOS (and on Windows when built there).
+- [x] App, tray and in-app icons are the Plico ones on macOS (checked by the user 2026-11-10). Windows: pending.
 - [x] With an existing EcoPaste data folder and no Plico folder, first launch shows the same history,
       favorites, pinboards, settings and images; the old folder's files are byte-identical afterwards.
 - [x] Second launch does not copy again; deleting Plico's folder and relaunching copies again.

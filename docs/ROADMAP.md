@@ -63,7 +63,7 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 - Name Plico everywhere the user sees it; `Plico.app` / `Plico.exe` (`mainBinaryName`); identifier `app.plico`; icons, tray and in-app logos from `branding/plico/` (`pnpm build:icon` copies the kit's `.ico`/`.icns`).
 - First launch copies the EcoPaste data (`com.ayangweb.eco-paste/<env>`) into `app.plico/<env>` (`core/legacy_migration.rs`): staging folder + rename, DB through `VACUUM INTO`, old folder never written (checked on this Mac: file hashes identical, 4/4 items). It also removes the old "EcoPaste" login item and, on Windows, the `EcoPasteAdmin` task. On failure: error dialog, quit, retry next launch.
 - Backups: export `.plicobak`, import `.plicobak` and `.ecopastebak` (same format).
-- Not checked: the running app by eye (access to Plico was not granted to the agent), Windows entirely.
+- Checked by the user on macOS: icons and texts look right. Not checked: Windows entirely; a real `.ecopastebak` import.
 - **On Windows:** build, then check: installer and exe named Plico; history, pinboards, settings and images present after first launch; `%LOCALAPPDATA%\com.ayangweb.eco-paste` unchanged; Task Manager → Startup has no "EcoPaste"; `schtasks /Query /TN EcoPasteAdmin` finds nothing; tray icon readable on dark and light taskbar (only the white glyph is wired, light taskbar may need the black one); uninstall the old EcoPaste.
 - macOS: Plico needs the accessibility permission again (new identifier).
 
