@@ -22,7 +22,7 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 | # | Milestone | Status | Done | Left |
 |---|---|---|---|---|
 | M0 | Baseline | 🔄 | fork, Windows release build, RAM/CPU/latency measurements (AUDIT §9) | compatibility matrix: Chrome, Edge, VS Code, Office, Terminal, WPS (Shift+Insert vs Ctrl+V) |
-| M1 | Fork cleanup | 🔄 | it-IT frontend + Rust, default language | updater off (P1, in progress); rebranding (name, icon, identifier ⛔); CSP (`csp: null` today) and `assetProtocol` scope; key Chinese comments |
+| M1 | Fork cleanup | 🔄 | it-IT frontend + Rust, default language; CSP set and `asset:` scope limited to the resources dir (checked on the release build: thumbnails and app icons load) | updater off (P1, in progress); rebranding (name, icon, identifier ⛔); key Chinese comments |
 | M2 | Backend | 🔄 | password-manager markers (Windows + macOS); pinboard colors (migration 0002) | N:N item ↔ pinboard table (P1, in progress); app filter (P1, in progress); undo delete buffer (P1, in progress); date filter (P2); `(is_pinned, updated_at)` index; read pool separate from write pool; image processing off the watcher thread |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, slide-up; tested 1920×1200 + 3440×1440 | verify acrylic stays blurred while inactive; mixed-DPI multi-monitor (moved to M6) |
 | M4 | Paste-style UI | ✅ | done natively on EcoPaste instead of porting the OpenPaste renderer: horizontal cards, app-color headers, pinboard tabs, type-to-search, Space preview | light-theme colors; type filter chips; IME / dead keys in type-to-search (all P1) |
@@ -33,7 +33,7 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 ## Next (after the P1 batch lands)
 
 1. Close P1 rows still open in PARITY: multi-select + paste several, IME / dead keys, type filter chips, drag onto tab, light theme. (M4/M5)
-2. M1 hardening: CSP + `assetProtocol` scope (`cs-security`), then rebranding once the name is decided. (M1)
+2. M1: rebranding once the name is decided. (M1)
 3. M0 compatibility matrix + start M6 load tests (10k items, images). (M0/M6)
 4. M7 prep: installer config and release workflow, ready for when signing and CI are available.
 
@@ -97,3 +97,5 @@ Gates green; Rust, React and security reviewers: no Blocker, verdict "approve wi
 - ✅ fixed (uncommitted) **Medium** `merge_item_groups`: memberships are matched by `content_hash`, so deduplicated items keep their pinboards; skipped rows are logged.
 - 🟡 partly fixed (uncommitted) updater leftovers: `download`/`install` are gated by `UPDATES_ENABLED`. Open: the `/update` route and the dead endpoint in `tauri.conf.json` (left alone: plugin config is needed to build).
 - ✅ fixed (uncommitted) **Nit** `ShelfCard` dots have `aria-label` and a cap of 4; `Highlight` const moved above its JSDoc and whitespace collapsed only when an `app:` token was removed; unused `updateClipboardItemGroup` removed.
+
+- ℹ️ Dead keys (e.g. US-International layout): the hook returns nothing for a dead key, so it reaches the app behind the shelf and the next key is not composed. The Italian layout has no dead keys, so this only matters for other layouts. Not fixed (needs a layout to test on).

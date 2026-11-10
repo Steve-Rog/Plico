@@ -189,7 +189,9 @@ pub fn set_app_data_dir(app: &AppHandle, data_dir: PathBuf) -> Result<()> {
     write_storage_manifest(
         &storage_manifest_path(&bootstrap),
         &storage_manifest(data_dir),
-    )
+    )?;
+
+    allow_asset_scope(app)
 }
 
 /// 写入真实数据根 identity manifest，供迁移目标目录校验。
@@ -244,6 +246,18 @@ pub fn db_dir(app: &AppHandle) -> Result<PathBuf> {
 /// `<app_data_dir>/resources`：图片、应用图标等资源文件的公共父目录。
 pub fn resources_dir(app: &AppHandle) -> Result<PathBuf> {
     Ok(app_data_dir(app)?.join(RESOURCES_DIR))
+}
+
+/// Lets the `asset:` protocol serve files from the resources directory only (images, app and file
+/// icons). The static scope in `tauri.conf.json` is empty because the data directory is
+/// user-chosen; call again after the data directory changes.
+pub fn allow_asset_scope(app: &AppHandle) -> Result<()> {
+    let resources = resources_dir(app)?;
+    app.asset_protocol_scope()
+        .allow_directory(&resources, true)
+        .with_context(|| format!("failed to allow asset scope for {resources:?}"))?;
+
+    Ok(())
 }
 
 /// `<app_data_dir>/config`：用户偏好配置目录。
