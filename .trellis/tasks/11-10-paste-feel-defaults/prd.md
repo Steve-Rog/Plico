@@ -13,4 +13,5 @@
 
 ## Acceptance Criteria
 - [x] Defaults changed; test that saved values survive; gates green.
-- [ ] Sound approved by the user; ⌥V checked on a fresh settings file.
+- [x] Sound heard by the user on macOS (2026-11-10; it was inaudible only because the AirPods were not connected to the Mac).
+- [ ] ⌥V checked on a fresh settings file.
