@@ -1,3 +1,4 @@
+/* @unocss-include */
 import type { ClipboardKind, ClipboardTypeFilter } from "@/types/clipboard";
 
 export interface TypeFilterOption {
