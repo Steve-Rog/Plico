@@ -89,8 +89,8 @@ State: branch `main`, P1 batch 1 committed (see "Current position"). The release
 
 ### Review of P1 batch 1 (`104238e..7124d7e`, 2026-11-10)
 Gates green; Rust, React and security reviewers: no Blocker, verdict "approve with fixes". Fix before release:
-- **High** `clipboard/trash.rs`: quit or crash inside the 10 s undo window leaves the image file orphaned (row already deleted). Drain the buffer on `ExitRequested`/`Exit` and/or sweep orphan images at startup; the module comment promises this but nothing does it.
-- **Medium** `List.tsx` Ctrl+Z handler: no guard for input / textarea / contenteditable, so it hijacks native text undo and can restore a deleted secret.
+- ✅ fixed (uncommitted) **High** `clipboard/trash.rs`: quit inside the 10 s undo window left the image file orphaned. `finalize_pending` now runs on `RunEvent::Exit`. Still open: a crash or kill leaves the orphan; a startup sweep of unreferenced image files would cover it.
+- ✅ fixed (uncommitted) **Medium** `List.tsx` Ctrl+Z handler: now returns early inside input / textarea / contenteditable. Not checked: on Windows the keyboard hook may still consume Ctrl+Z before a focused text field sees it.
 - **Medium** `db/items.rs` `split_app_filters`: rebuilds the keyword with `join(" ")` (changes whitespace for the LIKE path) and only matches `app:` / `APP:`; pass the original input through when no token is found and match case-insensitively.
 - **Medium** `trash.rs` `restore_last`: if the same content was re-copied, the deleted item's pinboards, favorite, pinned and note are dropped; the fallback retry also masks non-FK errors.
 - **Medium** `db/groups.rs` `toggle_item_group`: not atomic, returns `true` for a missing item/group; legacy `clipboard_items.group_id` is no longer kept in step.

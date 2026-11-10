@@ -333,6 +333,11 @@ pub fn run() {
             if let tauri::RunEvent::ExitRequested { .. } = event {
                 window::save_all_window_states(app_handle);
             }
+
+            // Uscita effettiva: conferma le cancellazioni ancora nella finestra di undo (file immagine).
+            if let tauri::RunEvent::Exit = event {
+                tauri::async_runtime::block_on(clipboard::finalize_pending(app_handle));
+            }
         });
 }
 

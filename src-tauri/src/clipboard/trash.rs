@@ -2,7 +2,8 @@
 //!
 //! A deleted row is kept in memory for [`UNDO_WINDOW`]; its image file (if any) is only removed
 //! from disk when the window expires, so a restore brings back the full item. The buffer is
-//! intentionally in-memory: quitting the app commits pending deletions.
+//! intentionally in-memory: on a normal exit [`finalize_pending`] commits pending deletions. After a
+//! crash or kill inside the window, the image file of a deleted item stays on disk as an orphan.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -61,6 +62,11 @@ impl DeletedItems {
         Some(entries.remove(index).item)
     }
 
+    /// Empties the buffer and returns every pending item (shutdown path).
+    pub fn drain(&self) -> Vec<ClipboardItem> {
+        self.lock().drain(..).map(|entry| entry.item).collect()
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Entry>> {
         // A poisoned lock only means another thread panicked mid-push/pop; the Vec is still valid.
         self.entries
@@ -98,6 +104,20 @@ pub async fn delete_with_undo(app: &AppHandle, pool: &SqlitePool, id: &str) -> R
     });
 
     Ok(())
+}
+
+/// Commits every pending deletion (removes their image files). Called once on app exit so a quit
+/// inside the undo window does not leave deleted images on disk.
+pub async fn finalize_pending(app: &AppHandle) {
+    let pending = app.state::<DeletedItems>().drain();
+    if pending.is_empty() {
+        return;
+    }
+
+    let pool = app.state::<DatabaseState>().pool().await;
+    for item in &pending {
+        finalize(app, &pool, item).await;
+    }
 }
 
 /// Restores the most recently deleted item. Returns the id now shown for it, or `None` when
@@ -220,6 +240,18 @@ mod tests {
 
         assert_eq!(trash.take(token).unwrap().id, "a");
         assert!(trash.take(token).is_none());
+        assert!(trash.take_last().is_none());
+    }
+
+    #[test]
+    fn drain_empties_the_buffer() {
+        let trash = DeletedItems::default();
+        trash.push(item("a"));
+        trash.push(item("b"));
+
+        let drained = trash.drain();
+
+        assert_eq!(drained.len(), 2);
         assert!(trash.take_last().is_none());
     }
 

@@ -615,8 +615,17 @@ const List: FC = () => {
       return;
     }
 
-    // Ctrl+Z: undo the last delete (works even when the list is now empty).
+    // Ctrl+Z: undo the last delete (works even when the list is now empty). Inside a text field it
+    // stays the native text undo, so a deleted item is never resurrected by accident.
     if (eventModifierPressed && event.key.toLowerCase() === "z") {
+      const target = event.target;
+      const isTextField =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLElement && target.isContentEditable);
+
+      if (isTextField) return;
+
       event.preventDefault();
       void restoreDeletedClipboardItem();
 
