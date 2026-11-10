@@ -157,6 +157,23 @@ cargo test
 - UnoCSS：<https://unocss.dev/> · <https://unocss.dev/presets/wind4>
 - Tauri v2：<https://tauri.app/llms-full.txt>
 
+## ClipboardSuper fork: skills e agenti
+
+Questo fork punta a replicare Paste per macOS su Windows 11 (e macOS). Skill di progetto in `.claude/skills/cs-*`, agenti in `.claude/agents/cs-*`:
+
+| Skill | Quando |
+| --- | --- |
+| `cs-paste-parity` | scegliere / consegnare la prossima funzione Paste (`docs/PASTE-PARITY.md`) |
+| `cs-frontend` | UI della shelf, card, tab, anteprima, impostazioni |
+| `cs-rust-backend` | `src-tauri/`: cattura, DB, comandi, finestre, hook tastiera |
+| `cs-i18n` | testi in it-IT (default), en-US, zh-CN |
+| `cs-security` | privacy dei dati copiati, rendering, CSP, rete |
+| `cs-debug` | qualsiasi errore, prima di proporre fix |
+| `cs-verify` | prove reali prima di dire "fatto" (`scripts/qa/`) |
+| `cs-review` | review prima di commit / push |
+
+Agenti di review da lanciare in parallelo: `cs-rust-reviewer`, `cs-react-reviewer`, `cs-security-auditor`.
+
 <!-- TRELLIS:START -->
 
 # Trellis Instructions

@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# QA harness output (screenshots, test-window text)
+scripts/qa/run/
+scripts/qa/*.png
