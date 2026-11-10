@@ -127,7 +127,11 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
 
         <div className="shrink-0 translate-x-1">
           {hintKey ? (
-            <KeyHint hintKey={hintKey} onKeyPress={onQuickPaste}>
+            <KeyHint
+              className="size-9 rounded-2.5 text-lg shadow-md"
+              hintKey={hintKey}
+              onKeyPress={onQuickPaste}
+            >
               {appIcon}
             </KeyHint>
           ) : (
