@@ -154,7 +154,15 @@ pub async fn status(app: &AppHandle) -> AppUpdateStatus {
         .snapshot(app.package_info().version.to_string())
 }
 
+/// ClipboardSuper has no signed release channel yet: the inherited endpoint is an expired upstream
+/// domain. While false, no update check ever touches the network and the UI entries are hidden.
+pub const UPDATES_ENABLED: bool = false;
+
 pub async fn check(app: &AppHandle, mode: CheckMode) -> Result<AppUpdateStatus> {
+    if !UPDATES_ENABLED {
+        return Ok(status(app).await);
+    }
+
     if matches!(mode, CheckMode::Auto) && !should_auto_check(app) {
         return Ok(status(app).await);
     }
@@ -262,6 +270,10 @@ pub fn skip(app: &AppHandle, version: String) -> Result<AppUpdateStatus> {
 }
 
 pub fn schedule_auto_check(app: &AppHandle) {
+    if !UPDATES_ENABLED {
+        return;
+    }
+
     let handle = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(AUTO_CHECK_INITIAL_DELAY_SECONDS)).await;

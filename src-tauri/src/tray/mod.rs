@@ -200,18 +200,21 @@ fn build_menu(
     let sep1 = PredefinedMenuItem::separator(app).context("build separator")?;
     let sep2 = PredefinedMenuItem::separator(app).context("build separator")?;
 
+    let mut items: Vec<&dyn tauri::menu::IsMenuItem<_>> =
+        vec![&preference, &toggle_listen, &sep1, &open_source];
+    // Hidden until ClipboardSuper has its own signed update channel.
+    if crate::update::UPDATES_ENABLED {
+        items.push(&check_for_updates);
+    }
+    items.extend([
+        &sep2 as &dyn tauri::menu::IsMenuItem<_>,
+        &version_item,
+        &relaunch,
+        &exit,
+    ]);
+
     MenuBuilder::new(app)
-        .items(&[
-            &preference,
-            &toggle_listen,
-            &sep1,
-            &open_source,
-            &check_for_updates,
-            &sep2,
-            &version_item,
-            &relaunch,
-            &exit,
-        ])
+        .items(&items)
         .build()
         .context("build tray menu")
         .map_err(Into::into)

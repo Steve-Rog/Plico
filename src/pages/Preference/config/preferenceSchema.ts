@@ -28,7 +28,7 @@ const CLIPBOARD_SORT_OPTIONS = [
   { value: "updatedAtDesc" },
   { value: "useCountDesc" },
 ];
-export const preferenceTabs: PreferenceTab[] = [
+const PREFERENCE_TABS: PreferenceTab[] = [
   {
     icon: "i-lucide:clipboard-plus",
     id: "record",
@@ -916,6 +916,29 @@ export const preferenceTabs: PreferenceTab[] = [
     ],
   },
 ];
+
+/**
+ * Hidden in this fork: there is no ClipboardSuper update channel yet (the inherited
+ * updater points to an expired upstream domain), and the sponsor QR belongs to upstream.
+ */
+const HIDDEN_SECTIONS = new Set(["updates"]);
+const HIDDEN_SETTINGS = new Set(["about.checkUpdates", "about.sponsor"]);
+
+export const preferenceTabs: PreferenceTab[] = PREFERENCE_TABS.map((tab) => {
+  const sections = tab.sections
+    .filter((section) => {
+      return !HIDDEN_SECTIONS.has(section.id);
+    })
+    .map((section) => {
+      const settings = section.settings.filter((setting) => {
+        return !HIDDEN_SETTINGS.has(setting.id);
+      });
+
+      return { ...section, settings };
+    });
+
+  return { ...tab, sections };
+});
 
 /**
  * 按稳定 setting id 查找偏好设置项，供其它窗口复用偏好 schema。
