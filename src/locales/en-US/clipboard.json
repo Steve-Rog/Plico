@@ -1,8 +1,10 @@
 {
   "empty": {
     "categories": {
+      "color": "color",
       "files": "file",
       "image": "image",
+      "link": "link",
       "text": "text"
     },
     "category": "No {{category}} records yet",
@@ -22,6 +24,20 @@
     "searchGroupFavoriteCategory": "No favorite {{category}} records in \"{{group}}\" match \"{{keyword}}\"",
     "searchGroupFavorites": "No favorites in \"{{group}}\" match \"{{keyword}}\"",
     "searchHistory": "No records found for \"{{keyword}}\""
+  },
+  "filters": {
+    "app": "App",
+    "button": "Filter by type or app",
+    "noApps": "No apps in the history",
+    "remove": "Remove filter {{label}}",
+    "type": "Type",
+    "types": {
+      "color": "Color",
+      "files": "File",
+      "image": "Image",
+      "link": "Link",
+      "text": "Text"
+    }
   },
   "footer": {
     "shortcuts": "Shortcuts",
@@ -58,7 +74,7 @@
     "moreActions": "More actions",
     "openPreference": "Preferences",
     "pin": "Pin window",
-    "searchPlaceholder": "Search… (or app:name)",
+    "searchPlaceholder": "Search…",
     "unpin": "Unpin"
   },
   "note": {

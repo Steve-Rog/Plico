@@ -793,6 +793,16 @@ export const setAutostart = (enabled: boolean) => {
 };
 
 /**
+ * Apps that have items in the history, newest use first; feeds the app filter chip.
+ */
+export const listHistoryApps = () => {
+  return call<ClipboardApp[]>(
+    TAURI_COMMAND.LIST_HISTORY_APPS,
+    "commands:labels.loadApps",
+  );
+};
+
+/**
  * 列出可过滤应用：DB 已知应用加上当前运行中应用。
  */
 export const listAllApps = () => {

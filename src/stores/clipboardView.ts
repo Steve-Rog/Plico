@@ -3,6 +3,8 @@ import type { ClipboardCategory, ClipboardRange } from "@/types/clipboard";
 
 interface ClipboardViewState {
   category: ClipboardCategory | null;
+  /** App chip in the search bar: the app's display name, sent to Rust as an `app:` token. */
+  appFilter: string | null;
   keyword: string;
   groupId: string | null;
   range: ClipboardRange;
@@ -16,6 +18,7 @@ interface ClipboardViewState {
  * `limit` / `offset` 不在这里——分页由 `useClipboardItems` 内部 `useInfiniteScroll` 管理。
  */
 export const clipboardViewState = proxy<ClipboardViewState>({
+  appFilter: null,
   category: null,
   groupId: null,
   keyword: "",

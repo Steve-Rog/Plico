@@ -1,6 +1,6 @@
 import type {
-  ClipboardCategory,
   ClipboardItemSort,
+  ClipboardKind,
   ClipboardRange,
 } from "./clipboard";
 
@@ -56,10 +56,7 @@ export type WindowPosition = "remember" | "followCursor" | "center" | "bottom";
 
 export type WindowOpenRangeSelection = "preserve" | ClipboardRange;
 
-export type WindowOpenCategorySelection =
-  | "preserve"
-  | "all"
-  | ClipboardCategory;
+export type WindowOpenCategorySelection = "preserve" | "all" | ClipboardKind;
 
 export type WindowOpenGroupSelection = "preserve" | "all" | `group:${string}`;
 

@@ -34,6 +34,7 @@ import VirtuosoScroller, {
 } from "@/components/VirtuosoScroller";
 import { TAURI_EVENT } from "@/constants/events";
 import { buildItemActionLabels } from "@/constants/itemActions";
+import { typeFilterKind } from "@/constants/typeFilters";
 import {
   parseWindowOpenGroupId,
   WINDOW_OPEN_SELECTION_ALL,
@@ -52,6 +53,7 @@ import type {
   ClipboardItem,
   ClipboardKind,
   ClipboardRange,
+  ClipboardTypeFilter,
 } from "@/types/clipboard";
 import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
@@ -114,7 +116,7 @@ const List: FC = () => {
 
   const snapshot = useSnapshot(clipboardViewState);
   const settings = useSnapshot(settingsState);
-  const { category, keyword, groupId, range } = snapshot;
+  const { appFilter, category, keyword, groupId, range } = snapshot;
   const autoPaste = settings.clipboard.content.autoPaste;
   const middleClick = settings.clipboard.content.middleClick;
   const display = settings.clipboard.display;
@@ -147,9 +149,9 @@ const List: FC = () => {
   } = useClipboardItems({
     favorite: range === "favorite" ? true : void 0,
     groupId: groupId ?? void 0,
-    keyword,
-    kind: category ?? void 0,
+    keyword: composeSearchKeyword(appFilter, keyword),
     sort,
+    typeFilter: category ?? void 0,
   });
   const topItemCount = countLeadingPinnedItems(getItem);
   const {
@@ -1321,6 +1323,11 @@ const List: FC = () => {
       return;
     }
 
+    if (clipboardViewState.appFilter !== null) {
+      clipboardViewState.appFilter = null;
+      return;
+    }
+
     void hideWindow(WINDOW_LABEL.CLIPBOARD);
   }
 };
@@ -1332,7 +1339,7 @@ function getEmptyDescription(
   t: TFunction<"clipboard">,
   keyword: string,
   range: ClipboardRange,
-  category: ClipboardKind | null,
+  category: ClipboardTypeFilter | null,
   groupId: string | null,
   groupName: string | null,
 ) {
@@ -1622,7 +1629,7 @@ function countLeadingPinnedItems(
  */
 function shouldRefreshCurrentGroup(
   range: ClipboardRange,
-  category: ClipboardKind | null,
+  category: ClipboardTypeFilter | null,
   groupId: string | null,
   kind?: ClipboardKind,
 ) {
@@ -1631,7 +1638,20 @@ function shouldRefreshCurrentGroup(
   if (!category) return true;
   if (kind === void 0) return false;
 
-  return category === kind;
+  // Link / color chips cannot tell from `kind` alone; a reload of a text item is cheap.
+  return typeFilterKind(category) === kind;
+}
+
+/**
+ * Query keyword sent to Rust: the app chip becomes an `app:"name"` token in front of the typed text,
+ * which `split_app_filters` already understands.
+ */
+function composeSearchKeyword(appFilter: string | null, keyword: string) {
+  if (!appFilter) return keyword;
+
+  const token = `app:"${appFilter.split('"').join("")}"`;
+
+  return keyword ? `${token} ${keyword}` : token;
 }
 
 export default List;

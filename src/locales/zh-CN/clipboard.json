@@ -1,8 +1,10 @@
 {
   "empty": {
     "categories": {
+      "color": "颜色",
       "files": "文件",
       "image": "图片",
+      "link": "链接",
       "text": "文本"
     },
     "category": "暂无{{category}}记录",
@@ -22,6 +24,20 @@
     "searchGroupFavoriteCategory": "「{{group}}」分组下的收藏中未找到与「{{keyword}}」相关的{{category}}记录",
     "searchGroupFavorites": "「{{group}}」分组下的收藏中未找到与「{{keyword}}」相关的记录",
     "searchHistory": "未找到「{{keyword}}」相关记录"
+  },
+  "filters": {
+    "app": "应用",
+    "button": "按类型或应用筛选",
+    "noApps": "历史记录中没有应用",
+    "remove": "移除筛选 {{label}}",
+    "type": "类型",
+    "types": {
+      "color": "颜色",
+      "files": "文件",
+      "image": "图片",
+      "link": "链接",
+      "text": "文本"
+    }
   },
   "footer": {
     "shortcuts": "快捷键",
@@ -58,7 +74,7 @@
     "moreActions": "更多操作",
     "openPreference": "偏好设置",
     "pin": "固定窗口",
-    "searchPlaceholder": "搜索…（或 app:应用名）",
+    "searchPlaceholder": "搜索…",
     "unpin": "取消固定"
   },
   "note": {

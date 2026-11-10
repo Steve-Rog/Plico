@@ -24,6 +24,7 @@ import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import { isWinClipboardWindow } from "@/utils/is";
 import { formatShortcutDisplay } from "@/utils/shortcut";
+import FilterChips, { removeLastFilterChip } from "./FilterChips";
 import SearchInput from "./SearchInput";
 
 interface NavTypingPayload {
@@ -211,9 +212,15 @@ const Header: FC = () => {
       return;
     }
 
-    if (key === "Backspace" && typedQueryRef.current.length > 0) {
+    if (key !== "Backspace") return;
+
+    if (typedQueryRef.current.length > 0) {
       applyTypedQuery(Array.from(typedQueryRef.current).slice(0, -1).join(""));
+
+      return;
     }
+
+    removeLastFilterChip();
   });
 
   /**
@@ -240,10 +247,16 @@ const Header: FC = () => {
       return;
     }
 
-    if (event.key === "Backspace" && typedQueryRef.current.length > 0) {
+    if (event.key !== "Backspace") return;
+
+    if (typedQueryRef.current.length > 0) {
       event.preventDefault();
       applyTypedQuery(Array.from(typedQueryRef.current).slice(0, -1).join(""));
+
+      return;
     }
+
+    if (removeLastFilterChip()) event.preventDefault();
   };
 
   useEventListener("keydown", handleBrowserTyping);
@@ -285,9 +298,11 @@ const Header: FC = () => {
         <SearchInput
           allowClear
           blurToken={searchBlurToken}
-          className={isShelf ? "order-1 w-60 shrink-0 rounded-full" : "w-40"}
+          className={isShelf ? "order-1 w-80 shrink-0 rounded-full" : "w-56"}
           clearToken={searchClearToken}
+          filters={<FilterChips />}
           focusToken={searchFocusToken}
+          onBackspaceEmpty={removeLastFilterChip}
           onChange={handleSearchChange}
           placeholder={t("header.searchPlaceholder")}
           size="small"

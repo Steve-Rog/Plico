@@ -1,8 +1,10 @@
 {
   "empty": {
     "categories": {
+      "color": "colore",
       "files": "file",
       "image": "immagini",
+      "link": "link",
       "text": "testo"
     },
     "category": "Ancora nessun elemento di tipo {{category}}",
@@ -22,6 +24,20 @@
     "searchGroupFavoriteCategory": "Nessun preferito di tipo {{category}} in \"{{group}}\" corrisponde a \"{{keyword}}\"",
     "searchGroupFavorites": "Nessun preferito in \"{{group}}\" corrisponde a \"{{keyword}}\"",
     "searchHistory": "Nessun elemento trovato per \"{{keyword}}\""
+  },
+  "filters": {
+    "app": "App",
+    "button": "Filtra per tipo o app",
+    "noApps": "Nessuna app nella cronologia",
+    "remove": "Rimuovi filtro {{label}}",
+    "type": "Tipo",
+    "types": {
+      "color": "Colore",
+      "files": "File",
+      "image": "Immagine",
+      "link": "Link",
+      "text": "Testo"
+    }
   },
   "footer": {
     "shortcuts": "Scorciatoie",
@@ -58,7 +74,7 @@
     "moreActions": "Altre azioni",
     "openPreference": "Impostazioni",
     "pin": "Mantieni aperta",
-    "searchPlaceholder": "Cerca… (anche app:nome)",
+    "searchPlaceholder": "Cerca…",
     "unpin": "Non mantenere aperta"
   },
   "note": {

@@ -23,12 +23,12 @@ import Dropdown, { type DropdownMenuItems } from "@/components/Dropdown";
 import KeyHint from "@/components/KeyHint";
 import Tooltip from "@/components/Tooltip";
 import { TAURI_EVENT } from "@/constants/events";
+import { TYPE_FILTER_OPTIONS } from "@/constants/typeFilters";
 import { useKeyboardEvent } from "@/hooks/useKeyboardEvent";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import type {
-  ClipboardCategory,
   ClipboardGroupIcon as ClipboardGroupIconValue,
   ClipboardGroupInput,
   ClipboardGroupRecord,
@@ -45,12 +45,6 @@ type MoreMenuGroupKey = `group:${string}`;
 interface RangeGroupOption {
   labelKey: string;
   value: ClipboardRange;
-  icon: ClipboardGroupIconValue;
-}
-
-interface CategoryGroupOption {
-  labelKey: string;
-  value: ClipboardCategory;
   icon: ClipboardGroupIconValue;
 }
 
@@ -71,16 +65,6 @@ const RANGE_GROUP_OPTIONS: RangeGroupOption[] = [
     icon: "i-lets-icons:star",
     labelKey: "groups.favorite",
     value: "favorite",
-  },
-];
-
-const CATEGORY_GROUP_OPTIONS: CategoryGroupOption[] = [
-  { icon: "i-lets-icons:file-dock", labelKey: "groups.text", value: "text" },
-  { icon: "i-lets-icons:img-box", labelKey: "groups.image", value: "image" },
-  {
-    icon: "i-lets-icons:folder-file-alt",
-    labelKey: "groups.files",
-    value: "files",
   },
 ];
 
@@ -112,7 +96,7 @@ const GROUP_SEPARATOR_MARGIN = 4;
  */
 const Group: FC = () => {
   const { t } = useTranslation(["clipboard", "common"]);
-  const { category, groupId, range } = useSnapshot(clipboardViewState);
+  const { groupId, range } = useSnapshot(clipboardViewState);
   // In the bottom shelf Left/Right navigate cards, so they must not switch categories.
   const isShelf =
     useSnapshot(settingsState).clipboard.window.position === "bottom";
@@ -210,14 +194,6 @@ const Group: FC = () => {
   };
 
   /**
-   * 切换分类；再次点击当前分类时取消。
-   */
-  const toggleCategory = (value: ClipboardCategory) => {
-    clipboardViewState.category =
-      clipboardViewState.category === value ? null : value;
-  };
-
-  /**
    * 切换到自定义分组；再次点击当前分组时取消。
    */
   const toggleCustomGroup = (id: string) => {
@@ -240,10 +216,6 @@ const Group: FC = () => {
     if (type === "range" && isRangeGroup(value)) {
       selectRange(value);
       return;
-    }
-
-    if (type === "category" && isCategoryGroup(value)) {
-      toggleCategory(value);
     }
   };
 
@@ -315,7 +287,7 @@ const Group: FC = () => {
    * 按方向键在固定分类序列内循环；未选分类时从方向对应的端点进入。
    */
   const selectAdjacentCategory = (direction: -1 | 1) => {
-    const options = CATEGORY_GROUP_OPTIONS.map((option) => {
+    const options = TYPE_FILTER_OPTIONS.map((option) => {
       return option.value;
     });
     const currentCategory = clipboardViewState.category;
@@ -579,25 +551,6 @@ const Group: FC = () => {
   };
 
   /**
-   * 渲染分类按钮。
-   */
-  const renderCategoryButton = ({
-    labelKey,
-    value,
-    icon,
-  }: CategoryGroupOption) => {
-    const selected = category === value;
-
-    return renderFilterButton({
-      icon,
-      label: t(`clipboard:${labelKey}`),
-      selected,
-      type: "category",
-      value,
-    });
-  };
-
-  /**
    * 渲染单个筛选按钮。
    */
   const renderFilterButton = (options: {
@@ -605,8 +558,8 @@ const Group: FC = () => {
     label: string;
     selected: boolean;
     showShortcutHint?: boolean;
-    type: "category" | "range";
-    value: ClipboardCategory | ClipboardRange;
+    type: "range";
+    value: ClipboardRange;
   }) => {
     const { icon, label, selected, showShortcutHint, type, value } = options;
 
@@ -645,8 +598,6 @@ const Group: FC = () => {
         ref={toolbarRef}
       >
         {RANGE_GROUP_OPTIONS.map(renderRangeButton)}
-        <GroupSeparator />
-        {CATEGORY_GROUP_OPTIONS.map(renderCategoryButton)}
         <GroupSeparator separatorRef={customGroupAnchorRef} />
 
         {inlineCustomGroups.length > 0 && (
@@ -975,15 +926,6 @@ function parseMoreMenuGroupId(key: string) {
  */
 function isRangeGroup(value: unknown): value is ClipboardRange {
   return RANGE_GROUP_OPTIONS.some((option) => {
-    return option.value === value;
-  });
-}
-
-/**
- * 判断字符串是否为分类分组值。
- */
-function isCategoryGroup(value: unknown): value is ClipboardCategory {
-  return CATEGORY_GROUP_OPTIONS.some((option) => {
     return option.value === value;
   });
 }

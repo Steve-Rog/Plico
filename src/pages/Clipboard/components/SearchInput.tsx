@@ -1,10 +1,20 @@
 import { Input, type InputProps, type InputRef } from "antd";
-import type { ChangeEvent, CompositionEvent, FC } from "react";
+import type {
+  ChangeEvent,
+  CompositionEvent,
+  FC,
+  KeyboardEvent,
+  ReactNode,
+} from "react";
 import { useCallback, useEffect, useRef } from "react";
 import KeyHint from "@/components/KeyHint";
 import { prepareClipboardWindowEditableFocus } from "@/hooks/useClipboardWindowEditableFocus";
 
 interface SearchInputProps extends Omit<InputProps, "prefix"> {
+  /** Filter chips and filter button shown after the search icon. */
+  filters?: ReactNode;
+  /** Backspace in an empty field; returns true when it removed something. */
+  onBackspaceEmpty?: () => boolean;
   blurToken?: number;
   clearToken?: number;
   focusToken?: number;
@@ -29,6 +39,9 @@ const SearchInput: FC<SearchInputProps> = (props) => {
     onChange,
     onCompositionStart,
     onCompositionEnd,
+    filters,
+    onBackspaceEmpty,
+    onKeyDown,
     ...rest
   } = props;
 
@@ -76,6 +89,13 @@ const SearchInput: FC<SearchInputProps> = (props) => {
     onChange?.(event);
   };
 
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    onKeyDown?.(event);
+    if (event.key !== "Backspace" || event.currentTarget.value !== "") return;
+
+    if (onBackspaceEmpty?.()) event.preventDefault();
+  };
+
   const handleCompositionStart = (
     event: CompositionEvent<HTMLInputElement>,
   ) => {
@@ -101,12 +121,16 @@ const SearchInput: FC<SearchInputProps> = (props) => {
       onChange={handleChange}
       onCompositionEnd={handleCompositionEnd}
       onCompositionStart={handleCompositionStart}
+      onKeyDown={handleKeyDown}
       prefix={
-        <KeyHint
-          hintKey="F"
-          iconName="i-lucide:search"
-          onKeyPress={focusSearch}
-        />
+        <span className="inline-flex min-w-0 items-center gap-1">
+          <KeyHint
+            hintKey="F"
+            iconName="i-lucide:search"
+            onKeyPress={focusSearch}
+          />
+          {filters}
+        </span>
       }
       ref={inputRef}
       spellCheck={false}

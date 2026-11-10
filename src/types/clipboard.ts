@@ -110,7 +110,13 @@ export type ClipboardGroup = "all" | "text" | "image" | "files" | "favorite";
 
 export type ClipboardRange = "all" | "favorite";
 
-export type ClipboardCategory = ClipboardKind;
+/**
+ * Content type chip in the search bar; mirrors Rust `ClipboardTypeFilter`. Links and colors are
+ * their own types, so `text` means text that is neither.
+ */
+export type ClipboardTypeFilter = "text" | "link" | "image" | "files" | "color";
+
+export type ClipboardCategory = ClipboardTypeFilter;
 
 export type ClipboardGroupIcon = string;
 
@@ -140,6 +146,8 @@ export interface ClipboardItemQuery {
   pinned?: boolean;
   /** 列表顶部 Tab；Rust 侧翻译成 kind / favorite，前端不再手动映射。 */
   group?: ClipboardGroup;
+  /** Content type chip; wins over `kind` on the Rust side. */
+  typeFilter?: ClipboardTypeFilter;
   keyword?: string;
   sort?: ClipboardItemSort;
   limit?: number;
