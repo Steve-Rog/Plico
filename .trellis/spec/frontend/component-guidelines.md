@@ -58,6 +58,17 @@ module (option lists in `src/constants/`, settings schemas) gets no CSS unless t
 `/* @unocss-include */`: the button renders, the icon is blank. Gotcha met with
 `src/constants/typeFilters.ts` (2026-11-10).
 
+### Modals inside the shelf own the keyboard
+
+The shelf's list, top bar and search listen to `keydown` on the whole window (macOS) or get keys from
+the Rust hook (Windows). Enter pastes, Esc hides, Tab / arrows switch pinboards. A modal with a text
+field (note, text editor) must stop those handlers: `List.tsx` returns early while `noteTarget` /
+`textEditTarget` is set, `Group.tsx` ignores events from text fields. Without it Enter in the editor
+pasted the selected card and closed the shelf (2026-11-10). New modals: add their state to that guard.
+
+Ant Design's own texts (OK / Annulla / empty states) follow `resolveAntdLocale` in `App.tsx`; every
+app language needs its antd locale there.
+
 ### Ant Design Button Custom Icons
 
 Use `src/components/CustomIconButton` whenever an Ant Design `Button` receives

@@ -28,10 +28,10 @@ Fix a copied text in place (typo, trim, change a value) without copying it again
 ## Acceptance Criteria
 
 - [ ] Menu item and ⌘E/Ctrl+E open the editor for text items only; ⌘E from the open preview too.
-- [ ] Saving a URL into plain text (or the reverse) moves it between Link and Testo.
-- [ ] Order, favorite, pinned, pinboards, note unchanged after save.
+- [x] Saving a URL into plain text (or the reverse) moves it between Link and Testo (Rust test).
+- [x] Order, favorite, pinned, pinboards, note unchanged after save (Rust test).
 - [ ] HTML item saved as plain text, with the warning shown before.
-- [ ] Rust tests for the update; gates green; checked by hand on macOS.
+- [x] Rust tests for the update; gates green; editor save checked by hand on macOS by the user (2026-11-10).
 
 ## Out of scope
 

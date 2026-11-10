@@ -42,7 +42,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Add item to pinboard (menu, drag & drop) | 🟡 | "move to group" in menu ✅; drag onto tab ❌ | P1 |
 | Item in several pinboards | ✅ | `clipboard_item_groups` N:N (migration 0003), checkable "Raccolte" menu, colored dots on cards — not yet checked in the running app | — |
 | Rename item (custom title) | ✅ | EcoPaste note shown as card title, labelled "Rinomina" | — |
-| Edit text item | ❌ | OpenPaste inspector has it; EcoPaste does not | P1 |
+| Edit text item | ✅ | "Modifica testo" in the menu, ⌘E / Ctrl+E (also from the Space preview); full text loaded from Rust, type re-detected, place and metadata kept; rich text saved as plain with a warning; masked sensitive items refused. Checked on macOS; Windows pending | — |
 | Undo delete | ✅ | Ctrl+Z within 10 s (`clipboard/trash.rs`), image file kept until expiry — not yet checked in the running app | — |
 | Drag item out into another app | ✅ | EcoPaste `drag_out` | — |
 | Rich link preview (title, image) | ❌ | needs network; opt-in, cached, privacy note | P2 |
