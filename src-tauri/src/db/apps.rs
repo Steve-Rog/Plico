@@ -46,6 +46,23 @@ pub async fn list_apps_by_ids(pool: &SqlitePool, ids: &[String]) -> Result<Vec<C
     Ok(rows)
 }
 
+/// Apps that are the source of at least one history item, most recently used first.
+/// Feeds the app filter in the search bar.
+pub async fn list_apps_with_items(pool: &SqlitePool) -> Result<Vec<ClipboardApp>> {
+    let rows = sqlx::query_as::<_, ClipboardApp>(
+        "SELECT apps.id, apps.name, apps.icon_file, apps.platform, apps.created_at, apps.updated_at \
+         FROM clipboard_apps AS apps \
+         JOIN (SELECT source_app_id, MAX(updated_at) AS last_used FROM clipboard_items \
+               WHERE source_app_id IS NOT NULL GROUP BY source_app_id) AS used \
+           ON used.source_app_id = apps.id \
+         ORDER BY used.last_used DESC, apps.name COLLATE NOCASE ASC",
+    )
+    .fetch_all(pool)
+    .await
+    .context("failed to list apps with history items")?;
+    Ok(rows)
+}
+
 /// 列出全部已知应用（监听过程中捕获、手动添加或默认忽略物化的应用）。
 /// 名称按大小写不敏感升序，给前端过滤选择 UI 一个稳定顺序。
 pub async fn list_all_apps(pool: &SqlitePool) -> Result<Vec<ClipboardApp>> {
@@ -135,6 +152,33 @@ mod tests {
             created_at: ts,
             updated_at: ts,
         }
+    }
+
+    #[tokio::test]
+    async fn apps_with_items_lists_only_sources_newest_first() {
+        let pool = memory_pool().await;
+        for id in ["old", "new", "unused"] {
+            upsert_app(&pool, &sample_app(id)).await.unwrap();
+        }
+        for (item, app, ts) in [("a", "old", 1_700_000_000), ("b", "new", 1_700_000_500)] {
+            sqlx::query(
+                "INSERT INTO clipboard_items (id, kind, content, content_hash, source_app_id, \
+                 platform, created_at, updated_at) VALUES (?, 'text', ?, ?, ?, 'macos', ?, ?)",
+            )
+            .bind(item)
+            .bind(item)
+            .bind(item)
+            .bind(app)
+            .bind(DateTime::from_timestamp(ts, 0).unwrap())
+            .bind(DateTime::from_timestamp(ts, 0).unwrap())
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+
+        let apps = list_apps_with_items(&pool).await.unwrap();
+        let ids: Vec<_> = apps.iter().map(|app| app.id.as_str()).collect();
+        assert_eq!(ids, ["new", "old"]);
     }
 
     #[tokio::test]

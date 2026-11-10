@@ -226,10 +226,24 @@ pub struct ClipboardItemQuery {
     /// 列表顶部 Tab 过滤（前端只需传这一个；Rust 侧翻译成 kind / favorite）。
     /// 显式设置时覆盖 `kind` / `favorite`；为 None 时走显式字段（保留给单测）。
     pub group: Option<ClipboardGroupFilter>,
+    /// Content-type chip in the search bar. Takes precedence over `kind` / the group tab's kind.
+    pub type_filter: Option<ClipboardTypeFilter>,
     pub keyword: Option<String>,
     pub sort: ClipboardItemSort,
     pub limit: i64,
     pub offset: i64,
+}
+
+/// Content type a user can filter by. Unlike `ClipboardKind`, links and colors are their own
+/// types and `Text` means text that is neither, so every item belongs to exactly one type.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ClipboardTypeFilter {
+    Text,
+    Link,
+    Image,
+    Files,
+    Color,
 }
 
 /// 列表顶部分组 Tab：UI 概念，与 `ClipboardGroup`（用户自建分组）不同。
@@ -251,6 +265,7 @@ impl Default for ClipboardItemQuery {
             favorite: None,
             pinned: None,
             group: None,
+            type_filter: None,
             keyword: None,
             sort: ClipboardItemSort::UpdatedAt,
             limit: 20,

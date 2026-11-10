@@ -110,6 +110,7 @@ pub fn run() {
             commands::get_clipboard_item,
             commands::list_clipboard_apps,
             commands::list_all_apps,
+            commands::list_history_apps,
             commands::add_clipboard_app_from_path,
             commands::delete_unreferenced_clipboard_apps,
             commands::get_clipboard_preview_payload,

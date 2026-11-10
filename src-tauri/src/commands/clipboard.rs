@@ -1208,6 +1208,21 @@ pub async fn list_all_apps(
         .collect())
 }
 
+/// Apps that have items in the history, for the app filter chip.
+#[tauri::command]
+pub async fn list_history_apps(
+    app_icon_store: State<'_, AppIconStore>,
+    db: State<'_, DatabaseState>,
+) -> Result<Vec<ClipboardAppView>> {
+    let pool = db.pool().await;
+    let apps = crate::db::apps::list_apps_with_items(&pool).await?;
+
+    Ok(apps
+        .into_iter()
+        .map(|app| build_clipboard_app_view(&app_icon_store, app))
+        .collect())
+}
+
 /// 从用户手动选择的应用路径写入来源应用注册表。
 #[tauri::command]
 pub async fn add_clipboard_app_from_path(

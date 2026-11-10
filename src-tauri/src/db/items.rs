@@ -6,6 +6,7 @@ use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 use crate::core::Result;
 use crate::db::models::{
     ClipboardGroupFilter, ClipboardItem, ClipboardItemQuery, ClipboardItemSort, ClipboardKind,
+    ClipboardSubKind, ClipboardTypeFilter,
 };
 
 const SELECT_ITEM: &str = "SELECT id, kind, sub_kind, group_id, source_app_id, content, \
@@ -635,8 +636,13 @@ fn push_filter_clauses(
         Some(ClipboardGroupFilter::Favorite) => (None, Some(true)),
         None => (q.kind, q.favorite),
     };
-    if let Some(kind) = effective_kind {
-        qb.push(" AND clipboard_items.kind = ").push_bind(kind);
+    match q.type_filter {
+        Some(type_filter) => push_type_filter(qb, type_filter),
+        None => {
+            if let Some(kind) = effective_kind {
+                qb.push(" AND clipboard_items.kind = ").push_bind(kind);
+            }
+        }
     }
     if let Some(group_id) = &q.group_id {
         qb.push(
@@ -653,6 +659,41 @@ fn push_filter_clauses(
     if let Some(pinned) = q.pinned {
         qb.push(" AND clipboard_items.is_pinned = ")
             .push_bind(pinned);
+    }
+}
+
+/// Appends the SQL for a content-type chip. Links and colors are text items with that `sub_kind`;
+/// the text type excludes them.
+fn push_type_filter(qb: &mut QueryBuilder<Sqlite>, type_filter: ClipboardTypeFilter) {
+    match type_filter {
+        ClipboardTypeFilter::Text => {
+            qb.push(" AND clipboard_items.kind = ")
+                .push_bind(ClipboardKind::Text)
+                .push(" AND (clipboard_items.sub_kind IS NULL OR clipboard_items.sub_kind NOT IN (")
+                .push_bind(ClipboardSubKind::Url)
+                .push(", ")
+                .push_bind(ClipboardSubKind::Color)
+                .push("))");
+        }
+        ClipboardTypeFilter::Link | ClipboardTypeFilter::Color => {
+            let sub_kind = if type_filter == ClipboardTypeFilter::Link {
+                ClipboardSubKind::Url
+            } else {
+                ClipboardSubKind::Color
+            };
+            qb.push(" AND clipboard_items.kind = ")
+                .push_bind(ClipboardKind::Text)
+                .push(" AND clipboard_items.sub_kind = ")
+                .push_bind(sub_kind);
+        }
+        ClipboardTypeFilter::Image => {
+            qb.push(" AND clipboard_items.kind = ")
+                .push_bind(ClipboardKind::Image);
+        }
+        ClipboardTypeFilter::Files => {
+            qb.push(" AND clipboard_items.kind = ")
+                .push_bind(ClipboardKind::Files);
+        }
     }
 }
 
@@ -826,6 +867,66 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(ids(&query_items(&pool, &q).await.unwrap()), ["image"]);
+    }
+
+    #[tokio::test]
+    async fn type_filter_puts_each_item_in_exactly_one_type() {
+        let pool = memory_pool().await;
+        let plain = sample_item("plain");
+        let mut html = sample_item("html");
+        html.sub_kind = Some(ClipboardSubKind::Html);
+        let mut email = sample_item("email");
+        email.sub_kind = Some(ClipboardSubKind::Email);
+        let mut link = sample_item("link");
+        link.sub_kind = Some(ClipboardSubKind::Url);
+        let mut color = sample_item("color");
+        color.sub_kind = Some(ClipboardSubKind::Color);
+        let mut image = sample_item("image");
+        image.kind = ClipboardKind::Image;
+        let mut files = sample_item("files");
+        files.kind = ClipboardKind::Files;
+        for item in [&plain, &html, &email, &link, &color, &image, &files] {
+            insert_item(&pool, item).await.unwrap();
+        }
+
+        let by_type = |type_filter| ClipboardItemQuery {
+            type_filter: Some(type_filter),
+            // The type chip wins over the group tab's kind.
+            group: Some(ClipboardGroupFilter::Image),
+            ..Default::default()
+        };
+        let sorted = |mut found: Vec<&str>| {
+            found.sort_unstable();
+            found.into_iter().map(str::to_owned).collect::<Vec<_>>()
+        };
+
+        let text = query_items(&pool, &by_type(ClipboardTypeFilter::Text))
+            .await
+            .unwrap();
+        assert_eq!(sorted(ids(&text)), ["email", "html", "plain"]);
+        let links = query_items(&pool, &by_type(ClipboardTypeFilter::Link))
+            .await
+            .unwrap();
+        assert_eq!(ids(&links), ["link"]);
+        let colors = query_items(&pool, &by_type(ClipboardTypeFilter::Color))
+            .await
+            .unwrap();
+        assert_eq!(ids(&colors), ["color"]);
+        let images = query_items(&pool, &by_type(ClipboardTypeFilter::Image))
+            .await
+            .unwrap();
+        assert_eq!(ids(&images), ["image"]);
+        let file_items = query_items(&pool, &by_type(ClipboardTypeFilter::Files))
+            .await
+            .unwrap();
+        assert_eq!(ids(&file_items), ["files"]);
+    }
+
+    #[test]
+    fn type_filter_deserializes_from_the_frontend_names() {
+        let q: ClipboardItemQuery =
+            serde_json::from_str(r#"{"typeFilter":"link","limit":20,"offset":0}"#).unwrap();
+        assert_eq!(q.type_filter, Some(ClipboardTypeFilter::Link));
     }
 
     #[tokio::test]
