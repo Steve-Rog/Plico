@@ -117,6 +117,16 @@ pub async fn restore_last(app: &AppHandle, pool: &SqlitePool) -> Result<Option<S
                 item.source_app_id = None;
                 insert_item(pool, &item).await?;
             }
+            // Memberships were removed by the cascade on delete; bring back those still valid.
+            let group_ids: Vec<String> = item
+                .group_ids
+                .as_deref()
+                .unwrap_or_default()
+                .split(',')
+                .filter(|id| !id.is_empty())
+                .map(str::to_owned)
+                .collect();
+            crate::db::groups::add_item_groups(pool, &item.id, &group_ids).await?;
             item.id
         }
     };
@@ -180,6 +190,7 @@ mod tests {
             created_at: ts,
             updated_at: ts,
             source_app_name: None,
+            group_ids: None,
             source_app_icon_file: None,
             source_app_icon_path: None,
             image_thumbnail_path: None,

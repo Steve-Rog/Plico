@@ -76,6 +76,7 @@
     "skipUpdateVersion": "Salta questa versione",
     "suspendGlobalShortcuts": "Sospendi scorciatoie globali",
     "toggleFavorite": "Preferito",
+    "toggleItemGroup": "Aggiorna raccolte",
     "unpinItem": "Sblocca elemento"
   },
   "messages": {
@@ -94,8 +95,10 @@
     "favoriteAdded": "Aggiunto ai preferiti",
     "favoriteRemoved": "Rimosso dai preferiti",
     "imageSaved": "Immagine salvata",
+    "itemAddedToGroup": "Aggiunto alla raccolta",
     "itemMovedToGroup": "Spostato nella raccolta",
     "itemPinned": "Fissato in cima",
+    "itemRemovedFromGroup": "Rimosso dalla raccolta",
     "itemRestored": "Elemento ripristinato",
     "itemUnpinned": "Sbloccato dalla cima",
     "legacyDataImported": "Importati {{imported}} elementi precedenti, {{skipped}} saltati",

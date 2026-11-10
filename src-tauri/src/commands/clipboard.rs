@@ -1485,6 +1485,26 @@ pub async fn update_clipboard_item_group(
     crate::db::items::update_item_group(&pool, &id, Some(&group_id)).await
 }
 
+/// Adds the item to a pinboard, or removes it if it is already there. Returns whether the item is
+/// in the pinboard afterwards. An item can belong to several pinboards.
+#[tauri::command]
+pub async fn toggle_clipboard_item_group(
+    db: State<'_, DatabaseState>,
+    id: String,
+    group_id: String,
+) -> Result<bool> {
+    let pool = db.pool().await;
+    let exists = crate::db::groups::list_groups(&pool)
+        .await?
+        .iter()
+        .any(|group| group.id == group_id);
+    if !exists {
+        return Err(AppError::Clipboard("pinboard not found".to_owned()));
+    }
+
+    crate::db::groups::toggle_item_group(&pool, &id, &group_id).await
+}
+
 /// 打开条目 URL：按 `id` 取完整 `content`，trim 后用系统默认浏览器/邮件 client 打开。
 /// `mailto = true` 时自动补 `mailto:` 前缀，供右键菜单「发送邮件」复用。
 /// 仅适用于 text 类条目；files 类调用方应改用 `reveal_clipboard_item`。
@@ -1602,6 +1622,7 @@ mod tests {
             created_at: Utc::now(),
             updated_at: Utc::now(),
             source_app_name: None,
+            group_ids: None,
             source_app_icon_file: None,
             source_app_icon_path: None,
             image_thumbnail_path: None,

@@ -128,6 +128,7 @@ pub fn run() {
             commands::clear_clipboard_items,
             commands::update_clipboard_item_note,
             commands::update_clipboard_item_group,
+            commands::toggle_clipboard_item_group,
             commands::open_clipboard_item_link,
             commands::reveal_clipboard_item,
             commands::show_window,

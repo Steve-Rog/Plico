@@ -148,7 +148,9 @@ pub(super) struct ClipboardMenuGroup {
 pub struct PopupClipboardItemMenuInput {
     pub item_id: String,
     pub available_actions: Vec<ClipboardMenuAction>,
-    pub current_group_id: Option<String>,
+    /// Pinboards the item already belongs to (checked in the "pinboards" submenu).
+    #[serde(default)]
+    pub current_group_ids: Vec<String>,
     pub is_favorite: bool,
     pub is_pinned: bool,
     pub has_note: bool,
@@ -160,7 +162,7 @@ pub(super) struct ClipboardItemMenuRequest {
     pub item_id: String,
     pub available_actions: Vec<ClipboardMenuAction>,
     pub groups: Vec<ClipboardMenuGroup>,
-    pub current_group_id: Option<String>,
+    pub current_group_ids: Vec<String>,
     pub is_favorite: bool,
     pub is_pinned: bool,
     pub has_note: bool,
@@ -357,7 +359,7 @@ mod native {
                     let submenu = build_group_submenu(
                         app,
                         &request.groups,
-                        request.current_group_id.as_deref(),
+                        &request.current_group_ids,
                         action.label(
                             lang,
                             request.is_favorite,
@@ -408,13 +410,13 @@ mod native {
     fn build_group_submenu(
         app: &AppHandle,
         groups: &[ClipboardMenuGroup],
-        current_group_id: Option<&str>,
+        current_group_ids: &[String],
         label: &str,
     ) -> Result<Submenu<Wry>> {
         let items = groups
             .iter()
             .map(|group| {
-                let checked = current_group_id == Some(group.id.as_str());
+                let checked = current_group_ids.contains(&group.id);
 
                 CheckMenuItem::with_id(
                     app,
@@ -506,7 +508,7 @@ pub async fn popup_clipboard_item_menu(
         item_id: input.item_id,
         available_actions: input.available_actions,
         groups,
-        current_group_id: input.current_group_id,
+        current_group_ids: input.current_group_ids,
         is_favorite: input.is_favorite,
         is_pinned: input.is_pinned,
         has_note: input.has_note,

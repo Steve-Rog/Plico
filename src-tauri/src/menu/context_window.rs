@@ -126,7 +126,7 @@ pub(super) fn show_for_clipboard_item(
     let groups = build_groups(
         &request.available_actions,
         &request.groups,
-        request.current_group_id.as_deref(),
+        &request.current_group_ids,
         lang,
         request.is_favorite,
         request.is_pinned,
@@ -214,7 +214,7 @@ pub fn show_submenu(app: &AppHandle, input: ShowContextSubmenuInput) -> Result<(
 fn build_groups(
     available: &[ClipboardMenuAction],
     clipboard_groups: &[ClipboardMenuGroup],
-    current_group_id: Option<&str>,
+    current_group_ids: &[String],
     lang: Language,
     is_favorite: bool,
     is_pinned: bool,
@@ -235,7 +235,7 @@ fn build_groups(
                     action: *a,
                     label: a.label(lang, is_favorite, is_pinned, has_note).into(),
                     accelerator: a.accelerator().map(String::from),
-                    groups: build_group_items(*a, clipboard_groups, current_group_id),
+                    groups: build_group_items(*a, clipboard_groups, current_group_ids),
                 })
                 .collect::<Vec<_>>()
         })
@@ -246,7 +246,7 @@ fn build_groups(
 fn build_group_items(
     action: ClipboardMenuAction,
     clipboard_groups: &[ClipboardMenuGroup],
-    current_group_id: Option<&str>,
+    current_group_ids: &[String],
 ) -> Vec<ContextSubmenuGroupInput> {
     if action != ClipboardMenuAction::MoveToGroup {
         return Vec::new();
@@ -255,7 +255,7 @@ fn build_group_items(
     clipboard_groups
         .iter()
         .map(|group| ContextSubmenuGroupInput {
-            checked: current_group_id == Some(group.id.as_str()),
+            checked: current_group_ids.contains(&group.id),
             id: group.id.clone(),
             label: group.name.clone(),
         })

@@ -10,7 +10,10 @@ use crate::db::models::{
 
 const SELECT_ITEM: &str = "SELECT id, kind, sub_kind, group_id, source_app_id, content, \
      content_hash, search_text, summary, file_types, size, width, height, use_count, is_favorite, is_pinned, \
-     is_sensitive, platform, note, created_at, updated_at FROM clipboard_items";
+     is_sensitive, platform, note, created_at, updated_at, \
+     (SELECT group_concat(item_groups.group_id, ',') FROM clipboard_item_groups AS item_groups \
+      WHERE item_groups.item_id = clipboard_items.id) AS group_ids \
+     FROM clipboard_items";
 
 /// 列表/单条刷新场景的精简 SELECT：text 类型条目的 `content` 与 `search_text` 一律置空，
 /// 由前端用 `summary` 渲染。HTML/RTF/长纯文本可能很大（用户复制整段文档），
@@ -31,7 +34,9 @@ const LIST_SELECT_ITEM: &str = "SELECT clipboard_items.id, clipboard_items.kind,
      clipboard_items.platform, clipboard_items.note, \
      clipboard_items.created_at, clipboard_items.updated_at, \
      clipboard_apps.name AS source_app_name, \
-     clipboard_apps.icon_file AS source_app_icon_file \
+     clipboard_apps.icon_file AS source_app_icon_file, \
+     (SELECT group_concat(item_groups.group_id, ',') FROM clipboard_item_groups AS item_groups \
+      WHERE item_groups.item_id = clipboard_items.id) AS group_ids \
      FROM clipboard_items \
      LEFT JOIN clipboard_apps ON clipboard_apps.id = clipboard_items.source_app_id";
 
@@ -243,6 +248,10 @@ pub async fn update_item_group(pool: &SqlitePool, id: &str, group_id: Option<&st
         .execute(pool)
         .await
         .context("failed to update clipboard item group")?;
+    // Pinboard membership lives in `clipboard_item_groups`; keep it in step with the legacy column.
+    if let Some(group_id) = group_id {
+        crate::db::groups::add_item_groups(pool, id, &[group_id.to_owned()]).await?;
+    }
     Ok(())
 }
 
@@ -624,8 +633,12 @@ fn push_filter_clauses(
         qb.push(" AND clipboard_items.kind = ").push_bind(kind);
     }
     if let Some(group_id) = &q.group_id {
-        qb.push(" AND clipboard_items.group_id = ")
-            .push_bind(group_id.clone());
+        qb.push(
+            " AND EXISTS (SELECT 1 FROM clipboard_item_groups AS item_groups \
+             WHERE item_groups.item_id = clipboard_items.id AND item_groups.group_id = ",
+        )
+        .push_bind(group_id.clone())
+        .push(")");
     }
     if let Some(favorite) = effective_favorite {
         qb.push(" AND clipboard_items.is_favorite = ")
@@ -671,6 +684,7 @@ mod tests {
             created_at: ts,
             updated_at: ts,
             source_app_name: None,
+            group_ids: None,
             source_app_icon_file: None,
             source_app_icon_path: None,
             image_thumbnail_path: None,
@@ -937,6 +951,9 @@ mod tests {
         let mut grouped = sample_item("grouped");
         grouped.group_id = Some("g1".to_owned());
         insert_item(&pool, &grouped).await.unwrap();
+        crate::db::groups::add_item_groups(&pool, "grouped", &["g1".to_owned()])
+            .await
+            .unwrap();
         insert_item(&pool, &sample_item("ungrouped")).await.unwrap();
 
         let q = ClipboardItemQuery {

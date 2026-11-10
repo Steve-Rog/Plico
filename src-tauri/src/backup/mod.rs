@@ -1054,6 +1054,7 @@ async fn merge_history(current: &SqlitePool, backup: &SqlitePool) -> Result<Merg
     merge_apps(&mut tx, backup).await?;
     merge_file_type_icons(&mut tx, backup).await?;
     let outcome = merge_items(&mut tx, backup).await?;
+    merge_item_groups(&mut tx, backup).await?;
     tx.commit().await.context("failed to commit import")?;
 
     Ok(outcome)
@@ -1109,6 +1110,47 @@ async fn merge_groups(tx: &mut sqlx::Transaction<'_, Sqlite>, backup: &SqlitePoo
         .execute(&mut **tx)
         .await
         .context("failed to import group")?;
+    }
+
+    Ok(())
+}
+
+/// Pinboard memberships: from `clipboard_item_groups` when the backup has it, otherwise from the
+/// legacy single `group_id` column. Rows whose item or pinboard is not in the current DB are skipped.
+async fn merge_item_groups(
+    tx: &mut sqlx::Transaction<'_, Sqlite>,
+    backup: &SqlitePool,
+) -> Result<()> {
+    let (has_table,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'clipboard_item_groups'",
+    )
+    .fetch_one(backup)
+    .await
+    .context("failed to inspect backup pinboard memberships")?;
+    let select = if has_table > 0 {
+        "SELECT item_id, group_id FROM clipboard_item_groups"
+    } else {
+        "SELECT id, group_id FROM clipboard_items WHERE group_id IS NOT NULL"
+    };
+    let rows: Vec<(String, String)> = sqlx::query_as(select)
+        .fetch_all(backup)
+        .await
+        .context("failed to read backup pinboard memberships")?;
+
+    let now = Utc::now();
+    for (item_id, group_id) in rows {
+        sqlx::query(
+            "INSERT OR IGNORE INTO clipboard_item_groups (item_id, group_id, created_at, updated_at) \n             SELECT ?, ?, ?, ? \n             WHERE EXISTS (SELECT 1 FROM clipboard_items WHERE id = ?) \n               AND EXISTS (SELECT 1 FROM clipboard_groups WHERE id = ?)",
+        )
+        .bind(&item_id)
+        .bind(&group_id)
+        .bind(now)
+        .bind(now)
+        .bind(&item_id)
+        .bind(&group_id)
+        .execute(&mut **tx)
+        .await
+        .context("failed to import pinboard membership")?;
     }
 
     Ok(())
@@ -1623,6 +1665,7 @@ mod tests {
             created_at: ts,
             updated_at: ts,
             source_app_name: None,
+            group_ids: None,
             source_app_icon_file: None,
             source_app_icon_path: None,
             image_thumbnail_path: None,

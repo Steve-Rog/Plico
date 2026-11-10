@@ -80,6 +80,7 @@ export const TAURI_COMMAND = {
   TAKE_PENDING_BACKUP: "take_pending_backup",
   TAKE_PENDING_PREFERENCE_HIGHLIGHT: "take_pending_preference_highlight",
   TOGGLE_CLIPBOARD_ITEM_FAVORITE: "toggle_clipboard_item_favorite",
+  TOGGLE_CLIPBOARD_ITEM_GROUP: "toggle_clipboard_item_group",
   TOGGLE_CLIPBOARD_ITEM_PINNED: "toggle_clipboard_item_pinned",
   UPDATE_CLIPBOARD_GROUP: "update_clipboard_group",
   UPDATE_CLIPBOARD_GROUPS_LAYOUT: "update_clipboard_groups_layout",

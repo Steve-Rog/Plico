@@ -16,7 +16,7 @@ pub fn label(key: Key) -> &'static str {
         Key::Unfavorite => "Rimuovi dai preferiti",
         Key::PinItem => "Fissa in cima",
         Key::UnpinItem => "Sblocca dalla cima",
-        Key::MoveToGroup => "Sposta nella raccolta",
+        Key::MoveToGroup => "Raccolte",
         Key::AddNote => "Aggiungi titolo",
         Key::EditNote => "Modifica titolo",
         Key::Delete => "Elimina",

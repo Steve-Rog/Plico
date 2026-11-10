@@ -71,6 +71,11 @@ pub struct ClipboardItem {
     #[sqlx(default)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_app_name: Option<String>,
+    /// Comma-separated ids of the pinboards this item belongs to (`clipboard_item_groups`).
+    /// Filled by the SELECTs, never written; `None` = no pinboard.
+    #[sqlx(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group_ids: Option<String>,
     /// 来源应用图标文件名（`<hash>.png`）。同 [`source_app_name`] 由 list 查询补齐，
     /// 命令层据此解析为绝对路径写入 [`source_app_icon_path`]。
     #[sqlx(default)]

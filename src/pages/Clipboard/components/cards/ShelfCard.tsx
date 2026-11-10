@@ -15,6 +15,7 @@ import KeyHint from "@/components/KeyHint";
 import { useAppColor } from "@/hooks/useAppColor";
 import { clipboardViewState } from "@/stores/clipboardView";
 import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
+import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
 
 interface ShelfCardProps {
@@ -30,6 +31,8 @@ interface ShelfCardProps {
   onAuxClick?: (event: MouseEvent<HTMLDivElement>) => void;
   onDoubleClick?: (event: MouseEvent<HTMLDivElement>) => void;
   availableActions?: ClipboardAction[];
+  /** Pinboards the item belongs to, shown as colored dots in the header. */
+  pinboards?: Array<{ color: string | null; id: string; name: string }>;
   rootRef?: Ref<HTMLDivElement>;
 }
 
@@ -50,6 +53,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     onAuxClick,
     onDoubleClick,
     availableActions,
+    pinboards = [],
     rootRef,
   } = props;
   const { t, i18n } = useTranslation("clipboard");
@@ -85,7 +89,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     await popupClipboardItemMenu(
       item.id,
       [...actions],
-      item.groupId,
+      getItemGroupIds(item),
       item.isFavorite,
       item.isPinned,
       Boolean(item.note),
@@ -120,8 +124,22 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
           <span className="truncate font-semibold text-base leading-5">
             {typeLabel}
           </span>
-          <span className="truncate text-xs leading-4 opacity-75">
-            {relativeTime(item.createdAt, i18n.language, t("shelf.justNow"))}
+          <span className="flex items-center gap-1.5 text-xs leading-4">
+            <span className="truncate opacity-75">
+              {relativeTime(item.createdAt, i18n.language, t("shelf.justNow"))}
+            </span>
+            {pinboards.map((pinboard) => {
+              return (
+                <span
+                  className="size-2 shrink-0 rounded-full bg-ant-light-solid ring-1 ring-ant-light-solid"
+                  key={pinboard.id}
+                  style={
+                    pinboard.color ? { background: pinboard.color } : void 0
+                  }
+                  title={pinboard.name}
+                />
+              );
+            })}
           </span>
         </div>
 

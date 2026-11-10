@@ -921,6 +921,28 @@ export const updateClipboardItemGroup = async (id: string, groupId: string) => {
 };
 
 /**
+ * Adds the item to a pinboard or removes it (an item can be in several pinboards).
+ * Returns whether the item is in the pinboard afterwards.
+ */
+export const toggleClipboardItemGroup = async (id: string, groupId: string) => {
+  const member = await call<boolean>(
+    TAURI_COMMAND.TOGGLE_CLIPBOARD_ITEM_GROUP,
+    "commands:labels.toggleItemGroup",
+    { groupId, id },
+  );
+
+  getMessageApi().success(
+    i18n.t(
+      member
+        ? "commands:messages.itemAddedToGroup"
+        : "commands:messages.itemRemovedFromGroup",
+    ),
+  );
+
+  return member;
+};
+
+/**
  * 读取 Tauri dialog 选中的 SVG 文件内容。
  */
 export const importClipboardGroupSvg = (path: string) => {
@@ -1408,7 +1430,7 @@ export const playCopySound = () => {
 export const popupClipboardItemMenu = (
   itemId: string,
   availableActions: ClipboardAction[],
-  currentGroupId: string | null,
+  currentGroupIds: string[],
   isFavorite: boolean,
   isPinned: boolean,
   hasNote: boolean,
@@ -1419,7 +1441,7 @@ export const popupClipboardItemMenu = (
     {
       input: {
         availableActions,
-        currentGroupId,
+        currentGroupIds,
         hasNote,
         isFavorite,
         isPinned,

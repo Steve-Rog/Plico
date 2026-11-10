@@ -76,6 +76,7 @@
     "skipUpdateVersion": "跳过更新版本",
     "suspendGlobalShortcuts": "暂停全局快捷键",
     "toggleFavorite": "收藏",
+    "toggleItemGroup": "更新分组",
     "unpinItem": "取消置顶"
   },
   "messages": {
@@ -94,8 +95,10 @@
     "favoriteAdded": "已收藏",
     "favoriteRemoved": "已取消收藏",
     "imageSaved": "图片已保存",
+    "itemAddedToGroup": "已加入分组",
     "itemMovedToGroup": "已移动到分组",
     "itemPinned": "已置顶",
+    "itemRemovedFromGroup": "已移出分组",
     "itemRestored": "已恢复",
     "itemUnpinned": "已取消置顶",
     "legacyDataImported": "已导入 {{imported}} 条旧版记录，跳过 {{skipped}} 条",

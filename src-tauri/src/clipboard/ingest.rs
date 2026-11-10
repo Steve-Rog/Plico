@@ -323,6 +323,7 @@ pub fn build_item_with_settings(
         created_at: now,
         updated_at: now,
         source_app_name: None,
+        group_ids: None,
         source_app_icon_file: None,
         source_app_icon_path: None,
         image_thumbnail_path: None,

@@ -76,6 +76,7 @@
     "skipUpdateVersion": "Skip update version",
     "suspendGlobalShortcuts": "Suspend global shortcuts",
     "toggleFavorite": "Favorite",
+    "toggleItemGroup": "Update pinboards",
     "unpinItem": "Unpin item"
   },
   "messages": {
@@ -94,8 +95,10 @@
     "favoriteAdded": "Added to favorites",
     "favoriteRemoved": "Removed from favorites",
     "imageSaved": "Image saved",
+    "itemAddedToGroup": "Added to pinboard",
     "itemMovedToGroup": "Moved to group",
     "itemPinned": "Pinned to top",
+    "itemRemovedFromGroup": "Removed from pinboard",
     "itemRestored": "Item restored",
     "itemUnpinned": "Unpinned from top",
     "legacyDataImported": "Imported {{imported}} legacy items and skipped {{skipped}}",

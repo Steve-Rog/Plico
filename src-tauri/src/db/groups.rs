@@ -108,6 +108,56 @@ pub async fn delete_group(pool: &SqlitePool, id: &str) -> Result<()> {
     Ok(())
 }
 
+/// Adds `item_id` to pinboard `group_id`, or removes it when already there (Paste-style
+/// multi-pinboard). Returns whether the item is a member afterwards.
+pub async fn toggle_item_group(pool: &SqlitePool, item_id: &str, group_id: &str) -> Result<bool> {
+    let removed =
+        sqlx::query("DELETE FROM clipboard_item_groups WHERE item_id = ? AND group_id = ?")
+            .bind(item_id)
+            .bind(group_id)
+            .execute(pool)
+            .await
+            .context("failed to remove item from group")?
+            .rows_affected();
+    if removed > 0 {
+        return Ok(false);
+    }
+
+    add_item_groups(pool, item_id, &[group_id.to_owned()]).await?;
+    Ok(true)
+}
+
+/// Ids of the pinboards an item belongs to.
+#[cfg(test)]
+pub async fn item_group_ids(pool: &SqlitePool, item_id: &str) -> Result<Vec<String>> {
+    let rows: Vec<(String,)> = sqlx::query_as(
+        "SELECT group_id FROM clipboard_item_groups WHERE item_id = ? ORDER BY created_at",
+    )
+    .bind(item_id)
+    .fetch_all(pool)
+    .await
+    .context("failed to read item groups")?;
+    Ok(rows.into_iter().map(|(id,)| id).collect())
+}
+
+/// Adds memberships, skipping pinboards that no longer exist and ones already set.
+pub async fn add_item_groups(pool: &SqlitePool, item_id: &str, group_ids: &[String]) -> Result<()> {
+    let now = chrono::Utc::now();
+    for group_id in group_ids {
+        sqlx::query(
+            "INSERT OR IGNORE INTO clipboard_item_groups (item_id, group_id, created_at, updated_at) \n             SELECT ?, id, ?, ? FROM clipboard_groups WHERE id = ?",
+        )
+        .bind(item_id)
+        .bind(now)
+        .bind(now)
+        .bind(group_id)
+        .execute(pool)
+        .await
+        .context("failed to add item to group")?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,6 +280,7 @@ mod tests {
             created_at: ts,
             updated_at: ts,
             source_app_name: None,
+            group_ids: None,
             source_app_icon_file: None,
             source_app_icon_path: None,
             image_thumbnail_path: None,
@@ -247,5 +298,74 @@ mod tests {
         // 外键 ON DELETE SET NULL：分组删除后记录仍在，但 group_id 被置空。
         let item = find_item_by_id(&pool, "i").await.unwrap().unwrap();
         assert_eq!(item.group_id, None);
+    }
+
+    #[tokio::test]
+    async fn item_can_be_in_several_pinboards() {
+        let pool = memory_pool().await;
+        insert_group(&pool, &sample_group("work", 0)).await.unwrap();
+        insert_group(&pool, &sample_group("code", 1)).await.unwrap();
+        find_or_insert_text_item(&pool, "x").await;
+
+        assert!(toggle_item_group(&pool, "x", "work").await.unwrap());
+        assert!(toggle_item_group(&pool, "x", "code").await.unwrap());
+        let mut groups = item_group_ids(&pool, "x").await.unwrap();
+        groups.sort();
+        assert_eq!(groups, ["code", "work"]);
+
+        let item = find_item_by_id(&pool, "x").await.unwrap().unwrap();
+        let mut listed: Vec<&str> = item.group_ids.as_deref().unwrap().split(',').collect();
+        listed.sort_unstable();
+        assert_eq!(listed, ["code", "work"]);
+
+        // Toggling again removes; deleting a pinboard cascades its memberships.
+        assert!(!toggle_item_group(&pool, "x", "code").await.unwrap());
+        delete_group(&pool, "work").await.unwrap();
+        assert!(item_group_ids(&pool, "x").await.unwrap().is_empty());
+
+        // Unknown pinboards are ignored.
+        add_item_groups(&pool, "x", &["missing".to_owned()])
+            .await
+            .unwrap();
+        assert!(item_group_ids(&pool, "x").await.unwrap().is_empty());
+    }
+
+    async fn find_or_insert_text_item(pool: &SqlitePool, id: &str) -> ClipboardItem {
+        let ts = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        let item = ClipboardItem {
+            id: id.to_owned(),
+            kind: ClipboardKind::Text,
+            sub_kind: None,
+            group_id: None,
+            source_app_id: None,
+            content: id.to_owned(),
+            content_hash: content_hash(ClipboardKind::Text, id),
+            search_text: None,
+            summary: None,
+            file_types: None,
+            size: None,
+            width: None,
+            height: None,
+            use_count: 1,
+            is_favorite: false,
+            is_pinned: false,
+            is_sensitive: false,
+            platform: Platform::Windows,
+            note: None,
+            created_at: ts,
+            updated_at: ts,
+            source_app_name: None,
+            group_ids: None,
+            source_app_icon_file: None,
+            source_app_icon_path: None,
+            image_thumbnail_path: None,
+            file_entries: None,
+            files_preview_kind: None,
+            available_actions: Vec::new(),
+            color_preview: None,
+            display_created_at: String::new(),
+        };
+        insert_item(pool, &item).await.unwrap();
+        item
     }
 }

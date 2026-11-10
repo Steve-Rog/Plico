@@ -7,6 +7,7 @@ import KeyHint from "@/components/KeyHint";
 import type { ItemActionLabels } from "@/constants/itemActions";
 import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
 import type { ItemAction } from "@/types/settings";
+import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
 import { isMac } from "@/utils/is";
 import ClipboardQuickActions from "./ClipboardQuickActions";
@@ -115,7 +116,7 @@ const ClipboardCard: FC<ClipboardCardProps> = (props) => {
     await popupClipboardItemMenu(
       item.id,
       [...actions],
-      item.groupId,
+      getItemGroupIds(item),
       isFavorite,
       isPinned,
       Boolean(note),

@@ -40,6 +40,8 @@ export interface ClipboardItem {
   kind: ClipboardKind;
   subKind: ClipboardSubKind | null;
   groupId: string | null;
+  /** Comma-separated ids of the pinboards the item belongs to (an item can be in several). */
+  groupIds?: string;
   sourceAppId: string | null;
   content: string;
   contentHash: string;

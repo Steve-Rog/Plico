@@ -24,8 +24,8 @@ import {
   revealClipboardItem,
   saveClipboardImageToFile,
   toggleClipboardItemFavorite,
+  toggleClipboardItemGroup,
   toggleClipboardItemPinned,
-  updateClipboardItemGroup,
   writeToClipboard,
 } from "@/commands";
 import VirtuosoScroller, {
@@ -53,6 +53,7 @@ import type {
   ClipboardRange,
 } from "@/types/clipboard";
 import type { ItemAction } from "@/types/settings";
+import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
 import { isMac } from "@/utils/is";
 import type { WindowVisibilityPayload } from "../hooks/previewController";
@@ -399,18 +400,23 @@ const List: FC = () => {
    */
   const handleMoveToGroup = async (
     item: ClipboardItem,
-    nextGroupId: string,
+    targetGroupId: string,
   ) => {
     if (previewSession?.itemId === item.id) closePreview("moveToGroup");
 
-    await updateClipboardItemGroup(item.id, nextGroupId);
+    // Paste-style pinboards: the menu toggles membership; an item can be in several.
+    const member = await toggleClipboardItemGroup(item.id, targetGroupId);
 
-    if (groupId !== null && groupId !== nextGroupId) {
+    if (!member && groupId === targetGroupId) {
       removeItem(item.id);
       return;
     }
 
-    patchItem(item.id, { groupId: nextGroupId });
+    const nextIds = new Set(getItemGroupIds(item));
+    if (member) nextIds.add(targetGroupId);
+    else nextIds.delete(targetGroupId);
+
+    patchItem(item.id, { groupIds: [...nextIds].join(",") || void 0 });
   };
 
   /**
@@ -1058,6 +1064,7 @@ const List: FC = () => {
             onPointerLeave={handlePointerLeave}
             onPointerMove={handlePointerMove}
             onQuickPaste={hintKey ? handleQuickPaste : void 0}
+            pinboards={getItemPinboards(item, customGroups)}
             rootRef={registerItemElement(item.id)}
           />
         </div>
@@ -1334,6 +1341,17 @@ function getNextKeyboardIndex(
   }
 
   return Math.min(total - 1, currentIndex + 1);
+}
+
+/**
+ * Pinboards (custom groups) the item belongs to, in pinboard order, for the card dots.
+ */
+function getItemPinboards(item: ClipboardItem, groups: ClipboardGroupRecord[]) {
+  const ids = new Set(getItemGroupIds(item));
+
+  return groups.filter((group) => {
+    return ids.has(group.id);
+  });
 }
 
 /**
