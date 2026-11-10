@@ -163,6 +163,7 @@ Questo fork punta a replicare Paste per macOS su Windows 11 (e macOS). Skill di 
 
 | Skill | Quando |
 | --- | --- |
+| `cs-pm` | roadmap, priorità, stato del progetto, smistamento ai `cs-*` (`docs/ROADMAP.md`) |
 | `cs-paste-parity` | scegliere / consegnare la prossima funzione Paste (`docs/PASTE-PARITY.md`) |
 | `cs-frontend` | UI della shelf, card, tab, anteprima, impostazioni |
 | `cs-rust-backend` | `src-tauri/`: cattura, DB, comandi, finestre, hook tastiera |
