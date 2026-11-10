@@ -75,7 +75,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Item | Status | Notes | Prio |
 |---|---|---|---|
 | Italian localization | ✅ | it-IT frontend + Rust (tray, menus, errors); default language, system locale `it*` detected | — |
-| macOS build verified | ❌ | code paths kept cross-platform (type-to-search has a macOS browser-key path); needs a Mac or a macOS CI runner | P1 |
+| macOS build verified | 🟡 | 2026-11-10 on macOS 27.0.1 arm64: release `.app` builds (needs `src-tauri/.cargo/config.toml`, see ROADMAP), gates green; checked capture (text, URL, source app), ⌥C shelf at the bottom without taking focus, type-to-search, Enter and click + Enter paste into TextEdit (needs the accessibility permission, re-granted after each ad-hoc rebuild). Not checked: images/files, Space preview, multi-select, drag out, tray, Preferences; signed build | P1 |
 | Launch at login, tray | ✅ | | — |
 | Updater pointing to our own releases (or off) | ✅ | off (`UPDATES_ENABLED = false`), UI entries hidden; own channel later (M7) | — |
 | Signed installer | ❌ | Defender false positives upstream (#1380) | P1 |

@@ -12,6 +12,8 @@ const KEY_V: CGKeyCode = 0x09;
 /// 需要使用者在「系统设置 → 隐私与安全性 → 辅助功能」授予本应用权限；
 /// 未授权时 CGEvent 会被静默丢弃，是 macOS 的安全模型限制，无法绕过。
 pub fn simulate_paste() -> Result<()> {
+    log_paste_context();
+
     let source = CGEventSource::new(CGEventSourceStateID::CombinedSessionState)
         .map_err(|_| anyhow!("create CGEventSource failed"))?;
 
@@ -26,4 +28,34 @@ pub fn simulate_paste() -> Result<()> {
     key_up.post(CGEventTapLocation::HID);
 
     Ok(())
+}
+
+#[link(name = "ApplicationServices", kind = "framework")]
+extern "C" {
+    fn AXIsProcessTrusted() -> bool;
+}
+
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGPreflightPostEventAccess() -> bool;
+}
+
+/// Logs whether macOS lets this process post key events and which app will receive them.
+/// Without the permission the ⌘V is dropped silently, so this is the only trace of the cause.
+fn log_paste_context() {
+    // SAFETY: both functions take no arguments and only read the TCC state.
+    let (trusted, can_post) = unsafe { (AXIsProcessTrusted(), CGPreflightPostEventAccess()) };
+    let frontmost = objc2::rc::autoreleasepool(|_| {
+        objc2_app_kit::NSWorkspace::sharedWorkspace()
+            .frontmostApplication()
+            .and_then(|app| app.bundleIdentifier())
+            .map(|id| id.to_string())
+    });
+
+    if !trusted || !can_post {
+        log::warn!(
+            "paste keystroke will be dropped: accessibility trusted={trusted}, post-event access={can_post}"
+        );
+    }
+    log::info!("simulate paste: frontmost app {frontmost:?}");
 }

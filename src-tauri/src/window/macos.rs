@@ -5,6 +5,7 @@
 
 use std::time::Duration;
 
+use objc2::sel;
 use tauri::{AppHandle, Manager};
 use tauri_nspanel::{
     tauri_panel, CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt,
@@ -48,6 +49,7 @@ pub fn setup_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
     panel.set_corner_radius(16.0);
     panel.set_level(PanelLevel::Dock.value());
     panel.set_style_mask(StyleMask::empty().resizable().nonactivating_panel().into());
+    prevent_activation(panel.as_panel());
     panel.set_collection_behavior(
         CollectionBehavior::new()
             .stationary()
@@ -74,6 +76,29 @@ pub fn setup_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
     panel.set_event_handler(Some(handler.as_ref()));
 
     Ok(())
+}
+
+/// Stops a click on the shelf from activating the app.
+///
+/// AppKit tells the window server that a panel must not activate its app only when the panel is
+/// created with `NonactivatingPanel`. `to_panel` turns an existing window into a panel and sets the
+/// mask afterwards, so that flag is never set: a click made the app active and the paste keystroke
+/// then went to the app instead of the one the user was typing in. `_setPreventsActivation:` sets
+/// the flag directly.
+fn prevent_activation(panel: &NSPanel) {
+    let selector = sel!(_setPreventsActivation:);
+    if !panel.respondsToSelector(selector) {
+        log::warn!(
+            "NSPanel does not respond to _setPreventsActivation:, clicks will activate the app"
+        );
+        return;
+    }
+
+    // SAFETY: the selector exists (checked above), takes one BOOL and returns void; called on
+    // the main thread during setup.
+    unsafe {
+        let _: () = msg_send![panel, _setPreventsActivation: Bool::YES];
+    }
 }
 
 pub fn show_window(app_handle: &AppHandle, label: &str) -> Result<()> {

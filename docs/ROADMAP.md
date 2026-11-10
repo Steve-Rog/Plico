@@ -44,7 +44,7 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 | Item | Why | Blocks |
 |---|---|---|
 | Code-signing certificate (OV/EV or Azure Trusted Signing) | Defender false positives on unsigned builds (upstream #1380) | M7 signed installer |
-| A Mac or a macOS CI runner | macOS build and NSPanel path never verified | "macOS build verified" (P1), M7 macOS |
+| A macOS CI runner (a Mac is now available) | macOS build checked by hand on 2026-11-10; CI still needed for releases | M7 macOS |
 | Re-enable GitHub Actions on `Steve-Rog/ClipboardSuper` (currently disabled) + secrets | CI gates and release builds | M6/M7 automation |
 | Final product name, icon, bundle identifier | rebranding; changing `com.ayangweb.eco-paste` moves the data dir → needs a migration | M1 rebranding |
 | Updater decision: off for good, or own endpoint + signing key | upstream endpoint is an expired domain | M1, M7 |
@@ -53,10 +53,20 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 ## Risks
 
 - IME / dead keys not handled by type-to-search (keyboard hook path).
-- macOS unverified: code paths kept cross-platform but never built.
+- macOS: built and partly checked by hand (2026-11-10); images, preview, multi-select, tray still unchecked.
 - WebView2 memory: ~190 MB private at idle; fewer preloaded webviews / light mode in M6.
 - Upstream drift: large diffs in files EcoPaste changes often make merges costly.
 - Unsigned builds flagged by Defender until M7.
+
+## macOS build (2026-11-10, evening, on a Mac)
+
+- First macOS build of the fork: release `.app` (`pnpm tauri build --bundles app -c '{"bundle":{"createUpdaterArtifacts":false}}'`) on macOS 27.0.1 arm64, Rust 1.96. Gates green (tsc, biome, i18n, fmt, clippy, 183 Rust tests + 7 ignored).
+- Fix needed: rustc's own strip (`strip = "debuginfo"`, release default) can leave the Mach-O string table misaligned; dyld on macOS 27 then refuses the file ("mis-aligned LINKEDIT string pool"), so `sqlx_macros` failed to load. `src-tauri/.cargo/config.toml` sets `-Cstrip=none` on macOS only (+1.1 MB binary). Windows unchanged.
+- Icons are not in git: run `pnpm build:icon` once before `cargo check` / build (`pnpm dev` does it).
+- Checked in the running app: capture (text, URL `sub_kind`, source app), ⌥C opens the shelf at the bottom while TextEdit stays frontmost, arrows, type-to-search, Enter pastes into TextEdit, click on a card + Enter pastes into TextEdit.
+- Fixed: clicking a card made EcoPaste the active app, so the ⌘V went to EcoPaste. `to_panel` sets `NonactivatingPanel` after the window exists, which AppKit ignores for activation; `window::macos::prevent_activation` calls `_setPreventsActivation:`.
+- Permission: on macOS 27 it is Privacy e sicurezza → "Controllo del dispositivo e accesso ai dati". Ad-hoc builds are matched by cdhash, which changes on every rebuild: remove the entry with − and add the `.app` again (toggling keeps the old cdhash). Without it the ⌘V is dropped; the log now says `paste keystroke will be dropped` (`keystroke/macos.rs`). A stable signing identity would avoid this. Data dir `~/Library/Application Support/com.ayangweb.eco-paste/prod`, log `~/Library/Logs/com.ayangweb.eco-paste/EcoPaste.log`.
+- Not checked on macOS: images and files, Space preview, multi-select, drag out, tray, Preferences, onboarding flow.
 
 ## Resume here (handover — 2026-11-10, end of day)
 
