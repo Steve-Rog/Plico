@@ -2,7 +2,7 @@
 
 Goal: on Windows 11, the closest possible equivalent of Paste for macOS, in looks and behavior.
 Sources: Paste features as publicly documented; OpenPaste (`openwarelabs/open-paste` @ `164115e`) and
-EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-11-11 (P0 done).
+EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-11-11 (P1 batch 1).
 
 Legend: ✅ done in the shelf · 🟡 exists (backend or old vertical UI) but not yet in the shelf / partial · ❌ missing.
 Priority: **P0** first iteration · **P1** next · **P2** later.
@@ -18,7 +18,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Pinboards as named tabs with color dots in the top bar | ✅ | `Group.tsx` shelf tabs + `clipboard_groups.color` (migration 0002) | — |
 | Light / dark theme | 🟡 | theme exists; shelf light-mode colors to tune | P1 |
 | Card hover actions hidden, context menu on right click | ✅ | native menu from EcoPaste | — |
-| Number badges 1–9 while holding Ctrl | 🟡 | `KeyHint` on the app icon; restyle as Paste badges | P1 |
+| Number badges 1–9 while holding Ctrl | ✅ | large badge over the app icon (`ShelfCard.tsx`) — not yet checked in the running app | — |
 
 ## Keyboard and paste
 
@@ -40,10 +40,10 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 |---|---|---|---|
 | Create / rename / recolor / reorder / delete pinboards | ✅ | group modal has a Paste-style color picker | — |
 | Add item to pinboard (menu, drag & drop) | 🟡 | "move to group" in menu ✅; drag onto tab ❌ | P1 |
-| Item in several pinboards | ❌ | EcoPaste: one `group_id` per item → `item_groups` N:N table (OpenPaste model) | P1 |
-| Rename item (custom title) | 🟡 | EcoPaste `note` shown as card title in the shelf; dedicated "Rename" wording | P1 |
+| Item in several pinboards | ✅ | `clipboard_item_groups` N:N (migration 0003), checkable "Raccolte" menu, colored dots on cards — not yet checked in the running app | — |
+| Rename item (custom title) | ✅ | EcoPaste note shown as card title, labelled "Rinomina" | — |
 | Edit text item | ❌ | OpenPaste inspector has it; EcoPaste does not | P1 |
-| Undo delete | ❌ | OpenPaste had a 10 s undo buffer | P1 |
+| Undo delete | ✅ | Ctrl+Z within 10 s (`clipboard/trash.rs`), image file kept until expiry — not yet checked in the running app | — |
 | Drag item out into another app | ✅ | EcoPaste `drag_out` | — |
 | Rich link preview (title, image) | ❌ | needs network; opt-in, cached, privacy note | P2 |
 | Text recognition (OCR) in images, searchable | ❌ | Windows.Media.Ocr, local | P2 |
@@ -54,7 +54,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 |---|---|---|---|
 | Instant full-text search | ✅ | SQLite FTS5 trigram | — |
 | Filter by type | 🟡 | categories exist (text/image/files); Paste-style chips in the search bar | P1 |
-| Filter by app | ❌ | OpenPaste had `app:`; add `app:` syntax + app chip | P1 |
+| Filter by app | ✅ | `app:name` / `app:"two words"` in the search box (Rust `split_app_filters`); app chip still missing | — |
 | Filter by date | ❌ | new | P2 |
 
 ## History, privacy, storage
@@ -77,5 +77,5 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Italian localization | ✅ | it-IT frontend + Rust (tray, menus, errors); default language, system locale `it*` detected | — |
 | macOS build verified | ❌ | code paths kept cross-platform (type-to-search has a macOS browser-key path); needs a Mac or a macOS CI runner | P1 |
 | Launch at login, tray | ✅ | | — |
-| Updater pointing to our own releases (or off) | ❌ | upstream endpoint is an expired domain | P1 |
+| Updater pointing to our own releases (or off) | ✅ | off (`UPDATES_ENABLED = false`), UI entries hidden; own channel later (M7) | — |
 | Signed installer | ❌ | Defender false positives upstream (#1380) | P1 |

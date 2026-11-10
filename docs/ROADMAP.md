@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-10.
+Last updated: 2026-11-11.
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -13,7 +13,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 - Paste-style UI (cards, top bar, acrylic panel): ✅ `dfe751f`
 - P0 batch (pinboard colors, Italian locale, Shift+Enter plain paste, password-manager filter, Space preview above the shelf): ✅ `26c3bb7`
 - Project skills `cs-*`, review agents, `scripts/qa/`: ✅ `2d81f26`
-- **P1 batch in progress** (another session): app filter, undo delete, number badges, updater off, item in several pinboards, edit text item.
+- P1 batch 1: app filter `a094cd1`, undo delete `1548303`, number badges `da2b72e`, updater off `0be8878`, item in several pinboards `61d06a4` — ✅ committed, gates green (clippy, 185 Rust tests, tsc, biome, i18n), **not yet verified in the running app**.
 
 We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 not started.
 
@@ -55,3 +55,25 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 - WebView2 memory: ~190 MB private at idle; fewer preloaded webviews / light mode in M6.
 - Upstream drift: large diffs in files EcoPaste changes often make merges costly.
 - Unsigned builds flagged by Defender until M7.
+
+## Resume here (handover — 2026-11-11)
+
+State: branch `main`, P1 batch 1 committed (see "Current position"). The release build in
+`src-tauri/target/release` is **older** than these commits.
+
+1. **Verify P1 batch 1 in the real app** (`cs-verify`): rebuild (`pnpm tauri build --no-bundle`; stop the
+   running EcoPaste first — if elevated, ask the user to quit it from the tray), then check by hand or with
+   `scripts/qa`:
+   - search `app:chrome` (and `app:"two words"`) filters by source app;
+   - delete a card → toast "Eliminato · Ctrl+Z per annullare" → Ctrl+Z brings it back (also an image);
+   - hold Ctrl → big number badges 1–9; Ctrl+3 pastes the 3rd card;
+   - right-click → "Raccolte" with checkmarks: add one item to two pinboards, dots appear on the card,
+     both pinboard tabs list it, unchecking removes it;
+   - migration 0003 applied on the existing DB (old single-group items still in their pinboard);
+   - tray has no "Controlla aggiornamenti"; Preferences has no Updates section.
+   Then `cs-review` and push (`git push`; pushes to `origin main` were approved by the user).
+2. **P1 left**: edit text item (`cs-rust-backend` + `cs-frontend`), multi-select + paste several,
+   type filter chips, drag a card onto a pinboard tab, dead keys / IME in type-to-search,
+   light theme tuning, check acrylic stays blurred while inactive, app chip for `app:` filter.
+3. Housekeeping done: `.gitattributes` forces LF on `*.sql` (stable sqlx migration checksums across OSes).
+4. Needs the user: see table above (signing certificate, Mac/CI, Actions, product name, updater, network policy).
