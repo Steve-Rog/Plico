@@ -95,12 +95,9 @@ function dominantColor(image: HTMLImageElement): string | null {
     return null;
   }
 
-  const buckets = Array.from({ length: 12 }, () => ({
-    b: 0,
-    g: 0,
-    n: 0,
-    r: 0,
-  }));
+  const buckets = Array.from({ length: 12 }, () => {
+    return { b: 0, g: 0, n: 0, r: 0 };
+  });
   for (let i = 0; i < data.length; i += 4) {
     if (data[i + 3] < 160) continue;
     const [h, s, l] = rgbToHsl(data[i], data[i + 1], data[i + 2]);
@@ -112,7 +109,9 @@ function dominantColor(image: HTMLImageElement): string | null {
     bucket.n += 1;
   }
 
-  const best = buckets.reduce((a, b) => (b.n > a.n ? b : a));
+  const best = buckets.reduce((a, b) => {
+    return b.n > a.n ? b : a;
+  });
   if (best.n < 6) return null;
 
   const [h, s, l] = rgbToHsl(best.r / best.n, best.g / best.n, best.b / best.n);

@@ -18,7 +18,7 @@ import type {
 export type Theme = "auto" | "light" | "dark";
 
 /** Rust enum `Language`（手动 `serde(rename)`）。 */
-export type Language = "zh-CN" | "en-US";
+export type Language = "zh-CN" | "en-US" | "it-IT";
 
 export type AutoPaste =
   | "disabled"
@@ -128,6 +128,7 @@ export interface Capture {
 export interface Sensitive {
   collectSecrets: boolean;
   redactSecrets: boolean;
+  ignoreConcealed: boolean;
 }
 
 export interface Retention {

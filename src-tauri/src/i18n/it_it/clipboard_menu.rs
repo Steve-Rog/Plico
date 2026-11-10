@@ -1,0 +1,24 @@
+use crate::i18n::keys::ClipboardMenuKey as Key;
+
+/// Restituisce in italiano le voci del menu contestuale delle card.
+pub fn label(key: Key) -> &'static str {
+    match key {
+        Key::Paste => "Incolla",
+        Key::PasteAsPlainText => "Incolla come testo semplice",
+        Key::PasteAsPath => "Incolla come percorso",
+        Key::Copy => "Copia",
+        Key::SaveImage => "Salva immagine",
+        Key::OpenLink => "Apri link",
+        Key::SendEmail => "Invia email",
+        Key::RevealInFinder => "Mostra nel Finder",
+        Key::RevealInExplorer => "Mostra in Esplora file",
+        Key::Favorite => "Aggiungi ai preferiti",
+        Key::Unfavorite => "Rimuovi dai preferiti",
+        Key::PinItem => "Fissa in cima",
+        Key::UnpinItem => "Sblocca dalla cima",
+        Key::MoveToGroup => "Sposta nella raccolta",
+        Key::AddNote => "Aggiungi titolo",
+        Key::EditNote => "Modifica titolo",
+        Key::Delete => "Elimina",
+    }
+}

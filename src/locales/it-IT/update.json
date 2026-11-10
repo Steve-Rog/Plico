@@ -1,0 +1,47 @@
+{
+  "actions": {
+    "cancel": "Annulla",
+    "checkAgain": "Controlla di nuovo",
+    "download": "Installa aggiornamento",
+    "install": "Installa e riavvia",
+    "later": "Ricordamelo più tardi",
+    "ok": "OK",
+    "releaseNotes": "Note di rilascio",
+    "skip": "Salta questa versione"
+  },
+  "description": {
+    "available": "È disponibile EcoPaste {{version}}. Stai usando la {{currentVersion}}. Vuoi installarla ora?",
+    "checkError": "Impossibile controllare gli aggiornamenti. Riprova più tardi.",
+    "checking": "Connessione al server degli aggiornamenti in corso…",
+    "downloaded": "L'aggiornamento è stato scaricato ed è pronto per l'installazione.",
+    "downloading": "Download di EcoPaste {{version}} in corso…",
+    "error": "Si è verificato un errore durante il controllo o l'installazione dell'aggiornamento.",
+    "idle": "Controlla se è disponibile una nuova versione.",
+    "latest": "Stai già usando l'ultima versione, {{currentVersion}}.",
+    "updateError": "Si è verificato un errore durante l'aggiornamento. Riprova."
+  },
+  "options": {
+    "autoCheck": "Controlla automaticamente gli aggiornamenti"
+  },
+  "releaseNotes": {
+    "empty": "Nessuna nota di rilascio per questa versione.",
+    "title": "Note di rilascio:"
+  },
+  "status": {
+    "available": "È disponibile una nuova versione!",
+    "checkError": "Impossibile controllare gli aggiornamenti",
+    "checking": "Controllo aggiornamenti…",
+    "downloaded": "Pronto per l'installazione",
+    "downloading": "Download dell'aggiornamento…",
+    "error": "Aggiornamento non riuscito",
+    "idle": "Aggiornamenti software",
+    "latest": "Il software è aggiornato",
+    "updateError": "Aggiornamento non riuscito"
+  },
+  "title": {
+    "checking": "Aggiornamenti software",
+    "downloading": "Aggiornamento in corso",
+    "idle": "Aggiornamenti software",
+    "ready": "Aggiornamento in corso"
+  }
+}

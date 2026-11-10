@@ -96,8 +96,8 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     <div
       aria-selected={isSelected}
       className={cn(
-        "relative flex h-full flex-col overflow-hidden rounded-3 bg-ant-container shadow-[0_2px_10px_rgba(0,0,0,0.25)] outline-4 outline-solid outline-transparent transition-[outline-color,transform] duration-150 ease-out motion-reduce:transition-none",
-        { "outline-[#2f7bf6]": isSelected },
+        "relative flex h-full flex-col overflow-hidden rounded-3 bg-ant-container shadow-md outline-4 outline-solid outline-transparent transition-[outline-color,transform] duration-150 ease-out motion-reduce:transition-none",
+        { "outline-ant-primary": isSelected },
       )}
       draggable
       onAuxClick={onAuxClick}
@@ -113,14 +113,14 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
       tabIndex={-1}
     >
       <div
-        className="relative flex h-15 shrink-0 items-center justify-between overflow-hidden pr-2 pl-3 text-white"
+        className="relative flex h-15 shrink-0 items-center justify-between overflow-hidden pr-2 pl-3 text-ant-light-solid"
         style={headerStyle}
       >
         <div className="flex min-w-0 flex-col">
-          <span className="truncate font-semibold text-[15px] leading-5">
+          <span className="truncate font-semibold text-base leading-5">
             {typeLabel}
           </span>
-          <span className="truncate text-[11px] text-white/75 leading-4">
+          <span className="truncate text-xs leading-4 opacity-75">
             {relativeTime(item.createdAt, i18n.language, t("shelf.justNow"))}
           </span>
         </div>
@@ -138,7 +138,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
         {item.isPinned ? (
           <i
             aria-hidden="true"
-            className="i-ph:push-pin-fill absolute top-1.5 right-14 size-3.5 text-white/80"
+            className="i-ph:push-pin-fill absolute top-1.5 right-14 size-3.5 text-ant-light-solid opacity-80"
           />
         ) : null}
       </div>
@@ -147,7 +147,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
         <ShelfCardBody item={item} />
       </div>
 
-      <div className="flex h-7 shrink-0 items-center px-3 text-[11px] text-ant-tertiary">
+      <div className="flex h-7 shrink-0 items-center px-3 text-ant-tertiary text-xs">
         <span className="truncate">{footerText(item, t)}</span>
       </div>
     </div>
@@ -160,7 +160,7 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
 
   if (item.kind === "image") {
     return (
-      <div className="flex size-full items-center justify-center bg-[length:16px_16px] bg-[repeating-conic-gradient(rgba(128,128,128,0.12)_0_25%,transparent_0_50%)]">
+      <div className="shelf-checker flex size-full items-center justify-center">
         <AssetImage
           className="max-h-full max-w-full object-contain"
           src={item.imageThumbnailPath}
@@ -178,21 +178,23 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
     }
 
     return (
-      <div className="flex flex-col gap-1.5 p-3 text-[13px]">
-        {entries.slice(0, 6).map((entry) => (
-          <div
-            className="flex items-center gap-2"
-            key={entry.path}
-            title={entry.path}
-          >
-            <AssetImage className="size-6 shrink-0" src={entry.iconPath} />
-            <Highlight
-              className={cn("truncate", { "line-through": !entry.exists })}
-              keyword={keyword}
-              text={entry.name}
-            />
-          </div>
-        ))}
+      <div className="flex flex-col gap-1.5 p-3 text-sm">
+        {entries.slice(0, 6).map((entry) => {
+          return (
+            <div
+              className="flex items-center gap-2"
+              key={entry.path}
+              title={entry.path}
+            >
+              <AssetImage className="size-6 shrink-0" src={entry.iconPath} />
+              <Highlight
+                className={cn("truncate", { "line-through": !entry.exists })}
+                keyword={keyword}
+                text={entry.name}
+              />
+            </div>
+          );
+        })}
       </div>
     );
   }
@@ -202,7 +204,7 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
 
     return (
       <div className="flex size-full items-end p-3" style={style}>
-        <span className="rounded-1.5 bg-black/35 px-1.5 py-0.5 font-mono text-[12px] text-white">
+        <span className="shelf-color-chip rounded-1.5 px-1.5 py-0.5 font-mono text-xs">
           {item.colorPreview}
         </span>
       </div>
@@ -214,10 +216,10 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
 
     return (
       <div className="flex size-full flex-col justify-center gap-1 p-3">
-        <span className="truncate font-semibold text-[16px] text-ant-text">
+        <span className="truncate font-semibold text-ant-text text-base">
           {linkHost(text)}
         </span>
-        <span className="line-clamp-4 break-all text-[12px] text-ant-primary">
+        <span className="line-clamp-4 break-all text-ant-primary text-xs">
           <Highlight keyword={keyword} text={text} />
         </span>
       </div>
@@ -225,7 +227,7 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
   }
 
   return (
-    <div className="line-clamp-9 whitespace-pre-wrap break-words p-3 text-[13px] text-ant-text leading-[18px]">
+    <div className="line-clamp-9 whitespace-pre-wrap break-words p-3 text-ant-text text-sm">
       <Highlight keyword={keyword} text={item.summary ?? ""} />
     </div>
   );

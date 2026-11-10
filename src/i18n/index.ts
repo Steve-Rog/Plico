@@ -7,6 +7,13 @@ import onboardingEnUS from "@/locales/en-US/onboarding.json";
 import preferencesEnUS from "@/locales/en-US/preferences.json";
 import previewEnUS from "@/locales/en-US/preview.json";
 import updateEnUS from "@/locales/en-US/update.json";
+import clipboardItIT from "@/locales/it-IT/clipboard.json";
+import commandsItIT from "@/locales/it-IT/commands.json";
+import commonItIT from "@/locales/it-IT/common.json";
+import onboardingItIT from "@/locales/it-IT/onboarding.json";
+import preferencesItIT from "@/locales/it-IT/preferences.json";
+import previewItIT from "@/locales/it-IT/preview.json";
+import updateItIT from "@/locales/it-IT/update.json";
 import clipboardZhCN from "@/locales/zh-CN/clipboard.json";
 import commandsZhCN from "@/locales/zh-CN/commands.json";
 import commonZhCN from "@/locales/zh-CN/common.json";
@@ -16,7 +23,7 @@ import previewZhCN from "@/locales/zh-CN/preview.json";
 import updateZhCN from "@/locales/zh-CN/update.json";
 import type { Language } from "@/types/settings";
 
-export const DEFAULT_LANGUAGE: Language = "zh-CN";
+export const DEFAULT_LANGUAGE: Language = "it-IT";
 export const I18N_NAMESPACES = [
   "common",
   "commands",
@@ -47,6 +54,15 @@ void i18n.use(initReactI18next).init({
       preferences: preferencesEnUS,
       preview: previewEnUS,
       update: updateEnUS,
+    },
+    "it-IT": {
+      clipboard: clipboardItIT,
+      commands: commandsItIT,
+      common: commonItIT,
+      onboarding: onboardingItIT,
+      preferences: preferencesItIT,
+      preview: previewItIT,
+      update: updateItIT,
     },
     "zh-CN": {
       clipboard: clipboardZhCN,

@@ -606,7 +606,8 @@ fn build_preview_layout(
         clipboard_window,
         overlay_rect,
     );
-    let (panel_rect, placement) = resolve_panel_rect(source_rect, overlay_rect);
+    let prefer_top = clipboard_window.is_some_and(is_horizontal_shelf);
+    let (panel_rect, placement) = resolve_panel_rect(source_rect, overlay_rect, prefer_top);
 
     PreviewLayout {
         overlay_rect,
@@ -637,9 +638,20 @@ fn resolve_source_rect(
             height: anchor.height,
         };
 
-        let pointer_y = anchor.pointer_y.map(|y| main_rect.top + y);
+        // Bottom shelf: anchor to the whole shelf height so a top placement clears the shelf,
+        // like Paste (preview floats above the strip, centered on the card).
+        if is_horizontal_shelf(clipboard_window) {
+            PreviewRect {
+                left: source.left,
+                top: main_rect.top,
+                width: source.width,
+                height: main_rect.height,
+            }
+        } else {
+            let pointer_y = anchor.pointer_y.map(|y| main_rect.top + y);
 
-        resolve_pointer_anchor_rect(source, pointer_y)
+            resolve_pointer_anchor_rect(source, pointer_y)
+        }
     } else {
         let source = PreviewRect {
             left: anchor.left,
@@ -669,11 +681,29 @@ fn resolve_pointer_anchor_rect(source: PreviewRect, pointer_y: Option<f64>) -> P
     }
 }
 
+/// A clipboard window much wider than tall is the bottom shelf.
+fn is_horizontal_shelf(window: &PreviewClipboardWindowRect) -> bool {
+    window.width > window.height.saturating_mul(2)
+}
+
 fn resolve_panel_rect(
     source_rect: PreviewRect,
     overlay_rect: PreviewRect,
+    prefer_top: bool,
 ) -> (PreviewRect, PreviewPlacement) {
     let panel_size = (PREVIEW_PANEL_WIDTH, PREVIEW_PANEL_HEIGHT);
+    let fits_top =
+        source_rect.top - PREVIEW_PANEL_GAP - PREVIEW_PANEL_HEIGHT - PREVIEW_PANEL_MARGIN
+            >= overlay_rect.top;
+    if prefer_top && fits_top {
+        let raw = raw_panel_rect(source_rect, PreviewPlacement::Top, panel_size);
+
+        return (
+            clamp_rect(raw, inset_rect(overlay_rect, PREVIEW_PANEL_MARGIN)),
+            PreviewPlacement::Top,
+        );
+    }
+
     let candidates = [
         (
             PreviewPlacement::Right,
@@ -837,7 +867,7 @@ mod tests {
             width: 120.0,
             height: 40.0,
         };
-        let (panel, placement) = resolve_panel_rect(source, overlay());
+        let (panel, placement) = resolve_panel_rect(source, overlay(), false);
 
         assert!(matches!(placement, PreviewPlacement::Right));
         assert!(panel.left > source.right());
@@ -851,7 +881,7 @@ mod tests {
             width: 120.0,
             height: 40.0,
         };
-        let (panel, placement) = resolve_panel_rect(source, overlay());
+        let (panel, placement) = resolve_panel_rect(source, overlay(), false);
 
         assert!(matches!(placement, PreviewPlacement::Left));
         assert!(panel.right() < source.left);
@@ -865,7 +895,7 @@ mod tests {
             width: 80.0,
             height: 40.0,
         };
-        let (panel, _) = resolve_panel_rect(source, overlay());
+        let (panel, _) = resolve_panel_rect(source, overlay(), false);
 
         assert!(panel.left >= PREVIEW_PANEL_MARGIN);
         assert!(panel.top >= PREVIEW_PANEL_MARGIN);
@@ -909,6 +939,34 @@ mod tests {
         assert_eq!(source.top, 130.0);
         assert_eq!(source.width, 100.0);
         assert_eq!(source.height, 40.0);
+    }
+
+    #[test]
+    fn places_preview_above_bottom_shelf() {
+        // 1920x1200 logical work area, shelf docked at the bottom (scale 1).
+        let work_area = PhysicalRect {
+            position: PhysicalPosition::new(0, 0),
+            size: PhysicalSize::new(1920, 1200),
+        };
+        let shelf = PreviewClipboardWindowRect {
+            x: 8,
+            y: 852,
+            width: 1904,
+            height: 340,
+        };
+        let anchor = PreviewAnchorRect {
+            left: 300.0,
+            pointer_y: Some(200.0),
+            top: 56.0,
+            width: 236.0,
+            height: 270.0,
+        };
+        let layout = build_preview_layout(&anchor, 1.0, &work_area, Some(&shelf));
+
+        assert!(matches!(layout.placement, PreviewPlacement::Top));
+        assert!(layout.panel_rect.bottom() <= 852.0 - PREVIEW_PANEL_GAP + 0.5);
+        let card_center = 8.0 + 300.0 + 236.0 / 2.0;
+        assert!((layout.panel_rect.center_x() - card_center).abs() < 1.0);
     }
 
     #[test]

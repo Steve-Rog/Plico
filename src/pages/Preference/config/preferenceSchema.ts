@@ -132,6 +132,22 @@ export const preferenceTabs: PreferenceTab[] = [
         settings: [
           {
             control: { type: "switch" },
+            id: "sensitive.ignoreConcealed",
+            keywords: [
+              "password",
+              "manager",
+              "keepass",
+              "1password",
+              "bitwarden",
+              "privacy",
+            ],
+            path: ["clipboard", "sensitive", "ignoreConcealed"],
+            value: (settings) => {
+              return settings.clipboard.sensitive.ignoreConcealed;
+            },
+          },
+          {
+            control: { type: "switch" },
             id: "sensitive.collectSecrets",
             keywords: ["token", "key", "secret", "code"],
             path: ["clipboard", "sensitive", "collectSecrets"],

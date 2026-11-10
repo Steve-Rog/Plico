@@ -81,7 +81,7 @@ impl Default for Appearance {
     fn default() -> Self {
         Self {
             theme: Theme::Auto,
-            language: Language::ZhCN,
+            language: Language::ItIT,
         }
     }
 }
@@ -97,11 +97,13 @@ pub enum Theme {
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Language {
-    #[default]
     #[serde(rename = "zh-CN")]
     ZhCN,
     #[serde(rename = "en-US")]
     EnUS,
+    #[default]
+    #[serde(rename = "it-IT")]
+    ItIT,
 }
 
 impl Language {
@@ -111,6 +113,8 @@ impl Language {
         let lower = tag.to_ascii_lowercase();
         if lower.starts_with("zh") {
             Self::ZhCN
+        } else if lower.starts_with("it") {
+            Self::ItIT
         } else {
             Self::EnUS
         }
@@ -259,6 +263,8 @@ pub struct Sensitive {
     pub collect_secrets: bool,
     /// 已保存的敏感内容是否在列表与预览中脱敏展示。
     pub redact_secrets: bool,
+    /// Skip copies that password managers mark as "do not record" (Windows clipboard markers).
+    pub ignore_concealed: bool,
 }
 
 impl Default for Sensitive {
@@ -266,6 +272,7 @@ impl Default for Sensitive {
         Self {
             collect_secrets: true,
             redact_secrets: true,
+            ignore_concealed: true,
         }
     }
 }

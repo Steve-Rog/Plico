@@ -43,3 +43,15 @@ html body {
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
   }
 }
+
+// Transparent-image checkerboard behind image previews.
+.shelf-checker {
+  background-image: repeating-conic-gradient(var(--ant-color-fill-tertiary) 0 25%, transparent 0 50%);
+  background-size: 16px 16px;
+}
+
+// Hex label on a color swatch: must stay readable on any color.
+.shelf-color-chip {
+  background: rgba(0, 0, 0, 0.35);
+  color: #fff;
+}

@@ -199,6 +199,7 @@
           "description": "切换 EcoPaste 的界面语言。",
           "options": {
             "en-US": "English",
+            "it-IT": "Italiano",
             "zh-CN": "简体中文"
           },
           "title": "语言"
@@ -520,6 +521,10 @@
         "collectSecrets": {
           "description": "检测到高置信度密钥、Token 等内容时，是否保存到历史记录。",
           "title": "收录敏感内容"
+        },
+        "ignoreConcealed": {
+          "description": "跳过密码管理器等应用标记为不应记录的复制内容（KeePass、1Password、Bitwarden 等）。",
+          "title": "忽略密码管理器"
         },
         "redactSecrets": {
           "description": "对已收录的敏感内容保留头尾字符，中间用 * 显示。",

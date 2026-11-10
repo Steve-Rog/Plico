@@ -644,6 +644,7 @@ mod tests {
             &text_payload("sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890", None, None),
             &Capture::default(),
             &Sensitive {
+                ignore_concealed: true,
                 collect_secrets: true,
                 redact_secrets: false,
             },
@@ -665,6 +666,7 @@ mod tests {
             &text_payload("sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890", None, None),
             &Capture::default(),
             &Sensitive {
+                ignore_concealed: true,
                 collect_secrets: false,
                 redact_secrets: true,
             },
@@ -683,6 +685,7 @@ mod tests {
             &text_payload("sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890", None, None),
             &Capture::default(),
             &Sensitive {
+                ignore_concealed: true,
                 collect_secrets: true,
                 redact_secrets: true,
             },
@@ -720,6 +723,7 @@ mod tests {
             &text_payload("hello clipboard", None, None),
             &Capture::default(),
             &Sensitive {
+                ignore_concealed: true,
                 collect_secrets: true,
                 redact_secrets: true,
             },

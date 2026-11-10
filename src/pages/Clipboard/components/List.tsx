@@ -609,12 +609,14 @@ const List: FC = () => {
       if (!activeItem) return;
 
       closePreview("enterPaste");
-      pasteClipboardItem(activeItem.id, eventModifierPressed);
+      // Paste-style: Shift+Enter (or Ctrl+Enter) pastes as plain text.
+      pasteClipboardItem(activeItem.id, eventModifierPressed || event.shiftKey);
 
       return;
     }
 
-    if (isSpaceKey(event)) {
+    // While searching, Space types into the query (type-to-search) instead of previewing.
+    if (isSpaceKey(event) && keyword.length === 0) {
       handlePreviewSpaceDown(event);
       return;
     }
@@ -1025,9 +1027,7 @@ const List: FC = () => {
 
     if (isShelf) {
       return (
-        <div
-          className={cn("h-full w-[252px] py-2 pr-4", { "pl-5": index === 0 })}
-        >
+        <div className={cn("h-full w-63 py-2 pr-4", { "pl-5": index === 0 })}>
           <ShelfCard
             availableActions={availableActions}
             hintKey={hintKey}
@@ -1081,7 +1081,7 @@ const List: FC = () => {
       return (
         <div
           aria-hidden="true"
-          className={cn("h-full w-[252px] py-2 pr-4", { "pl-5": index === 0 })}
+          className={cn("h-full w-63 py-2 pr-4", { "pl-5": index === 0 })}
         >
           <div className="size-full rounded-3 bg-ant-fill-quaternary" />
         </div>

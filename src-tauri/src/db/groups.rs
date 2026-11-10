@@ -5,7 +5,7 @@ use crate::core::Result;
 use crate::db::models::ClipboardGroup;
 
 const LIST_GROUPS_SQL: &str =
-    "SELECT id, name, icon, is_hidden, sort_order, created_at, updated_at FROM clipboard_groups \
+    "SELECT id, name, icon, color, is_hidden, sort_order, created_at, updated_at FROM clipboard_groups \
      ORDER BY sort_order ASC, created_at ASC";
 
 /// 列出全部分组，按 `sort_order` 升序（同序时按 `created_at` 兜底，保证顺序稳定）。
@@ -30,12 +30,13 @@ pub async fn next_group_sort_order(pool: &SqlitePool) -> Result<i64> {
 /// 新建分组。
 pub async fn insert_group(pool: &SqlitePool, group: &ClipboardGroup) -> Result<()> {
     sqlx::query(
-        "INSERT INTO clipboard_groups (id, name, icon, is_hidden, sort_order, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO clipboard_groups (id, name, icon, color, is_hidden, sort_order, created_at, updated_at) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(group.id.as_str())
     .bind(group.name.as_str())
     .bind(group.icon.as_str())
+    .bind(group.color.as_deref())
     .bind(group.is_hidden)
     .bind(group.sort_order)
     .bind(group.created_at)
@@ -52,14 +53,16 @@ pub async fn update_group(
     id: &str,
     name: &str,
     icon: &str,
+    color: Option<&str>,
     is_hidden: bool,
 ) -> Result<()> {
     let now = chrono::Utc::now();
     sqlx::query(
-        "UPDATE clipboard_groups SET name = ?, icon = ?, is_hidden = ?, updated_at = ? WHERE id = ?",
+        "UPDATE clipboard_groups SET name = ?, icon = ?, color = ?, is_hidden = ?, updated_at = ? WHERE id = ?",
     )
         .bind(name)
         .bind(icon)
+        .bind(color)
         .bind(is_hidden)
         .bind(now)
         .bind(id)
@@ -119,6 +122,7 @@ mod tests {
             id: id.to_owned(),
             name: format!("name-{id}"),
             icon: "i-lets-icons:folder".to_owned(),
+            color: None,
             is_hidden: false,
             sort_order,
             created_at: ts,
@@ -158,9 +162,16 @@ mod tests {
         let pool = memory_pool().await;
         insert_group(&pool, &sample_group("g", 0)).await.unwrap();
 
-        update_group(&pool, "g", "renamed", "i-lets-icons:star", true)
-            .await
-            .unwrap();
+        update_group(
+            &pool,
+            "g",
+            "renamed",
+            "i-lets-icons:star",
+            Some("#ff0000"),
+            true,
+        )
+        .await
+        .unwrap();
 
         let group = list_groups(&pool).await.unwrap().remove(0);
         assert_eq!(group.name, "renamed");

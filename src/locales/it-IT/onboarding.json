@@ -1,0 +1,96 @@
+{
+  "actions": {
+    "close": "Chiudi configurazione",
+    "finish": "Inizia",
+    "next": "Avanti",
+    "previous": "Indietro",
+    "skip": "Salta",
+    "start": "Inizia la configurazione"
+  },
+  "done": {
+    "cards": {
+      "open": {
+        "description": "Apri la barra degli appunti in qualsiasi momento con la tua scorciatoia.",
+        "title": "Apertura rapida"
+      },
+      "preferences": {
+        "description": "Scorciatoie, app ignorate e comportamento della finestra si cambiano quando vuoi dalle Impostazioni.",
+        "title": "Modifica quando vuoi"
+      },
+      "search": {
+        "description": "Dopo aver copiato, ritrova i contenuti per parola chiave, tipo o app di origine.",
+        "title": "Ricerca istantanea"
+      }
+    },
+    "description": "La configurazione di base è pronta. Puoi iniziare a registrare, cercare e riutilizzare ciò che copi.",
+    "logoAlt": "Icona dell'app",
+    "title": "Inizia a usare EcoPaste"
+  },
+  "ignoreApps": {
+    "description": "Scegli le app da non registrare: password manager, strumenti per chiavi o finestre temporanee sono buoni candidati. Ciò che copi dalle app a destra non finirà nella cronologia.",
+    "title": "App da ignorare"
+  },
+  "legacyImport": {
+    "cardDescription": "La vecchia cartella dati predefinita e le eventuali cartelle personalizzate vengono lette in sola lettura. Qui non viene modificato né importato nulla.",
+    "cardTitle": "Rilevamento dati precedenti",
+    "description": "Vengono mostrate solo le informazioni utili per decidere; poi scegli se importare gli elementi normali, i preferiti o entrambi.",
+    "detecting": "Rilevamento dei dati precedenti…",
+    "emptyDescription": "Nessun dato precedente trovato",
+    "importAction": "Importa",
+    "importSectionTitle": "Cosa importare",
+    "importSummary": "Importati {{imported}}, saltati {{skipped}}; normali {{normal}}, preferiti {{favorite}}.",
+    "noImportableNote": "È stata trovata una cartella precedente, ma senza database o elementi importabili. I dettagli della scansione sono nei log, utili per verificare cartelle personalizzate o accesso al database.",
+    "refresh": "Rileva di nuovo",
+    "safeNote": "L'importazione legge solo i tipi di elemento selezionati. Quelli non selezionati restano fuori dal database attuale.",
+    "summary": {
+      "compactItems": "{{count}} importabili",
+      "detected": "Risultato",
+      "detectedValue": "Dati precedenti trovati",
+      "importable": "Elementi importabili",
+      "itemUnit": "elementi"
+    },
+    "title": "Dati precedenti",
+    "types": {
+      "favorite": "Preferiti",
+      "normal": "Elementi normali"
+    }
+  },
+  "permissions": {
+    "description": {
+      "macos": "Su macOS servono i permessi di Accessibilità e Accesso completo al disco.",
+      "windows": "Su Windows alcune funzioni di sistema richiedono l'avvio come amministratore, ad esempio incollare in app aperte come amministratore."
+    },
+    "title": "Permessi"
+  },
+  "shortcuts": {
+    "description": "Imposta le scorciatoie principali. Puoi cambiarle quando vuoi dalle Impostazioni.",
+    "title": "Scorciatoie"
+  },
+  "steps": {
+    "done": "Fine",
+    "ignoreApps": "App ignorate",
+    "legacyImport": "Dati precedenti",
+    "permissions": "Permessi",
+    "shortcuts": "Scorciatoie",
+    "welcome": "Benvenuto"
+  },
+  "welcome": {
+    "description": "Un gestore degli appunti che ti aiuta a cercare, organizzare e riutilizzare più in fretta ciò che copi.",
+    "features": {
+      "capture": {
+        "description": "Registra automaticamente testo, immagini e file: non dovrai più ricopiare le cose importanti.",
+        "title": "Cattura automatica"
+      },
+      "reuse": {
+        "description": "Scorciatoie, anteprime e azioni rapide per rimettere al lavoro i contenuti che usi spesso.",
+        "title": "Riuso veloce"
+      },
+      "search": {
+        "description": "Ritrova la cronologia per parola chiave, tipo e app di origine.",
+        "title": "Ricerca istantanea"
+      }
+    },
+    "logoAlt": "Icona dell'app",
+    "title": "Benvenuto in EcoPaste"
+  }
+}

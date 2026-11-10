@@ -18,6 +18,20 @@ import ClipboardGroupIcon from "../ClipboardGroupIcon";
 
 const DEFAULT_GROUP_ICON = "i-lets-icons:folder";
 
+/**
+ * Pinboard tab colors (Paste-style dots); `""` = no color.
+ */
+export const PINBOARD_COLORS = [
+  "#ff453a",
+  "#ff9f0a",
+  "#ffd60a",
+  "#32d74b",
+  "#64d2ff",
+  "#0a84ff",
+  "#bf5af2",
+  "#ff375f",
+];
+
 const PRESET_GROUP_ICONS: ClipboardGroupIconValue[] = [
   DEFAULT_GROUP_ICON,
   "i-lets-icons:star",
@@ -37,6 +51,7 @@ type GroupModalMode = "create" | "edit";
 type InputRef = GetRef<typeof Input>;
 
 interface ClipboardGroupFormValues {
+  color: string;
   icon: ClipboardGroupIconValue;
   name: string;
 }
@@ -63,6 +78,7 @@ const buildInitialValues = (
   group: ClipboardGroupRecord | null,
 ): ClipboardGroupFormValues => {
   return {
+    color: group?.color ?? "",
     icon: group?.icon ?? DEFAULT_GROUP_ICON,
     name: group?.name ?? "",
   };
@@ -79,6 +95,7 @@ const ClipboardGroupModal: FC<ClipboardGroupModalProps> = (props) => {
   const [submitting, setSubmitting] = useState(false);
   const nameInputRef = useRef<InputRef>(null);
   const icon = Form.useWatch("icon", form) ?? DEFAULT_GROUP_ICON;
+  const color = Form.useWatch("color", form) ?? "";
 
   useEffect(() => {
     if (!open) return;
@@ -107,6 +124,7 @@ const ClipboardGroupModal: FC<ClipboardGroupModalProps> = (props) => {
 
     try {
       await onSubmit({
+        color: values.color || null,
         icon: values.icon,
         isHidden: group?.isHidden ?? false,
         name: values.name,
@@ -114,6 +132,13 @@ const ClipboardGroupModal: FC<ClipboardGroupModalProps> = (props) => {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  /**
+   * Picks a pinboard color (or none).
+   */
+  const handleColorClick = (event: MouseEvent<HTMLButtonElement>) => {
+    form.setFieldValue("color", event.currentTarget.dataset.color ?? "");
   };
 
   /**
@@ -188,6 +213,40 @@ const ClipboardGroupModal: FC<ClipboardGroupModalProps> = (props) => {
 
         <Form.Item hidden name="icon">
           <Input />
+        </Form.Item>
+
+        <Form.Item hidden name="color">
+          <Input />
+        </Form.Item>
+
+        <Form.Item label={t("clipboard:groups.color")}>
+          <div className="flex items-center gap-2">
+            {["", ...PINBOARD_COLORS].map((swatch) => {
+              const selected = color === swatch;
+
+              return (
+                <button
+                  aria-label={swatch || t("clipboard:groups.noColor")}
+                  className={cn(
+                    "flex size-6 cursor-pointer items-center justify-center rounded-full border border-ant-border bg-ant-container p-0 outline-2 outline-solid outline-transparent outline-offset-2 transition-colors",
+                    { "outline-ant-primary": selected },
+                  )}
+                  data-color={swatch}
+                  key={swatch || "none"}
+                  onClick={handleColorClick}
+                  style={swatch ? { background: swatch } : void 0}
+                  type="button"
+                >
+                  {swatch ? null : (
+                    <i
+                      aria-hidden="true"
+                      className="i-lucide:ban text-ant-tertiary text-xs"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </Form.Item>
 
         <Form.Item label={t("clipboard:groups.icon")}>

@@ -264,6 +264,18 @@ impl ClipboardHandler for ClipboardChangeHandler {
             return;
         }
 
+        // Password managers mark secrets as "do not record" (Windows clipboard markers):
+        // honor it before reading anything, like the OS clipboard history does.
+        let ignore_concealed = self
+            .app
+            .try_state::<SettingsStore>()
+            .map(|store| store.snapshot().clipboard.sensitive.ignore_concealed)
+            .unwrap_or(true);
+        if ignore_concealed && self.reader.is_concealed() {
+            log::debug!("clipboard watcher: skipped concealed content");
+            return;
+        }
+
         // **先**抓前台应用：等异步入库再问，前台早就切回我们自己了。
         // 自身写回的事件会在下方 guard 处被丢弃，但 detect 仍会无害地返回我们自己的 bundle id——
         // 顺序换不得：guard 判定依赖 content_hash，必须先把 payload 读出来才能判，

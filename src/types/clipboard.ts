@@ -116,6 +116,8 @@ export interface ClipboardGroupRecord {
   id: string;
   name: string;
   icon: ClipboardGroupIcon;
+  /** Pinboard tab color `#rrggbb`, or null. */
+  color: string | null;
   isHidden: boolean;
   sortOrder: number;
   createdAt: string;
@@ -125,6 +127,7 @@ export interface ClipboardGroupRecord {
 export interface ClipboardGroupInput {
   name: string;
   icon: ClipboardGroupIcon;
+  color: string | null;
   isHidden: boolean;
 }
 

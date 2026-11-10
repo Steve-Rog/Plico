@@ -1,0 +1,24 @@
+{
+  "actions": {
+    "add": "Aggiungi",
+    "cancel": "Annulla",
+    "clear": "Svuota",
+    "delete": "Elimina",
+    "open": "Apri",
+    "reset": "Ripristina",
+    "save": "Salva"
+  },
+  "app": {
+    "tagline": "Gestore degli appunti per Windows"
+  },
+  "shortcutRecorder": {
+    "clear": "Rimuovi scorciatoia",
+    "click": "Fai clic per registrare",
+    "conflict": "{{shortcut}} è già usata da \"{{label}}\"",
+    "press": "Premi la scorciatoia"
+  },
+  "units": {
+    "items": "{{count}} elementi",
+    "settings": "{{count}} impostazioni"
+  }
+}

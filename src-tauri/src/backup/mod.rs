@@ -1060,20 +1060,34 @@ async fn merge_history(current: &SqlitePool, backup: &SqlitePool) -> Result<Merg
 }
 
 async fn merge_groups(tx: &mut sqlx::Transaction<'_, Sqlite>, backup: &SqlitePool) -> Result<()> {
+    // Backups made before pinboard colors existed have no `color` column.
+    let (has_color,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM pragma_table_info('clipboard_groups') WHERE name = 'color'",
+    )
+    .fetch_one(backup)
+    .await
+    .context("failed to inspect backup groups")?;
+    let select = if has_color > 0 {
+        "SELECT id, name, icon, color, is_hidden, sort_order, created_at, updated_at \
+         FROM clipboard_groups"
+    } else {
+        "SELECT id, name, icon, NULL, is_hidden, sort_order, created_at, updated_at \
+         FROM clipboard_groups"
+    };
+
     let rows = sqlx::query_as::<
         _,
         (
             String,
             String,
             String,
+            Option<String>,
             bool,
             i64,
             DateTime<Utc>,
             DateTime<Utc>,
         ),
-    >(
-        "SELECT id, name, icon, is_hidden, sort_order, created_at, updated_at FROM clipboard_groups",
-    )
+    >(select)
     .fetch_all(backup)
     .await
     .context("failed to read backup groups")?;
@@ -1081,8 +1095,8 @@ async fn merge_groups(tx: &mut sqlx::Transaction<'_, Sqlite>, backup: &SqlitePoo
     for row in rows {
         sqlx::query(
             "INSERT OR IGNORE INTO clipboard_groups \
-             (id, name, icon, is_hidden, sort_order, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?)",
+             (id, name, icon, color, is_hidden, sort_order, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(row.0)
         .bind(row.1)
@@ -1091,6 +1105,7 @@ async fn merge_groups(tx: &mut sqlx::Transaction<'_, Sqlite>, backup: &SqlitePoo
         .bind(row.4)
         .bind(row.5)
         .bind(row.6)
+        .bind(row.7)
         .execute(&mut **tx)
         .await
         .context("failed to import group")?;

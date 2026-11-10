@@ -100,6 +100,9 @@ const CUSTOM_GROUPS_SETTING_ID = "organizing.customGroups";
 const GROUP_BUTTON_BASE_CLASS =
   "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-1.5 border-0 bg-transparent p-0 transition-colors";
 const GROUP_ICON_BUTTON_CLASS = GROUP_BUTTON_BASE_CLASS;
+/** Paste-style pinboard tab: color dot + name. */
+const SHELF_TAB_CLASS =
+  "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent px-3 text-sm transition-colors";
 const GROUP_BUTTON_WIDTH = 24;
 const GROUP_BUTTON_GAP = 4;
 const GROUP_SEPARATOR_MARGIN = 4;
@@ -385,6 +388,7 @@ const Group: FC = () => {
 
     if (action === GROUP_MENU_ACTION.HIDE) {
       void updateClipboardGroup(record.id, {
+        color: record.color,
         icon: record.icon,
         isHidden: true,
         name: record.name,
@@ -661,20 +665,40 @@ const Group: FC = () => {
                   trigger={["contextMenu"]}
                 >
                   <button
-                    className={cn(GROUP_ICON_BUTTON_CLASS, {
-                      "bg-ant-primary text-ant-light-solid": selected,
-                      "text-ant-secondary hover:bg-ant-fill-tertiary":
-                        !selected,
-                    })}
+                    className={
+                      isShelf
+                        ? cn(SHELF_TAB_CLASS, {
+                            "bg-ant-fill-secondary text-ant-text": selected,
+                            "text-ant-secondary hover:bg-ant-fill-tertiary":
+                              !selected,
+                          })
+                        : cn(GROUP_ICON_BUTTON_CLASS, {
+                            "bg-ant-primary text-ant-light-solid": selected,
+                            "text-ant-secondary hover:bg-ant-fill-tertiary":
+                              !selected,
+                          })
+                    }
                     data-group-id={record.id}
                     onClick={handleGroupClick}
                     onContextMenu={handleCustomGroupContextMenu}
                     type="button"
                   >
-                    <ClipboardGroupIcon
-                      icon={record.icon}
-                      selected={selected}
-                    />
+                    {isShelf ? (
+                      <>
+                        <span
+                          className="size-2.5 shrink-0 rounded-full bg-ant-fill"
+                          style={
+                            record.color ? { background: record.color } : void 0
+                          }
+                        />
+                        <span className="max-w-32 truncate">{record.name}</span>
+                      </>
+                    ) : (
+                      <ClipboardGroupIcon
+                        icon={record.icon}
+                        selected={selected}
+                      />
+                    )}
                   </button>
                 </Dropdown>
               );

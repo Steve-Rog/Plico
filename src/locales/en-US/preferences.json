@@ -199,6 +199,7 @@
           "description": "Switch the EcoPaste interface language.",
           "options": {
             "en-US": "English",
+            "it-IT": "Italiano",
             "zh-CN": "简体中文"
           },
           "title": "Language"
@@ -520,6 +521,10 @@
         "collectSecrets": {
           "description": "Choose whether high-confidence keys, tokens, and similar secrets are saved to history.",
           "title": "Save Sensitive Content"
+        },
+        "ignoreConcealed": {
+          "description": "Skip anything copied from password managers and apps that ask clipboard tools not to record it (KeePass, 1Password, Bitwarden, …).",
+          "title": "Ignore Password Managers"
         },
         "redactSecrets": {
           "description": "Show saved sensitive content with only the first and last characters visible, replacing the middle with *.",

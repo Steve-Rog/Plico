@@ -312,7 +312,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
 
         if let Some(nav_key) = nav_key {
             if let Some(app) = APP_HANDLE.get() {
-                let shift_down = if nav_key == "Tab" {
+                let shift_down = if nav_key == "Tab" || nav_key == "Enter" {
                     (GetAsyncKeyState(VK_SHIFT) as u16) & 0x8000 != 0
                 } else {
                     false

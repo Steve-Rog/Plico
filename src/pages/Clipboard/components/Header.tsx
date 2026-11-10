@@ -1,4 +1,4 @@
-import { useDebounceFn } from "ahooks";
+import { useDebounceFn, useEventListener } from "ahooks";
 import type { MenuProps } from "antd";
 import type { ChangeEvent, FC } from "react";
 import { useRef, useState } from "react";
@@ -215,6 +215,38 @@ const Header: FC = () => {
       applyTypedQuery(Array.from(typedQueryRef.current).slice(0, -1).join(""));
     }
   });
+
+  /**
+   * macOS: the shelf panel is key, so keys reach the WebView directly. Typing anywhere
+   * outside an input edits the query, matching the Windows hook behavior.
+   */
+  const handleBrowserTyping = (event: KeyboardEvent) => {
+    if (!isShelf || isWinClipboardWindow()) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing)
+      return;
+
+    const target = event.target;
+    if (
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement
+    )
+      return;
+
+    const typingSpace = event.key === " " && typedQueryRef.current.length > 0;
+    if (event.key.length === 1 && (event.key !== " " || typingSpace)) {
+      event.preventDefault();
+      applyTypedQuery(typedQueryRef.current + event.key);
+
+      return;
+    }
+
+    if (event.key === "Backspace" && typedQueryRef.current.length > 0) {
+      event.preventDefault();
+      applyTypedQuery(Array.from(typedQueryRef.current).slice(0, -1).join(""));
+    }
+  };
+
+  useEventListener("keydown", handleBrowserTyping);
 
   const handleSearchChange = (event: ChangeEvent<HTMLInputElement>) => {
     typedQueryRef.current = event.target.value;

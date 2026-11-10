@@ -53,6 +53,9 @@ pub struct ReadClipboardResult {
 pub struct ClipboardGroupInput {
     pub name: String,
     pub icon: String,
+    /// Pinboard tab color `#RRGGBB`; empty or missing = neutral.
+    #[serde(default)]
+    pub color: Option<String>,
     #[serde(default)]
     pub is_hidden: bool,
 }
@@ -1185,6 +1188,24 @@ fn normalize_group_icon(icon: &str) -> Result<String> {
     Ok(normalized.to_owned())
 }
 
+/// Accepts `#RRGGBB` (any case, stored lowercase); empty means no color.
+fn normalize_group_color(color: Option<&str>) -> Result<Option<String>> {
+    let Some(color) = color.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+
+    let valid = color.len() == 7
+        && color.starts_with('#')
+        && color[1..].chars().all(|c| c.is_ascii_hexdigit());
+    if !valid {
+        return Err(AppError::Clipboard(format!(
+            "invalid pinboard color: {color}"
+        )));
+    }
+
+    Ok(Some(color.to_ascii_lowercase()))
+}
+
 /// 校验自定义 SVG 图标的基础形态。
 fn normalize_group_svg(icon: &str) -> Result<()> {
     let normalized = icon.trim_start();
@@ -1227,11 +1248,13 @@ pub async fn create_clipboard_group(
     let pool = db.pool().await;
     let name = normalize_group_name(&input.name)?;
     let icon = normalize_group_icon(&input.icon)?;
+    let color = normalize_group_color(input.color.as_deref())?;
     let now = Utc::now();
     let group = ClipboardGroup {
         id: uuid::Uuid::new_v4().to_string(),
         name,
         icon,
+        color,
         is_hidden: input.is_hidden,
         sort_order: crate::db::groups::next_group_sort_order(&pool).await?,
         created_at: now,
@@ -1255,8 +1278,10 @@ pub async fn update_clipboard_group(
     let pool = db.pool().await;
     let name = normalize_group_name(&input.name)?;
     let icon = normalize_group_icon(&input.icon)?;
+    let color = normalize_group_color(input.color.as_deref())?;
 
-    crate::db::groups::update_group(&pool, &id, &name, &icon, input.is_hidden).await?;
+    crate::db::groups::update_group(&pool, &id, &name, &icon, color.as_deref(), input.is_hidden)
+        .await?;
     emit_clipboard_groups_updated(&app);
 
     Ok(())

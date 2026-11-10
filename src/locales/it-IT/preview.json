@@ -1,0 +1,29 @@
+{
+  "empty": {
+    "content": "Nessun contenuto da mostrare",
+    "files": "Nessun percorso di file",
+    "imageMissing": "Il file immagine non esiste",
+    "text": "Testo vuoto"
+  },
+  "file": {
+    "folder": "Cartella",
+    "item": "File",
+    "missingPath": "Percorso non disponibile",
+    "shownCount": "Mostrati i primi {{shown}} di {{total}} elementi"
+  },
+  "image": {
+    "alt": "Anteprima immagine"
+  },
+  "meta": {
+    "characters": "{{count}} caratteri",
+    "contentViewer": "Visualizzatore",
+    "filesLoaded": "{{count}} elementi caricati",
+    "unknownSize": "Dimensione sconosciuta"
+  },
+  "title": {
+    "files": "{{count}} elementi",
+    "image": "Anteprima immagine",
+    "loading": "Caricamento",
+    "text": "Anteprima testo"
+  }
+}

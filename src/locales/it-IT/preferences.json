@@ -1,0 +1,691 @@
+{
+  "about": {
+    "checkUpdates": "Controlla aggiornamenti",
+    "sponsor": "Sostieni",
+    "sponsorHint": "Se EcoPaste ti è utile, puoi sostenere il progetto.",
+    "sponsorQrAlt": "Codice QR per sostenere il progetto"
+  },
+  "backup": {
+    "export": {
+      "confirmPassword": "Conferma password",
+      "confirmRequired": "Inserisci di nuovo la password del backup",
+      "encryptedHint": "Il backup verrà cifrato con questa password. La password non viene salvata: se la dimentichi non potrà essere recuperata.",
+      "modeEncrypted": "Backup cifrato (consigliato)",
+      "modePlain": "Backup non cifrato",
+      "ok": "Scegli dove salvare",
+      "okReadConfirm": "Leggi l'avviso e conferma",
+      "okReadCountdown": "Leggi e conferma ({{seconds}} s)",
+      "password": "Password del backup",
+      "passwordMin": "La password deve avere almeno 8 caratteri",
+      "passwordMismatch": "Le due password non coincidono",
+      "passwordRequired": "Inserisci una password per il backup",
+      "plainConfirm": "Ho letto l'avviso e confermo l'esportazione di un backup non cifrato",
+      "plainConfirmRequired": "Conferma il rischio del backup non cifrato",
+      "plainWarning": "Chiunque abbia il file può leggerne direttamente il contenuto.",
+      "plainWarningTitle": "I backup non cifrati non sono protetti da password",
+      "title": "Esporta backup"
+    },
+    "fileFilter": "Backup EcoPaste",
+    "import": {
+      "fileFallback": "File di backup EcoPaste",
+      "ok": "Importa",
+      "overwriteConfirm": "Ho letto l'avviso e confermo la sovrascrittura dei dati attuali",
+      "overwriteConfirmRequired": "Conferma il rischio dell'importazione con sovrascrittura",
+      "overwriteOkConfirm": "Leggi l'avviso e conferma",
+      "overwriteOkCountdown": "Leggi e conferma ({{seconds}} s)",
+      "overwriteWarning": "L'importazione con sovrascrittura sostituisce subito i dati attuali selezionati. Per un normale ripristino l'unione è più sicura; usa la sovrascrittura solo se il backup deve diventare la versione di riferimento.",
+      "password": "Password del backup",
+      "passwordRequired": "Inserisci la password del backup",
+      "pickTitle": "Scegli il backup",
+      "strategy": "Modalità di importazione",
+      "strategyMerge": "Unisci",
+      "strategyOverwrite": "Sovrascrivi",
+      "title": "Importa backup",
+      "typeEncrypted": "Backup cifrato, serve la password",
+      "typePlain": "Backup non cifrato"
+    },
+    "received": {
+      "encrypted": "Backup cifrato riconosciuto. Per importarlo serve la password.",
+      "plain": "Backup non cifrato riconosciuto."
+    }
+  },
+  "schema": {
+    "captureKinds": {
+      "files": "File e cartelle",
+      "html": "Contenuto HTML",
+      "image": "Immagini",
+      "rtf": "Contenuto RTF",
+      "text": "Testo semplice"
+    },
+    "numberSuffixes": {
+      "files": "file",
+      "gb": "GB",
+      "hours": "ore",
+      "items": "elementi",
+      "lines": "righe",
+      "mb": "MB",
+      "px": "px",
+      "seconds": "secondi"
+    },
+    "retentionUnits": {
+      "days": "Giorni",
+      "hours": "Ore",
+      "months": "Mesi",
+      "weeks": "Settimane"
+    },
+    "sections": {
+      "about": {
+        "title": "Informazioni sull'app"
+      },
+      "actions": {
+        "title": "Azioni rapide"
+      },
+      "appearance": {
+        "title": "Aspetto e lingua"
+      },
+      "backup": {
+        "description": "Esporta o importa pacchetti di backup.",
+        "title": "Backup e migrazione"
+      },
+      "capture": {
+        "title": "Tipi di contenuto"
+      },
+      "control": {
+        "title": "Integrazione con il sistema"
+      },
+      "copy": {
+        "title": "Dopo la copia"
+      },
+      "diagnostics": {
+        "title": "Diagnostica"
+      },
+      "globalShortcuts": {
+        "title": "Scorciatoie globali"
+      },
+      "groups": {
+        "title": "Gestione raccolte"
+      },
+      "history": {
+        "title": "Conservazione e pulizia"
+      },
+      "localData": {
+        "title": "Archiviazione"
+      },
+      "organizing": {
+        "title": "Preferiti e titoli"
+      },
+      "paste": {
+        "title": "Comportamento dell'incolla"
+      },
+      "permissions": {
+        "title": "Permessi di sistema"
+      },
+      "preview": {
+        "title": "Anteprima"
+      },
+      "search": {
+        "title": "Ricerca e ordinamento"
+      },
+      "sensitive": {
+        "title": "Privacy"
+      },
+      "source": {
+        "title": "Filtri per app"
+      },
+      "updates": {
+        "title": "Aggiornamenti"
+      },
+      "window": {
+        "title": "Finestra degli appunti"
+      }
+    },
+    "settings": {
+      "about": {
+        "checkUpdates": {
+          "controlLabel": "Controlla",
+          "description": "Verifica se è disponibile una nuova versione.",
+          "title": "Controlla aggiornamenti"
+        },
+        "github": {
+          "controlLabel": "Apri",
+          "title": "GitHub"
+        },
+        "sponsor": {
+          "description": "Se EcoPaste ti è utile, puoi sostenere il progetto.",
+          "title": "Sostieni"
+        }
+      },
+      "actions": {
+        "deleteConfirm": {
+          "description": "Chiedi conferma prima di eliminare gli elementi normali. Preferiti e fissati hanno impostazioni proprie.",
+          "title": "Conferma eliminazione"
+        },
+        "deleteFavoriteConfirm": {
+          "description": "Chiedi conferma prima di eliminare i preferiti, per non perdere elementi importanti.",
+          "title": "Conferma eliminazione preferiti"
+        },
+        "deleteFavoriteItems": {
+          "description": "Se disattivato, i preferiti non mostrano l'azione di eliminazione e ignorano le scorciatoie di eliminazione.",
+          "title": "Consenti eliminazione preferiti"
+        },
+        "deleteFavoriteItemsOnlyInFavoriteGroup": {
+          "description": "Se attivo, i preferiti si possono eliminare solo dalla vista Preferiti; gli elementi normali non cambiano.",
+          "title": "Elimina preferiti solo da Preferiti"
+        },
+        "deletePinnedConfirm": {
+          "description": "Chiedi conferma prima di eliminare gli elementi fissati, per non perdere elementi importanti.",
+          "title": "Conferma eliminazione fissati"
+        },
+        "deletePinnedItems": {
+          "description": "Se disattivato, gli elementi fissati non mostrano l'azione di eliminazione e ignorano le scorciatoie di eliminazione.",
+          "title": "Consenti eliminazione fissati"
+        },
+        "visible": {
+          "controlLabel": "Gestisci",
+          "description": "Scegli quali pulsanti di azione compaiono passando il mouse su un elemento.",
+          "title": "Azioni rapide visibili"
+        }
+      },
+      "appearance": {
+        "fileMaxCount": {
+          "description": "Numero massimo di file mostrati in ogni card di tipo file.",
+          "title": "File mostrati al massimo"
+        },
+        "imageMaxHeight": {
+          "description": "Altezza massima delle miniature nell'elenco verticale.",
+          "title": "Altezza massima immagini"
+        },
+        "language": {
+          "description": "Lingua dell'interfaccia.",
+          "options": {
+            "en-US": "English",
+            "it-IT": "Italiano",
+            "zh-CN": "简体中文"
+          },
+          "title": "Lingua"
+        },
+        "showOriginalPreview": {
+          "description": "Gli elementi con un titolo mostrano il titolo; passando il mouse sulla card compare il contenuto originale.",
+          "title": "Mostra l'originale al passaggio del mouse"
+        },
+        "textMaxLines": {
+          "description": "Numero massimo di righe mostrate nelle card di testo dell'elenco verticale.",
+          "title": "Righe di testo al massimo"
+        },
+        "theme": {
+          "description": "Tema chiaro, scuro o come il sistema.",
+          "options": {
+            "auto": "Come il sistema",
+            "dark": "Scuro",
+            "light": "Chiaro"
+          },
+          "title": "Tema"
+        }
+      },
+      "backup": {
+        "exportHistory": {
+          "controlLabel": "Esporta",
+          "description": "Esporta un backup .ecopastebak, cifrato con password per impostazione predefinita.",
+          "title": "Esporta backup"
+        },
+        "importHistory": {
+          "controlLabel": "Importa",
+          "description": "Importa un backup .ecopastebak unendolo ai dati attuali o sovrascrivendoli.",
+          "title": "Importa backup"
+        }
+      },
+      "capture": {
+        "files": {
+          "description": "Se disattivato, file e cartelle copiati non vengono salvati nella cronologia.",
+          "title": "File e cartelle"
+        },
+        "html": {
+          "description": "Se disattivato, il testo formattato in HTML non viene salvato nella cronologia.",
+          "title": "Contenuto HTML"
+        },
+        "image": {
+          "description": "Se disattivato, le immagini copiate non vengono salvate nella cronologia.",
+          "title": "Immagini"
+        },
+        "maxImageMb": {
+          "description": "Le immagini più grandi di questo valore non vengono salvate. 0 = nessun limite.",
+          "title": "Dimensione massima immagini"
+        },
+        "maxTextMb": {
+          "description": "Testo, HTML o RTF più grandi di questo valore non vengono salvati. 0 = nessun limite.",
+          "title": "Dimensione massima testo"
+        },
+        "order": {
+          "controlLabel": "Gestisci",
+          "description": "Se gli appunti contengono più formati, viene salvato il primo tipo corrispondente in questo ordine.",
+          "title": "Ordine di cattura"
+        },
+        "rtf": {
+          "description": "Se disattivato, il testo formattato in RTF non viene salvato nella cronologia.",
+          "title": "Contenuto RTF"
+        },
+        "text": {
+          "description": "Se disattivato, il testo semplice copiato non viene salvato nella cronologia.",
+          "title": "Testo semplice"
+        }
+      },
+      "control": {
+        "autoStart": {
+          "description": "Avvia l'app automaticamente all'accesso.",
+          "macos": {
+            "description": "Avvia l'app automaticamente all'accesso.",
+            "title": "Avvia all'accesso"
+          },
+          "title": "Avvia all'accesso",
+          "windows": {
+            "description": "Avvia l'app automaticamente all'accesso a Windows.",
+            "title": "Avvio automatico"
+          }
+        },
+        "dockIcon": {
+          "description": "Mostra l'icona dell'app nella barra del desktop.",
+          "macos": {
+            "description": "Mostra l'icona dell'app nel Dock.",
+            "title": "Icona nel Dock"
+          },
+          "title": "Icona nella barra",
+          "windows": {
+            "description": "Mostra l'icona dell'app sulla barra delle applicazioni.",
+            "title": "Icona sulla barra delle applicazioni"
+          }
+        },
+        "reopenOnboarding": {
+          "controlLabel": "Apri",
+          "description": "Rivedi la configurazione iniziale senza azzerare impostazioni o cronologia.",
+          "title": "Riapri la configurazione iniziale"
+        },
+        "trayIcon": {
+          "description": "Mostra l'icona dell'app nell'area di stato.",
+          "macos": {
+            "description": "Mostra l'icona dell'app nella barra dei menu.",
+            "title": "Icona nella barra dei menu"
+          },
+          "title": "Icona nell'area di stato",
+          "windows": {
+            "description": "Mostra l'icona dell'app nell'area di notifica.",
+            "title": "Icona nell'area di notifica"
+          }
+        }
+      },
+      "copy": {
+        "hideWindow": {
+          "description": "Dopo aver copiato un elemento dalla cronologia, nascondi automaticamente la finestra.",
+          "title": "Nascondi dopo la copia"
+        },
+        "plainDefault": {
+          "description": "Copiando elementi di testo, rimuovi la formattazione HTML/RTF e copia testo semplice.",
+          "title": "Copia come testo semplice"
+        },
+        "sound": {
+          "description": "Riproduci un suono quando un nuovo contenuto viene salvato nella cronologia.",
+          "preview": "Ascolta",
+          "title": "Suono di copia"
+        },
+        "updateOnReuse": {
+          "description": "Aggiorna data di utilizzo e numero di usi quando copi o incolli un elemento dalla cronologia.",
+          "title": "Aggiorna l'elemento quando lo riusi"
+        }
+      },
+      "diagnostics": {
+        "resetPreferences": {
+          "confirmContent": "Tutte le impostazioni torneranno ai valori predefiniti; la cronologia degli appunti viene conservata.",
+          "confirmTitle": "Ripristinare tutte le impostazioni?",
+          "controlLabel": "Ripristina",
+          "description": "Riporta tutte le impostazioni ai valori predefiniti, conservando la cronologia.",
+          "title": "Ripristina tutte le impostazioni"
+        },
+        "windowLifecycle": {
+          "columns": {
+            "generation": "Aperture",
+            "label": "Finestra",
+            "locks": "Blocchi di rilascio",
+            "phase": "Stato",
+            "timing": "Tempi"
+          },
+          "controlLabel": "Visualizza",
+          "description": "Mostra ciclo di vita delle finestre, protezioni dal rilascio e stato della modalità leggera, per diagnosticare l'uso di risorse delle finestre nascoste.",
+          "durationSeparator": " ",
+          "durationUnits": {
+            "days": "{{count}} g",
+            "hours": "{{count}} h",
+            "minutes": "{{count}} min",
+            "seconds": "{{count}} s"
+          },
+          "empty": "Nessun dato sul ciclo di vita delle finestre",
+          "generationHint": "Aumenta di 1 a ogni passaggio da nascosta a visibile; mostrare di nuovo una finestra già visibile non conta.",
+          "hiddenFor": "Nascosta da {{duration}}",
+          "lastActive": "Attiva {{duration}} fa",
+          "locksHint": "Bozze aperte / lease attivi; qualsiasi valore diverso da zero ritarda il rilascio.",
+          "modalTitle": "Ciclo di vita delle finestre",
+          "phases": {
+            "created": "Creata",
+            "destroyed": "Rilasciata",
+            "destroyPending": "Rilascio in attesa",
+            "dormant": "Inattiva",
+            "hiddenWarm": "Nascosta, pronta",
+            "notCreated": "Non creata",
+            "ready": "Pronta",
+            "visible": "Visibile"
+          },
+          "title": "Ciclo di vita delle finestre",
+          "windows": {
+            "clipboard": "Finestra degli appunti",
+            "contextMenu": "Menu contestuale",
+            "contextSubmenu": "Sottomenu contestuale",
+            "onboarding": "Configurazione iniziale",
+            "preference": "Impostazioni",
+            "preview": "Anteprima",
+            "update": "Aggiornamenti software"
+          }
+        }
+      },
+      "history": {
+        "cleanupIntervalHours": {
+          "description": "Ogni quante ore controllare e pulire la cronologia. 0 disattiva la pulizia periodica; all'avvio viene comunque eseguita una volta.",
+          "title": "Intervallo di pulizia automatica"
+        },
+        "maxCount": {
+          "description": "Oltre questo numero gli elementi normali più vecchi vengono eliminati; preferiti e fissati restano sempre. 0 = nessun limite.",
+          "title": "Numero massimo di elementi"
+        },
+        "retention": {
+          "description": "Gli elementi normali più vecchi di questo periodo vengono eliminati; preferiti e fissati restano sempre. 0 disattiva la pulizia per età.",
+          "title": "Conserva la cronologia per"
+        }
+      },
+      "localData": {
+        "cleanCache": {
+          "confirmContent": "Verranno rimossi immagini, miniature e icone in cache non più usati dalla cronologia. Le risorse ancora in uso vengono conservate.",
+          "confirmTitle": "Pulisci la cache delle risorse",
+          "controlLabel": "Pulisci cache",
+          "description": "Rimuovi immagini, miniature e icone in cache non più usati dalla cronologia.",
+          "title": "Pulisci cache"
+        },
+        "dataDirectory": {
+          "controlLabel": "Apri",
+          "description": "Apri la cartella con il database della cronologia, le impostazioni e la cache delle risorse.",
+          "title": "Cartella dati"
+        },
+        "logDirectory": {
+          "controlLabel": "Apri",
+          "description": "Apri la cartella dei log, utile per la diagnosi dei problemi.",
+          "title": "Cartella log"
+        }
+      },
+      "organizing": {
+        "autoFavorite": {
+          "description": "Quando dai un titolo a un elemento, aggiungilo automaticamente ai preferiti.",
+          "title": "Preferito automatico con titolo"
+        },
+        "customGroups": {
+          "controlLabel": "Gestisci",
+          "description": "Ordine, visibilità, nome, colore e icona delle raccolte.",
+          "title": "Raccolte"
+        }
+      },
+      "paste": {
+        "autoPaste": {
+          "description": "Cosa succede facendo clic su un elemento con il tasto sinistro.",
+          "options": {
+            "disabled": "Nulla",
+            "doubleClickCopy": "Doppio clic per copiare",
+            "doubleClickPaste": "Doppio clic per incollare",
+            "singleClickCopy": "Clic per copiare",
+            "singleClickPaste": "Clic per incollare"
+          },
+          "title": "Tasto sinistro del mouse"
+        },
+        "fileMode": {
+          "description": "Incollando elementi di tipo file, incolla il percorso invece dei file.",
+          "title": "Incolla i percorsi dei file"
+        },
+        "middleClick": {
+          "description": "Cosa succede facendo clic su un elemento con il tasto centrale.",
+          "options": {
+            "disabled": "Nulla",
+            "singleClickCopy": "Copia",
+            "singleClickCopyPlain": "Copia come testo semplice",
+            "singleClickPaste": "Incolla",
+            "singleClickPastePlain": "Incolla come testo semplice"
+          },
+          "title": "Tasto centrale del mouse"
+        },
+        "plainDefault": {
+          "description": "Incollando elementi di testo, rimuovi la formattazione HTML/RTF e incolla testo semplice.",
+          "title": "Incolla sempre come testo semplice"
+        }
+      },
+      "permissions": {
+        "accessibility": {
+          "description": "Serve per l'incolla rapido, il controllo delle finestre e interazioni di sistema più affidabili.",
+          "title": "Permesso di Accessibilità"
+        },
+        "adminRestartConfirm": {
+          "content": "Per applicare la modifica l'app deve riavviarsi con privilegi di amministratore. Windows potrebbe chiedere conferma (Controllo account utente).",
+          "ok": "Riavvia",
+          "title": "Riavvio necessario"
+        },
+        "fullDiskAccess": {
+          "description": "Serve per leggere i dati locali necessari e le risorse di app protette dal sistema.",
+          "title": "Accesso completo al disco"
+        },
+        "runAsAdministrator": {
+          "description": "Riavvia l'app con privilegi di amministratore e mantienili agli avvii successivi. Serve per incollare in app aperte come amministratore.",
+          "title": "Esegui come amministratore"
+        }
+      },
+      "preview": {
+        "delay": {
+          "description": "Quanto tenere il mouse su un elemento prima che compaia l'anteprima.",
+          "options": {
+            "ms300": "300 ms",
+            "ms500": "500 ms",
+            "ms1000": "1000 ms"
+          },
+          "title": "Ritardo anteprima"
+        },
+        "hover": {
+          "description": "Mostra l'anteprima completa passando il mouse su un elemento.",
+          "title": "Anteprima al passaggio del mouse"
+        },
+        "space": {
+          "description": "Tieni premuto Spazio per vedere l'anteprima dell'elemento selezionato.",
+          "title": "Anteprima con Spazio"
+        }
+      },
+      "search": {
+        "clearOnHide": {
+          "description": "Alla prossima apertura svuota la ricerca e mostra tutta la cronologia.",
+          "title": "Svuota la ricerca alla riapertura"
+        },
+        "defaultFocus": {
+          "description": "Seleziona la casella di ricerca all'apertura. Con la barra in basso puoi comunque iniziare a scrivere subito per cercare.",
+          "title": "Seleziona la ricerca all'apertura"
+        },
+        "sort": {
+          "description": "Ordine predefinito della cronologia quando non stai cercando.",
+          "options": {
+            "createdAtDesc": "Data di copia",
+            "updatedAtDesc": "Ultimo utilizzo",
+            "useCountDesc": "Più usati"
+          },
+          "title": "Ordinamento"
+        }
+      },
+      "sensitive": {
+        "collectSecrets": {
+          "description": "Salva nella cronologia anche chiavi, token e segreti simili riconosciuti con alta affidabilità.",
+          "title": "Salva contenuti sensibili"
+        },
+        "ignoreConcealed": {
+          "description": "Non registrare ciò che copi da password manager e da app che chiedono di non essere registrate (KeePass, 1Password, Bitwarden…).",
+          "title": "Ignora i password manager"
+        },
+        "redactSecrets": {
+          "description": "Mostra i contenuti sensibili salvati con solo il primo e l'ultimo carattere visibili, il resto con *.",
+          "title": "Oscura i contenuti sensibili"
+        }
+      },
+      "shortcuts": {
+        "openClipboard": {
+          "description": "Apri o nascondi la barra degli appunti.",
+          "placeholder": "Alt+C",
+          "title": "Apri gli appunti"
+        },
+        "openPreference": {
+          "description": "Apri o nascondi le impostazioni.",
+          "placeholder": "Alt+X",
+          "title": "Apri le impostazioni"
+        },
+        "winV": {
+          "description": "Con Win+V apri questa app invece della cronologia appunti di Windows.",
+          "title": "Usa Win+V"
+        }
+      },
+      "source": {
+        "appTransfer": {
+          "addApp": "Aggiungi app",
+          "allTitle": "App disponibili",
+          "appFileFilter": "File eseguibili",
+          "ignoredTitle": "App ignorate",
+          "itemsUnit": "elementi",
+          "itemUnit": "elemento",
+          "refreshApps": "Aggiorna app disponibili",
+          "searchPlaceholder": "Cerca app"
+        },
+        "excludedApps": {
+          "description": "Ciò che copi da queste app non viene salvato nella cronologia.",
+          "title": "App ignorate"
+        }
+      },
+      "updates": {
+        "autoCheck": {
+          "description": "Controlla periodicamente se è disponibile una nuova versione.",
+          "title": "Controlla automaticamente"
+        },
+        "beta": {
+          "description": "Ricevi anche le versioni beta.",
+          "title": "Versioni beta"
+        },
+        "frequency": {
+          "description": "Ogni quanto controllare gli aggiornamenti.",
+          "options": {
+            "daily": "Ogni giorno",
+            "monthly": "Ogni mese",
+            "weekly": "Ogni settimana"
+          },
+          "title": "Frequenza di controllo"
+        },
+        "nightly": {
+          "description": "Ricevi anche le versioni nightly.",
+          "title": "Versioni nightly"
+        }
+      },
+      "window": {
+        "idleDestroySeconds": {
+          "description": "Le finestre secondarie (impostazioni, anteprima, menu) nascoste da più di questo tempo vengono rilasciate e ricreate al bisogno.",
+          "title": "Rilascio finestre secondarie inattive"
+        },
+        "lightweightMode": {
+          "description": "Quando la finestra degli appunti è nascosta, sospende gli aggiornamenti non necessari e rilascia le risorse di rendering secondarie inattive.",
+          "title": "Modalità leggera"
+        },
+        "position": {
+          "description": "Dove si apre la finestra degli appunti.",
+          "options": {
+            "bottom": "Barra in basso",
+            "center": "Al centro dello schermo",
+            "followCursor": "Vicino al cursore",
+            "remember": "Ultima posizione"
+          },
+          "title": "Posizione"
+        },
+        "scrollToTopOnOpen": {
+          "description": "A ogni apertura torna agli elementi più recenti.",
+          "title": "Torna all'inizio all'apertura"
+        },
+        "selectCategoryOnOpen": {
+          "description": "Categoria di contenuto da selezionare a ogni apertura.",
+          "options": {
+            "all": "Tutti",
+            "files": "File",
+            "image": "Immagini",
+            "preserve": "Mantieni l'ultima",
+            "text": "Testo"
+          },
+          "title": "Categoria all'apertura"
+        },
+        "selectGroupOnOpen": {
+          "description": "Raccolta da selezionare a ogni apertura.",
+          "options": {
+            "all": "Tutti",
+            "missingGroup": "Raccolta eliminata",
+            "preserve": "Mantieni l'ultima"
+          },
+          "title": "Raccolta all'apertura"
+        },
+        "selectRangeOnOpen": {
+          "description": "Vista da selezionare a ogni apertura.",
+          "options": {
+            "all": "Cronologia",
+            "favorite": "Preferiti",
+            "preserve": "Mantieni l'ultima"
+          },
+          "title": "Vista all'apertura"
+        }
+      }
+    },
+    "tabs": {
+      "about": {
+        "title": "Info"
+      },
+      "data": {
+        "title": "Dati"
+      },
+      "organize": {
+        "title": "Cronologia"
+      },
+      "record": {
+        "title": "Cattura"
+      },
+      "reuse": {
+        "title": "Azioni"
+      },
+      "shortcuts": {
+        "title": "Scorciatoie"
+      },
+      "workflow": {
+        "title": "Interfaccia"
+      }
+    }
+  },
+  "search": {
+    "empty": "Nessuna impostazione trovata",
+    "placeholder": "Cerca nelle impostazioni"
+  },
+  "status": {
+    "alwaysOn": "Sempre attivo",
+    "comingSoon": "In arrivo",
+    "experimental": "Sperimentale",
+    "requiresBackend": "In sviluppo"
+  },
+  "storage": {
+    "error": "Calcolo non riuscito",
+    "loading": "Calcolo in corso",
+    "title": "Spazio occupato",
+    "usage": "{{total}} / {{target}}"
+  },
+  "storageLocation": {
+    "change": "Cambia cartella dati",
+    "open": "Apri cartella dati",
+    "pickTitle": "Scegli la nuova cartella dati",
+    "reset": "Ripristina la cartella predefinita",
+    "resetConfirmContent": "Database della cronologia, impostazioni e cache verranno spostati nella cartella dati predefinita; a migrazione riuscita la cartella personalizzata attuale verrà eliminata.",
+    "resetConfirmTitle": "Ripristina cartella dati"
+  }
+}

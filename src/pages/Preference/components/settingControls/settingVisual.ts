@@ -63,6 +63,7 @@ const SETTING_ICON_MAP: Record<string, string> = {
   "search.defaultFocus": "i-lucide:scan-search",
   "search.sort": "i-lucide:arrow-down-up",
   "sensitive.collectSecrets": "i-lucide:key-round",
+  "sensitive.ignoreConcealed": "i-lucide:lock-keyhole",
   "sensitive.redactSecrets": "i-lucide:scan-eye",
   "shortcuts.openClipboard": "i-lucide:clipboard",
   "shortcuts.openPreference": "i-lucide:settings",
