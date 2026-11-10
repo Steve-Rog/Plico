@@ -25,7 +25,9 @@ const SELECT_ITEM: &str = "SELECT id, kind, sub_kind, group_id, source_app_id, c
 /// 不再额外发 list_clipboard_apps + get_clipboard_app_icon_path 请求。
 const LIST_SELECT_ITEM: &str = "SELECT clipboard_items.id, clipboard_items.kind, \
      clipboard_items.sub_kind, clipboard_items.group_id, clipboard_items.source_app_id, \
-     CASE WHEN clipboard_items.kind = 'text' THEN '' ELSE clipboard_items.content END AS content, \
+     CASE WHEN clipboard_items.kind = 'text' \
+          AND (clipboard_items.sub_kind IS NOT 'url' OR clipboard_items.is_sensitive) THEN '' \
+          ELSE clipboard_items.content END AS content, \
      clipboard_items.content_hash, \
      CASE WHEN clipboard_items.kind = 'text' THEN NULL ELSE clipboard_items.search_text END AS search_text, \
      clipboard_items.summary, clipboard_items.file_types, clipboard_items.size, \
@@ -969,6 +971,39 @@ mod tests {
         let q: ClipboardItemQuery =
             serde_json::from_str(r#"{"typeFilter":"link","limit":20,"offset":0}"#).unwrap();
         assert_eq!(q.type_filter, Some(ClipboardTypeFilter::Link));
+    }
+
+    /// The list trims text content to keep pages light, but a link card needs its URL (link previews
+    /// are looked up by it).
+    #[tokio::test]
+    async fn list_query_keeps_the_url_of_link_items_only() {
+        let pool = memory_pool().await;
+        let mut link = sample_item("link");
+        link.content = "https://example.com/page".to_owned();
+        link.sub_kind = Some(ClipboardSubKind::Url);
+        let plain = sample_item("plain");
+        let mut secret_link = sample_item("secret");
+        secret_link.content = "https://example.com/?token=abc".to_owned();
+        secret_link.sub_kind = Some(ClipboardSubKind::Url);
+        secret_link.is_sensitive = true;
+        for item in [&link, &plain, &secret_link] {
+            insert_item(&pool, item).await.unwrap();
+        }
+
+        let page = query_items_page(&pool, &ClipboardItemQuery::default())
+            .await
+            .unwrap()
+            .0;
+        let content = |id: &str| {
+            page.iter()
+                .find(|item| item.id == id)
+                .map(|item| item.content.clone())
+                .unwrap()
+        };
+
+        assert_eq!(content("link"), "https://example.com/page");
+        assert_eq!(content("plain"), "");
+        assert_eq!(content("secret"), "");
     }
 
     #[tokio::test]
