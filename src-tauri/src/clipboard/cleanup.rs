@@ -27,6 +27,7 @@ async fn sweep_orphan_images(app: &AppHandle) {
         return;
     };
     let pool = db.pool().await;
+    super::link_preview::sweep(app, &pool).await;
     let referenced = match crate::db::items::image_file_names(&pool).await {
         Ok(names) => names,
         Err(err) => {

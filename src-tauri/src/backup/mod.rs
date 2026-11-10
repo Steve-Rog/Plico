@@ -1756,6 +1756,7 @@ mod tests {
             available_actions: Vec::new(),
             color_preview: None,
             display_created_at: String::new(),
+            link_preview: None,
         };
         insert_item(&backup, &item).await.unwrap();
 

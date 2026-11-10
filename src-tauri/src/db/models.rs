@@ -117,6 +117,36 @@ pub struct ClipboardItem {
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub display_created_at: String,
+    /// Preview of a copied link (`sub_kind = Url`), filled by the command layer when one exists.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_preview: Option<LinkPreviewView>,
+}
+
+/// Link preview as the card shows it; paths are absolute files under the resources dir.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkPreviewView {
+    pub title: Option<String>,
+    pub site_name: Option<String>,
+    pub image_path: Option<String>,
+    pub icon_path: Option<String>,
+}
+
+/// Stored row of `link_previews`.
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct LinkPreviewRow {
+    pub url_hash: String,
+    pub url: String,
+    pub status: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub site_name: Option<String>,
+    pub image_file: Option<String>,
+    pub icon_file: Option<String>,
+    pub fetched_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
 }
 
 /// 右键菜单可执行的动作种类。

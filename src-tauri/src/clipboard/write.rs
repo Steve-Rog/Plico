@@ -192,6 +192,7 @@ mod tests {
             available_actions: Vec::new(),
             color_preview: None,
             display_created_at: String::new(),
+            link_preview: None,
         }
     }
 
@@ -297,6 +298,7 @@ mod tests {
             available_actions: Vec::new(),
             color_preview: None,
             display_created_at: String::new(),
+            link_preview: None,
         };
 
         write_to_clipboard(&store, &guard, &item, false).unwrap();

@@ -158,6 +158,7 @@ pub struct Clipboard {
     pub preview: Preview,
     pub feedback: Feedback,
     pub filters: Filters,
+    pub link_preview: LinkPreview,
 }
 
 /// 剪贴板内容类型采集开关。关闭后监听与手动读取都不入库对应类型。
@@ -635,6 +636,20 @@ pub enum WindowPosition {
 #[serde(default, rename_all = "camelCase")]
 pub struct Feedback {
     pub copy_sound: bool,
+}
+
+/// Rich previews of copied links. Fetching contacts the site, so it can be turned off; local and
+/// private addresses and sensitive items are never fetched.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct LinkPreview {
+    pub enabled: bool,
+}
+
+impl Default for LinkPreview {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
 }
 
 /// Paste-like: a short sound on copy, on for new installs; a saved `false` is kept.

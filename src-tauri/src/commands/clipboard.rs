@@ -645,6 +645,7 @@ pub async fn list_clipboard_items(
         attach_source_app_icon_path(&app_icon_store, item);
         attach_file_entries(&pool, &file_icon_store, item, file_entry_limit).await?;
         allow_file_image_preview(&app, item);
+        crate::clipboard::link_preview::attach(&app, &pool, item).await;
         attach_color_preview(item);
         attach_display_created_at(item, &now);
         redact_sensitive_list_item(item, redact_sensitive);
@@ -682,6 +683,7 @@ pub async fn get_clipboard_item(
         attach_source_app_icon_path(&app_icon_store, item);
         attach_file_entries(&pool, &file_icon_store, item, file_entry_limit).await?;
         allow_file_image_preview(&app, item);
+        crate::clipboard::link_preview::attach(&app, &pool, item).await;
         attach_color_preview(item);
         attach_display_created_at(item, &Local::now());
         redact_sensitive_list_item(item, redact_sensitive);
@@ -1837,6 +1839,7 @@ mod tests {
             available_actions: Vec::new(),
             color_preview: None,
             display_created_at: String::new(),
+            link_preview: None,
         }
     }
 

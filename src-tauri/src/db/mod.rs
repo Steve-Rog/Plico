@@ -3,6 +3,7 @@ pub mod file_icons;
 pub mod groups;
 pub mod init;
 pub mod items;
+pub mod link_previews;
 pub mod models;
 pub mod path;
 pub mod state;

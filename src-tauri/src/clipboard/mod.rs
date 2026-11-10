@@ -6,6 +6,7 @@ mod file_icon_store;
 mod guard;
 mod icon;
 pub(crate) mod ingest;
+pub(crate) mod link_preview;
 mod payload;
 mod read;
 mod secrets;
