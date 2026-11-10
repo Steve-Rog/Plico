@@ -652,6 +652,9 @@ const List: FC = () => {
       return;
     }
 
+    // An open editor owns the keyboard: Enter must not paste, Esc must not hide the shelf.
+    if (noteTarget || textEditTarget) return;
+
     const eventModifierPressed = isMac ? event.metaKey : event.ctrlKey;
 
     setIsModifierPressed(eventModifierPressed);
