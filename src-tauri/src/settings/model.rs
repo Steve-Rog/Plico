@@ -137,7 +137,8 @@ pub struct Shortcuts {
 impl Default for Shortcuts {
     fn default() -> Self {
         Self {
-            open_clipboard: "Alt+C".into(),
+            // Paste-like: Option+V / Alt+V. Only new installs get it; a saved value is kept.
+            open_clipboard: "Alt+V".into(),
             open_preference: "Alt+X".into(),
             win_v: false,
         }
@@ -630,10 +631,17 @@ pub enum WindowPosition {
     Bottom,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Feedback {
     pub copy_sound: bool,
+}
+
+/// Paste-like: a short sound on copy, on for new installs; a saved `false` is kept.
+impl Default for Feedback {
+    fn default() -> Self {
+        Self { copy_sound: true }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]

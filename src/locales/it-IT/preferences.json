@@ -534,7 +534,7 @@
       "shortcuts": {
         "openClipboard": {
           "description": "Apri o nascondi la barra degli appunti.",
-          "placeholder": "Alt+C",
+          "placeholder": "Alt+V",
           "title": "Apri gli appunti"
         },
         "openPreference": {

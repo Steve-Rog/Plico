@@ -12,7 +12,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::settings::SettingsStore;
 
-const COPY_SOUND_BYTES: &[u8] = include_bytes!("../../assets/sounds/copy.mp3");
+const COPY_SOUND_BYTES: &[u8] = include_bytes!("../../assets/sounds/plico-copy.mp3");
 
 /// 若设置启用了 `feedback.copy_sound`，异步播放一次提示音。
 /// 失败仅 warn——提示音不应阻断剪贴板入库主流程。

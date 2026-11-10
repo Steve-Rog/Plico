@@ -1,0 +1,16 @@
+# Paste-feel defaults: Option+V and copy sound
+
+## Requirements (user, 2026-11-10)
+- New installs open the shelf with ⌥V (macOS) / Alt+V (Windows) instead of ⌥C / Alt+C.
+- New installs play a short sound on copy (`clipboard.feedback.copySound` default true).
+- The sound is Plico's own: synthesized by `scripts/assets/generate-copy-sound.py` (no samples),
+  shipped as `src-tauri/assets/sounds/plico-copy.mp3`; EcoPaste's `copy.mp3` removed.
+- Saved settings are published data: an existing value (⌥C, sound off) is kept.
+
+## Known trade-offs
+- ⌥V on macOS types "√"; with the shortcut it can no longer be typed. Windows: Alt+V opens the
+  View menu in Explorer and some apps. Accepted by the user; changeable in Preferences → Scorciatoie.
+
+## Acceptance Criteria
+- [x] Defaults changed; test that saved values survive; gates green.
+- [ ] Sound approved by the user; ⌥V checked on a fresh settings file.

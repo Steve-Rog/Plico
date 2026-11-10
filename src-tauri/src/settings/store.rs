@@ -305,13 +305,27 @@ mod tests {
     }
 
     #[test]
+    fn saved_shortcut_and_copy_sound_survive_new_defaults() {
+        let saved = r#"{"shortcuts": {"openClipboard": "Alt+C"},
+                        "clipboard": {"feedback": {"copySound": false}}}"#;
+        let parsed: Settings = serde_json::from_str(saved).unwrap();
+
+        assert_eq!(parsed.shortcuts.open_clipboard, "Alt+C");
+        assert!(!parsed.clipboard.feedback.copy_sound);
+    }
+
+    #[test]
     fn missing_fields_fall_back_to_defaults() {
         let partial = r#"{"general": {"autoStart": true}}"#;
         let parsed: Settings = serde_json::from_str(partial).unwrap();
         assert!(parsed.general.auto_start);
         assert!(!parsed.general.run_as_admin);
         assert!(parsed.general.tray_icon, "default kept");
-        assert_eq!(parsed.shortcuts.open_clipboard, "Alt+C");
+        assert_eq!(parsed.shortcuts.open_clipboard, "Alt+V");
+        assert!(
+            parsed.clipboard.feedback.copy_sound,
+            "copy sound on by default"
+        );
         assert_eq!(
             parsed.update.frequency,
             crate::settings::UpdateFrequency::Daily
