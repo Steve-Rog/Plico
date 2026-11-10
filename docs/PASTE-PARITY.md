@@ -39,7 +39,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Paste feature | Status | Notes | Prio |
 |---|---|---|---|
 | Create / rename / recolor / reorder / delete pinboards | ✅ | group modal has a Paste-style color picker | — |
-| Add item to pinboard (menu, drag & drop) | 🟡 | "move to group" in menu ✅; drag onto tab ❌ | P1 |
+| Add item to pinboard (menu, drag & drop) | ✅ | menu ✅; drag a card onto a pinboard tab or Preferiti, with an outline on the tab while dragging (`drag_out::tracker` polls the cursor during the native drag). Checked on macOS; Windows pending (not compiled on the Mac) | — |
 | Item in several pinboards | ✅ | `clipboard_item_groups` N:N (migration 0003), checkable "Raccolte" menu, colored dots on cards — not yet checked in the running app | — |
 | Rename item (custom title) | ✅ | EcoPaste note shown as card title, labelled "Rinomina" | — |
 | Edit text item | ✅ | "Modifica testo" in the menu, ⌘E / Ctrl+E (also from the Space preview); full text loaded from Rust, type re-detected, place and metadata kept; rich text saved as plain with a warning; masked sensitive items refused. Checked on macOS; Windows pending | — |
