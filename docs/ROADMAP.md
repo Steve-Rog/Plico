@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-11.
+Last updated: 2026-11-10.
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -14,6 +14,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 - P0 batch (pinboard colors, Italian locale, Shift+Enter plain paste, password-manager filter, Space preview above the shelf): ✅ `26c3bb7`
 - Project skills `cs-*`, review agents, `scripts/qa/`: ✅ `2d81f26`
 - P1 batch 1: app filter `a094cd1`, undo delete `1548303`, number badges `da2b72e`, updater off `0be8878`, item in several pinboards `61d06a4` — ✅ committed, gates green (clippy, 185 Rust tests, tsc, biome, i18n), **not yet verified in the running app**.
+
+- Review fixes `6825078` `909ad03`, CSP + `asset:` scope `5f39756`, multi-select `5c0b108` — ✅ pushed (multi-select mouse clicks still to check by hand)
 
 We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 not started.
 
@@ -30,7 +32,7 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 | M6 | QA and performance | ⬜ | `scripts/qa/` e2e checks | 10k/50k items, 8K images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private) |
 | M7 | Release | ⛔ | — | code signing ⛔, NSIS and/or MSIX, autostart via Task Scheduler, portable build, docs; macOS build verified ⛔ |
 
-## Next (after the P1 batch lands)
+## Next
 
 1. Close P1 rows still open in PARITY: check Ctrl/Shift+click of multi-select by hand, IME / dead keys, type filter chips, drag onto tab, light theme. (M4/M5)
 2. M1: rebranding once the name is decided. (M1)
@@ -56,27 +58,27 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 - Upstream drift: large diffs in files EcoPaste changes often make merges costly.
 - Unsigned builds flagged by Defender until M7.
 
-## Resume here (handover — 2026-11-11)
+## Resume here (handover — 2026-11-10, end of day)
 
-State: branch `main`, P1 batch 1 committed (see "Current position"). The release build in
-`src-tauri/target/release` is **older** than these commits.
+State: branch `main` = `origin/main` at `5c0b108`, working tree clean. Everything below is pushed.
 
-1. **Verify P1 batch 1 in the real app** (`cs-verify`): rebuild (`pnpm tauri build --no-bundle`; stop the
-   running EcoPaste first — if elevated, ask the user to quit it from the tray), then check by hand or with
-   `scripts/qa`:
-   - search `app:chrome` (and `app:"two words"`) filters by source app;
-   - delete a card → toast "Eliminato · Ctrl+Z per annullare" → Ctrl+Z brings it back (also an image);
-   - hold Ctrl → big number badges 1–9; Ctrl+3 pastes the 3rd card;
-   - right-click → "Raccolte" with checkmarks: add one item to two pinboards, dots appear on the card,
-     both pinboard tabs list it, unchecking removes it;
-   - migration 0003 applied on the existing DB (old single-group items still in their pinboard);
-   - tray has no "Controlla aggiornamenti"; Preferences has no Updates section.
-   Then `cs-review` and push (`git push`; pushes to `origin main` were approved by the user).
-2. **P1 left**: edit text item (`cs-rust-backend` + `cs-frontend`), multi-select + paste several,
-   type filter chips, drag a card onto a pinboard tab, dead keys / IME in type-to-search,
-   light theme tuning, check acrylic stays blurred while inactive, app chip for `app:` filter.
-3. Housekeeping done: `.gitattributes` forces LF on `*.sql` (stable sqlx migration checksums across OSes).
-4. Needs the user: see table above (signing certificate, Mac/CI, Actions, product name, updater, network policy).
+**Landed since P1 batch 1**
+- `6825078` pending deletions committed on exit; Ctrl+Z keeps native undo in text fields.
+- `909ad03` review fixes: `app:` filter whitespace and case, restore merges pinboards / favorite / pin / note, atomic pinboard toggle, backup import by `content_hash`, updater `download` / `install` gated, ShelfCard aria and dot cap.
+- `5f39756` CSP set (`devCsp: null`), `asset:` scope limited to the resources dir (`core::paths::allow_asset_scope`), checked on the release build.
+- `5c0b108` multi-select: `paste_clipboard_items`, Shift+Arrow, Ctrl/Shift+click, Enter pastes all, Esc cancels; the keyboard hook now forwards Shift.
+
+**Do next on the other PC**
+1. `pnpm install`, then `pnpm tauri build --no-bundle`. Quit EcoPaste first: it runs elevated, so quit it from the tray.
+2. Check by hand (cannot be automated, the elevated app drops injected mouse clicks): Ctrl+click and Shift+click multi-select; right-click menu "Raccolte" with checkmarks and dots; tray and Preferences without updater entries; delete an image and quit within 10 s (its file must disappear from `resources/clipboard-images`).
+3. P1 left: type filter chips, drag a card onto a pinboard tab, light theme tuning, edit text item, acrylic stays blurred while inactive.
+4. Open review items: legacy `clipboard_items.group_id` not kept in step with memberships; `/update` route and updater endpoint in `tauri.conf.json`; orphan image files after a crash (startup sweep); dead keys on non-Italian layouts.
+5. Needs the user: see the table above (signing certificate, Mac / CI, Actions, product name, updater, network policy).
+
+**QA notes**
+- `scripts/qa/*.ps1` simulate keys and mouse: run them with the PC idle. Get the real PID with `Get-Process EcoPaste` (Start-Process returns a launcher PID). `p1-test.ps1` needs `clipboard.content.deleteConfirm = false` (restore it afterwards). `multi-test.ps1` checks Shift+Arrow multi-select.
+- Gates: `pnpm exec biome check src`, `pnpm tsc`, `node scripts/qa/check-i18n.mjs`; in `src-tauri`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --lib` (188 tests).
+- Data dir: `%LOCALAPPDATA%/com.ayangweb.eco-paste/prod`; log in `logs/EcoPaste.log` (UTC).
 
 ### Verification run 2026-11-11 (release build of `9bebe3e`)
 - ✅ gates (biome, tsc, i18n, fmt, clippy, 185 tests); migration 0003 applied on the real DB.
