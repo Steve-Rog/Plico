@@ -81,9 +81,19 @@ State: branch `main`, P1 batch 1 committed (see "Current position"). The release
 ### Verification run 2026-11-11 (release build of `9bebe3e`)
 - ✅ gates (biome, tsc, i18n, fmt, clippy, 185 tests); migration 0003 applied on the real DB.
 - ✅ `app:pwsh` + Enter pasted the newest pwsh item; ✅ Ctrl+Delete then Ctrl+Z restored the item (DB count 1→0→1).
-- ❌ **BUG**: the typed search query is NOT cleared when the shelf hides (setting `clearOnHide` is true):
-  reopening showed `app:chromeapp:chrome` (new typing appended to the old query) → empty results.
-  Look at `Header.tsx` `handleWindowVisibility` / `clearSearch` / `typedQueryRef` and the `typedValue` effect in
-  `SearchInput.tsx`. Fix first, then re-run `scripts/qa/p1-test.ps1 -AppTerm chrome`.
-- ⏳ not yet checked: number badges screenshot (`scripts/qa/run/p1-badges.png` exists, not reviewed),
-  multi-pinboard menu by hand, tray/Preferences without updater entries.
+- ✅ "Query not cleared on hide" was NOT a bug: with logging, Esc and Enter both cleared the typed query on hide,
+  and a clean `p1-test.ps1` run passed (app filter paste, undo delete 1→0→1). The earlier failure came from the
+  delete-confirm dialog blocking the script: `p1-test.ps1` needs `clipboard.content.deleteConfirm = false`.
+- ✅ number badges 1–6 seen in `scripts/qa/run/p1-badges.png` (from an earlier run).
+- ⏳ not yet checked: multi-pinboard menu by hand, tray/Preferences without updater entries.
+
+### Review of P1 batch 1 (`104238e..7124d7e`, 2026-11-10)
+Gates green; Rust, React and security reviewers: no Blocker, verdict "approve with fixes". Fix before release:
+- **High** `clipboard/trash.rs`: quit or crash inside the 10 s undo window leaves the image file orphaned (row already deleted). Drain the buffer on `ExitRequested`/`Exit` and/or sweep orphan images at startup; the module comment promises this but nothing does it.
+- **Medium** `List.tsx` Ctrl+Z handler: no guard for input / textarea / contenteditable, so it hijacks native text undo and can restore a deleted secret.
+- **Medium** `db/items.rs` `split_app_filters`: rebuilds the keyword with `join(" ")` (changes whitespace for the LIKE path) and only matches `app:` / `APP:`; pass the original input through when no token is found and match case-insensitively.
+- **Medium** `trash.rs` `restore_last`: if the same content was re-copied, the deleted item's pinboards, favorite, pinned and note are dropped; the fallback retry also masks non-FK errors.
+- **Medium** `db/groups.rs` `toggle_item_group`: not atomic, returns `true` for a missing item/group; legacy `clipboard_items.group_id` is no longer kept in step.
+- **Medium** `backup/mod.rs` `merge_item_groups`: memberships of items deduplicated by `content_hash` are skipped.
+- **Medium** updater leftovers: `/update` route, `download`/`install` not gated, dead endpoint in `tauri.conf.json`.
+- **Medium/Nit** `ShelfCard` dots have no `aria-label` and no cap; `Highlight` const placed between JSDoc and component; unused `updateClipboardItemGroup`.
