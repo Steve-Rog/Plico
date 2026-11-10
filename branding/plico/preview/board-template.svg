@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" viewBox="0 0 1600 1200">
+<rect width="1600" height="1200" fill="#141519"/>
+<g font-family="Arial, sans-serif">
+<text x="88" y="97" fill="#FF9563" font-size="17" letter-spacing="4">PLICO / BRAND IDENTITY</text>
+<text x="84" y="199" fill="#F6F3EF" font-size="88" font-weight="bold" letter-spacing="-4">Gather. Recall.</text>
+<text x="88" y="249" fill="#B8B5B2" font-size="23">Un foglio continuo. Tutto torna al suo posto.</text>
+<svg x="52" y="302" width="520" height="520" viewBox="0 0 1024 1024">{{DARK}}</svg>
+<text x="88" y="860" fill="#F6F3EF" font-size="19">01 / Signature</text>
+<text x="88" y="892" fill="#B8B5B2" font-size="17">Crema pesca + corallo, su grafite.</text>
+<rect x="656" y="334" width="376" height="376" rx="26" fill="#F6F3EF"/>
+<svg x="710" y="388" width="268" height="268" viewBox="0 0 1024 1024">{{LIGHT}}</svg>
+<rect x="1064" y="334" width="448" height="172" rx="20" fill="#F6F3EF"/>
+<svg x="1090" y="344" width="150" height="150" viewBox="0 0 1024 1024">{{BLACK}}</svg>
+<text x="1262" y="427" fill="#141519" font-size="17">Monochrome</text>
+<rect x="1064" y="538" width="448" height="172" rx="20" fill="#292A30"/>
+<svg x="1090" y="548" width="150" height="150" viewBox="0 0 1024 1024">{{WHITE}}</svg>
+<text x="1262" y="631" fill="#F6F3EF" font-size="17">Template / tray</text>
+<text x="656" y="764" fill="#B8B5B2" font-size="17" letter-spacing="2">SMALL BY DESIGN</text>
+<svg x="650" y="798" width="64" height="64" viewBox="0 0 1024 1024">{{DARK}}</svg>
+<svg x="746" y="806" width="48" height="48" viewBox="0 0 1024 1024">{{DARK}}</svg>
+<svg x="826" y="814" width="32" height="32" viewBox="0 0 1024 1024">{{DARK}}</svg>
+<svg x="890" y="822" width="16" height="16" viewBox="0 0 1024 1024">{{DARK}}</svg>
+<text x="1064" y="837" fill="#B8B5B2" font-size="17">64 / 48 / 32 / 16 px</text>
+<path d="M88 959H1512" stroke="#393A40"/>
+<rect x="88" y="1000" width="260" height="64" rx="8" fill="#202126" stroke="#44454C"/>
+<rect x="379" y="1000" width="260" height="64" rx="8" fill="#FFE4D2"/>
+<rect x="670" y="1000" width="260" height="64" rx="8" fill="#FF9563"/>
+<rect x="961" y="1000" width="260" height="64" rx="8" fill="#EE5E35"/>
+<rect x="1252" y="1000" width="260" height="64" rx="8" fill="#F6F3EF"/>
+<g fill="#B8B5B2" font-size="16"><text x="88" y="1100">Graphite / #202126</text><text x="379" y="1100">Cream / #FFE4D2</text><text x="670" y="1100">Coral / #FF9563</text><text x="961" y="1100">Fold / #EE5E35</text><text x="1252" y="1100">Paper / #F6F3EF</text></g>
+<text x="88" y="1160" fill="#686A73" font-size="14" letter-spacing="2">PLICO — IDENTITY SYSTEM 1.0 / MAC + WINDOWS</text>
+</g></svg>

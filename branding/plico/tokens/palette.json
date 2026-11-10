@@ -1,0 +1,42 @@
+{
+  "name": "PLICO",
+  "version": "1.0.0",
+  "colors": {
+    "ink": "#141519",
+    "graphite": "#202126",
+    "slate": "#292A30",
+    "cream": "#FFE4D2",
+    "peach": "#EFC5AD",
+    "peach-shadow": "#EFC5AD",
+    "coral": "#FF9563",
+    "coral-fold": "#FFB17E",
+    "coral-shadow": "#EE5E35",
+    "paper": "#F6F3EF",
+    "stone": "#E6E0DA",
+    "white": "#FFFFFF",
+    "muted-dark": "#B8B5B2",
+    "muted-light": "#68615C",
+    "accent-light": "#AD3D26",
+    "cream-highlight": "#FFF2E8",
+    "fold-deep": "#812713",
+    "tail-shadow": "#3C2523"
+  },
+  "themes": {
+    "dark": {
+      "background": "ink",
+      "surface": "graphite",
+      "text": "paper",
+      "muted": "muted-dark",
+      "accent": "coral",
+      "on-accent": "ink"
+    },
+    "light": {
+      "background": "paper",
+      "surface": "white",
+      "text": "ink",
+      "muted": "muted-light",
+      "accent": "accent-light",
+      "on-accent": "white"
+    }
+  }
+}

@@ -1,0 +1,292 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1200" viewBox="0 0 1600 1200">
+<rect width="1600" height="1200" fill="#141519"/>
+<g font-family="Arial, sans-serif">
+<text x="88" y="97" fill="#FF9563" font-size="17" letter-spacing="4">PLICO / BRAND IDENTITY</text>
+<text x="84" y="199" fill="#F6F3EF" font-size="88" font-weight="bold" letter-spacing="-4">Gather. Recall.</text>
+<text x="88" y="249" fill="#B8B5B2" font-size="23">Un foglio continuo. Tutto torna al suo posto.</text>
+<svg x="52" y="302" width="520" height="520" viewBox="0 0 1024 1024"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1024 1024" fill="none">
+  <title>Plico — Gather. Recall.</title>
+  <desc>Faithful vector reconstruction of the approved Plico reference: a continuous curved peach-cream and coral folded ribbon on graphite.</desc>
+  <defs>
+    <linearGradient id="board-1-tile" x1="140" y1="64" x2="810" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#34323C" /><stop offset=".48" stop-color="#222127" /><stop offset="1" stop-color="#101114" /></linearGradient>
+    <linearGradient id="board-1-cream" x1="302" y1="208" x2="466" y2="299" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF2E8" /><stop offset=".5" stop-color="#FFE4D2" /><stop offset="1" stop-color="#EFC5AD" /></linearGradient>
+    <linearGradient id="board-1-coral-top" x1="345" y1="306" x2="430" y2="402" gradientUnits="userSpaceOnUse"><stop stop-color="#812713" /><stop offset=".37" stop-color="#C84C25" /><stop offset=".73" stop-color="#FF9563" /><stop offset="1" stop-color="#FFB17E" /></linearGradient>
+    <linearGradient id="board-1-coral-return" x1="518" y1="346" x2="423" y2="468" gradientUnits="userSpaceOnUse"><stop stop-color="#FF8A50" /><stop offset=".38" stop-color="#F06A3E" /><stop offset=".65" stop-color="#CD5233" /><stop offset=".78" stop-color="#A34430" /><stop offset=".9" stop-color="#71362B" /><stop offset="1" stop-color="#3C2523" /></linearGradient>
+    <linearGradient id="board-1-tail" x1="350" y1="409" x2="350" y2="485" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6F3025" stop-opacity=".72" />
+      <stop offset=".32" stop-color="#522821" stop-opacity=".48" />
+      <stop offset=".64" stop-color="#34201E" stop-opacity=".22" />
+      <stop offset=".84" stop-color="#21191B" stop-opacity=".07" />
+      <stop offset="1" stop-color="#18171B" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="board-1-rim" x1="180" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity=".3" /><stop offset=".42" stop-color="#FFFFFF" stop-opacity=".05" /><stop offset="1" stop-color="#FFFFFF" stop-opacity=".12" /></linearGradient>
+  </defs>
+  <g id="board-1-tile-background">
+    <rect x="64" y="64" width="896" height="896" rx="232" fill="url(#board-1-tile)" />
+    <rect x="66" y="66" width="892" height="892" rx="230" stroke="url(#board-1-rim)" stroke-width="3" />
+  </g>
+  <g id="board-1-mark" transform="translate(-292.4 -84) scale(2)">
+    <g id="board-1-ribbon-tail">
+      <path id="board-1-tail-fade" d="M350 409L469 458C446 470 425 482 402 485H276Z" fill="url(#board-1-tail)" />
+    </g>
+    <g id="board-1-coral-ribbon">
+      <path id="board-1-coral-front" d="M431 274L520 309C531 313 537 319 537 328V406C537 423 532 432 516 442L494 454C482 461 475 463 462 457L350 409C344 411 339 409 331 406L285 387C273 382 267 376 267 363C267 349 281 341 300 332Z" fill="url(#board-1-coral-return)" />
+      <path id="board-1-coral-fold" d="M267 363C267 349 281 341 300 332L431 274L520 309C542 317 543 331 520 342L366 404C352 411 347 414 331 406L285 387C273 382 267 376 267 363Z" fill="url(#board-1-coral-top)" />
+      <path id="board-1-coral-edge" d="M270 372C271 379 279 384 289 388L333 407C346 412 352 412 366 405L521 342C530 338 535 334 536 329" stroke="#FFD0A0" stroke-opacity=".32" stroke-width=".65" fill="none" />
+    </g>
+    <g id="board-1-cream-ribbon">
+      <path id="board-1-cream-front" d="M267 363V249C267 230 274 219 293 210L458 144C482 133 497 141 497 174V203C497 232 488 249 464 260L300 332C280 341 267 348 267 363Z" fill="url(#board-1-cream)" />
+      <path id="board-1-cream-edge" d="M267 358V249C267 230 274 219 293 210L458 144C478 135 489 140 494 154" stroke="#FFF7F0" stroke-opacity=".76" stroke-width=".8" fill="none" />
+    </g>
+  </g>
+</svg></svg>
+<text x="88" y="860" fill="#F6F3EF" font-size="19">01 / Signature</text>
+<text x="88" y="892" fill="#B8B5B2" font-size="17">Crema pesca + corallo, su grafite.</text>
+<rect x="656" y="334" width="376" height="376" rx="26" fill="#F6F3EF"/>
+<svg x="710" y="388" width="268" height="268" viewBox="0 0 1024 1024"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1024 1024" fill="none">
+  <title>Plico — Gather. Recall.</title>
+  <desc>Faithful vector reconstruction of the approved Plico reference: a continuous curved peach-cream and coral folded ribbon on graphite.</desc>
+  <defs>
+    <linearGradient id="board-2-tile" x1="140" y1="64" x2="810" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#34323C" /><stop offset=".48" stop-color="#222127" /><stop offset="1" stop-color="#101114" /></linearGradient>
+    <linearGradient id="board-2-cream" x1="302" y1="208" x2="466" y2="299" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF2E8" /><stop offset=".5" stop-color="#FFE4D2" /><stop offset="1" stop-color="#EFC5AD" /></linearGradient>
+    <linearGradient id="board-2-coral-top" x1="345" y1="306" x2="430" y2="402" gradientUnits="userSpaceOnUse"><stop stop-color="#812713" /><stop offset=".37" stop-color="#C84C25" /><stop offset=".73" stop-color="#FF9563" /><stop offset="1" stop-color="#FFB17E" /></linearGradient>
+    <linearGradient id="board-2-coral-return" x1="518" y1="346" x2="423" y2="468" gradientUnits="userSpaceOnUse"><stop stop-color="#FF8A50" /><stop offset=".38" stop-color="#F06A3E" /><stop offset=".65" stop-color="#CD5233" /><stop offset=".78" stop-color="#A34430" /><stop offset=".9" stop-color="#71362B" /><stop offset="1" stop-color="#3C2523" /></linearGradient>
+    <linearGradient id="board-2-tail" x1="350" y1="409" x2="350" y2="485" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6F3025" stop-opacity=".72" />
+      <stop offset=".32" stop-color="#522821" stop-opacity=".48" />
+      <stop offset=".64" stop-color="#34201E" stop-opacity=".22" />
+      <stop offset=".84" stop-color="#21191B" stop-opacity=".07" />
+      <stop offset="1" stop-color="#18171B" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="board-2-rim" x1="180" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity=".3" /><stop offset=".42" stop-color="#FFFFFF" stop-opacity=".05" /><stop offset="1" stop-color="#FFFFFF" stop-opacity=".12" /></linearGradient>
+  </defs>
+  <g id="board-2-tile-background">
+    <rect x="64" y="64" width="896" height="896" rx="232" fill="#F6F3EF" />
+    <rect x="66" y="66" width="892" height="892" rx="230" stroke="#141519" stroke-width="3" stroke-opacity=".08" />
+  </g>
+  <g id="board-2-mark" transform="translate(-292.4 -84) scale(2)">
+    <g id="board-2-ribbon-tail">
+      </g>
+    <g id="board-2-coral-ribbon">
+      <path id="board-2-coral-front" d="M431 274L520 309C531 313 537 319 537 328V406C537 423 532 432 516 442L494 454C482 461 475 463 462 457L285 387C273 382 267 376 267 363C267 349 281 341 300 332Z" fill="#202126" />
+      </g>
+    <g id="board-2-cream-ribbon">
+      <path id="board-2-cream-front" d="M267 353V249C267 230 274 219 293 210L458 144C482 133 497 141 497 174V203C497 228 488 241 464 250L300 322C280 331 267 338 267 353Z" fill="#202126" />
+      </g>
+  </g>
+</svg></svg>
+<rect x="1064" y="334" width="448" height="172" rx="20" fill="#F6F3EF"/>
+<svg x="1090" y="344" width="150" height="150" viewBox="0 0 1024 1024"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1024 1024" fill="none">
+  <title>Plico — Gather. Recall.</title>
+  <desc>Faithful vector reconstruction of the approved Plico reference: a continuous curved peach-cream and coral folded ribbon on graphite.</desc>
+  <defs>
+    <linearGradient id="board-3-tile" x1="140" y1="64" x2="810" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#34323C" /><stop offset=".48" stop-color="#222127" /><stop offset="1" stop-color="#101114" /></linearGradient>
+    <linearGradient id="board-3-cream" x1="302" y1="208" x2="466" y2="299" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF2E8" /><stop offset=".5" stop-color="#FFE4D2" /><stop offset="1" stop-color="#EFC5AD" /></linearGradient>
+    <linearGradient id="board-3-coral-top" x1="345" y1="306" x2="430" y2="402" gradientUnits="userSpaceOnUse"><stop stop-color="#812713" /><stop offset=".37" stop-color="#C84C25" /><stop offset=".73" stop-color="#FF9563" /><stop offset="1" stop-color="#FFB17E" /></linearGradient>
+    <linearGradient id="board-3-coral-return" x1="518" y1="346" x2="423" y2="468" gradientUnits="userSpaceOnUse"><stop stop-color="#FF8A50" /><stop offset=".38" stop-color="#F06A3E" /><stop offset=".65" stop-color="#CD5233" /><stop offset=".78" stop-color="#A34430" /><stop offset=".9" stop-color="#71362B" /><stop offset="1" stop-color="#3C2523" /></linearGradient>
+    <linearGradient id="board-3-tail" x1="350" y1="409" x2="350" y2="485" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6F3025" stop-opacity=".72" />
+      <stop offset=".32" stop-color="#522821" stop-opacity=".48" />
+      <stop offset=".64" stop-color="#34201E" stop-opacity=".22" />
+      <stop offset=".84" stop-color="#21191B" stop-opacity=".07" />
+      <stop offset="1" stop-color="#18171B" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="board-3-rim" x1="180" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity=".3" /><stop offset=".42" stop-color="#FFFFFF" stop-opacity=".05" /><stop offset="1" stop-color="#FFFFFF" stop-opacity=".12" /></linearGradient>
+  </defs>
+  <g id="board-3-mark" transform="translate(-292.4 -84) scale(2)">
+    <g id="board-3-ribbon-tail">
+      </g>
+    <g id="board-3-coral-ribbon">
+      <path id="board-3-coral-front" d="M431 274L520 309C531 313 537 319 537 328V406C537 423 532 432 516 442L494 454C482 461 475 463 462 457L285 387C273 382 267 376 267 363C267 349 281 341 300 332Z" fill="#141519" />
+      </g>
+    <g id="board-3-cream-ribbon">
+      <path id="board-3-cream-front" d="M267 353V249C267 230 274 219 293 210L458 144C482 133 497 141 497 174V203C497 228 488 241 464 250L300 322C280 331 267 338 267 353Z" fill="#141519" />
+      </g>
+  </g>
+</svg></svg>
+<text x="1262" y="427" fill="#141519" font-size="17">Monochrome</text>
+<rect x="1064" y="538" width="448" height="172" rx="20" fill="#292A30"/>
+<svg x="1090" y="548" width="150" height="150" viewBox="0 0 1024 1024"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1024 1024" fill="none">
+  <title>Plico — Gather. Recall.</title>
+  <desc>Faithful vector reconstruction of the approved Plico reference: a continuous curved peach-cream and coral folded ribbon on graphite.</desc>
+  <defs>
+    <linearGradient id="board-4-tile" x1="140" y1="64" x2="810" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#34323C" /><stop offset=".48" stop-color="#222127" /><stop offset="1" stop-color="#101114" /></linearGradient>
+    <linearGradient id="board-4-cream" x1="302" y1="208" x2="466" y2="299" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF2E8" /><stop offset=".5" stop-color="#FFE4D2" /><stop offset="1" stop-color="#EFC5AD" /></linearGradient>
+    <linearGradient id="board-4-coral-top" x1="345" y1="306" x2="430" y2="402" gradientUnits="userSpaceOnUse"><stop stop-color="#812713" /><stop offset=".37" stop-color="#C84C25" /><stop offset=".73" stop-color="#FF9563" /><stop offset="1" stop-color="#FFB17E" /></linearGradient>
+    <linearGradient id="board-4-coral-return" x1="518" y1="346" x2="423" y2="468" gradientUnits="userSpaceOnUse"><stop stop-color="#FF8A50" /><stop offset=".38" stop-color="#F06A3E" /><stop offset=".65" stop-color="#CD5233" /><stop offset=".78" stop-color="#A34430" /><stop offset=".9" stop-color="#71362B" /><stop offset="1" stop-color="#3C2523" /></linearGradient>
+    <linearGradient id="board-4-tail" x1="350" y1="409" x2="350" y2="485" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6F3025" stop-opacity=".72" />
+      <stop offset=".32" stop-color="#522821" stop-opacity=".48" />
+      <stop offset=".64" stop-color="#34201E" stop-opacity=".22" />
+      <stop offset=".84" stop-color="#21191B" stop-opacity=".07" />
+      <stop offset="1" stop-color="#18171B" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="board-4-rim" x1="180" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity=".3" /><stop offset=".42" stop-color="#FFFFFF" stop-opacity=".05" /><stop offset="1" stop-color="#FFFFFF" stop-opacity=".12" /></linearGradient>
+  </defs>
+  <g id="board-4-mark" transform="translate(-292.4 -84) scale(2)">
+    <g id="board-4-ribbon-tail">
+      </g>
+    <g id="board-4-coral-ribbon">
+      <path id="board-4-coral-front" d="M431 274L520 309C531 313 537 319 537 328V406C537 423 532 432 516 442L494 454C482 461 475 463 462 457L285 387C273 382 267 376 267 363C267 349 281 341 300 332Z" fill="#FFFFFF" />
+      </g>
+    <g id="board-4-cream-ribbon">
+      <path id="board-4-cream-front" d="M267 353V249C267 230 274 219 293 210L458 144C482 133 497 141 497 174V203C497 228 488 241 464 250L300 322C280 331 267 338 267 353Z" fill="#FFFFFF" />
+      </g>
+  </g>
+</svg></svg>
+<text x="1262" y="631" fill="#F6F3EF" font-size="17">Template / tray</text>
+<text x="656" y="764" fill="#B8B5B2" font-size="17" letter-spacing="2">SMALL BY DESIGN</text>
+<svg x="650" y="798" width="64" height="64" viewBox="0 0 1024 1024"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1024 1024" fill="none">
+  <title>Plico — Gather. Recall.</title>
+  <desc>Faithful vector reconstruction of the approved Plico reference: a continuous curved peach-cream and coral folded ribbon on graphite.</desc>
+  <defs>
+    <linearGradient id="board-5-tile" x1="140" y1="64" x2="810" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#34323C" /><stop offset=".48" stop-color="#222127" /><stop offset="1" stop-color="#101114" /></linearGradient>
+    <linearGradient id="board-5-cream" x1="302" y1="208" x2="466" y2="299" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF2E8" /><stop offset=".5" stop-color="#FFE4D2" /><stop offset="1" stop-color="#EFC5AD" /></linearGradient>
+    <linearGradient id="board-5-coral-top" x1="345" y1="306" x2="430" y2="402" gradientUnits="userSpaceOnUse"><stop stop-color="#812713" /><stop offset=".37" stop-color="#C84C25" /><stop offset=".73" stop-color="#FF9563" /><stop offset="1" stop-color="#FFB17E" /></linearGradient>
+    <linearGradient id="board-5-coral-return" x1="518" y1="346" x2="423" y2="468" gradientUnits="userSpaceOnUse"><stop stop-color="#FF8A50" /><stop offset=".38" stop-color="#F06A3E" /><stop offset=".65" stop-color="#CD5233" /><stop offset=".78" stop-color="#A34430" /><stop offset=".9" stop-color="#71362B" /><stop offset="1" stop-color="#3C2523" /></linearGradient>
+    <linearGradient id="board-5-tail" x1="350" y1="409" x2="350" y2="485" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6F3025" stop-opacity=".72" />
+      <stop offset=".32" stop-color="#522821" stop-opacity=".48" />
+      <stop offset=".64" stop-color="#34201E" stop-opacity=".22" />
+      <stop offset=".84" stop-color="#21191B" stop-opacity=".07" />
+      <stop offset="1" stop-color="#18171B" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="board-5-rim" x1="180" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity=".3" /><stop offset=".42" stop-color="#FFFFFF" stop-opacity=".05" /><stop offset="1" stop-color="#FFFFFF" stop-opacity=".12" /></linearGradient>
+  </defs>
+  <g id="board-5-tile-background">
+    <rect x="64" y="64" width="896" height="896" rx="232" fill="url(#board-5-tile)" />
+    <rect x="66" y="66" width="892" height="892" rx="230" stroke="url(#board-5-rim)" stroke-width="3" />
+  </g>
+  <g id="board-5-mark" transform="translate(-292.4 -84) scale(2)">
+    <g id="board-5-ribbon-tail">
+      <path id="board-5-tail-fade" d="M350 409L469 458C446 470 425 482 402 485H276Z" fill="url(#board-5-tail)" />
+    </g>
+    <g id="board-5-coral-ribbon">
+      <path id="board-5-coral-front" d="M431 274L520 309C531 313 537 319 537 328V406C537 423 532 432 516 442L494 454C482 461 475 463 462 457L350 409C344 411 339 409 331 406L285 387C273 382 267 376 267 363C267 349 281 341 300 332Z" fill="url(#board-5-coral-return)" />
+      <path id="board-5-coral-fold" d="M267 363C267 349 281 341 300 332L431 274L520 309C542 317 543 331 520 342L366 404C352 411 347 414 331 406L285 387C273 382 267 376 267 363Z" fill="url(#board-5-coral-top)" />
+      <path id="board-5-coral-edge" d="M270 372C271 379 279 384 289 388L333 407C346 412 352 412 366 405L521 342C530 338 535 334 536 329" stroke="#FFD0A0" stroke-opacity=".32" stroke-width=".65" fill="none" />
+    </g>
+    <g id="board-5-cream-ribbon">
+      <path id="board-5-cream-front" d="M267 363V249C267 230 274 219 293 210L458 144C482 133 497 141 497 174V203C497 232 488 249 464 260L300 332C280 341 267 348 267 363Z" fill="url(#board-5-cream)" />
+      <path id="board-5-cream-edge" d="M267 358V249C267 230 274 219 293 210L458 144C478 135 489 140 494 154" stroke="#FFF7F0" stroke-opacity=".76" stroke-width=".8" fill="none" />
+    </g>
+  </g>
+</svg></svg>
+<svg x="746" y="806" width="48" height="48" viewBox="0 0 1024 1024"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1024 1024" fill="none">
+  <title>Plico — Gather. Recall.</title>
+  <desc>Faithful vector reconstruction of the approved Plico reference: a continuous curved peach-cream and coral folded ribbon on graphite.</desc>
+  <defs>
+    <linearGradient id="board-6-tile" x1="140" y1="64" x2="810" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#34323C" /><stop offset=".48" stop-color="#222127" /><stop offset="1" stop-color="#101114" /></linearGradient>
+    <linearGradient id="board-6-cream" x1="302" y1="208" x2="466" y2="299" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF2E8" /><stop offset=".5" stop-color="#FFE4D2" /><stop offset="1" stop-color="#EFC5AD" /></linearGradient>
+    <linearGradient id="board-6-coral-top" x1="345" y1="306" x2="430" y2="402" gradientUnits="userSpaceOnUse"><stop stop-color="#812713" /><stop offset=".37" stop-color="#C84C25" /><stop offset=".73" stop-color="#FF9563" /><stop offset="1" stop-color="#FFB17E" /></linearGradient>
+    <linearGradient id="board-6-coral-return" x1="518" y1="346" x2="423" y2="468" gradientUnits="userSpaceOnUse"><stop stop-color="#FF8A50" /><stop offset=".38" stop-color="#F06A3E" /><stop offset=".65" stop-color="#CD5233" /><stop offset=".78" stop-color="#A34430" /><stop offset=".9" stop-color="#71362B" /><stop offset="1" stop-color="#3C2523" /></linearGradient>
+    <linearGradient id="board-6-tail" x1="350" y1="409" x2="350" y2="485" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6F3025" stop-opacity=".72" />
+      <stop offset=".32" stop-color="#522821" stop-opacity=".48" />
+      <stop offset=".64" stop-color="#34201E" stop-opacity=".22" />
+      <stop offset=".84" stop-color="#21191B" stop-opacity=".07" />
+      <stop offset="1" stop-color="#18171B" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="board-6-rim" x1="180" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity=".3" /><stop offset=".42" stop-color="#FFFFFF" stop-opacity=".05" /><stop offset="1" stop-color="#FFFFFF" stop-opacity=".12" /></linearGradient>
+  </defs>
+  <g id="board-6-tile-background">
+    <rect x="64" y="64" width="896" height="896" rx="232" fill="url(#board-6-tile)" />
+    <rect x="66" y="66" width="892" height="892" rx="230" stroke="url(#board-6-rim)" stroke-width="3" />
+  </g>
+  <g id="board-6-mark" transform="translate(-292.4 -84) scale(2)">
+    <g id="board-6-ribbon-tail">
+      <path id="board-6-tail-fade" d="M350 409L469 458C446 470 425 482 402 485H276Z" fill="url(#board-6-tail)" />
+    </g>
+    <g id="board-6-coral-ribbon">
+      <path id="board-6-coral-front" d="M431 274L520 309C531 313 537 319 537 328V406C537 423 532 432 516 442L494 454C482 461 475 463 462 457L350 409C344 411 339 409 331 406L285 387C273 382 267 376 267 363C267 349 281 341 300 332Z" fill="url(#board-6-coral-return)" />
+      <path id="board-6-coral-fold" d="M267 363C267 349 281 341 300 332L431 274L520 309C542 317 543 331 520 342L366 404C352 411 347 414 331 406L285 387C273 382 267 376 267 363Z" fill="url(#board-6-coral-top)" />
+      <path id="board-6-coral-edge" d="M270 372C271 379 279 384 289 388L333 407C346 412 352 412 366 405L521 342C530 338 535 334 536 329" stroke="#FFD0A0" stroke-opacity=".32" stroke-width=".65" fill="none" />
+    </g>
+    <g id="board-6-cream-ribbon">
+      <path id="board-6-cream-front" d="M267 363V249C267 230 274 219 293 210L458 144C482 133 497 141 497 174V203C497 232 488 249 464 260L300 332C280 341 267 348 267 363Z" fill="url(#board-6-cream)" />
+      <path id="board-6-cream-edge" d="M267 358V249C267 230 274 219 293 210L458 144C478 135 489 140 494 154" stroke="#FFF7F0" stroke-opacity=".76" stroke-width=".8" fill="none" />
+    </g>
+  </g>
+</svg></svg>
+<svg x="826" y="814" width="32" height="32" viewBox="0 0 1024 1024"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1024 1024" fill="none">
+  <title>Plico — Gather. Recall.</title>
+  <desc>Faithful vector reconstruction of the approved Plico reference: a continuous curved peach-cream and coral folded ribbon on graphite.</desc>
+  <defs>
+    <linearGradient id="board-7-tile" x1="140" y1="64" x2="810" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#34323C" /><stop offset=".48" stop-color="#222127" /><stop offset="1" stop-color="#101114" /></linearGradient>
+    <linearGradient id="board-7-cream" x1="302" y1="208" x2="466" y2="299" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF2E8" /><stop offset=".5" stop-color="#FFE4D2" /><stop offset="1" stop-color="#EFC5AD" /></linearGradient>
+    <linearGradient id="board-7-coral-top" x1="345" y1="306" x2="430" y2="402" gradientUnits="userSpaceOnUse"><stop stop-color="#812713" /><stop offset=".37" stop-color="#C84C25" /><stop offset=".73" stop-color="#FF9563" /><stop offset="1" stop-color="#FFB17E" /></linearGradient>
+    <linearGradient id="board-7-coral-return" x1="518" y1="346" x2="423" y2="468" gradientUnits="userSpaceOnUse"><stop stop-color="#FF8A50" /><stop offset=".38" stop-color="#F06A3E" /><stop offset=".65" stop-color="#CD5233" /><stop offset=".78" stop-color="#A34430" /><stop offset=".9" stop-color="#71362B" /><stop offset="1" stop-color="#3C2523" /></linearGradient>
+    <linearGradient id="board-7-tail" x1="350" y1="409" x2="350" y2="485" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6F3025" stop-opacity=".72" />
+      <stop offset=".32" stop-color="#522821" stop-opacity=".48" />
+      <stop offset=".64" stop-color="#34201E" stop-opacity=".22" />
+      <stop offset=".84" stop-color="#21191B" stop-opacity=".07" />
+      <stop offset="1" stop-color="#18171B" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="board-7-rim" x1="180" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity=".3" /><stop offset=".42" stop-color="#FFFFFF" stop-opacity=".05" /><stop offset="1" stop-color="#FFFFFF" stop-opacity=".12" /></linearGradient>
+  </defs>
+  <g id="board-7-tile-background">
+    <rect x="64" y="64" width="896" height="896" rx="232" fill="url(#board-7-tile)" />
+    <rect x="66" y="66" width="892" height="892" rx="230" stroke="url(#board-7-rim)" stroke-width="3" />
+  </g>
+  <g id="board-7-mark" transform="translate(-292.4 -84) scale(2)">
+    <g id="board-7-ribbon-tail">
+      <path id="board-7-tail-fade" d="M350 409L469 458C446 470 425 482 402 485H276Z" fill="url(#board-7-tail)" />
+    </g>
+    <g id="board-7-coral-ribbon">
+      <path id="board-7-coral-front" d="M431 274L520 309C531 313 537 319 537 328V406C537 423 532 432 516 442L494 454C482 461 475 463 462 457L350 409C344 411 339 409 331 406L285 387C273 382 267 376 267 363C267 349 281 341 300 332Z" fill="url(#board-7-coral-return)" />
+      <path id="board-7-coral-fold" d="M267 363C267 349 281 341 300 332L431 274L520 309C542 317 543 331 520 342L366 404C352 411 347 414 331 406L285 387C273 382 267 376 267 363Z" fill="url(#board-7-coral-top)" />
+      <path id="board-7-coral-edge" d="M270 372C271 379 279 384 289 388L333 407C346 412 352 412 366 405L521 342C530 338 535 334 536 329" stroke="#FFD0A0" stroke-opacity=".32" stroke-width=".65" fill="none" />
+    </g>
+    <g id="board-7-cream-ribbon">
+      <path id="board-7-cream-front" d="M267 363V249C267 230 274 219 293 210L458 144C482 133 497 141 497 174V203C497 232 488 249 464 260L300 332C280 341 267 348 267 363Z" fill="url(#board-7-cream)" />
+      <path id="board-7-cream-edge" d="M267 358V249C267 230 274 219 293 210L458 144C478 135 489 140 494 154" stroke="#FFF7F0" stroke-opacity=".76" stroke-width=".8" fill="none" />
+    </g>
+  </g>
+</svg></svg>
+<svg x="890" y="822" width="16" height="16" viewBox="0 0 1024 1024"><svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1024 1024" fill="none">
+  <title>Plico — Gather. Recall.</title>
+  <desc>Faithful vector reconstruction of the approved Plico reference: a continuous curved peach-cream and coral folded ribbon on graphite.</desc>
+  <defs>
+    <linearGradient id="board-8-tile" x1="140" y1="64" x2="810" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#34323C" /><stop offset=".48" stop-color="#222127" /><stop offset="1" stop-color="#101114" /></linearGradient>
+    <linearGradient id="board-8-cream" x1="302" y1="208" x2="466" y2="299" gradientUnits="userSpaceOnUse"><stop stop-color="#FFF2E8" /><stop offset=".5" stop-color="#FFE4D2" /><stop offset="1" stop-color="#EFC5AD" /></linearGradient>
+    <linearGradient id="board-8-coral-top" x1="345" y1="306" x2="430" y2="402" gradientUnits="userSpaceOnUse"><stop stop-color="#812713" /><stop offset=".37" stop-color="#C84C25" /><stop offset=".73" stop-color="#FF9563" /><stop offset="1" stop-color="#FFB17E" /></linearGradient>
+    <linearGradient id="board-8-coral-return" x1="518" y1="346" x2="423" y2="468" gradientUnits="userSpaceOnUse"><stop stop-color="#FF8A50" /><stop offset=".38" stop-color="#F06A3E" /><stop offset=".65" stop-color="#CD5233" /><stop offset=".78" stop-color="#A34430" /><stop offset=".9" stop-color="#71362B" /><stop offset="1" stop-color="#3C2523" /></linearGradient>
+    <linearGradient id="board-8-tail" x1="350" y1="409" x2="350" y2="485" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#6F3025" stop-opacity=".72" />
+      <stop offset=".32" stop-color="#522821" stop-opacity=".48" />
+      <stop offset=".64" stop-color="#34201E" stop-opacity=".22" />
+      <stop offset=".84" stop-color="#21191B" stop-opacity=".07" />
+      <stop offset="1" stop-color="#18171B" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="board-8-rim" x1="180" y1="64" x2="512" y2="960" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFFFF" stop-opacity=".3" /><stop offset=".42" stop-color="#FFFFFF" stop-opacity=".05" /><stop offset="1" stop-color="#FFFFFF" stop-opacity=".12" /></linearGradient>
+  </defs>
+  <g id="board-8-tile-background">
+    <rect x="64" y="64" width="896" height="896" rx="232" fill="url(#board-8-tile)" />
+    <rect x="66" y="66" width="892" height="892" rx="230" stroke="url(#board-8-rim)" stroke-width="3" />
+  </g>
+  <g id="board-8-mark" transform="translate(-292.4 -84) scale(2)">
+    <g id="board-8-ribbon-tail">
+      <path id="board-8-tail-fade" d="M350 409L469 458C446 470 425 482 402 485H276Z" fill="url(#board-8-tail)" />
+    </g>
+    <g id="board-8-coral-ribbon">
+      <path id="board-8-coral-front" d="M431 274L520 309C531 313 537 319 537 328V406C537 423 532 432 516 442L494 454C482 461 475 463 462 457L350 409C344 411 339 409 331 406L285 387C273 382 267 376 267 363C267 349 281 341 300 332Z" fill="url(#board-8-coral-return)" />
+      <path id="board-8-coral-fold" d="M267 363C267 349 281 341 300 332L431 274L520 309C542 317 543 331 520 342L366 404C352 411 347 414 331 406L285 387C273 382 267 376 267 363Z" fill="url(#board-8-coral-top)" />
+      <path id="board-8-coral-edge" d="M270 372C271 379 279 384 289 388L333 407C346 412 352 412 366 405L521 342C530 338 535 334 536 329" stroke="#FFD0A0" stroke-opacity=".32" stroke-width=".65" fill="none" />
+    </g>
+    <g id="board-8-cream-ribbon">
+      <path id="board-8-cream-front" d="M267 363V249C267 230 274 219 293 210L458 144C482 133 497 141 497 174V203C497 232 488 249 464 260L300 332C280 341 267 348 267 363Z" fill="url(#board-8-cream)" />
+      <path id="board-8-cream-edge" d="M267 358V249C267 230 274 219 293 210L458 144C478 135 489 140 494 154" stroke="#FFF7F0" stroke-opacity=".76" stroke-width=".8" fill="none" />
+    </g>
+  </g>
+</svg></svg>
+<text x="1064" y="837" fill="#B8B5B2" font-size="17">64 / 48 / 32 / 16 px</text>
+<path d="M88 959H1512" stroke="#393A40"/>
+<rect x="88" y="1000" width="260" height="64" rx="8" fill="#202126" stroke="#44454C"/>
+<rect x="379" y="1000" width="260" height="64" rx="8" fill="#FFE4D2"/>
+<rect x="670" y="1000" width="260" height="64" rx="8" fill="#FF9563"/>
+<rect x="961" y="1000" width="260" height="64" rx="8" fill="#EE5E35"/>
+<rect x="1252" y="1000" width="260" height="64" rx="8" fill="#F6F3EF"/>
+<g fill="#B8B5B2" font-size="16"><text x="88" y="1100">Graphite / #202126</text><text x="379" y="1100">Cream / #FFE4D2</text><text x="670" y="1100">Coral / #FF9563</text><text x="961" y="1100">Fold / #EE5E35</text><text x="1252" y="1100">Paper / #F6F3EF</text></g>
+<text x="88" y="1160" fill="#686A73" font-size="14" letter-spacing="2">PLICO — IDENTITY SYSTEM 1.0 / MAC + WINDOWS</text>
+</g></svg>

@@ -1,0 +1,374 @@
+{
+  "GUIDELINES.md": {
+    "bytes": 5318,
+    "sha256": "86746c3a59019453c753b9a42ee5601a673451ded18172f141fb0aa4e7dc8328"
+  },
+  "README.md": {
+    "bytes": 3616,
+    "sha256": "66e8cb54cc9faf0ddef0f8fcd0111d5a34f5e0db6cb3a11f137f24dcb91705e4"
+  },
+  "VALIDATION.md": {
+    "bytes": 2085,
+    "sha256": "9141f4320c8909f2db77a32d5f1aee5d05d503552da4cd3ca7b50ee1760b014f"
+  },
+  "favicon/apple-touch-icon.png": {
+    "bytes": 27370,
+    "sha256": "199c0e457228d716986bd54dc8dac2061d44a8d136e81dda2643672ae85318b7"
+  },
+  "favicon/favicon-16.png": {
+    "bytes": 891,
+    "sha256": "2a2d8bc5b1b486c7d47933468773a2a8e0a807d95979f8dcd70525ca2f83c981"
+  },
+  "favicon/favicon-192.png": {
+    "bytes": 29691,
+    "sha256": "c9466b4a839d0dce31538539220b1f2c05060902706c77340df91e1a3466a2bb"
+  },
+  "favicon/favicon-32.png": {
+    "bytes": 2239,
+    "sha256": "c16f715aa71037377ebe1f1da34eca00e762f725cf9983def2be2d36a3a73ee7"
+  },
+  "favicon/favicon-48.png": {
+    "bytes": 4051,
+    "sha256": "5a356d7e7f95f0f17fa7eb5540938e167f35b82ea88f822ea761ddea84f51fb4"
+  },
+  "favicon/favicon-512.png": {
+    "bytes": 117484,
+    "sha256": "dd8d590461876137f0d7cce53efffc5fa0712721ab0c5dc6fcea5b29a9b63979"
+  },
+  "favicon/favicon.ico": {
+    "bytes": 6438,
+    "sha256": "755de9065318ce7cc60793664c748bbc032e10d5f30304d65eabf02b0ec5b1e3"
+  },
+  "favicon/favicon.svg": {
+    "bytes": 3610,
+    "sha256": "4062ddbda5348ceb7957045fe2c4ce44c99c65ede1d4afc7c8f064d631848f42"
+  },
+  "favicon/site.webmanifest": {
+    "bytes": 394,
+    "sha256": "b38071c035536f55c210aebe06835f1626dc3b56eba886409fa9fb6ef3e1f7a7"
+  },
+  "icons/macos/Plico.iconset/icon_128x128.png": {
+    "bytes": 16623,
+    "sha256": "6ae1506bd0ad6f8ee28d2bf5cc25458a7653ce7501fc6957d3d84fd9dd8a02fe"
+  },
+  "icons/macos/Plico.iconset/icon_128x128@2x.png": {
+    "bytes": 43935,
+    "sha256": "5cfb757de34773350ece60fdbe12ab7695f907430f3aa1ea798fd8bcbd829d9d"
+  },
+  "icons/macos/Plico.iconset/icon_16x16.png": {
+    "bytes": 891,
+    "sha256": "2a2d8bc5b1b486c7d47933468773a2a8e0a807d95979f8dcd70525ca2f83c981"
+  },
+  "icons/macos/Plico.iconset/icon_16x16@2x.png": {
+    "bytes": 2239,
+    "sha256": "c16f715aa71037377ebe1f1da34eca00e762f725cf9983def2be2d36a3a73ee7"
+  },
+  "icons/macos/Plico.iconset/icon_256x256.png": {
+    "bytes": 43935,
+    "sha256": "5cfb757de34773350ece60fdbe12ab7695f907430f3aa1ea798fd8bcbd829d9d"
+  },
+  "icons/macos/Plico.iconset/icon_256x256@2x.png": {
+    "bytes": 117484,
+    "sha256": "dd8d590461876137f0d7cce53efffc5fa0712721ab0c5dc6fcea5b29a9b63979"
+  },
+  "icons/macos/Plico.iconset/icon_32x32.png": {
+    "bytes": 2239,
+    "sha256": "c16f715aa71037377ebe1f1da34eca00e762f725cf9983def2be2d36a3a73ee7"
+  },
+  "icons/macos/Plico.iconset/icon_32x32@2x.png": {
+    "bytes": 6127,
+    "sha256": "758c3334507f35b5a2bc2cbef7c184a5bfe301826bf6fc9f4dd9f5af5fb8875f"
+  },
+  "icons/macos/Plico.iconset/icon_512x512.png": {
+    "bytes": 117484,
+    "sha256": "dd8d590461876137f0d7cce53efffc5fa0712721ab0c5dc6fcea5b29a9b63979"
+  },
+  "icons/macos/Plico.iconset/icon_512x512@2x.png": {
+    "bytes": 313407,
+    "sha256": "40eb4f8286e7c6e8defa8a35d1eda6e93df60ab7c95a3618e6b75bd58a776cdd"
+  },
+  "icons/macos/plico.icns": {
+    "bytes": 670587,
+    "sha256": "22d3bfdb9927765cca2ece0b20439e271f2e806582c00ba30198649334c0be81"
+  },
+  "icons/png/dark/plico-1024.png": {
+    "bytes": 313407,
+    "sha256": "40eb4f8286e7c6e8defa8a35d1eda6e93df60ab7c95a3618e6b75bd58a776cdd"
+  },
+  "icons/png/dark/plico-128.png": {
+    "bytes": 16623,
+    "sha256": "6ae1506bd0ad6f8ee28d2bf5cc25458a7653ce7501fc6957d3d84fd9dd8a02fe"
+  },
+  "icons/png/dark/plico-16.png": {
+    "bytes": 891,
+    "sha256": "2a2d8bc5b1b486c7d47933468773a2a8e0a807d95979f8dcd70525ca2f83c981"
+  },
+  "icons/png/dark/plico-20.png": {
+    "bytes": 1262,
+    "sha256": "c798ebab1fd1d454381c069cfd26c29d109c1054afde6cd502b0c2d869552496"
+  },
+  "icons/png/dark/plico-24.png": {
+    "bytes": 1559,
+    "sha256": "f3f5aa683fed616e0ff097a835057ae6bce5a7c3ccdb22704c2d5086d2a57b34"
+  },
+  "icons/png/dark/plico-256.png": {
+    "bytes": 43935,
+    "sha256": "5cfb757de34773350ece60fdbe12ab7695f907430f3aa1ea798fd8bcbd829d9d"
+  },
+  "icons/png/dark/plico-32.png": {
+    "bytes": 2239,
+    "sha256": "c16f715aa71037377ebe1f1da34eca00e762f725cf9983def2be2d36a3a73ee7"
+  },
+  "icons/png/dark/plico-40.png": {
+    "bytes": 3202,
+    "sha256": "90951d3a3abec69936fdb2fc23a80311e1223e42192de3e36baaaba041f19395"
+  },
+  "icons/png/dark/plico-48.png": {
+    "bytes": 4051,
+    "sha256": "5a356d7e7f95f0f17fa7eb5540938e167f35b82ea88f822ea761ddea84f51fb4"
+  },
+  "icons/png/dark/plico-512.png": {
+    "bytes": 117484,
+    "sha256": "dd8d590461876137f0d7cce53efffc5fa0712721ab0c5dc6fcea5b29a9b63979"
+  },
+  "icons/png/dark/plico-64.png": {
+    "bytes": 6127,
+    "sha256": "758c3334507f35b5a2bc2cbef7c184a5bfe301826bf6fc9f4dd9f5af5fb8875f"
+  },
+  "icons/png/dark/plico-96.png": {
+    "bytes": 10960,
+    "sha256": "14312eef12ff1a38c4004095186cd7d024dad31170d50a4dc02c1c70211ff740"
+  },
+  "icons/png/light/plico-1024.png": {
+    "bytes": 76350,
+    "sha256": "43fc6c7d673eb1602ae255e1cc4fb6e38d4536011b854d28c23c49caa8f23e09"
+  },
+  "icons/png/light/plico-128.png": {
+    "bytes": 6738,
+    "sha256": "64d22e9417df7f99dc900486561a2c71e13888ec6060414b162fea22ccb6a830"
+  },
+  "icons/png/light/plico-16.png": {
+    "bytes": 741,
+    "sha256": "442e3e54d36e29bcbe1a3d454ba85a212050f170207cd82121481ad89c14db5c"
+  },
+  "icons/png/light/plico-20.png": {
+    "bytes": 1015,
+    "sha256": "0521c44ef03691029f9f4b04eca7180771187310d809aa64932985fa4ab0d355"
+  },
+  "icons/png/light/plico-24.png": {
+    "bytes": 1142,
+    "sha256": "3d17ba3bcabf1c1d332c7be79687d42b8ba749036f98ae8565dccd56294dff93"
+  },
+  "icons/png/light/plico-256.png": {
+    "bytes": 12891,
+    "sha256": "87ad77c16b7ed28198dea96b1a6f39e23a52d24537d76e7326ac55ae18b859e7"
+  },
+  "icons/png/light/plico-32.png": {
+    "bytes": 1468,
+    "sha256": "75c42149c4e8814755e20b7520313ef27752e4112fe7bc0fc055686c2c588297"
+  },
+  "icons/png/light/plico-40.png": {
+    "bytes": 2008,
+    "sha256": "1a8c041515119099b214328f8aa25f3f9d09a88d405832996b8431bf7b1463db"
+  },
+  "icons/png/light/plico-48.png": {
+    "bytes": 2239,
+    "sha256": "6283ea51470dfa3153f910e5762ae590968e29ef350a73dad1fd35adbf36c0c8"
+  },
+  "icons/png/light/plico-512.png": {
+    "bytes": 30212,
+    "sha256": "d2a820067c3a8b77bb328cf70999569c7e89a94ef57c25605fab759cfdb4dff9"
+  },
+  "icons/png/light/plico-64.png": {
+    "bytes": 2953,
+    "sha256": "056f10b15cf273f6ba57425a14b3ef15e25299bd5169b362501e2c94309e216b"
+  },
+  "icons/png/light/plico-96.png": {
+    "bytes": 4747,
+    "sha256": "4b7d5c1381c12fc247be40e5e168fc41a424aa74a0f8e91046db0620c0219301"
+  },
+  "icons/tray/plico-black-16.png": {
+    "bytes": 463,
+    "sha256": "3e3cfecf84c2f772841ce1acfd4b3409f4c906ff4c48de44c9afaaf6eb93c494"
+  },
+  "icons/tray/plico-black-18.png": {
+    "bytes": 495,
+    "sha256": "0ed3656963ed2f9df6eab2acb766c360ba59cb74969e7ef6eaec95931f4c4c83"
+  },
+  "icons/tray/plico-black-20.png": {
+    "bytes": 524,
+    "sha256": "13598756a848f149d8105dcae894517573cdfe5f25407105e01315e2ff83a47b"
+  },
+  "icons/tray/plico-black-22.png": {
+    "bytes": 586,
+    "sha256": "7d46fccae13e9c0add8ca15f1714be41f637320997a0f22c6a19c3d944680fab"
+  },
+  "icons/tray/plico-black-24.png": {
+    "bytes": 597,
+    "sha256": "d9a33feab55f575913831c34803263d570c063d5fc7a59fda7accc70b6e683a4"
+  },
+  "icons/tray/plico-black-32.png": {
+    "bytes": 768,
+    "sha256": "fbf99134eae02251110a964091532643c9e6e1db905003e6cab655b4e677770c"
+  },
+  "icons/tray/plico-black-36.png": {
+    "bytes": 866,
+    "sha256": "b534804df75216cc3e8aabb745a612c8fb485fcf570f6ed1d9d02ca930f453bd"
+  },
+  "icons/tray/plico-black-40.png": {
+    "bytes": 946,
+    "sha256": "97e29c7bac58a5c10f881efc2f3a28bf5cafcec51f947564ff439c0137b7b8a7"
+  },
+  "icons/tray/plico-black-44.png": {
+    "bytes": 1029,
+    "sha256": "af62391631e858cb08bbdc1192647592e25b01065ffa8d79133f716162822609"
+  },
+  "icons/tray/plico-black-48.png": {
+    "bytes": 1071,
+    "sha256": "ad907d7a7e15a36617bfd96439752de7956639e82b2f006772ad8b95274f75c5"
+  },
+  "icons/tray/plico-black-64.png": {
+    "bytes": 1451,
+    "sha256": "5c6ad2725c0f34b10c7dd4f843980082bbed5cbc2f0f880335bdf6b4eba7dc1d"
+  },
+  "icons/tray/plico-black.ico": {
+    "bytes": 5506,
+    "sha256": "b8a132b69053ee32327140fae9c3c203270a5265eac244ff36d4d10698cd2c74"
+  },
+  "icons/tray/plico-white-16.png": {
+    "bytes": 485,
+    "sha256": "93a145675a1ea2ef3747b4b8d195ea34a3a8cb002df8e458499b9f8b7c830ede"
+  },
+  "icons/tray/plico-white-18.png": {
+    "bytes": 521,
+    "sha256": "f6cd061ab2f73ce12c6c33a0ec38beea23b76622878a6b3b82b658b186e448de"
+  },
+  "icons/tray/plico-white-20.png": {
+    "bytes": 554,
+    "sha256": "33f0d8451eb6480b68088ab78873c28950b82741866afa8ba074870cb88acc31"
+  },
+  "icons/tray/plico-white-22.png": {
+    "bytes": 617,
+    "sha256": "4023ce6a945e0f5ab76f92553b9ec5fdbdbf051d4e331d2acb091c96814f11f3"
+  },
+  "icons/tray/plico-white-24.png": {
+    "bytes": 635,
+    "sha256": "c10ce8e91b387b55b9886377259dfff8adde84a7921bb2520e29ed2538b8653e"
+  },
+  "icons/tray/plico-white-32.png": {
+    "bytes": 817,
+    "sha256": "d4629bb6440c7604196b45da3f735c80ff072cab135d790ad4b53cb11661b376"
+  },
+  "icons/tray/plico-white-36.png": {
+    "bytes": 916,
+    "sha256": "6de491c08a3a4bc1a6a4ab1cd876b03614aef74f08c5671ad76bf94fb5063fd9"
+  },
+  "icons/tray/plico-white-40.png": {
+    "bytes": 1003,
+    "sha256": "214a4569aaeb7a5584e688fa25094478bcfe57abb3925bb0c49e332c3d07cab5"
+  },
+  "icons/tray/plico-white-44.png": {
+    "bytes": 1092,
+    "sha256": "ef0156d190dda8fa0cb27fb387f71ede60af555a5856437df9e122d10b812382"
+  },
+  "icons/tray/plico-white-48.png": {
+    "bytes": 1143,
+    "sha256": "e7ec4630cfc645db81df78c42a10d1a401cee3cbf43b2be41f24845683d2b60d"
+  },
+  "icons/tray/plico-white-64.png": {
+    "bytes": 1551,
+    "sha256": "fae15e072198333744995c9effa2e1ef0c42e3fb547a42ac216fa66f296de0c9"
+  },
+  "icons/tray/plico-white.ico": {
+    "bytes": 6429,
+    "sha256": "19aacc1243440642b5ef31fa9a7c632e578755b72ff9090f21aed7930ba1ea81"
+  },
+  "icons/windows/plico.ico": {
+    "bytes": 46621,
+    "sha256": "743df3ac531fdf07c4a36d7809be041a1e660710b21bbcad302b66e506b07ecc"
+  },
+  "preview/board-template.svg": {
+    "bytes": 2690,
+    "sha256": "a6780f92234a60e1d8163004ddbbc62fab38d747196f8b3b65ed2b377ebd1c00"
+  },
+  "preview/brand-board.png": {
+    "bytes": 298807,
+    "sha256": "814c441d359d44d347d9805f349a3b2164ebb5031f2fe06e642a7aa61136e842"
+  },
+  "preview/brand-board.svg": {
+    "bytes": 30191,
+    "sha256": "bc8c89b6453a32a18872a53bdd393fa3da9bed9fae8c733916bbe8c6955c05a0"
+  },
+  "preview/index.html": {
+    "bytes": 1254,
+    "sha256": "c661fd9053132fb75e58fb83bc6a50968b2cce4bbad69aefeb82d757b25d91d4"
+  },
+  "scripts/export.py": {
+    "bytes": 9085,
+    "sha256": "3271eea2cb02661fb7dd5aaf60667e0edddcb365bc1e462a93a6611dcd5b4455"
+  },
+  "scripts/requirements.txt": {
+    "bytes": 83,
+    "sha256": "2c116a1e4f86e42b876264343470d5b3b6c361d5c7fa49022e8c354698cc1389"
+  },
+  "scripts/verify.py": {
+    "bytes": 5631,
+    "sha256": "2f24e7085bd1840d1b953a8ebd4bad7a1e3501c73a280c5d628a3c097ce438c3"
+  },
+  "svg/plico-dark.svg": {
+    "bytes": 3610,
+    "sha256": "4062ddbda5348ceb7957045fe2c4ce44c99c65ede1d4afc7c8f064d631848f42"
+  },
+  "svg/plico-flat.svg": {
+    "bytes": 3081,
+    "sha256": "26ee548e0982ac2645b8a98636197c78b91bdd432aa1772caec6c91eb9f60d03"
+  },
+  "svg/plico-light.svg": {
+    "bytes": 2918,
+    "sha256": "30f2e2d6bfe05e41e8d011e12bdb24caac064a14c87b15a87d323470d30c3b31"
+  },
+  "svg/plico-lockup-dark.svg": {
+    "bytes": 4359,
+    "sha256": "f00f944e13dc763a4849c65bb0390e4ba1d704518bcc97fa175c595d518c7593"
+  },
+  "svg/plico-lockup-light.svg": {
+    "bytes": 4359,
+    "sha256": "0c90a2f9e4a7f8ad1560bb7e582342cef77037e2bba70ebd640f2ce9c2ef647a"
+  },
+  "svg/plico-mark.svg": {
+    "bytes": 3400,
+    "sha256": "47b7bae4f086053afead6abda986d894bd0c6f50bd12fea1e3dc479b1f13254d"
+  },
+  "svg/plico-master.svg": {
+    "bytes": 3579,
+    "sha256": "ed7ce2a282c750bb3ef6433241e7fd9a1496c281743628264d66dc8a8bf7b7e1"
+  },
+  "svg/plico-mono-black.svg": {
+    "bytes": 2692,
+    "sha256": "1db5f077b293f7fef53bfd9f437b13a2a7a470a74d3ea96f568f11b4cba1f6a9"
+  },
+  "svg/plico-mono-white.svg": {
+    "bytes": 2692,
+    "sha256": "1cdaf0b1b88d1df765cd17946e4724c1b48a3adbe738e1b764e3c079891e27ea"
+  },
+  "svg/plico-wordmark-dark.svg": {
+    "bytes": 744,
+    "sha256": "51cc4efc237815d14ac4248e59e03e51b7b5007cfe4c310309bf5e428b938fff"
+  },
+  "svg/plico-wordmark-light.svg": {
+    "bytes": 744,
+    "sha256": "f81915891f5c5d053c20c17c3b869997e9e2078c56afc4e86f95386e5fc5e6e8"
+  },
+  "tokens/palette.css": {
+    "bytes": 1134,
+    "sha256": "e888e4756e5fa14cf36ab31b2386069faea291d81ef702ce3f25c8bb93a1303c"
+  },
+  "tokens/palette.json": {
+    "bytes": 936,
+    "sha256": "39823fce6c787077b9570c7f703ba83494d83ecda65f88da6b711ddacf6d126f"
+  },
+  "tokens/palette.ts": {
+    "bytes": 1072,
+    "sha256": "bd2fe5af389fe0ab65b129cdca38e4b71015cb8b3fc95fe4f3ee3966ada4442e"
+  }
+}
