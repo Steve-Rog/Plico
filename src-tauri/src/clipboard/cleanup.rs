@@ -17,9 +17,40 @@ use crate::settings::{Retention, RetentionUnit, SettingsStore};
 /// 调度器检查设置与到期状态的频率；真正清理只在用户设置周期到期后执行。
 const SCHEDULER_TICK_INTERVAL: Duration = Duration::from_secs(60);
 
+/// Image files younger than this are never swept: a capture may have written its file just before
+/// inserting the row.
+const ORPHAN_MIN_AGE: Duration = Duration::from_secs(10 * 60);
+
+/// Once per launch: removes image files left behind by a crash during the undo window of a delete.
+async fn sweep_orphan_images(app: &AppHandle) {
+    let Some(db) = app.try_state::<crate::db::DatabaseState>() else {
+        return;
+    };
+    let pool = db.pool().await;
+    let referenced = match crate::db::items::image_file_names(&pool).await {
+        Ok(names) => names,
+        Err(err) => {
+            log::warn!("orphan image sweep skipped: {err}");
+            return;
+        }
+    };
+
+    match app
+        .state::<ImageStore>()
+        .sweep_orphans(&referenced, ORPHAN_MIN_AGE)
+    {
+        Ok((0, _)) => {}
+        Ok((files, bytes)) => {
+            log::info!("orphan image sweep: removed {files} files, freed {bytes} bytes");
+        }
+        Err(err) => log::warn!("orphan image sweep failed: {err}"),
+    }
+}
+
 /// 启动历史清理后台任务：启动立即清理一次，之后按设置周期到点清理。
 pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
+        sweep_orphan_images(&app).await;
         run_once(&app).await;
         let mut last_cleanup_at = Instant::now();
         let mut ticker = tokio::time::interval(SCHEDULER_TICK_INTERVAL);

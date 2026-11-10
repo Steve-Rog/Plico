@@ -133,6 +133,57 @@ impl ImageStore {
         Ok(())
     }
 
+    /// Deletes image files (originals and thumbnails) that no image item references any more and
+    /// that were last modified more than `min_age` ago. Such files are left behind when the app is
+    /// killed during the undo window of a delete. Returns (files removed, bytes freed).
+    ///
+    /// `min_age` protects a capture that wrote its file but has not inserted its row yet.
+    pub fn sweep_orphans(
+        &self,
+        referenced: &std::collections::HashSet<String>,
+        min_age: std::time::Duration,
+    ) -> Result<(usize, u64)> {
+        let root = self.images_root();
+        let now = std::time::SystemTime::now();
+        let mut removed = 0usize;
+        let mut freed = 0u64;
+
+        for kind_dir in [ORIGIN_DIR, THUMBNAILS_DIR] {
+            let Ok(shards) = std::fs::read_dir(root.join(kind_dir)) else {
+                continue;
+            };
+            for shard in shards.flatten() {
+                let shard_path = shard.path();
+                if !shard_path.is_dir() {
+                    continue;
+                }
+                let files = std::fs::read_dir(&shard_path)
+                    .with_context(|| format!("failed to read {shard_path:?}"))?;
+                for file in files.flatten() {
+                    let name = file.file_name().to_string_lossy().into_owned();
+                    let Ok(meta) = file.metadata() else { continue };
+                    if !meta.is_file() || referenced.contains(&name) {
+                        continue;
+                    }
+                    let age = meta
+                        .modified()
+                        .ok()
+                        .and_then(|modified| now.duration_since(modified).ok());
+                    if age.is_none_or(|age| age < min_age) {
+                        continue;
+                    }
+
+                    remove_if_present(&file.path())?;
+                    removed += 1;
+                    freed += meta.len();
+                }
+                remove_dir_if_empty(Some(&shard_path));
+            }
+        }
+
+        Ok((removed, freed))
+    }
+
     /// 由文件名解析原图绝对路径（分片目录从文件名前 2 位推导）。供写回/粘贴使用。
     pub fn origin_path(&self, file_name: &str) -> PathBuf {
         self.shard_path(ORIGIN_DIR, shard_key(file_name), file_name)
@@ -243,6 +294,37 @@ mod tests {
         let dir = tempdir_guard::TempDir::new();
         let store = ImageStore::for_test(dir.path().join("resources").join("clipboard-images"));
         (dir, store)
+    }
+
+    #[test]
+    fn orphan_sweep_removes_only_old_unreferenced_files() {
+        let (_dir, store) = temp_store();
+        let image = |w| ImagePayload {
+            bytes: sample_png(w, 8),
+            width: w,
+            height: 8,
+        };
+        let kept = store.store(&image(8)).unwrap();
+        let orphan = store.store(&image(16)).unwrap();
+        store.ensure_thumbnail(&orphan.file_name).unwrap();
+        let referenced: std::collections::HashSet<String> =
+            [kept.file_name.clone()].into_iter().collect();
+
+        // Fresh files are protected by the minimum age.
+        let (removed, _) = store
+            .sweep_orphans(&referenced, std::time::Duration::from_secs(600))
+            .unwrap();
+        assert_eq!(removed, 0);
+        assert!(store.origin_path(&orphan.file_name).exists());
+
+        let (removed, freed) = store
+            .sweep_orphans(&referenced, std::time::Duration::ZERO)
+            .unwrap();
+        assert_eq!(removed, 2);
+        assert!(freed > 0);
+        assert!(!store.origin_path(&orphan.file_name).exists());
+        assert!(!store.thumbnail_path(&orphan.file_name).exists());
+        assert!(store.origin_path(&kept.file_name).exists());
     }
 
     #[test]

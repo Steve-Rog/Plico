@@ -151,6 +151,7 @@ pub async fn toggle_item_group(pool: &SqlitePool, item_id: &str, group_id: &str)
             .context("failed to remove item from group")?
             .rows_affected();
     if removed > 0 {
+        sync_legacy_group_id(&mut tx, item_id).await?;
         tx.commit().await.context("failed to commit group toggle")?;
         return Ok(false);
     }
@@ -173,8 +174,30 @@ pub async fn toggle_item_group(pool: &SqlitePool, item_id: &str, group_id: &str)
         return Err(AppError::Clipboard("item or pinboard not found".to_owned()));
     }
 
+    sync_legacy_group_id(&mut tx, item_id).await?;
     tx.commit().await.context("failed to commit group toggle")?;
     Ok(true)
+}
+
+/// Keeps the legacy single-pinboard column `clipboard_items.group_id` in step with the memberships
+/// table: the item's oldest remaining pinboard, or NULL. Backups made by older builds and older
+/// code paths still read that column.
+async fn sync_legacy_group_id(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    item_id: &str,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE clipboard_items SET group_id = (\
+           SELECT group_id FROM clipboard_item_groups WHERE item_id = ? \
+           ORDER BY created_at ASC, group_id ASC LIMIT 1) \
+         WHERE id = ?",
+    )
+    .bind(item_id)
+    .bind(item_id)
+    .execute(&mut **tx)
+    .await
+    .context("failed to sync legacy pinboard column")?;
+    Ok(())
 }
 
 /// Ids of the pinboards an item belongs to.
@@ -232,6 +255,58 @@ mod tests {
 
     fn ids(groups: &[ClipboardGroup]) -> Vec<&str> {
         groups.iter().map(|group| group.id.as_str()).collect()
+    }
+
+    #[tokio::test]
+    async fn toggling_pinboards_keeps_the_legacy_column_in_step() {
+        let pool = memory_pool().await;
+        let ts = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        for (id, order) in [("first", 0), ("second", 1)] {
+            insert_group(
+                &pool,
+                &ClipboardGroup {
+                    id: id.to_owned(),
+                    name: id.to_owned(),
+                    icon: "i-lets-icons:folder".to_owned(),
+                    color: None,
+                    is_hidden: false,
+                    sort_order: order,
+                    created_at: ts,
+                    updated_at: ts,
+                },
+            )
+            .await
+            .unwrap();
+        }
+        sqlx::query(
+            "INSERT INTO clipboard_items (id, kind, content, content_hash, platform, created_at, \
+             updated_at) VALUES ('item', 'text', 'x', 'x', 'macos', ?, ?)",
+        )
+        .bind(ts)
+        .bind(ts)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let legacy = || async {
+            sqlx::query_scalar::<_, Option<String>>(
+                "SELECT group_id FROM clipboard_items WHERE id = 'item'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+
+        assert!(toggle_item_group(&pool, "item", "first").await.unwrap());
+        assert_eq!(legacy().await.as_deref(), Some("first"));
+
+        assert!(toggle_item_group(&pool, "item", "second").await.unwrap());
+        assert_eq!(legacy().await.as_deref(), Some("first"));
+
+        assert!(!toggle_item_group(&pool, "item", "first").await.unwrap());
+        assert_eq!(legacy().await.as_deref(), Some("second"));
+
+        assert!(!toggle_item_group(&pool, "item", "second").await.unwrap());
+        assert_eq!(legacy().await, None);
     }
 
     #[tokio::test]

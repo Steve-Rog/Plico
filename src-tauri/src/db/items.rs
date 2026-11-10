@@ -241,6 +241,17 @@ pub async fn update_item_note(pool: &SqlitePool, id: &str, note: Option<&str>) -
     Ok(())
 }
 
+/// File names of all stored images (image items keep the file name in `content`).
+pub async fn image_file_names(pool: &SqlitePool) -> Result<std::collections::HashSet<String>> {
+    let names: Vec<String> =
+        sqlx::query_scalar("SELECT content FROM clipboard_items WHERE kind = ?")
+            .bind(ClipboardKind::Image)
+            .fetch_all(pool)
+            .await
+            .context("failed to list image file names")?;
+    Ok(names.into_iter().collect())
+}
+
 /// Replaces the text of a text item after the user edited it. `updated_at` and all metadata
 /// (favorite, pinned, pinboards, note, source app) stay as they are; FTS follows via trigger.
 /// Fails when no text item has this id.

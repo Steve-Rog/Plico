@@ -93,7 +93,7 @@ State: branch `main` = `origin/main` at `5c0b108`, working tree clean. Everythin
 1. `pnpm install`, then `pnpm tauri build --no-bundle`. Quit EcoPaste first: it runs elevated, so quit it from the tray.
 2. Check by hand (cannot be automated, the elevated app drops injected mouse clicks): Ctrl+click and Shift+click multi-select; right-click menu "Raccolte" with checkmarks and dots; tray and Preferences without updater entries; delete an image and quit within 10 s (its file must disappear from `resources/clipboard-images`).
 3. P1 left: type filter chips, drag a card onto a pinboard tab, light theme tuning, edit text item, acrylic stays blurred while inactive.
-4. Open review items: legacy `clipboard_items.group_id` not kept in step with memberships; `/update` route and updater endpoint in `tauri.conf.json`; orphan image files after a crash (startup sweep); dead keys on non-Italian layouts.
+4. Open review items: dead keys on non-Italian layouts. Done 2026-11-10: legacy `group_id` kept in step, startup sweep of orphan images, updater endpoints removed (config and code defaults; `/update` page kept for a future own channel).
 5. Needs the user: see the table above (signing certificate, Mac / CI, Actions, product name, updater, network policy).
 
 **QA notes**
