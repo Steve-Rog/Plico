@@ -33,6 +33,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Paste Stack (collect, then paste in sequence) | ❌ | new | P2 |
 | Dead keys / IME in type-to-search | ❌ | forward composition or switch to focusable input | P1 |
 | Global shortcut configurable, Win+V takeover | ✅ | EcoPaste | — |
+| Paste-feel defaults: ⌥V / Alt+V to open, copy sound on | 🟡 | both exist as settings (shortcut configurable, `clipboard.feedback.copySound` off by default); change the defaults for new installs, own sound asset, check ⌥V "√" and Windows Alt+V menu conflicts | P1 |
 
 ## Items and pinboards
 

@@ -16,6 +16,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 - P1 batch 1: app filter `a094cd1`, undo delete `1548303`, number badges `da2b72e`, updater off `0be8878`, item in several pinboards `61d06a4` — ✅ committed, gates green (clippy, 185 Rust tests, tsc, biome, i18n), **not yet verified in the running app**.
 
 - Review fixes `6825078` `909ad03`, CSP + `asset:` scope `5f39756`, multi-select `5c0b108` — ✅ pushed (multi-select mouse clicks still to check by hand)
+- 2026-11-10 on the Mac: macOS build + signed local builds, Plico rebrand with data migration, type/app filter chips + quick type icons + starter pinboard, edit text, drag a card onto a pinboard, review cleanups, copied-image previews, reopen → Preferences. All checked by hand on macOS; Windows not built yet.
 
 We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 not started.
 
@@ -34,10 +35,22 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 
 ## Next
 
-1. Close P1 rows still open in PARITY: check Ctrl/Shift+click of multi-select by hand, IME / dead keys, type filter chips, drag onto tab, light theme. (M4/M5)
-2. M1: check the Plico rebrand on Windows (see handover). (M1)
-3. M0 compatibility matrix + start M6 load tests (10k items, images). (M0/M6)
-4. M7 prep: installer config and release workflow, ready for when signing and CI are available.
+0. **Windows day (user, 2026-11-11):** first build on the PC, compile fixes for the Windows-only code
+   written on the Mac, then the Plico rebrand, filter chips, edit text and drag-onto-pinboard checks
+   (see "Plico rebrand" handover). (M1/M5)
+1. **Paste-feel defaults** (S, user request 2026-11-10), for new installs only; existing settings are
+   published data and keep their value:
+   - shelf shortcut ⌥V / Alt+V instead of ⌥C. Caveats to check first: on macOS ⌥V types "√" (it would
+     become impossible to type), on Windows Alt+V opens the View menu in Explorer and other apps;
+   - copy sound on by default (the setting `clipboard.feedback.copySound` already exists, off today) with
+     a sound of our own (Paste's sound is its asset, not reusable).
+2. **Light theme** of the shelf. (P1, M4)
+3. **macOS checks by hand:** images and files, Space preview, multi-select, drag out, tray,
+   Preferences. (P1 "macOS build verified")
+4. **IME / dead keys in type-to-search.** (P1, risk)
+5. **P2 features:** Paste Stack, date filter chip, rich link preview (needs the network policy below),
+   OCR. (M5)
+6. M0 compatibility matrix + M6 load tests (10k items, images); M7 prep (installer, release workflow).
 
 ## Needs the user
 
