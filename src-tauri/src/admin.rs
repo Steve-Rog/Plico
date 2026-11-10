@@ -16,9 +16,11 @@ use crate::core::windows_args;
 use crate::core::{AppError, Result};
 
 #[cfg(target_os = "windows")]
-const ADMIN_RESTARTED_ARG: &str = "--ecopaste-admin-restarted";
+const ADMIN_RESTARTED_ARG: &str = "--plico-admin-restarted";
 #[cfg(target_os = "windows")]
-const TASK_NAME: &str = "EcoPasteAdmin";
+const TASK_NAME: &str = "PlicoAdmin";
+#[cfg(target_os = "windows")]
+const LEGACY_TASK_NAME: &str = "EcoPasteAdmin";
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 #[cfg(target_os = "windows")]
@@ -261,6 +263,22 @@ fn create_scheduled_task() -> Result<()> {
     )))
 }
 
+/// Deletes the elevated-launch task the app created under its previous name, so it cannot start
+/// the old executable. Best effort.
+#[cfg(target_os = "windows")]
+pub fn remove_legacy_scheduled_task() {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+
+    if let Err(err) = Command::new("schtasks")
+        .args(["/Delete", "/TN", LEGACY_TASK_NAME, "/F"])
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+    {
+        log::warn!("failed to delete legacy administrator launch task: {err}");
+    }
+}
+
 #[cfg(target_os = "windows")]
 fn delete_scheduled_task() -> Result<()> {
     use std::os::windows::process::CommandExt;
@@ -346,7 +364,7 @@ fn early_run_as_admin_enabled() -> Result<bool> {
     };
 
     let bootstrap = PathBuf::from(base)
-        .join("com.ayangweb.eco-paste")
+        .join(crate::core::APP_IDENTIFIER)
         .join(env_dir());
     let data_dir = early_data_dir(&bootstrap)?;
     let settings_path = data_dir.join("config").join(SETTINGS_FILENAME);

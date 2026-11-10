@@ -10,11 +10,11 @@
     "skip": "Salta questa versione"
   },
   "description": {
-    "available": "È disponibile EcoPaste {{version}}. Stai usando la {{currentVersion}}. Vuoi installarla ora?",
+    "available": "È disponibile Plico {{version}}. Stai usando la {{currentVersion}}. Vuoi installarla ora?",
     "checkError": "Impossibile controllare gli aggiornamenti. Riprova più tardi.",
     "checking": "Connessione al server degli aggiornamenti in corso…",
     "downloaded": "L'aggiornamento è stato scaricato ed è pronto per l'installazione.",
-    "downloading": "Download di EcoPaste {{version}} in corso…",
+    "downloading": "Download di Plico {{version}} in corso…",
     "error": "Si è verificato un errore durante il controllo o l'installazione dell'aggiornamento.",
     "idle": "Controlla se è disponibile una nuova versione.",
     "latest": "Stai già usando l'ultima versione, {{currentVersion}}.",

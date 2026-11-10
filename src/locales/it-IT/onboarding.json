@@ -24,7 +24,7 @@
     },
     "description": "La configurazione di base è pronta. Puoi iniziare a registrare, cercare e riutilizzare ciò che copi.",
     "logoAlt": "Icona dell'app",
-    "title": "Inizia a usare EcoPaste"
+    "title": "Inizia a usare Plico"
   },
   "ignoreApps": {
     "description": "Scegli le app da non registrare: password manager, strumenti per chiavi o finestre temporanee sono buoni candidati. Ciò che copi dalle app a destra non finirà nella cronologia.",
@@ -91,6 +91,6 @@
       }
     },
     "logoAlt": "Icona dell'app",
-    "title": "Benvenuto in EcoPaste"
+    "title": "Benvenuto in Plico"
   }
 }

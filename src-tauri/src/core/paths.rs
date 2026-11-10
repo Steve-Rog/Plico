@@ -31,11 +31,13 @@ const CONFIG_DIR: &str = "config";
 /// 本机运行状态目录名，挂在 [`app_data_dir`] 下。
 const STATE_DIR: &str = "state";
 /// 固定留在 `<app_local_data>/<env>` 的 bootstrap manifest 文件名。
-const STORAGE_MANIFEST_FILENAME: &str = "storage.json";
+pub(crate) const STORAGE_MANIFEST_FILENAME: &str = "storage.json";
 /// 写入真实数据根的 identity manifest 文件名，用于识别 EcoPaste 数据目录。
 const STORAGE_IDENTITY_FILENAME: &str = ".ecopaste-storage.json";
 /// 用户选择父目录后创建的数据子目录名。
-const CUSTOM_DATA_DIR_NAME: &str = "EcoPasteData";
+pub(crate) const CUSTOM_DATA_DIR_NAME: &str = "PlicoData";
+/// Container name custom data dirs got before the rename; such dirs keep working.
+pub(crate) const LEGACY_CUSTOM_DATA_DIR_NAME: &str = "EcoPasteData";
 /// 存储 manifest 格式版本。
 const STORAGE_MANIFEST_VERSION: u16 = 1;
 
@@ -46,7 +48,7 @@ const PROD_ENV_DIR: &str = "prod";
 
 /// 当前环境的数据子目录名：dev 构建走 `dev/`，release 构建走 `prod/`。
 /// `cfg!(dev)` 是 Tauri 在 `tauri dev` 时注入的 cfg，与各模块原先选文件名后缀用的判定同源。
-const fn env_dir() -> &'static str {
+pub(crate) const fn env_dir() -> &'static str {
     if cfg!(dev) {
         DEV_ENV_DIR
     } else {
@@ -270,6 +272,22 @@ pub fn state_dir(app: &AppHandle) -> Result<PathBuf> {
     Ok(app_data_dir(app)?.join(STATE_DIR))
 }
 
+/// Points the bootstrap manifest at `to` when it currently points at `from`.
+/// Used when a data root is copied to a new place: a manifest that names a custom data dir is
+/// left alone, because that dir is not part of the copy. Missing manifest is not an error.
+pub(crate) fn rebase_storage_manifest(manifest_path: &Path, from: &Path, to: &Path) -> Result<()> {
+    let Some(mut manifest) = read_storage_manifest(manifest_path)? else {
+        return Ok(());
+    };
+    if manifest.data_dir != from {
+        return Ok(());
+    }
+
+    manifest.data_dir = to.to_path_buf();
+    manifest.updated_at = Utc::now();
+    write_storage_manifest(manifest_path, &manifest)
+}
+
 fn storage_manifest_path(bootstrap: &Path) -> PathBuf {
     bootstrap.join(STORAGE_MANIFEST_FILENAME)
 }
@@ -360,7 +378,7 @@ mod tests {
 
         assert_eq!(
             custom_data_dir(temp.path()),
-            temp.path().join("EcoPasteData").join(env_dir())
+            temp.path().join("PlicoData").join(env_dir())
         );
     }
 

@@ -25,7 +25,7 @@
         "minHeight": 600,
         "minWidth": 360,
         "skipTaskbar": true,
-        "title": "EcoPaste",
+        "title": "Plico",
         "transparent": true,
         "url": "index.html/#/",
         "visible": false,
@@ -41,18 +41,18 @@
   },
   "bundle": {
     "active": true,
-    "copyright": "Copyright 2026 ayangweb",
+    "copyright": "Copyright 2026 Plico contributors. Based on EcoPaste by ayangweb (Apache-2.0)",
     "createUpdaterArtifacts": true,
     "fileAssociations": [
       {
-        "description": "EcoPaste history backup",
+        "description": "Plico history backup",
         "exportedType": {
           "conformsTo": ["public.data"],
-          "identifier": "com.ayangweb.eco-paste.backup"
+          "identifier": "app.plico.backup"
         },
-        "ext": ["ecopastebak"],
-        "mimeType": "application/vnd.ecopaste.backup",
-        "name": "EcoPaste Backup",
+        "ext": ["plicobak", "ecopastebak"],
+        "mimeType": "application/vnd.plico.backup",
+        "name": "Plico Backup",
         "role": "Editor"
       }
     ],
@@ -66,10 +66,11 @@
     "license": "Apache-2.0",
     "licenseFile": "../LICENSE",
     "resources": ["assets/tray.ico"],
-    "shortDescription": "EcoPaste",
+    "shortDescription": "Plico",
     "targets": ["nsis", "dmg", "app"]
   },
-  "identifier": "com.ayangweb.eco-paste",
+  "identifier": "app.plico",
+  "mainBinaryName": "Plico",
   "plugins": {
     "updater": {
       "active": true,
@@ -80,6 +81,6 @@
       }
     }
   },
-  "productName": "EcoPaste",
+  "productName": "Plico",
   "version": "../package.json"
 }

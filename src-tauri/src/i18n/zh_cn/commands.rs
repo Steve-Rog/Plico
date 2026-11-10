@@ -7,5 +7,8 @@ pub fn label(key: Key) -> &'static str {
         Key::DragImageMissing => "图片文件已不存在",
         Key::DragTextEmpty => "文本内容为空",
         Key::ExternalUrlUnsupported => "只能打开 http 或 https 开头的链接",
+        Key::LegacyMigrationFailed => {
+            "Plico 无法导入 EcoPaste 的数据。原有数据未被改动：请退出 EcoPaste 后重新打开 Plico 重试。"
+        }
     }
 }

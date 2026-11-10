@@ -196,6 +196,16 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             window::macos::register_plugin(&handle);
 
+            // Must run before anything resolves the data dir: those calls create it, and an
+            // existing data dir means "already migrated".
+            if let Err(err) =
+                tauri::async_runtime::block_on(core::legacy_migration::migrate_legacy_data(&handle))
+            {
+                log::error!("legacy data migration failed: {err:?}");
+                core::legacy_migration::report_failure_and_exit(&handle, &err);
+                return Ok(());
+            }
+
             let window_state_store = window::WindowStateStore::new(&handle).map_err(|err| {
                 log::error!("window state store initialization failed: {err:?}");
                 err

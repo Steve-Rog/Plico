@@ -7,5 +7,8 @@ pub fn label(key: Key) -> &'static str {
         Key::DragImageMissing => "Il file immagine non esiste più",
         Key::DragTextEmpty => "Il testo è vuoto",
         Key::ExternalUrlUnsupported => "Si possono aprire solo link che iniziano con http o https",
+        Key::LegacyMigrationFailed => {
+            "Plico non è riuscito a importare i dati di EcoPaste. I dati originali non sono stati toccati: chiudi EcoPaste e riapri Plico per riprovare."
+        }
     }
 }

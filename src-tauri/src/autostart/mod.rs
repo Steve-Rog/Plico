@@ -50,6 +50,21 @@ pub fn set_enabled(app: &AppHandle, enabled: bool) -> Result<()> {
     manager.platform.set_enabled(enabled)
 }
 
+/// Removes a launch-at-login entry registered under another app name, such as the name this app
+/// had before it was renamed. This app's own entry is not touched.
+pub fn remove_entry_named(app_name: &str) -> Result<()> {
+    let exe = env::current_exe().map_err(|err| AppError::Other(anyhow::anyhow!("{err}")))?;
+    let platform = PlatformAutostart::new(app_name, &exe.to_string_lossy())?;
+
+    // On Windows `set_enabled(false)` also clears HKLM and StartupApproved values, which
+    // `is_enabled` does not look at, so it always runs there.
+    if cfg!(target_os = "macos") && !platform.is_enabled()? {
+        return Ok(());
+    }
+
+    platform.set_enabled(false)
+}
+
 /// Align the OS autostart entry with the persisted setting during startup.
 pub fn sync_enabled(app: &AppHandle, enabled: bool) -> Result<()> {
     set_enabled(app, enabled)
@@ -66,14 +81,14 @@ mod tests {
 
     #[test]
     fn detects_autostart_launch_argument() {
-        let args = vec!["EcoPaste.exe".to_owned(), "--auto-launch".to_owned()];
+        let args = vec!["Plico.exe".to_owned(), "--auto-launch".to_owned()];
 
         assert!(is_autostart_launch(&args));
     }
 
     #[test]
     fn rejects_regular_launch_arguments() {
-        let args = vec!["EcoPaste.exe".to_owned()];
+        let args = vec!["Plico.exe".to_owned()];
 
         assert!(!is_autostart_launch(&args));
     }

@@ -2,7 +2,7 @@
   "about": {
     "checkUpdates": "Controlla aggiornamenti",
     "sponsor": "Sostieni",
-    "sponsorHint": "Se EcoPaste ti è utile, puoi sostenere il progetto.",
+    "sponsorHint": "Se Plico ti è utile, puoi sostenere il progetto.",
     "sponsorQrAlt": "Codice QR per sostenere il progetto"
   },
   "backup": {
@@ -25,9 +25,9 @@
       "plainWarningTitle": "I backup non cifrati non sono protetti da password",
       "title": "Esporta backup"
     },
-    "fileFilter": "Backup EcoPaste",
+    "fileFilter": "Backup Plico",
     "import": {
-      "fileFallback": "File di backup EcoPaste",
+      "fileFallback": "File di backup Plico",
       "ok": "Importa",
       "overwriteConfirm": "Ho letto l'avviso e confermo la sovrascrittura dei dati attuali",
       "overwriteConfirmRequired": "Conferma il rischio dell'importazione con sovrascrittura",
@@ -151,7 +151,7 @@
           "title": "GitHub"
         },
         "sponsor": {
-          "description": "Se EcoPaste ti è utile, puoi sostenere il progetto.",
+          "description": "Se Plico ti è utile, puoi sostenere il progetto.",
           "title": "Sostieni"
         }
       },
@@ -225,12 +225,12 @@
       "backup": {
         "exportHistory": {
           "controlLabel": "Esporta",
-          "description": "Esporta un backup .ecopastebak, cifrato con password per impostazione predefinita.",
+          "description": "Esporta un backup .plicobak, cifrato con password per impostazione predefinita.",
           "title": "Esporta backup"
         },
         "importHistory": {
           "controlLabel": "Importa",
-          "description": "Importa un backup .ecopastebak unendolo ai dati attuali o sovrascrivendoli.",
+          "description": "Importa un backup .plicobak unendolo ai dati attuali o sovrascrivendoli.",
           "title": "Importa backup"
         }
       },

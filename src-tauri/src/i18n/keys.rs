@@ -25,6 +25,7 @@ pub enum CommandKey {
     DragImageMissing,
     DragTextEmpty,
     ExternalUrlUnsupported,
+    LegacyMigrationFailed,
 }
 
 #[derive(Debug, Clone, Copy)]

@@ -1,6 +1,6 @@
-//! EcoPaste 历史备份包导出与接收壳识别。
+//! 历史备份包导出与接收壳识别。
 //!
-//! `.ecopastebak` 有两种格式：明文模式是标准 ZIP；加密模式是 EcoPaste 自有容器。
+//! `.plicobak`（改名前为 `.ecopastebak`，格式相同）有两种格式：明文模式是标准 ZIP；加密模式是自有容器。
 
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Cursor, Read, Seek, Write};
@@ -27,7 +27,9 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::core::{AppError, Result};
 
-pub const BACKUP_EXTENSION: &str = "ecopastebak";
+pub const BACKUP_EXTENSION: &str = "plicobak";
+/// Extension of backups made before the rename to Plico; same format, still importable.
+pub const LEGACY_BACKUP_EXTENSION: &str = "ecopastebak";
 pub const BACKUP_RECEIVED_EVENT: &str = "backup://received";
 
 const MAGIC: &[u8; 12] = b"ECOPASTEBAK1";
@@ -392,11 +394,14 @@ pub fn backup_path_from_args(args: &[String]) -> Option<PathBuf> {
         .find(|path| is_backup_path(path))
 }
 
-/// 判断路径是否看起来是 EcoPaste 备份包。
+/// 判断路径是否看起来是备份包（含改名前的 `.ecopastebak`）。
 pub fn is_backup_path(path: &Path) -> bool {
     path.extension()
         .and_then(|value| value.to_str())
-        .is_some_and(|ext| ext.eq_ignore_ascii_case(BACKUP_EXTENSION))
+        .is_some_and(|ext| {
+            ext.eq_ignore_ascii_case(BACKUP_EXTENSION)
+                || ext.eq_ignore_ascii_case(LEGACY_BACKUP_EXTENSION)
+        })
 }
 
 fn validate_password_options(
@@ -830,7 +835,7 @@ fn read_backup_payload(path: &Path, password: Option<&str>) -> Result<Vec<u8>> {
         return Ok(bytes);
     }
     if !bytes.starts_with(MAGIC) {
-        return app_error("不是有效的 EcoPaste 备份文件");
+        return app_error("不是有效的 Plico 备份文件");
     }
 
     let mut cursor = Cursor::new(bytes.as_slice());
@@ -928,7 +933,7 @@ fn inspect_backup_reader<R: Read>(reader: &mut R) -> Result<BackupContainerMode>
         return Ok(BackupContainerMode::Plain);
     }
 
-    app_error("不是有效的 EcoPaste 备份文件")
+    app_error("不是有效的 Plico 备份文件")
 }
 
 fn read_container_header_after_magic<R: Read>(reader: &mut R) -> Result<ContainerHeader> {
@@ -1531,14 +1536,21 @@ mod tests {
 
     #[test]
     fn backup_extension_validation_accepts_expected_suffix() {
-        let path = normalize_backup_path(PathBuf::from("demo.ecopastebak")).unwrap();
-        assert_eq!(path, PathBuf::from("demo.ecopastebak"));
+        let path = normalize_backup_path(PathBuf::from("demo.plicobak")).unwrap();
+        assert_eq!(path, PathBuf::from("demo.plicobak"));
     }
 
     #[test]
     fn backup_extension_validation_appends_missing_suffix() {
         let path = normalize_backup_path(PathBuf::from("demo")).unwrap();
-        assert_eq!(path, PathBuf::from("demo.ecopastebak"));
+        assert_eq!(path, PathBuf::from("demo.plicobak"));
+    }
+
+    #[test]
+    fn backups_from_before_the_rename_are_recognised() {
+        assert!(is_backup_path(Path::new("old.ecopastebak")));
+        assert!(is_backup_path(Path::new("new.PLICOBAK")));
+        assert!(!is_backup_path(Path::new("notes.zip")));
     }
 
     #[test]
@@ -1598,10 +1610,10 @@ mod tests {
         fs::write(resources.join("clipboard-images/origin/demo.png"), b"image").unwrap();
 
         let payload = root.join("payload.zip");
-        let target = root.join("backup.ecopastebak");
+        let target = root.join("backup.plicobak");
         let manifest = BackupManifest {
             format_version: FORMAT_VERSION,
-            app_name: "EcoPaste".to_owned(),
+            app_name: "Plico".to_owned(),
             app_version: "0.0.0".to_owned(),
             exported_at: Utc::now(),
             platform: "macos".to_owned(),

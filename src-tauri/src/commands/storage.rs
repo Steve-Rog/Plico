@@ -9,14 +9,13 @@ use sqlx::SqlitePool;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::core::Result;
+use crate::core::{paths, Result};
 use crate::db::DatabaseState;
 use crate::settings::Settings;
 
 const SETTINGS_UPDATED_EVENT: &str = "settings://updated";
 const CLIPBOARD_UPDATED_EVENT: &str = "clipboard://updated";
 const STORAGE_CONTENT_DIRS: [&str; 4] = ["db", "resources", "config", "state"];
-const CUSTOM_STORAGE_CONTAINER_DIR: &str = "EcoPasteData";
 
 /// 偏好页侧栏展示的本地存储占用概览。
 #[derive(Debug, Clone, Serialize)]
@@ -276,7 +275,10 @@ fn remove_custom_storage_root(old: &Path) -> Result<()> {
     let Some(container) = old.parent() else {
         return Ok(());
     };
-    if container.file_name().and_then(|name| name.to_str()) != Some(CUSTOM_STORAGE_CONTAINER_DIR) {
+    let container_name = container.file_name().and_then(|name| name.to_str());
+    if container_name != Some(paths::CUSTOM_DATA_DIR_NAME)
+        && container_name != Some(paths::LEGACY_CUSTOM_DATA_DIR_NAME)
+    {
         return Ok(());
     }
 
@@ -664,20 +666,20 @@ mod tests {
     #[test]
     fn remove_custom_storage_root_deletes_empty_container() {
         let temp = TempDir::new();
-        let root = temp.path().join("EcoPasteData").join("dev");
+        let root = temp.path().join("PlicoData").join("dev");
         fs::create_dir_all(root.join("config")).unwrap();
         fs::write(root.join("config").join("settings.json"), "{}").unwrap();
 
         remove_custom_storage_root(&root).unwrap();
 
         assert!(!root.exists());
-        assert!(!temp.path().join("EcoPasteData").exists());
+        assert!(!temp.path().join("PlicoData").exists());
     }
 
     #[test]
     fn remove_custom_storage_root_keeps_container_with_sibling_environment() {
         let temp = TempDir::new();
-        let container = temp.path().join("EcoPasteData");
+        let container = temp.path().join("PlicoData");
         let root = container.join("dev");
         fs::create_dir_all(root.join("config")).unwrap();
         fs::write(root.join("config").join("settings.json"), "{}").unwrap();
