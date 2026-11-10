@@ -59,13 +59,15 @@ pub async fn start_drag_clipboard_item(
     let window = window::get_window(&app, CLIPBOARD_WINDOW_LABEL)?;
 
     let preview = build_preview(&item, &payload, &store, &file_icon_store, &pool).await;
+    let tracker = drag_out::tracker::DragTracker::start(&app, &window, item.id.clone())?;
 
     #[cfg(target_os = "macos")]
     {
         let window = window.clone();
         app.run_on_main_thread(move || {
-            if let Err(err) = dispatch_drag(&window, payload, preview) {
+            if let Err(err) = dispatch_drag(&window, payload, preview, tracker.clone()) {
                 log::error!("start drag (macos) failed: {err}");
+                tracker.finish();
             }
         })
         .map_err(|err| AppError::Clipboard(format!("dispatch to main thread failed: {err}")))?;
@@ -75,7 +77,9 @@ pub async fn start_drag_clipboard_item(
     {
         let (tx, rx) = std::sync::mpsc::channel();
         app.run_on_main_thread(move || {
-            let _ = tx.send(dispatch_drag(&window, payload, preview));
+            let result = dispatch_drag(&window, payload, preview, tracker.clone());
+            tracker.finish();
+            let _ = tx.send(result);
         })
         .map_err(|err| AppError::Clipboard(format!("dispatch to main thread failed: {err}")))?;
 
@@ -91,11 +95,13 @@ fn dispatch_drag(
     window: &tauri::WebviewWindow,
     payload: DragPayload,
     preview: Option<Vec<u8>>,
+    tracker: drag_out::tracker::DragTracker,
 ) -> Result<()> {
+    let on_end = move || tracker.finish();
     match payload {
-        DragPayload::Files(paths) => drag_out::start_drag_files(window, paths, preview),
+        DragPayload::Files(paths) => drag_out::start_drag_files(window, paths, preview, on_end),
         DragPayload::Text { plain, html, rtf } => {
-            drag_out::start_drag_text(window, plain, html, rtf, preview)
+            drag_out::start_drag_text(window, plain, html, rtf, preview, on_end)
         }
     }
 }

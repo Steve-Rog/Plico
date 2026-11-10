@@ -23,6 +23,8 @@ use tauri::WebviewWindow;
 
 use crate::core::{AppError, Result};
 
+pub mod tracker;
+
 #[cfg(target_os = "macos")]
 pub mod macos;
 
@@ -41,6 +43,7 @@ pub fn start_drag_files(
     window: &WebviewWindow,
     paths: Vec<PathBuf>,
     preview_png: Option<Vec<u8>>,
+    on_end: impl Fn() + Send + 'static,
 ) -> Result<()> {
     if paths.is_empty() {
         return Err(AppError::Clipboard("drag-out: empty path list".to_string()));
@@ -48,14 +51,18 @@ pub fn start_drag_files(
 
     #[cfg(target_os = "macos")]
     {
-        macos::start_drag_files(window, paths, preview_png, |result| {
+        macos::start_drag_files(window, paths, preview_png, move |result| {
             log::debug!("drag-out finished: {result:?}");
+            on_end();
         })
     }
 
+    // `DoDragDrop` blocks until the drop, so the drag is over when this returns.
     #[cfg(target_os = "windows")]
     {
-        windows::start_drag_files(window, paths, preview_png)
+        let result = windows::start_drag_files(window, paths, preview_png);
+        on_end();
+        result
     }
 }
 
@@ -72,6 +79,7 @@ pub fn start_drag_text(
     html: Option<String>,
     rtf: Option<String>,
     preview_png: Option<Vec<u8>>,
+    on_end: impl Fn() + Send + 'static,
 ) -> Result<()> {
     if plain.is_empty() {
         return Err(AppError::Clipboard("drag-out: empty text".to_string()));
@@ -79,13 +87,17 @@ pub fn start_drag_text(
 
     #[cfg(target_os = "macos")]
     {
-        macos::start_drag_text(window, plain, html, rtf, preview_png, |result| {
+        macos::start_drag_text(window, plain, html, rtf, preview_png, move |result| {
             log::debug!("drag-out finished: {result:?}");
+            on_end();
         })
     }
 
     #[cfg(target_os = "windows")]
     {
-        windows::start_drag_text(window, &plain, html.as_deref(), rtf.as_deref(), preview_png)
+        let result =
+            windows::start_drag_text(window, &plain, html.as_deref(), rtf.as_deref(), preview_png);
+        on_end();
+        result
     }
 }
