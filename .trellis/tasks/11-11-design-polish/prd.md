@@ -21,5 +21,5 @@
 
 ## Acceptance Criteria
 - [x] Shelf and Preferences show the Plico colors in dark mode (checked by eye, 2026-11-11).
-- [ ] Light mode looked at (not checked yet).
+- [x] Light mode looked at (2026-11-11): paper/white surfaces, deep coral accents, type colors readable.
 - [ ] User happy with the look; follow-up tweaks from their feedback.
