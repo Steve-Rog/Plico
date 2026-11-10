@@ -231,6 +231,25 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         return CallNextHookEx(null_mut(), code, wparam, lparam);
     }
 
+    // Shift is forwarded like Ctrl so the (non-focusable) shelf can tell Shift+click from a plain
+    // click; the key itself is never consumed, typed capitals still reach the search.
+    if matches!(vk, 0x10 | 0xA0 | 0xA1) {
+        let event_type = if msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN {
+            Some("keydown")
+        } else if msg == WM_KEYUP || msg == WM_SYSKEYUP {
+            Some("keyup")
+        } else {
+            None
+        };
+        if let Some(event_type) = event_type {
+            emit_nav(
+                json!({ "type": event_type, "key": "Shift", "shiftKey": event_type == "keydown" }),
+            );
+        }
+
+        return CallNextHookEx(null_mut(), code, wparam, lparam);
+    }
+
     let nav_key = nav_key(vk);
     let preview_key = preview_key(vk);
     let shortcut_key = if ctrl_down {
@@ -313,11 +332,10 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
 
         if let Some(nav_key) = nav_key {
             if let Some(app) = APP_HANDLE.get() {
-                let shift_down = if nav_key == "Tab" || nav_key == "Enter" {
-                    (GetAsyncKeyState(VK_SHIFT) as u16) & 0x8000 != 0
-                } else {
-                    false
-                };
+                let shift_down = matches!(
+                    nav_key,
+                    "Tab" | "Enter" | "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown"
+                ) && (GetAsyncKeyState(VK_SHIFT) as u16) & 0x8000 != 0;
 
                 if let Err(err) = app.emit(
                     NAV_EVENT,

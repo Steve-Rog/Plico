@@ -458,6 +458,111 @@ pub async fn paste_clipboard_item(
     Ok(())
 }
 
+/// Pause between two pastes of a multi-item paste, so the target app consumes each Ctrl+V before
+/// the clipboard is overwritten by the next item.
+const MULTI_PASTE_GAP: std::time::Duration = std::time::Duration::from_millis(180);
+
+/// Pastes several items in the order given (multi-select). Text-only selections are joined with
+/// newlines and pasted once; anything else (images, files, mixed) is pasted one item after another.
+#[tauri::command]
+pub async fn paste_clipboard_items(
+    app: AppHandle,
+    db: State<'_, DatabaseState>,
+    store: State<'_, ImageStore>,
+    guard: State<'_, Arc<WritebackGuard>>,
+    ids: Vec<String>,
+    plain: bool,
+) -> Result<()> {
+    let pool = db.pool().await;
+    let mut items = Vec::with_capacity(ids.len());
+    for id in &ids {
+        if let Some(item) = find_item_by_id(&pool, id).await? {
+            items.push(item);
+        }
+    }
+    if items.is_empty() {
+        return Err(AppError::Clipboard(
+            "no clipboard items to paste".to_owned(),
+        ));
+    }
+
+    let settings = app.state::<SettingsStore>().snapshot();
+    for item in &items {
+        mark_item_reused_if_enabled(&app, &pool, &item.id, item.kind).await?;
+    }
+
+    // Text-only: one combined plain-text paste.
+    let all_text = items.iter().all(|item| item.kind == ClipboardKind::Text);
+    let batches: Vec<(ClipboardItem, bool)> = if all_text && items.len() > 1 {
+        vec![(combine_text_items(&items), true)]
+    } else {
+        items
+            .into_iter()
+            .map(|item| {
+                let write_plain = should_write_plain_for_paste(
+                    plain,
+                    item.kind,
+                    settings.clipboard.content.paste_plain,
+                    settings.clipboard.content.paste_files_as_path,
+                );
+                (item, write_plain)
+            })
+            .collect()
+    };
+
+    let pinned = window::is_clipboard_window_pinned();
+    for (index, (item, write_plain)) in batches.iter().enumerate() {
+        crate::clipboard::write_to_clipboard(&store, guard.inner().as_ref(), item, *write_plain)?;
+
+        if index == 0 {
+            if pinned {
+                #[cfg(target_os = "macos")]
+                if let Err(err) = window::macos::resign_clipboard_panel_key(&app) {
+                    log::warn!("resign clipboard panel key before paste failed: {err:?}");
+                }
+            } else if let Err(err) = window::hide_window(&app, CLIPBOARD_WINDOW_LABEL) {
+                log::warn!("hide clipboard window before paste failed: {err:?}");
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+
+        crate::keystroke::simulate_paste()?;
+
+        if index + 1 < batches.len() {
+            tokio::time::sleep(MULTI_PASTE_GAP).await;
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    if pinned {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        if let Err(err) = window::macos::make_clipboard_panel_key(&app) {
+            log::warn!("restore clipboard panel key after paste failed: {err:?}");
+        }
+    }
+
+    Ok(())
+}
+
+/// Joins text items into one plain-text item (one line per item, plain text preferred over
+/// HTML / RTF source) for a single combined paste. `items` must be non-empty.
+fn combine_text_items(items: &[ClipboardItem]) -> ClipboardItem {
+    let mut combined = items[0].clone();
+    combined.sub_kind = None;
+    combined.content = items
+        .iter()
+        .map(|item| {
+            item.search_text
+                .clone()
+                .unwrap_or_else(|| item.content.clone())
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    combined.search_text = None;
+
+    combined
+}
+
 /// 计算复制写回是否强制走纯文本；默认复制纯文本只作用于文本记录。
 fn should_write_plain_for_copy(force_plain: bool, kind: ClipboardKind, copy_plain: bool) -> bool {
     force_plain || kind == ClipboardKind::Text && copy_plain
@@ -1673,6 +1778,21 @@ mod tests {
             ClipboardKind::Image,
             false
         ));
+    }
+
+    #[test]
+    fn combine_text_items_joins_plain_text_in_order() {
+        let mut first = text_item(Some(ClipboardSubKind::Html), false);
+        first.content = "<b>one</b>".to_owned();
+        first.search_text = Some("one".to_owned());
+        let mut second = text_item(None, false);
+        second.content = "two".to_owned();
+
+        let combined = combine_text_items(&[first, second]);
+
+        assert_eq!(combined.content, "one\ntwo");
+        assert_eq!(combined.sub_kind, None);
+        assert_eq!(combined.search_text, None);
     }
 
     #[test]

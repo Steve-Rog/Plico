@@ -24,6 +24,8 @@ const MAX_PINBOARD_DOTS = 4;
 interface ShelfCardProps {
   item: ClipboardItem;
   isSelected?: boolean;
+  /** Part of the multi-selection (Ctrl/Shift+click) that Enter pastes together. */
+  isMultiSelected?: boolean;
   /** "1"–"9" / "0": shown on the app icon while Ctrl is held; Ctrl+digit quick-pastes. */
   hintKey?: string;
   onQuickPaste?: () => void;
@@ -47,6 +49,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   const {
     item,
     isSelected,
+    isMultiSelected,
     hintKey,
     onQuickPaste,
     onPointerEnter,
@@ -101,10 +104,12 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
 
   return (
     <div
-      aria-selected={isSelected}
+      aria-selected={isSelected || isMultiSelected}
       className={cn(
         "relative flex h-full flex-col overflow-hidden rounded-3 bg-ant-container shadow-md outline-4 outline-solid outline-transparent transition-[outline-color,transform] duration-150 ease-out motion-reduce:transition-none",
-        { "outline-ant-primary": isSelected },
+        {
+          "outline-ant-primary": isSelected || isMultiSelected,
+        },
       )}
       draggable
       onAuxClick={onAuxClick}
@@ -119,6 +124,12 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
       role="option"
       tabIndex={-1}
     >
+      {isMultiSelected && (
+        <span className="absolute right-2 bottom-2 z-10 flex size-5 items-center justify-center rounded-full bg-ant-primary text-ant-light-solid">
+          <span className="i-lucide:check size-3.5" />
+        </span>
+      )}
+
       <div
         className="relative flex h-15 shrink-0 items-center justify-between overflow-hidden pr-2 pl-3 text-ant-light-solid"
         style={headerStyle}

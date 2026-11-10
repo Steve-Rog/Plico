@@ -20,6 +20,7 @@ import {
   listClipboardGroups,
   openClipboardItemLink,
   pasteClipboardItem,
+  pasteClipboardItems,
   restoreDeletedClipboardItem,
   revealClipboardItem,
   saveClipboardImageToFile,
@@ -91,8 +92,12 @@ interface ClipboardMenuActionPayload {
 const List: FC = () => {
   const { t } = useTranslation("clipboard");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Multi-select (Ctrl/Cmd+click toggles, Shift+click selects a range), in selection order.
+  const [multiIds, setMultiIds] = useState<string[]>([]);
   const [firstVisibleIndex, setFirstVisibleIndex] = useState(0);
   const [isModifierPressed, setIsModifierPressed] = useState(false);
+  // Shift state: on Windows the shelf has no focus, so the keyboard hook reports it.
+  const [isShiftPressed, setIsShiftPressed] = useState(false);
   const [customGroups, setCustomGroups] = useState<ClipboardGroupRecord[]>([]);
   const [noteTarget, setNoteTarget] = useState<ClipboardItem | null>(null);
   const virtuosoRef = useRef<VirtuosoHandle>(null);
@@ -302,6 +307,8 @@ const List: FC = () => {
     if (label !== WINDOW_LABEL.CLIPBOARD) return;
 
     clipboardWindowVisibleRef.current = visible;
+    setMultiIds([]);
+    setIsShiftPressed(false);
     if (!visible) return;
 
     const {
@@ -604,6 +611,12 @@ const List: FC = () => {
   useTauriListen(TAURI_EVENT.CLIPBOARD_MENU_ACTION, handleMenuActionEvent);
 
   const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Shift") {
+      setIsShiftPressed(true);
+
+      return;
+    }
+
     const eventModifierPressed = isMac ? event.metaKey : event.ctrlKey;
 
     setIsModifierPressed(eventModifierPressed);
@@ -638,6 +651,12 @@ const List: FC = () => {
       event.preventDefault();
 
       const activeItem = getActiveItem();
+
+      if (multiIds.length > 0) {
+        pasteMultiSelection(eventModifierPressed || event.shiftKey);
+
+        return;
+      }
 
       if (!activeItem) return;
 
@@ -755,6 +774,11 @@ const List: FC = () => {
 
     if (!next) return;
 
+    // Shift+arrow extends the multi-selection from the card that was highlighted.
+    if (isShelf && (event.shiftKey || isShiftPressed)) {
+      extendMultiSelection(getActiveItem()?.id ?? null, next.item.id);
+    }
+
     setSelectedId(next.item.id);
     virtuosoRef.current?.scrollIntoView({
       behavior: "smooth",
@@ -767,6 +791,12 @@ const List: FC = () => {
   useKeyboardEvent("keydown", handleKeyDown);
 
   const handleKeyUp = (event: KeyboardEvent) => {
+    if (event.key === "Shift") {
+      setIsShiftPressed(false);
+
+      return;
+    }
+
     const eventModifierPressed = isMac ? event.metaKey : event.ctrlKey;
 
     setIsModifierPressed(eventModifierPressed);
@@ -852,6 +882,12 @@ const List: FC = () => {
       role="listbox"
     >
       <VirtuosoScroller>{renderVirtuoso}</VirtuosoScroller>
+
+      {multiIds.length > 0 && (
+        <div className="pointer-events-none absolute right-5 bottom-1 z-10 rounded-full bg-ant-primary px-3 py-0.5 text-ant-light-solid text-xs shadow-md">
+          {t("shelf.multiSelected", { count: multiIds.length })}
+        </div>
+      )}
 
       <NoteModal
         item={noteTarget}
@@ -974,6 +1010,25 @@ const List: FC = () => {
     };
 
     const handleMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
+      // The shelf is not focusable on Windows, so the mouse event carries no modifiers: also use the
+      // Ctrl/Shift state reported by the keyboard hook.
+      const modifier = isMac
+        ? event.metaKey
+        : event.ctrlKey || isModifierPressed;
+      const shift = event.shiftKey || isShiftPressed;
+      if (event.button === 0 && (modifier || shift)) {
+        event.preventDefault();
+        closePreview("multiSelect");
+
+        if (shift) {
+          selectRangeTo(index, item.id);
+        } else {
+          toggleMultiSelected(item.id);
+        }
+
+        return;
+      }
+
       if (event.button !== 0) {
         if (event.button !== 1) return;
 
@@ -1064,6 +1119,7 @@ const List: FC = () => {
           <ShelfCard
             availableActions={availableActions}
             hintKey={hintKey}
+            isMultiSelected={multiIds.includes(item.id)}
             isSelected={isItemSelected}
             item={item}
             onAuxClick={handleAuxClick}
@@ -1174,11 +1230,84 @@ const List: FC = () => {
   }
 
   /**
+   * Adds the item to the multi-selection, or removes it when already selected. The first toggle
+   * also takes in the currently highlighted card so Ctrl+click extends that selection.
+   */
+  function toggleMultiSelected(id: string) {
+    setMultiIds((current) => {
+      if (current.includes(id)) {
+        return current.filter((value) => {
+          return value !== id;
+        });
+      }
+
+      const anchor = current.length === 0 ? selectedId : null;
+      if (anchor !== null && anchor !== id) return [anchor, id];
+
+      return [...current, id];
+    });
+  }
+
+  /**
+   * Shift+arrow: starts (or grows) the multi-selection with the highlighted card and the one moved
+   * to; moving back over the last added card shrinks it.
+   */
+  function extendMultiSelection(fromId: string | null, toId: string) {
+    setMultiIds((current) => {
+      const base = current.length > 0 || fromId === null ? current : [fromId];
+
+      if (base.length >= 2 && base[base.length - 2] === toId) {
+        return base.slice(0, -1);
+      }
+
+      return base.includes(toId) ? base : [...base, toId];
+    });
+  }
+
+  /**
+   * Shift+click: selects every loaded card between the highlighted one and `index`.
+   */
+  function selectRangeTo(index: number, id: string) {
+    const anchorIndex =
+      selectedId === null ? firstVisibleIndex : getItemIndexById(selectedId);
+    if (anchorIndex === null || anchorIndex === undefined) {
+      setMultiIds([id]);
+      return;
+    }
+
+    const from = Math.min(anchorIndex, index);
+    const to = Math.max(anchorIndex, index);
+    const ids: string[] = [];
+    for (let position = from; position <= to; position++) {
+      const rangeItem = getItem(position);
+      if (rangeItem) ids.push(rangeItem.id);
+    }
+
+    setMultiIds(anchorIndex <= index ? ids : ids.reverse());
+  }
+
+  /**
+   * Enter with a multi-selection: paste all selected cards, then clear the selection.
+   */
+  function pasteMultiSelection(plain: boolean) {
+    const ids = multiIds;
+
+    setMultiIds([]);
+    closePreview("multiPaste");
+    void pasteClipboardItems(ids, plain);
+  }
+
+  /**
    * ESC 按预览、分组、分类、窗口的顺序逐层退出。
    */
   function closeTopEscapeLayer() {
     if (previewSession !== null) {
       closePreview("escape");
+      return;
+    }
+
+    if (multiIds.length > 0) {
+      setMultiIds([]);
       return;
     }
 

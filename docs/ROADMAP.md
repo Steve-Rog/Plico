@@ -32,7 +32,7 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 
 ## Next (after the P1 batch lands)
 
-1. Close P1 rows still open in PARITY: multi-select + paste several, IME / dead keys, type filter chips, drag onto tab, light theme. (M4/M5)
+1. Close P1 rows still open in PARITY: check Ctrl/Shift+click of multi-select by hand, IME / dead keys, type filter chips, drag onto tab, light theme. (M4/M5)
 2. M1: rebranding once the name is decided. (M1)
 3. M0 compatibility matrix + start M6 load tests (10k items, images). (M0/M6)
 4. M7 prep: installer config and release workflow, ready for when signing and CI are available.
@@ -99,3 +99,5 @@ Gates green; Rust, React and security reviewers: no Blocker, verdict "approve wi
 - ✅ fixed (uncommitted) **Nit** `ShelfCard` dots have `aria-label` and a cap of 4; `Highlight` const moved above its JSDoc and whitespace collapsed only when an `app:` token was removed; unused `updateClipboardItemGroup` removed.
 
 - ℹ️ Dead keys (e.g. US-International layout): the hook returns nothing for a dead key, so it reaches the app behind the shelf and the next key is not composed. The Italian layout has no dead keys, so this only matters for other layouts. Not fixed (needs a layout to test on).
+
+- ℹ️ Multi-select (commit after 5f39756): backend `paste_clipboard_items`, Shift+Arrow checked by `scripts/qa/multi-test.ps1` (3 cards pasted in order, Esc clears). Ctrl+click / Shift+click could not be automated: the app runs elevated and Windows drops injected mouse clicks; the hook now also forwards Shift so those clicks work without focus. Check by hand.

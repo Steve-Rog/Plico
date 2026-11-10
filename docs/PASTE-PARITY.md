@@ -29,7 +29,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Ctrl+1…9 quick paste | ✅ | EcoPaste | — |
 | Paste as plain text (Shift+Enter) | ✅ | hook forwards Shift with Enter; Ctrl+Enter still works | — |
 | Space = full preview (Quick Look) | ✅ | hold Space; panel placed above the shelf, centered on the card (`window/preview.rs`) | — |
-| Multi-select (Shift/Ctrl) and paste several items together | ❌ | new | P1 |
+| Multi-select (Shift/Ctrl) and paste several items together | 🟡 | Shift+Arrow (checked with `scripts/qa/multi-test.ps1`), Ctrl+click toggle, Shift+click range; Enter pastes all (text joined by newlines, other kinds one after another), Esc cancels. Mouse part not checked in the running app (elevated app drops injected clicks) | P1 |
 | Paste Stack (collect, then paste in sequence) | ❌ | new | P2 |
 | Dead keys / IME in type-to-search | ❌ | forward composition or switch to focusable input | P1 |
 | Global shortcut configurable, Win+V takeover | ✅ | EcoPaste | — |

@@ -1011,6 +1011,18 @@ export const pasteClipboardItem = (id: string, plain: boolean) => {
 };
 
 /**
+ * Multi-select paste: pastes the items in the given order (text-only selections are joined with
+ * newlines and pasted once).
+ */
+export const pasteClipboardItems = (ids: string[], plain: boolean) => {
+  return call<void>(
+    TAURI_COMMAND.PASTE_CLIPBOARD_ITEMS,
+    "commands:labels.paste",
+    { ids, plain },
+  );
+};
+
+/**
  * 启动一次 OS 级 drag-out：把条目拖出剪贴板窗口到外部应用。
  *
  * - Files / Image：拖出为文件，预览用 OS 原生图标。
