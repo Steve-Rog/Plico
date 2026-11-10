@@ -17,3 +17,19 @@ export const PLICO_COLORS = {
 
 export const PLICO_FONT_FAMILY =
   'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+/**
+ * Card header color per content type (`subKind ?? kind`), so types are told apart at a glance.
+ * All keep white text at WCAG AA (≥ 4.5:1); none is coral, which marks the selection.
+ */
+export const TYPE_HEADER_COLORS: Record<string, string> = {
+  color: "#2F7D3A",
+  email: "#0E7499",
+  files: "#A8641A",
+  html: "#2563C9",
+  image: "#C0386B",
+  path: "#7A6018",
+  rtf: "#6D4FC2",
+  text: "#4F5BD5",
+  url: "#1F8070",
+};

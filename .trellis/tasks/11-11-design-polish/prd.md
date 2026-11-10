@@ -12,6 +12,9 @@
 - Shelf panel: ink / paper glass with a warm rim and a soft drop shadow.
 - Cards: rounder (16 px), larger shadow, thinner coral selection ring, coral number badges.
 
+- Card headers colored by content type (`TYPE_HEADER_COLORS`, user request 2026-11-11), all with
+  white text at WCAG AA; replaces the color sampled from the source app icon.
+
 ## Acceptance Criteria
 - [x] Shelf and Preferences show the Plico colors in dark mode (checked by eye, 2026-11-11).
 - [ ] Light mode looked at (not checked yet).

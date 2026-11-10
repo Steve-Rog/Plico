@@ -12,7 +12,7 @@ import { popupClipboardItemMenu, startDragClipboardItem } from "@/commands";
 import AssetImage from "@/components/AssetImage";
 import Highlight from "@/components/Highlight";
 import KeyHint from "@/components/KeyHint";
-import { useAppColor } from "@/hooks/useAppColor";
+import { TYPE_HEADER_COLORS } from "@/constants/brand";
 import { clipboardViewState } from "@/stores/clipboardView";
 import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
 import { getItemGroupIds } from "@/utils/clipboardItem";
@@ -63,10 +63,11 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     rootRef,
   } = props;
   const { t, i18n } = useTranslation("clipboard");
-  const color = useAppColor(item.sourceAppIconPath, item.sourceAppName);
-  const typeLabel =
-    item.note?.trim() || t(`types.${item.subKind ?? item.kind}`);
-  const headerStyle: CSSProperties = { background: color };
+  const typeKey = item.subKind ?? item.kind;
+  const typeLabel = item.note?.trim() || t(`types.${typeKey}`);
+  const headerStyle: CSSProperties = {
+    background: TYPE_HEADER_COLORS[typeKey] ?? TYPE_HEADER_COLORS.text,
+  };
 
   const appIcon = item.sourceAppId ? (
     <AssetImage
