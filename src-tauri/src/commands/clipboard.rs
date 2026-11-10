@@ -882,6 +882,9 @@ fn compute_available_actions(item: &ClipboardItem) -> Vec<ClipboardAction> {
 
     actions.push(ClipboardAction::ToggleFavorite);
     actions.push(ClipboardAction::TogglePinned);
+    if item.kind == ClipboardKind::Text {
+        actions.push(ClipboardAction::EditText);
+    }
     actions.push(ClipboardAction::EditNote);
     actions.push(ClipboardAction::Delete);
 
@@ -1584,6 +1587,36 @@ pub async fn update_clipboard_item_note(
         note: normalized.map(str::to_owned),
         auto_favorited,
     })
+}
+
+/// Saves text the user edited and returns the refreshed card. Empty text is refused.
+#[tauri::command]
+pub async fn update_clipboard_item_text(
+    app: AppHandle,
+    db: State<'_, DatabaseState>,
+    image_store: State<'_, ImageStore>,
+    app_icon_store: State<'_, AppIconStore>,
+    file_icon_store: State<'_, FileIconStore>,
+    id: String,
+    text: String,
+) -> Result<Option<ClipboardItem>> {
+    if text.trim().is_empty() {
+        return Err(AppError::Clipboard(
+            crate::i18n::commands::label(
+                crate::i18n::current_language(&app),
+                crate::i18n::commands::Key::EditedTextEmpty,
+            )
+            .to_owned(),
+        ));
+    }
+
+    {
+        let pool = db.pool().await;
+        let fields = crate::clipboard::ingest::edited_text_fields(&text);
+        crate::db::items::update_item_text(&pool, &id, &fields).await?;
+    }
+
+    get_clipboard_item(app, db, image_store, app_icon_store, file_icon_store, id).await
 }
 
 /// 更新条目所属分组；分组 id 来自右键菜单的实时分组列表。

@@ -19,6 +19,7 @@ pub fn label(key: Key) -> &'static str {
         Key::MoveToGroup => "Pinboards",
         Key::AddNote => "Add Note",
         Key::EditNote => "Edit Note",
+        Key::EditText => "Edit Text",
         Key::Delete => "Delete",
     }
 }

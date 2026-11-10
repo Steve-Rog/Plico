@@ -146,6 +146,8 @@ pub enum ClipboardAction {
     ToggleFavorite,
     /// 切换置顶（恒在；前端按 `is_pinned` 切「置顶 / 取消置顶」文案）。
     TogglePinned,
+    /// Edit the item's text (`kind = text`).
+    EditText,
     /// 编辑备注（恒在）。
     EditNote,
     /// 删除条目（恒在）。

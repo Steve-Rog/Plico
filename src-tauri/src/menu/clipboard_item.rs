@@ -38,6 +38,7 @@ pub enum ClipboardMenuAction {
     ToggleFavorite,
     TogglePinned,
     MoveToGroup,
+    EditText,
     EditNote,
     Delete,
 }
@@ -78,6 +79,7 @@ impl ClipboardMenuAction {
                 }
             }
             Self::MoveToGroup => Key::MoveToGroup,
+            Self::EditText => Key::EditText,
             Self::EditNote => {
                 if has_note {
                     Key::EditNote
@@ -104,6 +106,7 @@ impl ClipboardMenuAction {
             Self::ToggleFavorite => Some("CmdOrCtrl+D"),
             Self::TogglePinned => Some("CmdOrCtrl+T"),
             Self::MoveToGroup => None,
+            Self::EditText => Some("CmdOrCtrl+E"),
             Self::EditNote => Some("CmdOrCtrl+M"),
             Self::Delete => Some("CmdOrCtrl+Backspace"),
         }
@@ -129,6 +132,7 @@ pub(super) const ACTION_GROUPS: &[&[ClipboardMenuAction]] = &[
         ClipboardMenuAction::ToggleFavorite,
         ClipboardMenuAction::TogglePinned,
         ClipboardMenuAction::MoveToGroup,
+        ClipboardMenuAction::EditText,
         ClipboardMenuAction::EditNote,
     ],
     &[ClipboardMenuAction::Delete],
@@ -222,6 +226,7 @@ mod native {
                 Self::ToggleFavorite => "cim::toggleFavorite",
                 Self::TogglePinned => "cim::togglePinned",
                 Self::MoveToGroup => "cim::moveToGroup",
+                Self::EditText => "cim::editText",
                 Self::EditNote => "cim::editNote",
                 Self::Delete => "cim::delete",
             }
@@ -241,6 +246,7 @@ mod native {
                 ClipboardMenuAction::ToggleFavorite,
                 ClipboardMenuAction::TogglePinned,
                 ClipboardMenuAction::MoveToGroup,
+                ClipboardMenuAction::EditText,
                 ClipboardMenuAction::EditNote,
                 ClipboardMenuAction::Delete,
             ];

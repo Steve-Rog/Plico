@@ -16,6 +16,7 @@ pub enum ClipboardMenuKey {
     MoveToGroup,
     AddNote,
     EditNote,
+    EditText,
     Delete,
 }
 
@@ -26,6 +27,7 @@ pub enum CommandKey {
     DragTextEmpty,
     ExternalUrlUnsupported,
     LegacyMigrationFailed,
+    EditedTextEmpty,
 }
 
 #[derive(Debug, Clone, Copy)]

@@ -241,6 +241,36 @@ pub async fn update_item_note(pool: &SqlitePool, id: &str, note: Option<&str>) -
     Ok(())
 }
 
+/// Replaces the text of a text item after the user edited it. `updated_at` and all metadata
+/// (favorite, pinned, pinboards, note, source app) stay as they are; FTS follows via trigger.
+/// Fails when no text item has this id.
+pub async fn update_item_text(
+    pool: &SqlitePool,
+    id: &str,
+    text: &crate::clipboard::ingest::EditedText,
+) -> Result<()> {
+    let result = sqlx::query(
+        "UPDATE clipboard_items SET content = ?, content_hash = ?, sub_kind = ?, search_text = ?, \
+         summary = ?, size = ? WHERE id = ? AND kind = ?",
+    )
+    .bind(&text.content)
+    .bind(content_hash(ClipboardKind::Text, &text.content))
+    .bind(text.sub_kind)
+    .bind(&text.search_text)
+    .bind(&text.summary)
+    .bind(text.size)
+    .bind(id)
+    .bind(ClipboardKind::Text)
+    .execute(pool)
+    .await
+    .context("failed to update clipboard item text")?;
+
+    if result.rows_affected() == 0 {
+        return Err(anyhow::anyhow!("text item {id} not found").into());
+    }
+    Ok(())
+}
+
 /// 更新条目所属分组；不刷新 `updated_at`，避免污染最近使用排序。
 pub async fn update_item_group(pool: &SqlitePool, id: &str, group_id: Option<&str>) -> Result<()> {
     sqlx::query("UPDATE clipboard_items SET group_id = ? WHERE id = ?")
@@ -927,6 +957,65 @@ mod tests {
         let q: ClipboardItemQuery =
             serde_json::from_str(r#"{"typeFilter":"link","limit":20,"offset":0}"#).unwrap();
         assert_eq!(q.type_filter, Some(ClipboardTypeFilter::Link));
+    }
+
+    #[tokio::test]
+    async fn edited_text_replaces_content_and_keeps_metadata() {
+        let pool = memory_pool().await;
+        let mut link = sample_item("link");
+        link.content = "https://example.com/old".to_owned();
+        link.content_hash = content_hash(ClipboardKind::Text, &link.content);
+        link.search_text = Some(link.content.clone());
+        link.sub_kind = Some(ClipboardSubKind::Url);
+        link.is_favorite = true;
+        link.is_pinned = true;
+        link.note = Some("titolo".to_owned());
+        insert_item(&pool, &link).await.unwrap();
+
+        let fields = crate::clipboard::ingest::edited_text_fields("plain words now");
+        update_item_text(&pool, "link", &fields).await.unwrap();
+
+        let saved = find_item_by_id(&pool, "link").await.unwrap().unwrap();
+        assert_eq!(saved.content, "plain words now");
+        assert_eq!(saved.sub_kind, None);
+        assert_eq!(
+            saved.content_hash,
+            content_hash(ClipboardKind::Text, "plain words now")
+        );
+        assert_eq!(saved.summary.as_deref(), Some("plain words now"));
+        assert!(saved.is_favorite && saved.is_pinned);
+        assert_eq!(saved.note.as_deref(), Some("titolo"));
+        assert_eq!(saved.updated_at, link.updated_at);
+
+        let search = |keyword: &str| ClipboardItemQuery {
+            keyword: Some(keyword.to_owned()),
+            ..Default::default()
+        };
+        assert_eq!(
+            ids(&query_items(&pool, &search("words")).await.unwrap()),
+            ["link"]
+        );
+        assert!(query_items(&pool, &search("example"))
+            .await
+            .unwrap()
+            .is_empty());
+
+        let as_link = crate::clipboard::ingest::edited_text_fields("https://plico.app");
+        update_item_text(&pool, "link", &as_link).await.unwrap();
+        let saved = find_item_by_id(&pool, "link").await.unwrap().unwrap();
+        assert_eq!(saved.sub_kind, Some(ClipboardSubKind::Url));
+    }
+
+    #[tokio::test]
+    async fn edited_text_refuses_missing_and_non_text_items() {
+        let pool = memory_pool().await;
+        let mut image = sample_item("image");
+        image.kind = ClipboardKind::Image;
+        insert_item(&pool, &image).await.unwrap();
+        let fields = crate::clipboard::ingest::edited_text_fields("text");
+
+        assert!(update_item_text(&pool, "image", &fields).await.is_err());
+        assert!(update_item_text(&pool, "missing", &fields).await.is_err());
     }
 
     #[tokio::test]

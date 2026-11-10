@@ -5,7 +5,7 @@ mod detect;
 mod file_icon_store;
 mod guard;
 mod icon;
-mod ingest;
+pub(crate) mod ingest;
 mod payload;
 mod read;
 mod secrets;

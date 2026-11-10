@@ -129,6 +129,7 @@ pub fn run() {
             commands::restore_deleted_clipboard_item,
             commands::clear_clipboard_items,
             commands::update_clipboard_item_note,
+            commands::update_clipboard_item_text,
             commands::update_clipboard_item_group,
             commands::toggle_clipboard_item_group,
             commands::open_clipboard_item_link,

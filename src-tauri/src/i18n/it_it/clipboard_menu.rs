@@ -19,6 +19,7 @@ pub fn label(key: Key) -> &'static str {
         Key::MoveToGroup => "Raccolte",
         Key::AddNote => "Aggiungi titolo",
         Key::EditNote => "Modifica titolo",
+        Key::EditText => "Modifica testo",
         Key::Delete => "Elimina",
     }
 }

@@ -163,6 +163,28 @@ fn draft_plain_text(plain: &str, plain_search: Option<String>, summary: Option<S
     }
 }
 
+/// Stored fields of a text item whose text the user edited: the same derivation as a captured
+/// plain-text copy, so an edited item is classified and searched exactly like a copied one.
+pub(crate) struct EditedText {
+    pub content: String,
+    pub sub_kind: Option<ClipboardSubKind>,
+    pub search_text: Option<String>,
+    pub summary: Option<String>,
+    pub size: Option<i64>,
+}
+
+/// Derives the stored fields for `text` typed in the editor.
+pub(crate) fn edited_text_fields(text: &str) -> EditedText {
+    let draft = draft_plain_text(text, Some(text.to_owned()), make_summary(text));
+    EditedText {
+        content: draft.content,
+        sub_kind: draft.sub_kind,
+        search_text: draft.search_text,
+        summary: draft.summary,
+        size: draft.size,
+    }
+}
+
 fn non_empty(value: &Option<String>) -> Option<&String> {
     value.as_ref().filter(|s| !s.trim().is_empty())
 }
