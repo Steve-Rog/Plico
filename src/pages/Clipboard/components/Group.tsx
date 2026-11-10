@@ -528,7 +528,7 @@ const Group: FC = () => {
       >
         <button
           className={cn(GROUP_BUTTON_BASE_CLASS, {
-            "bg-ant-primary text-ant-light-solid": moreButtonSelected,
+            "bg-ant-primary text-ant-bg-base": moreButtonSelected,
             "text-ant-secondary hover:bg-ant-fill-tertiary":
               !moreButtonSelected,
           })}
@@ -622,7 +622,7 @@ const Group: FC = () => {
       <Tooltip key={`${type}:${value}`} title={label}>
         <button
           className={cn(GROUP_ICON_BUTTON_CLASS, {
-            "bg-ant-primary text-ant-light-solid": selected,
+            "bg-ant-primary text-ant-bg-base": selected,
             [DROP_HOVER_CLASS]:
               type === "range" &&
               value === "favorite" &&
@@ -687,7 +687,7 @@ const Group: FC = () => {
                               !selected,
                           })
                         : cn(GROUP_ICON_BUTTON_CLASS, {
-                            "bg-ant-primary text-ant-light-solid": selected,
+                            "bg-ant-primary text-ant-bg-base": selected,
                             [DROP_HOVER_CLASS]:
                               dropHoverKey === `pinboard:${record.id}`,
                             "text-ant-secondary hover:bg-ant-fill-tertiary":

@@ -106,7 +106,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     <div
       aria-selected={isSelected || isMultiSelected}
       className={cn(
-        "relative flex h-full flex-col overflow-hidden rounded-3 bg-ant-container shadow-md outline-4 outline-solid outline-transparent transition-[outline-color,transform] duration-150 ease-out motion-reduce:transition-none",
+        "relative flex h-full flex-col overflow-hidden rounded-4 bg-ant-container shadow-lg outline-3 outline-solid outline-transparent transition-[outline-color,transform] duration-150 ease-out motion-reduce:transition-none",
         {
           "outline-ant-primary": isSelected || isMultiSelected,
         },
@@ -125,7 +125,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
       tabIndex={-1}
     >
       {isMultiSelected && (
-        <span className="absolute right-2 bottom-2 z-10 flex size-5 items-center justify-center rounded-full bg-ant-primary text-ant-light-solid">
+        <span className="absolute right-2 bottom-2 z-10 flex size-5 items-center justify-center rounded-full bg-ant-primary text-ant-bg-base">
           <span className="i-lucide:check size-3.5" />
         </span>
       )}
@@ -162,7 +162,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
         <div className="shrink-0 translate-x-1">
           {hintKey ? (
             <KeyHint
-              className="size-9 rounded-2.5 text-lg shadow-md"
+              className="size-9 rounded-2.5 bg-ant-primary text-ant-bg-base text-lg shadow-md"
               hintKey={hintKey}
               onKeyPress={onQuickPaste}
             >

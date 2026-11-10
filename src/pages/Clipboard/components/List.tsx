@@ -987,7 +987,7 @@ const List: FC = () => {
       <VirtuosoScroller>{renderVirtuoso}</VirtuosoScroller>
 
       {multiIds.length > 0 && (
-        <div className="pointer-events-none absolute right-5 bottom-1 z-10 rounded-full bg-ant-primary px-3 py-0.5 text-ant-light-solid text-xs shadow-md">
+        <div className="pointer-events-none absolute right-5 bottom-1 z-10 rounded-full bg-ant-primary px-3 py-0.5 text-ant-bg-base text-xs shadow-md">
           {t("shelf.multiSelected", { count: multiIds.length })}
         </div>
       )}

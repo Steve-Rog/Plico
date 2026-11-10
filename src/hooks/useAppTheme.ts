@@ -3,11 +3,49 @@ import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useMount, useUnmount } from "ahooks";
 import { type ThemeConfig, theme } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PLICO_COLORS, PLICO_FONT_FAMILY } from "@/constants/brand";
 import type { Theme as SettingsTheme } from "@/types/settings";
 import { log } from "@/utils/log";
 
 type ResolvedTheme = "light" | "dark";
 type NativeTheme = ResolvedTheme | null;
+
+/**
+ * Ant Design tokens for the Plico identity: coral accent on warm graphite in dark mode, a deeper
+ * coral on paper in light mode (the light coral is not readable on white). Primary buttons on coral
+ * use ink text, as the brand guidelines require.
+ */
+const buildPlicoTheme = (
+  resolved: ResolvedTheme,
+  algorithm: ThemeConfig["algorithm"],
+): ThemeConfig => {
+  const dark = resolved === "dark";
+  const accent = dark ? PLICO_COLORS.coral : PLICO_COLORS.accentLight;
+
+  return {
+    algorithm,
+    components: {
+      Button: {
+        primaryColor: dark ? PLICO_COLORS.ink : PLICO_COLORS.white,
+      },
+      Switch: {
+        handleBg: dark ? PLICO_COLORS.paper : PLICO_COLORS.white,
+      },
+    },
+    token: {
+      borderRadius: 8,
+      colorBgBase: dark ? PLICO_COLORS.ink : PLICO_COLORS.paper,
+      colorBgContainer: dark ? PLICO_COLORS.graphite : PLICO_COLORS.white,
+      colorBgElevated: dark ? PLICO_COLORS.slate : PLICO_COLORS.white,
+      colorBgLayout: dark ? PLICO_COLORS.ink : PLICO_COLORS.paper,
+      colorInfo: accent,
+      colorLink: accent,
+      colorPrimary: accent,
+      colorTextBase: dark ? PLICO_COLORS.paper : PLICO_COLORS.ink,
+      fontFamily: PLICO_FONT_FAMILY,
+    },
+  };
+};
 
 /**
  * 根据用户设置与系统偏好解析当前实际主题。
@@ -64,8 +102,8 @@ export const useAppTheme = (mode: SettingsTheme): ThemeConfig => {
   const algorithm =
     resolvedTheme === "dark" ? theme.darkAlgorithm : theme.defaultAlgorithm;
   const antdTheme = useMemo(() => {
-    return { algorithm };
-  }, [algorithm]);
+    return buildPlicoTheme(resolvedTheme, algorithm);
+  }, [algorithm, resolvedTheme]);
 
   /**
    * 接收 Tauri 系统主题变化事件，驱动 `auto` 模式的实际主题。
