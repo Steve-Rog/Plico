@@ -9,6 +9,8 @@ export const TAURI_EVENT = {
   CLIPBOARD_UPDATED: "clipboard://updated",
   CONTEXT_MENU_SHOW: "context-menu://show",
   CONTEXT_SUBMENU_SHOW: "context-submenu://show",
+  DRAG_OUT_ENDED: "drag-out://ended",
+  DRAG_OUT_MOVED: "drag-out://moved",
   KEYBOARD_NAV: "keyboard://nav",
   PREFERENCE_HIGHLIGHT_SETTING: "preference://highlight-setting",
   PREVIEW_UPDATED: "preview://updated",

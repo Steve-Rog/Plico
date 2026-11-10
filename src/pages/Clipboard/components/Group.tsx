@@ -41,6 +41,7 @@ import type {
 } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
 import { getModalApi } from "@/utils/feedback";
+import { type DragPoint, dropTargetKey, findDropTarget } from "../dropTarget";
 
 type GroupModalMode = "create" | "edit";
 type MoreMenuAction = "manageGroups" | "newGroup";
@@ -89,6 +90,8 @@ const CUSTOM_GROUPS_SETTING_ID = "organizing.customGroups";
 const GROUP_BUTTON_BASE_CLASS =
   "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-1.5 border-0 bg-transparent p-0 transition-colors";
 const GROUP_ICON_BUTTON_CLASS = GROUP_BUTTON_BASE_CLASS;
+/** Outline on the tab a dragged card would be dropped on. */
+const DROP_HOVER_CLASS = "outline-2 outline-solid outline-ant-primary";
 /** Paste-style pinboard tab: color dot + name. */
 const SHELF_TAB_CLASS =
   "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent px-3 text-sm transition-colors";
@@ -108,6 +111,8 @@ const Group: FC = () => {
 
   const [customGroups, setCustomGroups] = useState<ClipboardGroupRecord[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
+  // Pinboard tab (or Preferiti) under a card being dragged; highlighted while the drag runs.
+  const [dropHoverKey, setDropHoverKey] = useState<string | null>(null);
   const [modalMode, setModalMode] = useState<GroupModalMode>("create");
   const [visibleCustomGroupCount, setVisibleCustomGroupCount] = useState(
     Number.POSITIVE_INFINITY,
@@ -190,6 +195,16 @@ const Group: FC = () => {
       observer.disconnect();
     };
   }, [visibleCustomGroups.length]);
+
+  useTauriListen<DragPoint>(TAURI_EVENT.DRAG_OUT_MOVED, (event) => {
+    const { inside, x, y } = event.payload;
+
+    setDropHoverKey(inside ? dropTargetKey(findDropTarget(x, y)) : null);
+  });
+
+  useTauriListen(TAURI_EVENT.DRAG_OUT_ENDED, () => {
+    setDropHoverKey(null);
+  });
 
   /**
    * 切换范围；范围必须始终保留一个选中项。
@@ -608,6 +623,10 @@ const Group: FC = () => {
         <button
           className={cn(GROUP_ICON_BUTTON_CLASS, {
             "bg-ant-primary text-ant-light-solid": selected,
+            [DROP_HOVER_CLASS]:
+              type === "range" &&
+              value === "favorite" &&
+              dropHoverKey === "favorite",
             "text-ant-secondary hover:bg-ant-fill-tertiary": !selected,
           })}
           data-type={type}
@@ -662,11 +681,15 @@ const Group: FC = () => {
                       isShelf
                         ? cn(SHELF_TAB_CLASS, {
                             "bg-ant-fill-secondary text-ant-text": selected,
+                            [DROP_HOVER_CLASS]:
+                              dropHoverKey === `pinboard:${record.id}`,
                             "text-ant-secondary hover:bg-ant-fill-tertiary":
                               !selected,
                           })
                         : cn(GROUP_ICON_BUTTON_CLASS, {
                             "bg-ant-primary text-ant-light-solid": selected,
+                            [DROP_HOVER_CLASS]:
+                              dropHoverKey === `pinboard:${record.id}`,
                             "text-ant-secondary hover:bg-ant-fill-tertiary":
                               !selected,
                           })

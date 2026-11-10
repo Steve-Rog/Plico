@@ -101,6 +101,10 @@
   "shelf": {
     "characters_one": "{{count}} 个字符",
     "characters_other": "{{count}} 个字符",
+    "dropAddedToPinboard": "已添加到 {{name}}",
+    "dropAlreadyFavorite": "已在收藏中",
+    "dropAlreadyInPinboard": "已在 {{name}} 中",
+    "dropFavorited": "已加入收藏",
     "files_one": "{{count}} 个文件",
     "files_other": "{{count}} 个文件",
     "justNow": "刚刚",

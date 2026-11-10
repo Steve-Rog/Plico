@@ -59,7 +59,9 @@ import type {
 import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
+import { getMessageApi } from "@/utils/feedback";
 import { isMac } from "@/utils/is";
+import { type DragEndedPayload, findDropTarget } from "../dropTarget";
 import type { WindowVisibilityPayload } from "../hooks/previewController";
 import {
   isSpaceKey,
@@ -457,6 +459,52 @@ const List: FC = () => {
 
     patchItem(item.id, { groupIds: [...nextIds].join(",") || void 0 });
   };
+
+  /**
+   * A card was dropped on the shelf itself: on a pinboard tab it joins that pinboard, on Preferiti it
+   * becomes a favorite. Dropping it where it already belongs only says so.
+   */
+  const handleCardDropped = async (payload: DragEndedPayload) => {
+    if (!payload.inside) return;
+
+    const target = findDropTarget(payload.x, payload.y);
+    const item = target ? findItemById(payload.itemId) : null;
+    if (!target || !item) return;
+
+    const message = getMessageApi();
+
+    if (target.kind === "favorite") {
+      if (item.isFavorite) {
+        message.info(t("shelf.dropAlreadyFavorite"));
+
+        return;
+      }
+
+      const next = await toggleClipboardItemFavorite(item.id, true);
+      handleFavoriteToggled(item.id, next);
+      message.success(t("shelf.dropFavorited"));
+
+      return;
+    }
+
+    const name =
+      customGroups.find((record) => {
+        return record.id === target.groupId;
+      })?.name ?? "";
+
+    if (getItemGroupIds(item).includes(target.groupId)) {
+      message.info(t("shelf.dropAlreadyInPinboard", { name }));
+
+      return;
+    }
+
+    await handleMoveToGroup(item, target.groupId);
+    message.success(t("shelf.dropAddedToPinboard", { name }));
+  };
+
+  useTauriListen<DragEndedPayload>(TAURI_EVENT.DRAG_OUT_ENDED, (event) => {
+    void handleCardDropped(event.payload);
+  });
 
   /**
    * 读取当前选中项。无显式选中时，优先取当前可视范围第一项。

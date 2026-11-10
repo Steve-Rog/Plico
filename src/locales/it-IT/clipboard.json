@@ -101,6 +101,10 @@
   "shelf": {
     "characters_one": "{{count}} carattere",
     "characters_other": "{{count}} caratteri",
+    "dropAddedToPinboard": "Aggiunto a {{name}}",
+    "dropAlreadyFavorite": "È già tra i preferiti",
+    "dropAlreadyInPinboard": "È già in {{name}}",
+    "dropFavorited": "Aggiunto ai preferiti",
     "files_one": "{{count}} file",
     "files_other": "{{count}} file",
     "justNow": "Adesso",
