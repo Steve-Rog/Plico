@@ -77,3 +77,13 @@ State: branch `main`, P1 batch 1 committed (see "Current position"). The release
    light theme tuning, check acrylic stays blurred while inactive, app chip for `app:` filter.
 3. Housekeeping done: `.gitattributes` forces LF on `*.sql` (stable sqlx migration checksums across OSes).
 4. Needs the user: see table above (signing certificate, Mac/CI, Actions, product name, updater, network policy).
+
+### Verification run 2026-11-11 (release build of `9bebe3e`)
+- ✅ gates (biome, tsc, i18n, fmt, clippy, 185 tests); migration 0003 applied on the real DB.
+- ✅ `app:pwsh` + Enter pasted the newest pwsh item; ✅ Ctrl+Delete then Ctrl+Z restored the item (DB count 1→0→1).
+- ❌ **BUG**: the typed search query is NOT cleared when the shelf hides (setting `clearOnHide` is true):
+  reopening showed `app:chromeapp:chrome` (new typing appended to the old query) → empty results.
+  Look at `Header.tsx` `handleWindowVisibility` / `clearSearch` / `typedQueryRef` and the `typedValue` effect in
+  `SearchInput.tsx`. Fix first, then re-run `scripts/qa/p1-test.ps1 -AppTerm chrome`.
+- ⏳ not yet checked: number badges screenshot (`scripts/qa/run/p1-badges.png` exists, not reviewed),
+  multi-pinboard menu by hand, tray/Preferences without updater entries.
