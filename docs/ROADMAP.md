@@ -48,9 +48,9 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 3. **macOS checks by hand:** images and files, Space preview, multi-select, drag out, tray,
    Preferences. (P1 "macOS build verified")
 4. **IME / dead keys in type-to-search.** (P1, risk)
-5. **P2 features:** Paste Stack, date filter chip, rich link preview (needs the network policy below),
-   OCR. (M5)
-6. M0 compatibility matrix + M6 load tests (10k items, images); M7 prep (installer, release workflow).
+5. **P2 features:** Paste Stack, date filter chip, OCR. (M5) Rich link previews done 2026-11-11.
+6. **Design polish** of the app (user request 2026-11-11).
+7. M0 compatibility matrix + M6 load tests (10k items, images); M7 prep (installer, release workflow).
 
 ## Needs the user
 
@@ -61,7 +61,7 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 | Re-enable GitHub Actions on `Steve-Rog/ClipboardSuper` (currently disabled) + secrets | CI gates and release builds | M6/M7 automation |
 | Look at Plico on Windows and on the Mac (icons, tray, texts) | the agent could not see the running app | M1 done |
 | Updater decision: off for good, or own endpoint + signing key | upstream endpoint is an expired domain | M1, M7 |
-| Opt-in policy for network features (link previews, sync) | privacy | P2 items |
+| Network policy for sync (link previews decided 2026-11-10: on by default, never for sensitive items or local addresses) | privacy | sync |
 
 ## Risks
 

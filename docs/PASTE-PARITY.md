@@ -46,7 +46,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Edit text item | ✅ | "Modifica testo" in the menu, ⌘E / Ctrl+E (also from the Space preview); full text loaded from Rust, type re-detected, place and metadata kept; rich text saved as plain with a warning; masked sensitive items refused. Checked on macOS; Windows pending | — |
 | Undo delete | ✅ | Ctrl+Z within 10 s (`clipboard/trash.rs`), image file kept until expiry — not yet checked in the running app | — |
 | Drag item out into another app | ✅ | EcoPaste `drag_out` | — |
-| Rich link preview (title, image) | ❌ | needs network; opt-in, cached, privacy note | P2 |
+| Rich link preview (title, image) | ✅ | image, title, favicon, site name; fetched in Rust with a public-address policy (also after DNS and redirects), size/time limits, no cookies; never for sensitive items or local addresses; setting "Anteprima dei link" (on). Checked on macOS; Windows pending | — |
 | Text recognition (OCR) in images, searchable | ❌ | Windows.Media.Ocr, local | P2 |
 
 ## Search

@@ -25,9 +25,9 @@ A copied link shows like in Paste: the site's image, the page title, the site ic
 - Texts in it-IT, en-US, zh-CN; works on macOS and Windows.
 
 ## Acceptance Criteria
-- [ ] Copying a public link shows image + title + favicon within a few seconds.
-- [ ] `http://localhost:…`, `http://192.168.…`, a sensitive item: no request made (unit tests on
+- [x] Copying a public link shows image + title + favicon within a few seconds.
+- [x] `http://localhost:…`, `http://192.168.…`, a sensitive item: no request made (unit tests on
       the address checks, log on the Mac).
 - [ ] Setting off → no new fetches.
-- [ ] Rust tests: URL/IP policy, HTML metadata parsing, image type sniffing, size limits.
-- [ ] Gates green; checked by hand on macOS.
+- [x] Rust tests: URL/IP policy, HTML metadata parsing, image type sniffing, size limits.
+- [x] Gates green; checked by hand on macOS.
