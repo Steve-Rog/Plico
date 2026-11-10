@@ -20,6 +20,9 @@ import { cn } from "@/utils/cn";
 
 /** Most pinboard dots shown in the card header; more would overflow the time line. */
 const MAX_PINBOARD_DOTS = 4;
+/** Paste-like: short texts are shown larger so a card is not mostly empty. */
+const SHORT_TEXT_CHARS = 40;
+const MEDIUM_TEXT_CHARS = 140;
 
 interface ShelfCardProps {
   item: ClipboardItem;
@@ -303,8 +306,18 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
     );
   }
 
+  const textLength = (item.summary ?? "").trim().length;
+
   return (
-    <div className="line-clamp-9 whitespace-pre-wrap break-words p-3 text-ant-text text-sm">
+    <div
+      className={cn("whitespace-pre-wrap break-words p-3 text-ant-text", {
+        "line-clamp-4 font-medium text-lg leading-snug":
+          textLength <= SHORT_TEXT_CHARS,
+        "line-clamp-6 text-base leading-snug":
+          textLength > SHORT_TEXT_CHARS && textLength <= MEDIUM_TEXT_CHARS,
+        "line-clamp-9 text-sm": textLength > MEDIUM_TEXT_CHARS,
+      })}
+    >
       <Highlight keyword={keyword} text={item.summary ?? ""} />
     </div>
   );

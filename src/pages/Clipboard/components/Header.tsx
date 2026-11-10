@@ -307,6 +307,7 @@ const Header: FC = () => {
           placeholder={t("header.searchPlaceholder")}
           size="small"
           typedValue={typedQuery}
+          variant={isShelf ? "filled" : "outlined"}
         />
 
         <div className="order-3 flex shrink-0 items-center gap-1">

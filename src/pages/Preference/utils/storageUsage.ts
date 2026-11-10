@@ -55,5 +55,5 @@ export function storageToneClass(totalBytes: number): StorageToneClass {
     return { bg: "bg-ant-warning", text: "text-ant-warning" };
   }
 
-  return { bg: "bg-ant-success", text: "text-ant-success" };
+  return { bg: "bg-ant-primary", text: "text-ant-primary" };
 }

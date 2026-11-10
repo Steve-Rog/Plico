@@ -37,7 +37,7 @@ const PreferenceStorageUsagePanel: FC<PreferenceStorageUsagePanelProps> = (
     : "w-1/5";
   const storageToneClassName = isReady
     ? storageToneClass(storageUsage.totalBytes)
-    : { bg: "bg-ant-success", text: "text-ant-success" };
+    : { bg: "bg-ant-primary", text: "text-ant-primary" };
 
   return (
     <div className="px-3 pb-3">

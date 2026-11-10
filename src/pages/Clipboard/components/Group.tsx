@@ -88,14 +88,14 @@ const MORE_MENU_ACTION = {
 const CUSTOM_GROUPS_SETTING_ID = "organizing.customGroups";
 
 const GROUP_BUTTON_BASE_CLASS =
-  "flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-1.5 border-0 bg-transparent p-0 transition-colors";
+  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-2 border-0 bg-transparent p-0 transition-colors";
 const GROUP_ICON_BUTTON_CLASS = GROUP_BUTTON_BASE_CLASS;
 /** Outline on the tab a dragged card would be dropped on. */
 const DROP_HOVER_CLASS = "outline-2 outline-solid outline-ant-primary";
 /** Paste-style pinboard tab: color dot + name. */
 const SHELF_TAB_CLASS =
   "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent px-3 text-sm transition-colors";
-const GROUP_BUTTON_WIDTH = 24;
+const GROUP_BUTTON_WIDTH = 28;
 const GROUP_BUTTON_GAP = 4;
 const GROUP_SEPARATOR_MARGIN = 4;
 

@@ -15,6 +15,10 @@
 - Card headers colored by content type (`TYPE_HEADER_COLORS`, user request 2026-11-11), all with
   white text at WCAG AA; replaces the color sampled from the source app icon.
 
+- Second pass: adaptive text size in text cards (short texts larger, `SHORT_TEXT_CHARS` /
+  `MEDIUM_TEXT_CHARS`), filled search field and 28 px top-bar buttons in the shelf, coral storage
+  meter in Preferences (warning / error colors kept).
+
 ## Acceptance Criteria
 - [x] Shelf and Preferences show the Plico colors in dark mode (checked by eye, 2026-11-11).
 - [ ] Light mode looked at (not checked yet).
