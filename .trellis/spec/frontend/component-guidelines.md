@@ -51,6 +51,13 @@ className={cn("rounded-2 border border-ant-border-secondary", {
 Do not concatenate class strings manually or add arbitrary pixel utilities when
 Wind4 numeric spacing works.
 
+### UnoCSS icons outside `.tsx`
+
+UnoCSS only scans `.tsx` (and similar) files for class names. An icon class kept in a plain `.ts`
+module (option lists in `src/constants/`, settings schemas) gets no CSS unless the file starts with
+`/* @unocss-include */`: the button renders, the icon is blank. Gotcha met with
+`src/constants/typeFilters.ts` (2026-11-10).
+
 ### Ant Design Button Custom Icons
 
 Use `src/components/CustomIconButton` whenever an Ant Design `Button` receives

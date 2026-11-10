@@ -15,7 +15,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Horizontal cards, header tinted with the app color, type + relative time | ✅ | `ShelfCard.tsx`, `useAppColor.ts` | — |
 | Large previews: text, image, color swatch, link, files | ✅ | `ShelfCard.tsx` (link = domain + URL, no web preview yet) | — |
 | Translucent panel (acrylic) + rounded corners + slide-up entrance | ✅ | `apply_shelf_backdrop`, `.shelf-panel`; verify acrylic stays blurred while the window is inactive | P1 |
-| Pinboards as named tabs with color dots in the top bar | ✅ | `Group.tsx` shelf tabs + `clipboard_groups.color` (migration 0002) | — |
+| Pinboards as named tabs with color dots in the top bar | ✅ | `Group.tsx` shelf tabs + `clipboard_groups.color` (migration 0002); empty starter pinboard "Appunti utili" created once | — |
 | Light / dark theme | 🟡 | theme exists; shelf light-mode colors to tune | P1 |
 | Card hover actions hidden, context menu on right click | ✅ | native menu from EcoPaste | — |
 | Number badges 1–9 while holding Ctrl | ✅ | large badge over the app icon (`ShelfCard.tsx`) — not yet checked in the running app | — |
@@ -53,8 +53,8 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Paste feature | Status | Notes | Prio |
 |---|---|---|---|
 | Instant full-text search | ✅ | SQLite FTS5 trigram | — |
-| Filter by type | 🟡 | categories exist (text/image/files); Paste-style chips in the search bar | P1 |
-| Filter by app | ✅ | `app:name` / `app:"two words"` in the search box (Rust `split_app_filters`); app chip still missing | — |
+| Filter by type | ✅ | Testo / Link / Immagine / File / Colore: chip in the search bar (filter menu) and five quick icons in the top bar, same state; Rust `ClipboardTypeFilter` (text excludes links and colors). Icons checked on macOS; Windows pending | — |
+| Filter by app | ✅ | app chip from the filter menu (apps with history items, `list_history_apps`); `app:name` / `app:"two words"` still typed by hand | — |
 | Filter by date | ❌ | new | P2 |
 
 ## History, privacy, storage
