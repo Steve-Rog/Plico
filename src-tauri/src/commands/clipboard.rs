@@ -1364,21 +1364,26 @@ pub async fn toggle_clipboard_item_pinned(
     crate::db::items::toggle_item_pinned(&pool, &id).await
 }
 
-/// 删除单条记录（薄封装）。若删的是图片记录，连带删除其落盘文件（原图 + 缩略图）。
-/// 行已删成功，删文件失败仅记日志、不回滚——残留文件最坏占用磁盘，不影响功能。
+/// Deletes one item, keeping it restorable for a few seconds (undo). Image files are removed only
+/// when the undo window expires.
 #[tauri::command]
 pub async fn delete_clipboard_item(
+    app: AppHandle,
     db: State<'_, DatabaseState>,
-    store: State<'_, ImageStore>,
     id: String,
 ) -> Result<()> {
     let pool = db.pool().await;
-    if let Some(file_name) = crate::db::items::delete_item(&pool, &id).await? {
-        if let Err(err) = store.remove(&file_name) {
-            log::warn!("remove deleted image {file_name} failed: {err}");
-        }
-    }
-    Ok(())
+    crate::clipboard::trash::delete_with_undo(&app, &pool, &id).await
+}
+
+/// Restores the most recently deleted item (Ctrl+Z in the shelf). Returns its id, or `None`.
+#[tauri::command]
+pub async fn restore_deleted_clipboard_item(
+    app: AppHandle,
+    db: State<'_, DatabaseState>,
+) -> Result<Option<String>> {
+    let pool = db.pool().await;
+    crate::clipboard::trash::restore_last(&app, &pool).await
 }
 
 /// 清空全部历史记录，并删除对应图片资源。完成后广播列表刷新事件。

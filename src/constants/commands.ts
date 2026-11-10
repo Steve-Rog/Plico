@@ -57,6 +57,7 @@ export const TAURI_COMMAND = {
   RESET_SETTINGS: "reset_settings",
   RESET_STORAGE_LOCATION: "reset_storage_location",
   RESTART_AS_ADMIN: "restart_as_admin",
+  RESTORE_DELETED_CLIPBOARD_ITEM: "restore_deleted_clipboard_item",
   RESUME_GLOBAL_SHORTCUTS: "resume_global_shortcuts",
   REVEAL_CLIPBOARD_ITEM: "reveal_clipboard_item",
   SAVE_CLIPBOARD_IMAGE_TO_FILE: "save_clipboard_image_to_file",

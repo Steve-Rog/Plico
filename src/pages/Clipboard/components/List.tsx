@@ -20,6 +20,7 @@ import {
   listClipboardGroups,
   openClipboardItemLink,
   pasteClipboardItem,
+  restoreDeletedClipboardItem,
   revealClipboardItem,
   saveClipboardImageToFile,
   toggleClipboardItemFavorite,
@@ -72,6 +73,8 @@ interface ClipboardUpdatedPayload {
   id?: string;
   imported?: boolean;
   kind?: ClipboardKind;
+  /** Set by Rust after an undo-delete; the list reloads and selects this id. */
+  restored?: string;
 }
 
 interface ClipboardMenuActionPayload {
@@ -239,6 +242,13 @@ const List: FC = () => {
     if (payload.imported) {
       closePreview("backupImport");
       setSelectedId(null);
+      requestReloadAtTop();
+      return;
+    }
+
+    if (payload.restored) {
+      closePreview("restore");
+      setSelectedId(payload.restored);
       requestReloadAtTop();
       return;
     }
@@ -595,6 +605,14 @@ const List: FC = () => {
     if (event.key === "Escape") {
       event.preventDefault();
       closeTopEscapeLayer();
+
+      return;
+    }
+
+    // Ctrl+Z: undo the last delete (works even when the list is now empty).
+    if (eventModifierPressed && event.key.toLowerCase() === "z") {
+      event.preventDefault();
+      void restoreDeletedClipboardItem();
 
       return;
     }

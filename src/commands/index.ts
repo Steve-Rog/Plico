@@ -1118,9 +1118,25 @@ export const deleteClipboardItem = async (
     { id },
   );
 
-  getMessageApi().success(i18n.t("commands:messages.deleted"));
+  getMessageApi().success(i18n.t("commands:messages.deletedUndo"));
 
   return true;
+};
+
+/**
+ * Restores the most recently deleted item (undo window kept by Rust). Rust broadcasts
+ * `clipboard://updated` with `restored` so the list reloads and selects it.
+ */
+export const restoreDeletedClipboardItem = async () => {
+  const restoredId = await call<string | null>(
+    TAURI_COMMAND.RESTORE_DELETED_CLIPBOARD_ITEM,
+    "commands:labels.restoreDeleted",
+  );
+
+  if (restoredId)
+    getMessageApi().success(i18n.t("commands:messages.itemRestored"));
+
+  return restoredId;
 };
 
 /**

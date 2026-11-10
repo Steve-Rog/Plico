@@ -1,0 +1,226 @@
+//! Undo buffer for deleted clipboard items (Paste / OpenPaste-style "undo delete").
+//!
+//! A deleted row is kept in memory for [`UNDO_WINDOW`]; its image file (if any) is only removed
+//! from disk when the window expires, so a restore brings back the full item. The buffer is
+//! intentionally in-memory: quitting the app commits pending deletions.
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+use std::time::Duration;
+
+use sqlx::SqlitePool;
+use tauri::{AppHandle, Emitter, Manager};
+
+use super::storage::ImageStore;
+use super::watcher::CLIPBOARD_UPDATED_EVENT;
+use crate::core::Result;
+use crate::db::items::{delete_item, find_item_by_content_hash, find_item_by_id, insert_item};
+use crate::db::models::{ClipboardItem, ClipboardKind};
+use crate::db::DatabaseState;
+
+/// How long a deleted item can be restored.
+pub const UNDO_WINDOW: Duration = Duration::from_secs(10);
+
+/// Most recent deletions first out; bounded so a burst of deletes cannot grow memory forever.
+const MAX_ENTRIES: usize = 20;
+
+struct Entry {
+    token: u64,
+    item: ClipboardItem,
+}
+
+/// Shared (Tauri `State`) buffer of recently deleted items.
+#[derive(Default)]
+pub struct DeletedItems {
+    entries: Mutex<Vec<Entry>>,
+    next_token: AtomicU64,
+}
+
+impl DeletedItems {
+    /// Stores a deleted item and returns the token used to expire it. When the buffer is full the
+    /// oldest entry is evicted and returned so the caller can finalise it (remove its files).
+    pub fn push(&self, item: ClipboardItem) -> (u64, Option<ClipboardItem>) {
+        let token = self.next_token.fetch_add(1, Ordering::Relaxed);
+        let mut entries = self.lock();
+        let evicted = (entries.len() >= MAX_ENTRIES).then(|| entries.remove(0).item);
+        entries.push(Entry { token, item });
+
+        (token, evicted)
+    }
+
+    /// Takes the most recently deleted item (undo).
+    pub fn take_last(&self) -> Option<ClipboardItem> {
+        self.lock().pop().map(|entry| entry.item)
+    }
+
+    /// Takes the entry with `token` if it is still pending (expiry path).
+    pub fn take(&self, token: u64) -> Option<ClipboardItem> {
+        let mut entries = self.lock();
+        let index = entries.iter().position(|entry| entry.token == token)?;
+
+        Some(entries.remove(index).item)
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Entry>> {
+        // A poisoned lock only means another thread panicked mid-push/pop; the Vec is still valid.
+        self.entries
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+/// Deletes an item but keeps it restorable for [`UNDO_WINDOW`]; the image file (if any) is removed
+/// only when the window expires and no other item still uses it.
+pub async fn delete_with_undo(app: &AppHandle, pool: &SqlitePool, id: &str) -> Result<()> {
+    let item = find_item_by_id(pool, id).await?;
+    let removed_image = delete_item(pool, id).await?;
+    let Some(item) = item else {
+        if let Some(file_name) = removed_image {
+            remove_image_file(app, &file_name);
+        }
+        return Ok(());
+    };
+
+    let trash = app.state::<DeletedItems>();
+    let (token, evicted) = trash.push(item);
+    if let Some(evicted) = evicted {
+        finalize(app, pool, &evicted).await;
+    }
+
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(UNDO_WINDOW).await;
+        let expired = app.state::<DeletedItems>().take(token);
+        if let Some(expired) = expired {
+            let pool = app.state::<DatabaseState>().pool().await;
+            finalize(&app, &pool, &expired).await;
+        }
+    });
+
+    Ok(())
+}
+
+/// Restores the most recently deleted item. Returns the id now shown for it, or `None` when
+/// nothing is restorable. If the same content was copied again meanwhile, that copy is kept.
+pub async fn restore_last(app: &AppHandle, pool: &SqlitePool) -> Result<Option<String>> {
+    let Some(mut item) = app.state::<DeletedItems>().take_last() else {
+        return Ok(None);
+    };
+
+    let restored_id = match find_item_by_content_hash(pool, &item.content_hash).await? {
+        Some(existing) => existing.id,
+        None => {
+            if let Err(err) = insert_item(pool, &item).await {
+                // Its pinboard or source app may have been deleted meanwhile (foreign keys).
+                log::warn!("restore deleted item with relations failed, retrying without: {err}");
+                item.group_id = None;
+                item.source_app_id = None;
+                insert_item(pool, &item).await?;
+            }
+            item.id
+        }
+    };
+
+    if let Err(err) = app.emit(
+        CLIPBOARD_UPDATED_EVENT,
+        serde_json::json!({ "restored": restored_id }),
+    ) {
+        log::warn!("emit {CLIPBOARD_UPDATED_EVENT} after restore failed: {err}");
+    }
+
+    Ok(Some(restored_id))
+}
+
+/// Commits a deletion: removes the image file unless another item now uses the same content.
+async fn finalize(app: &AppHandle, pool: &SqlitePool, item: &ClipboardItem) {
+    if item.kind != ClipboardKind::Image {
+        return;
+    }
+
+    match find_item_by_content_hash(pool, &item.content_hash).await {
+        Ok(Some(_)) => {}
+        Ok(None) => remove_image_file(app, &item.content),
+        Err(err) => log::warn!("check image reuse before delete failed: {err}"),
+    }
+}
+
+fn remove_image_file(app: &AppHandle, file_name: &str) {
+    if let Err(err) = app.state::<ImageStore>().remove(file_name) {
+        log::warn!("remove deleted image {file_name} failed: {err}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::models::{ClipboardKind, Platform};
+
+    fn item(id: &str) -> ClipboardItem {
+        let ts = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        ClipboardItem {
+            id: id.to_owned(),
+            kind: ClipboardKind::Text,
+            sub_kind: None,
+            group_id: None,
+            source_app_id: None,
+            content: id.to_owned(),
+            content_hash: id.to_owned(),
+            search_text: None,
+            summary: None,
+            file_types: None,
+            size: None,
+            width: None,
+            height: None,
+            use_count: 1,
+            is_favorite: false,
+            is_pinned: false,
+            is_sensitive: false,
+            platform: Platform::Windows,
+            note: None,
+            created_at: ts,
+            updated_at: ts,
+            source_app_name: None,
+            source_app_icon_file: None,
+            source_app_icon_path: None,
+            image_thumbnail_path: None,
+            file_entries: None,
+            files_preview_kind: None,
+            available_actions: Vec::new(),
+            color_preview: None,
+            display_created_at: String::new(),
+        }
+    }
+
+    #[test]
+    fn undo_returns_most_recent_first() {
+        let trash = DeletedItems::default();
+        trash.push(item("a"));
+        trash.push(item("b"));
+
+        assert_eq!(trash.take_last().unwrap().id, "b");
+        assert_eq!(trash.take_last().unwrap().id, "a");
+        assert!(trash.take_last().is_none());
+    }
+
+    #[test]
+    fn expired_token_is_removed_once() {
+        let trash = DeletedItems::default();
+        let (token, _) = trash.push(item("a"));
+
+        assert_eq!(trash.take(token).unwrap().id, "a");
+        assert!(trash.take(token).is_none());
+        assert!(trash.take_last().is_none());
+    }
+
+    #[test]
+    fn evicts_oldest_when_full() {
+        let trash = DeletedItems::default();
+        for index in 0..MAX_ENTRIES {
+            trash.push(item(&index.to_string()));
+        }
+
+        let (_, evicted) = trash.push(item("new"));
+
+        assert_eq!(evicted.unwrap().id, "0");
+    }
+}
