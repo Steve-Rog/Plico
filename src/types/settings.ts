@@ -179,6 +179,8 @@ export interface Onboarding {
   completed: boolean;
   lastStep: number;
   legacyImport: OnboardingLegacyImport;
+  /** Starter pinboard already offered; Rust owns this flag. */
+  defaultPinboardCreated: boolean;
 }
 
 export interface Clipboard {

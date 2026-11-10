@@ -227,6 +227,7 @@ pub fn run() {
                     log::error!("database initialization failed: {err:?}");
                     err
                 })?;
+                seed_default_pinboard(&handle_db, &pool).await;
                 handle_db.manage(db::DatabaseState::new(pool));
                 clipboard::init(&handle_db)?;
                 core::paths::allow_asset_scope(&handle_db)?;
@@ -362,4 +363,27 @@ fn show_default_foreground_window(app_handle: &tauri::AppHandle) -> core::Result
     }
 
     window::show_window(app_handle, window::PREFERENCE_WINDOW_LABEL)
+}
+
+/// Creates the starter pinboard once, so a new history shows that pinboards exist. The settings
+/// flag keeps it from coming back after the user deletes it. Failures are logged, not fatal.
+async fn seed_default_pinboard(app: &tauri::AppHandle, pool: &sqlx::SqlitePool) {
+    let Some(store) = app.try_state::<settings::SettingsStore>() else {
+        return;
+    };
+    let current = store.snapshot();
+    if current.onboarding.default_pinboard_created {
+        return;
+    }
+
+    let name = i18n::default_pinboard_name(current.appearance.language);
+    if let Err(err) = db::groups::insert_default_pinboard_if_none(pool, name).await {
+        log::warn!("creating the starter pinboard failed: {err:?}");
+        return;
+    }
+
+    let patch = serde_json::json!({ "onboarding": { "defaultPinboardCreated": true } });
+    if let Err(err) = store.update(patch) {
+        log::warn!("saving the starter pinboard flag failed: {err:?}");
+    }
 }

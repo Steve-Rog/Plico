@@ -8,6 +8,34 @@ const LIST_GROUPS_SQL: &str =
     "SELECT id, name, icon, color, is_hidden, sort_order, created_at, updated_at FROM clipboard_groups \
      ORDER BY sort_order ASC, created_at ASC";
 
+/// Icon and color of the starter pinboard (folder icon, the orange of the pinboard palette).
+const DEFAULT_PINBOARD_ICON: &str = "i-lets-icons:folder";
+const DEFAULT_PINBOARD_COLOR: &str = "#ff9f0a";
+
+/// Creates an empty pinboard named `name` when there is none yet. Returns whether it was created.
+pub async fn insert_default_pinboard_if_none(pool: &SqlitePool, name: &str) -> Result<bool> {
+    if !list_groups(pool).await?.is_empty() {
+        return Ok(false);
+    }
+
+    let now = chrono::Utc::now();
+    insert_group(
+        pool,
+        &ClipboardGroup {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: name.to_owned(),
+            icon: DEFAULT_PINBOARD_ICON.to_owned(),
+            color: Some(DEFAULT_PINBOARD_COLOR.to_owned()),
+            is_hidden: false,
+            sort_order: 0,
+            created_at: now,
+            updated_at: now,
+        },
+    )
+    .await?;
+    Ok(true)
+}
+
 /// 列出全部分组，按 `sort_order` 升序（同序时按 `created_at` 兜底，保证顺序稳定）。
 pub async fn list_groups(pool: &SqlitePool) -> Result<Vec<ClipboardGroup>> {
     let groups = sqlx::query_as::<_, ClipboardGroup>(LIST_GROUPS_SQL)
@@ -204,6 +232,23 @@ mod tests {
 
     fn ids(groups: &[ClipboardGroup]) -> Vec<&str> {
         groups.iter().map(|group| group.id.as_str()).collect()
+    }
+
+    #[tokio::test]
+    async fn default_pinboard_only_when_there_is_none() {
+        let pool = memory_pool().await;
+
+        assert!(insert_default_pinboard_if_none(&pool, "Appunti utili")
+            .await
+            .unwrap());
+        assert!(!insert_default_pinboard_if_none(&pool, "Appunti utili")
+            .await
+            .unwrap());
+
+        let groups = list_groups(&pool).await.unwrap();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].name, "Appunti utili");
+        assert_eq!(groups[0].color.as_deref(), Some("#ff9f0a"));
     }
 
     #[tokio::test]

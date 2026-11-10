@@ -8,8 +8,11 @@ active filters shown as removable chips next to the typed text.
 ## Decisions (user, 2026-11-10)
 
 - Types: Testo, Link, Immagine, File, Colore.
-- The text / image / files icons in the shelf top bar are removed; the top bar keeps Tutti, Preferiti
-  and the pinboards.
+- Changed after the first build (user, 2026-11-10): the top bar keeps quick type icons, now one per
+  type (five), sharing state with the type chip.
+- Starter pinboard "Appunti utili" (en "Useful snippets", zh "常用片段"), empty, created once when the
+  user has no pinboard (new installs and updates); not recreated after deletion
+  (`onboarding.defaultPinboardCreated`).
 - The app filter becomes a chip too; typing `app:name` keeps working.
 
 ## Requirements
@@ -36,8 +39,10 @@ active filters shown as removable chips next to the typed text.
 - [ ] App chip shows only that app's items; `app:` typed by hand still works.
 - [ ] Type + app + text + Preferiti/pinboard combine correctly.
 - [ ] Close button and Backspace remove chips; Esc behaviour unchanged.
-- [ ] Top bar no longer has the three type icons; open-selection setting `image` opens with the
-      Immagine chip.
+- [ ] Top bar quick icons toggle the same type as the chip; open-selection setting `image` opens with
+      the Immagine chip.
+- [ ] First launch with no pinboard shows "Appunti utili"; deleting it and relaunching does not bring it
+      back.
 - [ ] Rust tests for the type → SQL mapping; gates green.
 - [ ] Checked by hand on macOS (Windows on the PC later).
 

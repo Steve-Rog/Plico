@@ -23,7 +23,11 @@ import Dropdown, { type DropdownMenuItems } from "@/components/Dropdown";
 import KeyHint from "@/components/KeyHint";
 import Tooltip from "@/components/Tooltip";
 import { TAURI_EVENT } from "@/constants/events";
-import { TYPE_FILTER_OPTIONS } from "@/constants/typeFilters";
+import {
+  isTypeFilter,
+  TYPE_FILTER_OPTIONS,
+  type TypeFilterOption,
+} from "@/constants/typeFilters";
 import { useKeyboardEvent } from "@/hooks/useKeyboardEvent";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardViewState } from "@/stores/clipboardView";
@@ -33,6 +37,7 @@ import type {
   ClipboardGroupInput,
   ClipboardGroupRecord,
   ClipboardRange,
+  ClipboardTypeFilter,
 } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
 import { getModalApi } from "@/utils/feedback";
@@ -96,7 +101,7 @@ const GROUP_SEPARATOR_MARGIN = 4;
  */
 const Group: FC = () => {
   const { t } = useTranslation(["clipboard", "common"]);
-  const { groupId, range } = useSnapshot(clipboardViewState);
+  const { category, groupId, range } = useSnapshot(clipboardViewState);
   // In the bottom shelf Left/Right navigate cards, so they must not switch categories.
   const isShelf =
     useSnapshot(settingsState).clipboard.window.position === "bottom";
@@ -194,6 +199,14 @@ const Group: FC = () => {
   };
 
   /**
+   * Quick type icon: same state as the type chip in the search bar; clicking the active one clears it.
+   */
+  const toggleCategory = (value: ClipboardTypeFilter) => {
+    clipboardViewState.category =
+      clipboardViewState.category === value ? null : value;
+  };
+
+  /**
    * 切换到自定义分组；再次点击当前分组时取消。
    */
   const toggleCustomGroup = (id: string) => {
@@ -216,6 +229,10 @@ const Group: FC = () => {
     if (type === "range" && isRangeGroup(value)) {
       selectRange(value);
       return;
+    }
+
+    if (type === "category" && isTypeFilter(value)) {
+      toggleCategory(value);
     }
   };
 
@@ -551,6 +568,19 @@ const Group: FC = () => {
   };
 
   /**
+   * Renders one quick type icon.
+   */
+  const renderTypeButton = ({ icon, value }: TypeFilterOption) => {
+    return renderFilterButton({
+      icon,
+      label: t(`clipboard:filters.types.${value}`),
+      selected: category === value,
+      type: "category",
+      value,
+    });
+  };
+
+  /**
    * 渲染单个筛选按钮。
    */
   const renderFilterButton = (options: {
@@ -558,8 +588,8 @@ const Group: FC = () => {
     label: string;
     selected: boolean;
     showShortcutHint?: boolean;
-    type: "range";
-    value: ClipboardRange;
+    type: "category" | "range";
+    value: ClipboardRange | ClipboardTypeFilter;
   }) => {
     const { icon, label, selected, showShortcutHint, type, value } = options;
 
@@ -598,6 +628,8 @@ const Group: FC = () => {
         ref={toolbarRef}
       >
         {RANGE_GROUP_OPTIONS.map(renderRangeButton)}
+        <GroupSeparator />
+        {TYPE_FILTER_OPTIONS.map(renderTypeButton)}
         <GroupSeparator separatorRef={customGroupAnchorRef} />
 
         {inlineCustomGroups.length > 0 && (

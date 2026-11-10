@@ -51,6 +51,8 @@ pub struct Onboarding {
     pub completed: bool,
     pub last_step: u32,
     pub legacy_import: OnboardingLegacyImport,
+    /// Set once the starter pinboard has been offered; it is not recreated after the user deletes it.
+    pub default_pinboard_created: bool,
 }
 
 /// 旧版数据导入的轻量状态记录；真实历史数据导入由 onboarding 导入流程负责。

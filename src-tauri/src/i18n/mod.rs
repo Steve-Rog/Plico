@@ -14,6 +14,15 @@ use tauri::{AppHandle, Manager};
 
 use crate::settings::{Language, SettingsStore};
 
+/// Name of the empty pinboard created on first launch so users see that pinboards exist.
+pub fn default_pinboard_name(lang: Language) -> &'static str {
+    match lang {
+        Language::ItIT => "Appunti utili",
+        Language::EnUS => "Useful snippets",
+        Language::ZhCN => "常用片段",
+    }
+}
+
 /// 读取当前设置语言；设置尚未初始化时回落到默认语言。
 pub fn current_language(app: &AppHandle) -> Language {
     app.try_state::<SettingsStore>()
