@@ -35,16 +35,16 @@ active filters shown as removable chips next to the typed text.
 
 ## Acceptance Criteria
 
-- [ ] Each of the five types shows only matching items; Testo shows no links or colors.
-- [ ] App chip shows only that app's items; `app:` typed by hand still works.
-- [ ] Type + app + text + Preferiti/pinboard combine correctly.
-- [ ] Close button and Backspace remove chips; Esc behaviour unchanged.
+- [x] Each of the five types shows only matching items; Testo shows no links or colors.
+- [x] App chip shows only that app's items; `app:` typed by hand still works.
+- [x] Type + app + text + Preferiti/pinboard combine correctly.
+- [x] Close button and Backspace remove chips; Esc behaviour unchanged.
 - [x] Top bar quick icons toggle the same type as the chip (icons seen by the user on macOS); open-selection setting `image` opens with
       the Immagine chip.
-- [ ] First launch with no pinboard shows "Appunti utili"; deleting it and relaunching does not bring it
+- [x] First launch with no pinboard shows "Appunti utili"; deleting it and relaunching does not bring it
       back.
 - [x] Rust tests for the type → SQL mapping; gates green.
-- [ ] Checked by hand on macOS (Windows on the PC later).
+- [x] Checked by hand on macOS by the user (2026-11-10). Windows: on the PC later.
 
 ## Out of scope
 
