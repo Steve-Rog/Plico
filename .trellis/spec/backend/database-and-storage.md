@@ -97,6 +97,11 @@ Examples:
   folder + rename, database through `VACUUM INTO` (opened `immutable` when no WAL
   exists so the old folder gets no new files), old folder never written.
 
+The `asset:` protocol only serves the resources dir (`core::paths::allow_asset_scope`). A file the
+user copied that a card shows as its image preview is allowed one file at a time, when the card is
+built (`commands::clipboard::allow_file_image_preview`). Never widen the scope to a whole directory
+outside the data root.
+
 Do not resolve `app_local_data_dir` independently in feature modules. Leaf file
 names remain owned by the modules that write them, such as `settings.json`,
 `clipboard.db`, and image/icon stores.

@@ -644,6 +644,7 @@ pub async fn list_clipboard_items(
         attach_image_thumbnail_path(&image_store, item).await?;
         attach_source_app_icon_path(&app_icon_store, item);
         attach_file_entries(&pool, &file_icon_store, item, file_entry_limit).await?;
+        allow_file_image_preview(&app, item);
         attach_color_preview(item);
         attach_display_created_at(item, &now);
         redact_sensitive_list_item(item, redact_sensitive);
@@ -680,12 +681,38 @@ pub async fn get_clipboard_item(
         attach_image_thumbnail_path(&image_store, item).await?;
         attach_source_app_icon_path(&app_icon_store, item);
         attach_file_entries(&pool, &file_icon_store, item, file_entry_limit).await?;
+        allow_file_image_preview(&app, item);
         attach_color_preview(item);
         attach_display_created_at(item, &Local::now());
         redact_sensitive_list_item(item, redact_sensitive);
         item.available_actions = compute_available_actions(item);
     }
     Ok(item)
+}
+
+/// Lets the webview load the image file a single-image files card shows as its preview.
+///
+/// The asset protocol only serves Plico's resources dir. A copied image file lives anywhere on
+/// disk, so it is allowed one file at a time, and only once the user copied it into the history
+/// and the card is about to show it; the rest of the disk stays closed.
+fn allow_file_image_preview(app: &AppHandle, item: &ClipboardItem) {
+    if item.files_preview_kind != Some(crate::db::models::FilesPreviewKind::ImagePreview) {
+        return;
+    }
+    let Some(entry) = item
+        .file_entries
+        .as_ref()
+        .and_then(|entries| entries.first())
+    else {
+        return;
+    };
+    if !entry.is_image || !entry.exists {
+        return;
+    }
+
+    if let Err(err) = app.asset_protocol_scope().allow_file(&entry.path) {
+        log::warn!("allow image preview for a copied file failed: {err}");
+    }
 }
 
 /// 为 image 条目补齐缩略图绝对路径，前端可直接渲染。
