@@ -1652,6 +1652,63 @@ mod tests {
         );
     }
 
+    /// A backup written by EcoPaste (old extension, old app name in the manifest) goes through
+    /// every import step Plico runs before merging: extension check, header, decryption,
+    /// unzip and payload validation. Plain and encrypted.
+    #[test]
+    fn ecopaste_backup_passes_the_import_pipeline() {
+        let temp = tempdir().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("resources")).unwrap();
+        fs::write(root.join("clipboard.db"), b"db").unwrap();
+        fs::write(root.join("settings.json"), b"{}").unwrap();
+        let source_paths = BackupSourcePaths {
+            db_path: root.join("clipboard.db"),
+            resources_dir: root.join("resources"),
+            settings_path: root.join("settings.json"),
+        };
+
+        for (mode, password) in [
+            (BackupExportMode::Plain, None),
+            (BackupExportMode::Encrypted, Some("old-password-123")),
+        ] {
+            let target = root.join(format!("old-{mode:?}.ecopastebak"));
+            let manifest = BackupManifest {
+                format_version: FORMAT_VERSION,
+                app_name: "EcoPaste".to_owned(),
+                app_version: "1.1.0".to_owned(),
+                exported_at: Utc::now(),
+                platform: "windows".to_owned(),
+                encryption: ManifestEncryption::None,
+                item_count: 0,
+                text_count: 0,
+                image_count: 0,
+                files_count: 0,
+                resource_bytes: 0,
+            };
+            let payload = root.join("payload.zip");
+            write_payload_zip(&source_paths, &payload, &manifest, &target).unwrap();
+            write_container(
+                &target,
+                &payload,
+                mode,
+                password.map(|value| Zeroizing::new(value.to_owned())),
+            )
+            .unwrap();
+
+            ensure_backup_extension(&target).unwrap();
+            let expected = match mode {
+                BackupExportMode::Plain => BackupContainerMode::Plain,
+                BackupExportMode::Encrypted => BackupContainerMode::Encrypted,
+            };
+            assert_eq!(inspect_backup_file(&target).unwrap(), expected);
+
+            let bytes = read_backup_payload(&target, password).unwrap();
+            let extracted = extract_payload_zip(&bytes).unwrap();
+            validate_extracted_payload(extracted.path()).unwrap();
+        }
+    }
+
     #[tokio::test]
     async fn merge_preserves_is_sensitive_flag() {
         use crate::db::items::{content_hash, insert_item};

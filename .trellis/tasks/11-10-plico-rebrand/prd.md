@@ -67,7 +67,7 @@ user's existing history, settings and images after the switch. Nothing visible s
 - [x] Second launch does not copy again; deleting Plico's folder and relaunching copies again.
 - [x] Simulated failure halfway through the copy leaves no Plico data folder; next launch succeeds.
 - [ ] Old "EcoPaste" login item is gone after migration; Plico's follows the setting.
-- [ ] `.ecopastebak` from EcoPaste imports into Plico; export writes `.plicobak`. (Extension accepted in code and tests; a real import not tried yet.)
+- [x] `.ecopastebak` from EcoPaste imports into Plico; export writes `.plicobak`. (Test `ecopaste_backup_passes_the_import_pipeline`: plain and encrypted EcoPaste backups pass every import step before the merge; not clicked through the UI.)
 - [x] Gates green: biome, tsc, i18n check, cargo fmt, clippy `-D warnings`, cargo test (with new tests
       for the migration).
 
