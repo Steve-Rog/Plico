@@ -109,7 +109,8 @@
     "files_other": "{{count}} file",
     "justNow": "Adesso",
     "multiSelected_one": "{{count}} selezionato · Invio per incollare · Esc per annullare",
-    "multiSelected_other": "{{count}} selezionati · Invio per incollare · Esc per annullare"
+    "multiSelected_other": "{{count}} selezionati · Invio per incollare · Esc per annullare",
+    "pinned": "Fissato in cima"
   },
   "shortcuts": {
     "closePreviewFilterWindow": "Chiudi anteprima / filtri / finestra",

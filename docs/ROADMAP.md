@@ -53,6 +53,14 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 5. **P2 features:** Paste Stack, date filter chip, OCR. (M5) Rich link previews done 2026-11-11.
 6. **Design polish** of the app (user request 2026-11-11).
 7. M0 compatibility matrix + M6 load tests (10k items, images); M7 prep (installer, release workflow).
+8. **Shelf shortcuts in Preferences** (user request 2026-11-11, when to do it: to be decided). The
+   Shortcuts tab lists only the global ones (open shelf, open Preferences, Win+V). Show the keys that
+   work inside the shelf too: Ctrl+E edit text, Ctrl+T pin to the top, Ctrl+D favorite, Ctrl+M title,
+   Ctrl+C copy, Ctrl+O open, Ctrl+Backspace/Delete delete, Ctrl+Z undo delete, Ctrl+1…9 quick paste,
+   Space preview, Shift+arrows multi-select, Shift/Ctrl+Enter paste as plain text. At least read-only;
+   better if they can be changed (needs a settings field per action with defaults, the recorder
+   control reused, conflict checks against each other and the global ones, and the Windows keyboard
+   hook path in `List.tsx` reading them instead of the literals).
 
 ## Needs the user
 

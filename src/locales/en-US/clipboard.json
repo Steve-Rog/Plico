@@ -109,7 +109,8 @@
     "files_other": "{{count}} files",
     "justNow": "Just now",
     "multiSelected_one": "{{count}} selected · Enter to paste · Esc to cancel",
-    "multiSelected_other": "{{count}} selected · Enter to paste · Esc to cancel"
+    "multiSelected_other": "{{count}} selected · Enter to paste · Esc to cancel",
+    "pinned": "Pinned to the top"
   },
   "shortcuts": {
     "closePreviewFilterWindow": "Close preview / filters / window",

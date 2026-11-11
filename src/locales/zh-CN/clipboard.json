@@ -109,7 +109,8 @@
     "files_other": "{{count}} 个文件",
     "justNow": "刚刚",
     "multiSelected_one": "已选 {{count}} 项 · 回车粘贴 · Esc 取消",
-    "multiSelected_other": "已选 {{count}} 项 · 回车粘贴 · Esc 取消"
+    "multiSelected_other": "已选 {{count}} 项 · 回车粘贴 · Esc 取消",
+    "pinned": "已置顶"
   },
   "shortcuts": {
     "closePreviewFilterWindow": "关闭预览 / 筛选 / 窗口",

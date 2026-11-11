@@ -141,6 +141,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
           // keeps a per-card outline.
           "outline-ant-primary": isMultiSelected,
           "scale-95 opacity-45": isDragSource,
+          "shelf-card-pinned": item.isPinned,
         },
       )}
       draggable
@@ -189,7 +190,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
           </span>
         </div>
 
-        <div className="shrink-0 translate-x-1">
+        <div className="relative shrink-0 translate-x-1">
           {hintKey ? (
             <KeyHint
               className="size-9 rounded-2.5 bg-ant-primary text-ant-bg-base text-lg shadow-md"
@@ -201,14 +202,18 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
           ) : (
             appIcon
           )}
+          {item.isPinned ? (
+            // iOS-style badge on the app icon's corner.
+            <span
+              aria-label={t("shelf.pinned")}
+              className="shelf-pin-badge"
+              role="img"
+              title={t("shelf.pinned")}
+            >
+              <i aria-hidden="true" className="i-ph:push-pin-fill" />
+            </span>
+          ) : null}
         </div>
-
-        {item.isPinned ? (
-          <i
-            aria-hidden="true"
-            className="i-ph:push-pin-fill absolute top-1.5 right-14 size-3.5 text-ant-text opacity-80"
-          />
-        ) : null}
       </div>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
