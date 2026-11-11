@@ -117,9 +117,12 @@
     "copySelected": "Copy selected item",
     "createGroup": "Create group",
     "deleteSelected": "Delete selected item",
+    "editSelected": "Edit text",
     "favoriteSelected": "Favorite / unfavorite",
     "focusSearch": "Focus search",
+    "multiSelect": "Select several items",
     "navigate": "Navigate up/down",
+    "navigateCards": "Navigate left/right",
     "noteSelected": "Add / edit note",
     "openPreference": "Open Preferences Window",
     "openSelected": "Open link / email / file location",
@@ -132,7 +135,8 @@
     "showShortcuts": "Show shortcuts",
     "switchCategory": "Switch category",
     "switchCustomGroup": "Switch custom group",
-    "toggleRange": "Toggle all / favorites"
+    "toggleRange": "Toggle all / favorites",
+    "undoDelete": "Undo last delete"
   },
   "textEdit": {
     "placeholder": "Item text",

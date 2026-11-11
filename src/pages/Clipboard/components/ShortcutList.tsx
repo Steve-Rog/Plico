@@ -1,13 +1,8 @@
 import type { FC, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import ScrollArea from "@/components/ScrollArea";
-import { getShortcutKeyDisplays, type ShortcutPattern } from "@/utils/shortcut";
-
-interface Shortcut {
-  labelKey: string;
-  /** The keys in press order; each one renders as a kbd badge. */
-  keys: ShortcutPattern;
-}
+import { getClipboardShortcuts } from "@/constants/clipboardShortcuts";
+import { getShortcutKeyDisplays } from "@/utils/shortcut";
 
 /**
  * One key badge: a small gray rounded square, monospace for symbols or letters.
@@ -22,44 +17,10 @@ const Kbd: FC<{ children: ReactNode }> = (props) => {
   );
 };
 
-const SHORTCUTS: Shortcut[] = [
-  { keys: "Enter", labelKey: "shortcuts.pasteSelected" },
-  { keys: "CmdOrCtrl+Enter", labelKey: "shortcuts.pasteSelectedPlain" },
-  { keys: ["CmdOrCtrl", "1-0"], labelKey: "shortcuts.pasteNth" },
-  { keys: "Space", labelKey: "shortcuts.previewSelected" },
-  { keys: "CmdOrCtrl+C", labelKey: "shortcuts.copySelected" },
-  { keys: "CmdOrCtrl+O", labelKey: "shortcuts.openSelected" },
-  { keys: "CmdOrCtrl+M", labelKey: "shortcuts.noteSelected" },
-  { keys: "CmdOrCtrl+D", labelKey: "shortcuts.favoriteSelected" },
-  { keys: "CmdOrCtrl+T", labelKey: "shortcuts.pinSelected" },
-  {
-    keys: ["CmdOrCtrl", "Backspace"],
-    labelKey: "shortcuts.deleteSelected",
-  },
-  { keys: ["ArrowUp", "/", "ArrowDown"], labelKey: "shortcuts.navigate" },
-  { keys: "CmdOrCtrl+F", labelKey: "shortcuts.focusSearch" },
-  { keys: "CmdOrCtrl+Q", labelKey: "shortcuts.toggleRange" },
-  {
-    keys: ["ArrowLeft", "/", "ArrowRight"],
-    labelKey: "shortcuts.switchCategory",
-  },
-  {
-    keys: ["Tab", "/", "Shift", "Tab"],
-    labelKey: "shortcuts.switchCustomGroup",
-  },
-  { keys: "CmdOrCtrl+N", labelKey: "shortcuts.createGroup" },
-  { keys: "CmdOrCtrl+P", labelKey: "shortcuts.pinWindow" },
-  { keys: "CmdOrCtrl+K", labelKey: "shortcuts.showShortcuts" },
-  { keys: "CmdOrCtrl+,", labelKey: "shortcuts.openPreference" },
-  { keys: "Escape", labelKey: "shortcuts.closePreviewFilterWindow" },
-];
-
-// Not implemented yet, kept as a reminder (comment only, not rendered):
-// SHIFT combos: ⇧⌘1 pastes the first row as plain text, ...
+const SHORTCUTS = getClipboardShortcuts("list");
 
 /**
- * Shortcut cheat sheet: every keyboard action the shelf supports;
- * only text and key badges, no real event bindings.
+ * Shortcut cheat sheet of the vertical list: text and key badges only, no event bindings.
  */
 const ShortcutList: FC = () => {
   const { t } = useTranslation("clipboard");
@@ -72,9 +33,9 @@ const ShortcutList: FC = () => {
       {SHORTCUTS.map((item) => (
         <div
           className="flex items-center justify-between gap-3 px-1 py-1"
-          key={item.labelKey}
+          key={item.id}
         >
-          <span className="text-sm">{t(item.labelKey)}</span>
+          <span className="text-sm">{t(`shortcuts.${item.id}`)}</span>
 
           <div className="flex items-center gap-1">
             {getShortcutKeyDisplays(item.keys).map((key, index) => (

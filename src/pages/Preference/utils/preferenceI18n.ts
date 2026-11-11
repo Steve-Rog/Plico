@@ -43,6 +43,11 @@ export function translatePreferenceSetting(
     return GITHUB_URL;
   }
 
+  // Read-only shortcut rows reuse the clipboard cheat-sheet label and have no description.
+  if (setting.control.type === "shortcutTags") {
+    return field === "title" ? t(`clipboard:${setting.control.labelKey}`) : "";
+  }
+
   const platformField = resolvePlatformPreferenceField(setting, field);
   if (platformField) {
     return t(platformField);
@@ -140,17 +145,4 @@ export function translatePreferenceNumberSuffix(
   }
 
   return "";
-}
-
-/**
- * Translates a read-only shortcut description; the key comes from setting id + shortcut index.
- */
-export function translatePreferenceShortcutLabel(
-  t: PreferenceTranslator,
-  setting: PreferenceSetting,
-  shortcutIndex: number,
-) {
-  if (setting.control.type !== "shortcutTags") return "";
-
-  return t(`schema.settings.${setting.id}.shortcuts.${shortcutIndex}.label`);
 }

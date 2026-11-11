@@ -126,6 +126,9 @@
       "sensitive": {
         "title": "Privacy"
       },
+      "shelfShortcuts": {
+        "title": "Nella barra in basso"
+      },
       "source": {
         "title": "Filtri per app"
       },

@@ -1,4 +1,5 @@
 import type { RetentionUnit, Settings } from "@/types/settings";
+import type { ShortcutPattern } from "@/utils/shortcut";
 
 export type PreferenceTabId =
   | "record"
@@ -33,10 +34,6 @@ export interface PreferenceOption {
   value: string | number;
 }
 
-export interface PreferenceShortcutTag {
-  keys: string[];
-}
-
 export type PreferenceControl =
   | { type: "switch" }
   | {
@@ -68,7 +65,12 @@ export type PreferenceControl =
   | { type: "appExclusion" }
   | { type: "action"; danger?: boolean }
   | { type: "status" }
-  | { type: "shortcutTags"; shortcuts: PreferenceShortcutTag[] };
+  | {
+      type: "shortcutTags";
+      keys: ShortcutPattern;
+      /** Label key in the `clipboard` namespace, shared with the clipboard cheat sheet. */
+      labelKey: string;
+    };
 
 export interface PreferenceSetting {
   control: PreferenceControl;

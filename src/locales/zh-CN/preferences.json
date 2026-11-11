@@ -126,6 +126,9 @@
       "sensitive": {
         "title": "隐私保护"
       },
+      "shelfShortcuts": {
+        "title": "底部栏内"
+      },
       "source": {
         "title": "应用过滤"
       },

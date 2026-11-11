@@ -37,7 +37,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004) | date filter (P2); `(is_pinned, updated_at)` index; read pool separate from write pool; image processing off the watcher thread; drop link-preview rows with their item |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive; mixed-DPI multi-monitor (M6) |
 | M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search, Space preview, filter chips, selection ring, pinned cards | shelf light theme; IME / dead keys in type-to-search (P1) |
-| M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: shelf shortcuts in Preferences · P2: Paste Stack, date filter, OCR |
+| M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: editable shelf shortcuts (read-only list ✅) · P2: Paste Stack, date filter, OCR |
 | M6 | QA and performance | ⬜ | `scripts/qa/` e2e checks | 10k/50k items, 8K images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
 | M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
 
@@ -47,16 +47,14 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    changes, finish the macOS checks never done (images, files, Space preview, tray, Preferences).
 2. **Light theme** of the shelf (P1, M4). "Chiaro" can already be picked in Preferences.
 3. **IME / dead keys in type-to-search.** (P1, risk)
-4. **Shelf shortcuts in Preferences** (user request 2026-11-11, when to do it: to be decided). The
-   Shortcuts tab lists only the global ones (open shelf, open Preferences, Win+V). Show the keys that
-   work inside the shelf too: Ctrl+E edit text, Ctrl+T pin to the top, Ctrl+D favorite, Ctrl+M title,
-   Ctrl+C copy, Ctrl+O open, Ctrl+Backspace/Delete delete, Ctrl+Z undo delete, Ctrl+1…9 quick paste,
-   Space preview, Shift+arrows multi-select, Shift/Ctrl+Enter paste as plain text. A read-only
-   control already exists (`settingControls/ShortcutTagsControl.tsx`, "shortcuts inside the shelf
-   are fixed in code"), so the read-only part is mostly schema + texts. At least read-only;
-   better if they can be changed (needs a settings field per action with defaults, the recorder
-   control reused, conflict checks against each other and the global ones, and the Windows keyboard
-   hook path in `List.tsx` reading them instead of the literals).
+4. **Shelf shortcuts in Preferences.** Read-only part done 2026-11-11 (cloud session, branch
+   `claude/nice-tesla-xn339j`, Trellis task `11-11-shelf-shortcuts-preferences`): Preferences →
+   Scorciatoie → "Nella barra in basso" lists 21 keys with platform symbols, found by the
+   Preferences search; one table `src/constants/clipboardShortcuts.ts` feeds it and the vertical
+   list's cheat sheet. Checked in Chromium against a mocked Tauri (Windows light, macOS dark), not
+   in the real app yet. Left: changing them (a settings field per action with defaults, the recorder
+   control, conflict checks against each other and the global ones, the Windows keyboard hook and
+   `List.tsx` / `Group.tsx` reading them instead of the literals).
 5. **P2 features:** Paste Stack, date filter chip, OCR. (M5)
 6. **Review leftovers** (see "Review of `7124d7e..8f8d8a0`", still open): preview rows kept after a
    delete until restart; previews dir resolved per row; `paste_clipboard_items` logic in `commands/`;

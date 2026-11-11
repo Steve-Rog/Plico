@@ -57,6 +57,7 @@ const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
   const childSetting = setting.parentId !== void 0;
   const collapsed = childSetting && parentDisabled;
   const visual = resolveSettingVisual(setting.id);
+  const description = resolveSettingDescription(t, setting, storageLocation);
   const highlightOpacity = shouldReduceMotion
     ? 0.08
     : [0, 0.1, 0.055, 0.085, 0.045, 0.07, 0.025, 0];
@@ -133,15 +134,17 @@ const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
           </span>
           <PreferenceStatusBadge compact status={setting.status} />
         </div>
-        <div
-          className={cn(
-            "mt-0.5 text-xs leading-snug",
-            disabled ? "text-ant-disabled" : "text-ant-tertiary",
-            { "break-all": setting.id === "localData.dataDirectory" },
-          )}
-        >
-          {resolveSettingDescription(t, setting, storageLocation)}
-        </div>
+        {description ? (
+          <div
+            className={cn(
+              "mt-0.5 text-xs leading-snug",
+              disabled ? "text-ant-disabled" : "text-ant-tertiary",
+              { "break-all": setting.id === "localData.dataDirectory" },
+            )}
+          >
+            {description}
+          </div>
+        ) : null}
       </div>
 
       <div className="relative flex shrink-0 justify-end opacity-90 transition-opacity group-hover:opacity-100 motion-reduce:transition-none">
