@@ -5,6 +5,8 @@ import { WINDOW_LABEL } from "@/constants/windows";
 import { useClipboardWindowEditableFocus } from "@/hooks/useClipboardWindowEditableFocus";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
+import { cn } from "@/utils/cn";
+import { isWin } from "@/utils/is";
 import Footer from "./components/Footer";
 import Group from "./components/Group";
 import Header from "./components/Header";
@@ -42,7 +44,12 @@ const Clipboard = () => {
   if (isShelf) {
     return (
       <div
-        className="shelf-panel flex size-screen flex-col overflow-hidden rounded-4"
+        className={cn("shelf-panel flex size-screen flex-col overflow-hidden", {
+          "rounded-4": !isWin,
+          // Windows: the window itself is the rounded container (8px DWM corners), so the panel only
+          // matches it instead of drawing a second frame inside.
+          "shelf-panel-flush rounded-2": isWin,
+        })}
         data-tauri-drag-region
         ref={panelRef}
       >

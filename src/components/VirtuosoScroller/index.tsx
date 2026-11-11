@@ -25,6 +25,8 @@ interface VirtuosoScrollerProps {
 
 /** Pixels scrolled sideways per pixel of vertical wheel, so one notch moves about a card. */
 const WHEEL_SPEED = 2.5;
+/** Share of the remaining distance covered per frame by the smooth wheel scroll. */
+const WHEEL_EASING = 0.18;
 
 /**
  * Bridges OverlayScrollbars with react-virtuoso while keeping Virtuoso's own
@@ -66,18 +68,40 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
   useEffect(() => {
     if (!wheelToHorizontal || !(scroller instanceof HTMLElement)) return;
 
+    let target = scroller.scrollLeft;
+    let frame = 0;
+
+    // Eases toward the target instead of jumping, so the wheel feels smooth.
+    const animate = () => {
+      const distance = target - scroller.scrollLeft;
+      if (Math.abs(distance) < 1) {
+        scroller.scrollLeft = target;
+        frame = 0;
+
+        return;
+      }
+
+      scroller.scrollLeft += distance * WHEEL_EASING;
+      frame = requestAnimationFrame(animate);
+    };
+
     // Native listener: React registers wheel handlers as passive and could not cancel the default.
     const handleWheel = (event: WheelEvent) => {
       if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY))
         return;
 
       event.preventDefault();
-      scroller.scrollLeft += event.deltaY * WHEEL_SPEED;
+      if (frame === 0) target = scroller.scrollLeft;
+
+      const max = scroller.scrollWidth - scroller.clientWidth;
+      target = Math.min(max, Math.max(0, target + event.deltaY * WHEEL_SPEED));
+      if (frame === 0) frame = requestAnimationFrame(animate);
     };
 
     scroller.addEventListener("wheel", handleWheel, { passive: false });
 
     return () => {
+      cancelAnimationFrame(frame);
       scroller.removeEventListener("wheel", handleWheel);
     };
   }, [scroller, wheelToHorizontal]);

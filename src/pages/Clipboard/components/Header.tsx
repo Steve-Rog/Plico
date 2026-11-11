@@ -22,6 +22,7 @@ import { WINDOW_LABEL } from "@/constants/windows";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
+import { cn } from "@/utils/cn";
 import { isWinClipboardWindow } from "@/utils/is";
 import { formatShortcutDisplay } from "@/utils/shortcut";
 import FilterChips, { removeLastFilterChip } from "./FilterChips";
@@ -312,7 +313,12 @@ const Header: FC = () => {
           variant={isShelf ? "borderless" : "outlined"}
         />
 
-        <div className="order-3 flex shrink-0 items-center gap-1">
+        <div
+          className={cn("order-3 flex shrink-0 items-center gap-1", {
+            // Same width as the search field, so the tabs in the middle are truly centered.
+            "w-80 justify-end": isShelf,
+          })}
+        >
           <Tooltip title={t(pinned ? "header.unpin" : "header.pin")}>
             <CustomIconButton
               icon={
