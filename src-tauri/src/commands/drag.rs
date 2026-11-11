@@ -59,13 +59,10 @@ pub async fn start_drag_clipboard_item(
     let window = window::get_window(&app, CLIPBOARD_WINDOW_LABEL)?;
 
     let preview = build_preview(&item, &payload, &store, &file_icon_store, &pool).await;
-    let ghost = match &payload {
-        DragPayload::Text { plain, .. } => {
-            Some(drag_out::tracker::GhostSource::Text(plain.clone()))
-        }
-        DragPayload::Files(_) => preview.clone().map(drag_out::tracker::GhostSource::Png),
-    };
-    let tracker = drag_out::tracker::DragTracker::start(&app, &window, item.id.clone(), ghost)?;
+    let ghost = ghost_source(&item, &payload, preview.clone(), lang);
+    drag_out::set_current_ghost(ghost.clone());
+    let tracker =
+        drag_out::tracker::DragTracker::start(&app, &window, item.id.clone(), Some(ghost))?;
 
     #[cfg(target_os = "macos")]
     {
@@ -204,6 +201,77 @@ async fn build_preview(
                 .await
                 .or_else(|| icon_png(&paths[0], None))
         }
+    }
+}
+
+/// What the dragged card looks like next to the pointer: its type name and color (as on the shelf
+/// cards), plus the start of the text or the thumbnail.
+fn ghost_source(
+    item: &ClipboardItem,
+    payload: &DragPayload,
+    preview: Option<Vec<u8>>,
+    lang: Language,
+) -> drag_out::tracker::GhostSource {
+    let (title, tint) = match (item.sub_kind, item.kind) {
+        (Some(ClipboardSubKind::Html), _) => ("HTML", 0x2563C9),
+        (Some(ClipboardSubKind::Rtf), _) => ("RTF", 0x6D4FC2),
+        (Some(ClipboardSubKind::Url), _) => (
+            match lang {
+                Language::ZhCN => "链接",
+                _ => "Link",
+            },
+            0x1F8070,
+        ),
+        (Some(ClipboardSubKind::Email), _) => ("Email", 0x0E7499),
+        (Some(ClipboardSubKind::Color), _) => (
+            match lang {
+                Language::ItIT => "Colore",
+                Language::EnUS => "Color",
+                Language::ZhCN => "颜色",
+            },
+            0x2F7D3A,
+        ),
+        (Some(ClipboardSubKind::Path), _) => (
+            match lang {
+                Language::ItIT => "Percorso",
+                Language::EnUS => "Path",
+                Language::ZhCN => "路径",
+            },
+            0x7A6018,
+        ),
+        (None, ClipboardKind::Image) => (
+            match lang {
+                Language::ItIT => "Immagine",
+                Language::EnUS => "Image",
+                Language::ZhCN => "图片",
+            },
+            0xC0386B,
+        ),
+        (None, ClipboardKind::Files) => (
+            match lang {
+                Language::ZhCN => "文件",
+                _ => "File",
+            },
+            0xA8641A,
+        ),
+        (None, ClipboardKind::Text) => (
+            match lang {
+                Language::ItIT => "Testo",
+                Language::EnUS => "Text",
+                Language::ZhCN => "文本",
+            },
+            0x4F5BD5,
+        ),
+    };
+
+    drag_out::tracker::GhostSource {
+        title: title.to_owned(),
+        tint,
+        text: match payload {
+            DragPayload::Text { plain, .. } => Some(plain.clone()),
+            DragPayload::Files(_) => None,
+        },
+        png: preview,
     }
 }
 

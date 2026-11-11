@@ -120,7 +120,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     <div
       aria-selected={isSelected || isMultiSelected}
       className={cn(
-        "shelf-card relative flex h-full flex-col overflow-hidden rounded-4 outline-3 outline-solid outline-transparent transition-[outline-color,transform] duration-150 ease-out motion-reduce:transition-none",
+        "shelf-card relative flex h-full flex-col overflow-hidden rounded-4 outline-3 outline-solid outline-transparent transition-[outline-color,transform,opacity] duration-150 ease-out motion-reduce:transition-none",
         {
           "outline-ant-primary": isSelected || isMultiSelected,
           "scale-95 opacity-45": isDragSource,

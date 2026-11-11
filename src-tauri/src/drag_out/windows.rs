@@ -413,7 +413,7 @@ pub fn start_drag_text(
     ensure_ole_init();
 
     let data_object: IDataObject = RichDataObject::new(plain, html, rtf).into();
-    super::windows_dragimage::set_text_drag_image(&data_object, plain);
+    super::windows_dragimage::set_drag_image(&data_object);
     let drop_source: IDropSource = DropSource.into();
 
     let mut out = DROPEFFECT::default();

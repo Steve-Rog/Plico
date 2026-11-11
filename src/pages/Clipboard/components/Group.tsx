@@ -99,11 +99,11 @@ const MORE_MENU_ACTION = {
 const CUSTOM_GROUPS_SETTING_ID = "organizing.customGroups";
 
 const GROUP_BUTTON_BASE_CLASS =
-  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-2 border-0 bg-transparent p-0 transition-colors";
+  "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-2 border-0 bg-transparent p-0 transition-[color,background-color,box-shadow,transform] duration-150 ease-out motion-reduce:transition-none";
 const GROUP_ICON_BUTTON_CLASS = GROUP_BUTTON_BASE_CLASS;
 /** Paste-style pinboard tab: color dot + name. */
 const SHELF_TAB_CLASS =
-  "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent px-3 text-sm transition-colors";
+  "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent px-3 text-sm transition-[color,background-color,box-shadow,transform] duration-150 ease-out motion-reduce:transition-none";
 /**
  * Drop-state color of a pinboard tab: its own color, so the tab fills with it while a card hovers.
  */
@@ -767,7 +767,7 @@ const Group: FC = () => {
         className={cn(
           "flex items-center gap-1",
           isShelf
-            ? "order-2 min-w-0 flex-1 justify-center overflow-x-clip overflow-y-visible"
+            ? "order-2 min-w-0 flex-1 justify-center overflow-x-clip overflow-y-visible px-2"
             : "overflow-hidden px-3 pb-2",
         )}
         data-tauri-drag-region
@@ -779,7 +779,9 @@ const Group: FC = () => {
         <GroupSeparator separatorRef={customGroupAnchorRef} />
 
         {inlineCustomGroups.length > 0 && (
-          <div className="flex min-w-0 shrink-0 items-center gap-1 overflow-x-clip overflow-y-visible">
+          // Side padding and the matching negative margin leave room for the glow and the drop
+          // outline, which the horizontal clip would otherwise cut off.
+          <div className="-mx-2 flex min-w-0 shrink-0 items-center gap-1 overflow-x-clip overflow-y-visible px-2">
             {inlineCustomGroups.map((record) => {
               const selected = groupId === record.id;
 

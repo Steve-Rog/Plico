@@ -918,24 +918,35 @@ export const deleteClipboardGroup = async (id: string) => {
   getMessageApi().success(i18n.t("commands:messages.clipboardGroupDeleted"));
 };
 
+/** Set `quiet` when the caller shows its own confirmation message. */
+interface QuietOption {
+  quiet?: boolean;
+}
+
 /**
  * Adds the item to a pinboard or removes it (an item can be in several pinboards).
  * Returns whether the item is in the pinboard afterwards.
  */
-export const toggleClipboardItemGroup = async (id: string, groupId: string) => {
+export const toggleClipboardItemGroup = async (
+  id: string,
+  groupId: string,
+  options?: QuietOption,
+) => {
   const member = await call<boolean>(
     TAURI_COMMAND.TOGGLE_CLIPBOARD_ITEM_GROUP,
     "commands:labels.toggleItemGroup",
     { groupId, id },
   );
 
-  getMessageApi().success(
-    i18n.t(
-      member
-        ? "commands:messages.itemAddedToGroup"
-        : "commands:messages.itemRemovedFromGroup",
-    ),
-  );
+  if (!options?.quiet) {
+    getMessageApi().success(
+      i18n.t(
+        member
+          ? "commands:messages.itemAddedToGroup"
+          : "commands:messages.itemRemovedFromGroup",
+      ),
+    );
+  }
 
   return member;
 };
@@ -1059,6 +1070,7 @@ export const startDragClipboardItem = (id: string) => {
 export const toggleClipboardItemFavorite = async (
   id: string,
   favorite: boolean,
+  options?: QuietOption,
 ) => {
   const next = await call<boolean>(
     TAURI_COMMAND.TOGGLE_CLIPBOARD_ITEM_FAVORITE,
@@ -1068,13 +1080,15 @@ export const toggleClipboardItemFavorite = async (
     { id },
   );
 
-  getMessageApi().success(
-    i18n.t(
-      next
-        ? "commands:messages.favoriteAdded"
-        : "commands:messages.favoriteRemoved",
-    ),
-  );
+  if (!options?.quiet) {
+    getMessageApi().success(
+      i18n.t(
+        next
+          ? "commands:messages.favoriteAdded"
+          : "commands:messages.favoriteRemoved",
+      ),
+    );
+  }
 
   return next;
 };

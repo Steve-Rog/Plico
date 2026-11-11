@@ -25,6 +25,14 @@ use crate::core::{AppError, Result};
 
 pub mod tracker;
 
+/// Windows: remembers the card of the drag about to start, for its drag image.
+pub fn set_current_ghost(source: tracker::GhostSource) {
+    #[cfg(target_os = "windows")]
+    windows_dragimage::remember(source);
+    #[cfg(not(target_os = "windows"))]
+    let _ = source;
+}
+
 #[cfg(target_os = "macos")]
 pub mod macos;
 

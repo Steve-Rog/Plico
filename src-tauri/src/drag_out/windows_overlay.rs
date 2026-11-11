@@ -8,15 +8,11 @@
 //!
 //! It is owned by the tracker thread, which also pumps its (few) messages.
 
-use std::ffi::c_void;
-use std::ptr::null_mut;
-
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject,
-    AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS,
-    HBITMAP, HDC,
+    CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject, AC_SRC_ALPHA,
+    AC_SRC_OVER, BLENDFUNCTION, HBITMAP, HDC,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -30,8 +26,6 @@ use super::tracker::GhostSource;
 
 /// Distance of the card from the pointer, so it hangs below-right and the pointer stays visible.
 const POINTER_GAP: i32 = 14;
-/// Widest ghost made from an image, px.
-const MAX_IMAGE_WIDTH: u32 = 120;
 
 pub struct GhostOverlay {
     hwnd: HWND,
@@ -57,10 +51,7 @@ impl GhostOverlay {
         // SAFETY: plain Win32 / GDI calls; every handle is owned by the returned value (or released
         // on the failure paths).
         unsafe {
-            let (bitmap, size) = match source {
-                GhostSource::Text(text) => super::windows_dragimage::render_text_card(text)?,
-                GhostSource::Png(bytes) => render_image(bytes)?,
-            };
+            let (bitmap, size) = super::windows_dragimage::render_card(source)?;
 
             let screen = GetDC(None);
             let dc = CreateCompatibleDC(screen);
@@ -179,55 +170,4 @@ impl Drop for GhostOverlay {
             let _ = DeleteObject(self.bitmap);
         }
     }
-}
-
-/// Decodes a PNG into a top-down 32-bit premultiplied-alpha DIB, at most [`MAX_IMAGE_WIDTH`] wide.
-unsafe fn render_image(bytes: &[u8]) -> Option<(HBITMAP, SIZE)> {
-    let mut image = image::load_from_memory(bytes).ok()?;
-    if image.width() > MAX_IMAGE_WIDTH {
-        let height = (u64::from(image.height()) * u64::from(MAX_IMAGE_WIDTH)
-            / u64::from(image.width()))
-        .max(1) as u32;
-        image = image.thumbnail(MAX_IMAGE_WIDTH, height);
-    }
-    let rgba = image.to_rgba8();
-    let (width, height) = (rgba.width() as i32, rgba.height() as i32);
-
-    let info = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: width,
-            biHeight: -height,
-            biPlanes: 1,
-            biBitCount: 32,
-            biCompression: BI_RGB.0,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    let screen = GetDC(None);
-    let mut bits: *mut c_void = null_mut();
-    let bitmap = CreateDIBSection(screen, &info, DIB_RGB_COLORS, &mut bits, None, 0);
-    ReleaseDC(None, screen);
-    let bitmap = bitmap.ok()?;
-    if bits.is_null() {
-        let _ = DeleteObject(bitmap);
-        return None;
-    }
-
-    let pixels = std::slice::from_raw_parts_mut(bits as *mut u32, (width * height) as usize);
-    for (target, source) in pixels.iter_mut().zip(rgba.pixels()) {
-        let [r, g, b, a] = source.0;
-        let premultiply = |channel: u8| u32::from(channel) * u32::from(a) / 255;
-        *target =
-            (u32::from(a) << 24) | (premultiply(r) << 16) | (premultiply(g) << 8) | premultiply(b);
-    }
-
-    Some((
-        bitmap,
-        SIZE {
-            cx: width,
-            cy: height,
-        },
-    ))
 }

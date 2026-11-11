@@ -15,13 +15,17 @@ use tauri::{AppHandle, Emitter, WebviewWindow};
 
 use crate::core::Result;
 
-/// What the card looks like while it is dragged over the shelf (Windows draws it itself there).
+/// What the dragged card looks like next to the pointer (Windows draws it itself).
 #[derive(Debug, Clone)]
-pub enum GhostSource {
-    /// The start of a text card.
-    Text(String),
-    /// PNG bytes of an image / file icon.
-    Png(Vec<u8>),
+pub struct GhostSource {
+    /// Type name shown at the top, already translated.
+    pub title: String,
+    /// Color of the content type, `0xRRGGBB`.
+    pub tint: u32,
+    /// Start of the text, for text cards.
+    pub text: Option<String>,
+    /// PNG bytes of the thumbnail, for image and file cards.
+    pub png: Option<Vec<u8>>,
 }
 
 pub const DRAG_MOVED_EVENT: &str = "drag-out://moved";

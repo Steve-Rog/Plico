@@ -448,11 +448,14 @@ const List: FC = () => {
   const handleMoveToGroup = async (
     item: ClipboardItem,
     targetGroupId: string,
+    quiet = false,
   ) => {
     if (previewSession?.itemId === item.id) closePreview("moveToGroup");
 
     // Paste-style pinboards: the menu toggles membership; an item can be in several.
-    const member = await toggleClipboardItemGroup(item.id, targetGroupId);
+    const member = await toggleClipboardItemGroup(item.id, targetGroupId, {
+      quiet,
+    });
 
     if (!member && groupId === targetGroupId) {
       removeItem(item.id);
@@ -495,7 +498,9 @@ const List: FC = () => {
         return;
       }
 
-      const next = await toggleClipboardItemFavorite(item.id, true);
+      const next = await toggleClipboardItemFavorite(item.id, true, {
+        quiet: true,
+      });
       handleFavoriteToggled(item.id, next);
       message.success(t("shelf.dropFavorited"));
 
@@ -513,7 +518,7 @@ const List: FC = () => {
       return;
     }
 
-    await handleMoveToGroup(item, target.groupId);
+    await handleMoveToGroup(item, target.groupId, true);
     message.success(t("shelf.dropAddedToPinboard", { name }));
   };
 
