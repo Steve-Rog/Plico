@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-11 (evening, Windows PC).
+Last updated: 2026-11-11 (night, Mac).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -43,8 +43,9 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 
 ## Next
 
-1. **Mac session** (see "Resume here — Mac"): build the 20 Windows-day commits, check the macOS-side
-   changes, finish the macOS checks never done (images, files, Space preview, tray, Preferences).
+1. **Mac session** (see "Resume here — Mac"): built on 2026-11-11 night (one clippy fix), shelf
+   motion done (see "Shelf open / close motion"); the open macOS checks are listed there.
+   **Windows:** slide the shelf window (TODO in `window/windows.rs`).
 2. **Light theme** of the shelf (P1, M4). "Chiaro" can already be picked in Preferences.
 3. **IME / dead keys in type-to-search.** (P1, risk)
 4. **Shelf shortcuts in Preferences.** Read-only part done 2026-11-11 (cloud session, branch
@@ -83,6 +84,53 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+
+## Shelf open / close motion (2026-11-11, night, Mac, branch `claude/nice-tesla-xn339j`)
+
+- macOS build of the branch: clippy failed on `GhostSource` fields read only by the Windows drag
+  image (dead code on macOS); fixed with a `cfg_attr`. Then clippy, 233 Rust tests, signed build ok.
+- **Open:** the page rises in 260 ms on `cubic-bezier(0.32, 0.72, 0, 1)` with a fade, no overshoot
+  (the spring's ~3% overshoot cut the top edge; `src/utils/spring.ts` removed). It starts on the
+  first drawn frame: WKWebView draws its first frame 40–90 ms after the panel is ordered in, so
+  starting on the event lost up to 2/3 of the rise (measured with rAF samples in the log).
+- **Close:** `window://visibility` false is emitted at once, the page slides down in 180 ms
+  (ease-in) and stays in its hidden frame (`fill: forwards`), the NSPanel orders out 220 ms later
+  (`CLIPBOARD_PANEL_HIDE_DELAY`). The panel resigns key at once, so a paste's ⌘V (50 ms after the
+  hide) reaches the target app: checked, Enter pasted into TextEdit during the slide. A show in
+  the meantime bumps a generation counter and cancels the order-out; the page turns around from
+  the frame on screen. A second hide while sliding (resign-key, Esc) is ignored; the shortcut
+  reopens a sliding shelf. Non-bottom positions hide at once as before.
+- Show / hide bookkeeping lives in `window/slide.rs` (`SlideState`, 6 unit tests): one generation
+  counter plus the pending hide's generation, so "hiding" can never stick when a show and a hide
+  race on two threads; the delayed show checks its generation too. A paste resigns key again if
+  the shelf was already sliding (`hide_window_for_paste`); the page ignores the pointer while it
+  slides away. Review fixes after `cs-rust-reviewer` / `cs-react-reviewer`: also the vertical list
+  no longer reuses the hidden panel node after a position switch (separate React keys).
+- **Reopen:** the first frame is the hidden one (no flash of the last close frame, no jump).
+  Safety net: if the open event is lost, focus / pointer / key / `visibilitychange` reveal it.
+- Cards cascade: 240 ms, 18 ms per card for the first 8, 6 px; selection ring after 440 ms.
+- `prefers-reduced-motion`: a 120 ms fade, no movement. Search `clearOnHide` waits for the close.
+- Checked on macOS (dark + light theme): open, Esc, click outside, Enter paste into TextEdit,
+  reopen after close; frame timings logged during the test, then the logging removed. Not checked
+  by hand: two shortcut presses within 220 ms (automation cannot send the global shortcut while
+  the shelf holds focus), reduced motion.
+- **Windows: TODO, not done.** The acrylic belongs to the window (DWM), so sliding the page shows
+  a still blurred rectangle; the page no longer slides there (cards still cascade) and hide is
+  immediate as before. To do on the PC: move the window itself, `SetWindowPos(SWP_NOSIZE |
+  SWP_NOZORDER | SWP_NOACTIVATE)` one step per `DwmFlush`, from the monitor's bottom edge, 260 ms
+  open / 180 ms close before the hide (cancelled by a new show, same generation idea as macOS),
+  no slide when another monitor lies below. Not written on the Mac because Windows code cannot be
+  compiled here (`ring` needs the Windows SDK); TODO in `src-tauri/src/window/windows.rs`.
+- "Resume here — Mac" checks done in this session (release build, dark theme): #1 starts with the
+  old data; #3 arrows move the ring, it follows the card after ⌘T; #4 ⌘T pins with toast and badge,
+  ⌘T again unpins; #5 Shift+→ selects two cards with the "2 selezionati" pill, Esc drops it; #7
+  Preferences in Italian, no Info tab, Scorciatoie → "Nella barra in basso" lists 21 keys with macOS
+  symbols. Still open: #2 drag onto a pinboard, #4 light theme, #5 ⌘+click / Shift+click, #6
+  trackpad, #7 greyed options, #8 link previews, #9 Italian errors, #10 images / files / Space
+  preview / tray / onboarding.
+- Seen, not changed: the last visible card is cut flat by the panel's right edge. An edge fade
+  mask would make the list a backdrop root and switch off the cards' glass blur; Paste cuts cards
+  at the edge too.
 
 ## Resume here — Mac (handover 2026-11-11, from the Windows PC)
 
