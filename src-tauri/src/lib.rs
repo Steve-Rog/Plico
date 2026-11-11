@@ -194,6 +194,7 @@ pub fn run() {
         })
         .setup(move |app| {
             let handle = app.handle().clone();
+            i18n::init(&handle);
 
             // macOS：plugin 必须在 to_panel 前注册。
             #[cfg(target_os = "macos")]

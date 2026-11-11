@@ -1,6 +1,6 @@
 use crate::i18n::keys::CommandKey as Key;
 
-/// 返回简体中文 Tauri 命令错误根因文案。
+/// User-facing causes of Tauri command errors, in Simplified Chinese.
 pub fn label(key: Key) -> &'static str {
     match key {
         Key::DragSourceFilesMissing => "拖拽源文件已不存在",
@@ -14,5 +14,33 @@ pub fn label(key: Key) -> &'static str {
         Key::LegacyMigrationFailed => {
             "Plico 无法导入 EcoPaste 的数据。原有数据未被改动：请退出 EcoPaste 后重新打开 Plico 重试。"
         }
+        Key::BackupPasswordRequired => "请输入备份密码",
+        Key::BackupPasswordTooShort => "备份密码至少需要 8 个字符",
+        Key::BackupPlainWithPassword => "明文备份不使用密码",
+        Key::BackupPickSaveLocation => "请选择备份保存位置",
+        Key::BackupWrongExtension => "备份文件后缀必须是 .plicobak",
+        Key::BackupPickFile => "请选择 .plicobak 或 .ecopastebak 备份文件",
+        Key::BackupNotValid => "不是有效的 Plico 备份文件",
+        Key::BackupHeaderInvalid => "备份文件头无效",
+        Key::BackupEncryptionUnsupported => "暂不支持该备份加密格式",
+        Key::BackupWrongPassword => "备份密码不正确或文件已损坏",
+        Key::BackupMissingManifest => "备份文件缺少 manifest.json",
+        Key::BackupMissingDatabase => "备份文件缺少历史数据库",
+        Key::BackupMissingSettings => "备份文件缺少设置文件",
+        Key::BackupVersionUnsupported => "暂不支持该备份格式版本",
+        Key::PinboardNameEmpty => "分组名称不能为空",
+        Key::PinboardNameTooLong => "分组名称不能超过 32 个字符",
+        Key::PinboardMissing => "分组不存在",
+        Key::SvgPickFile => "请选择 SVG 文件",
+        Key::SvgReadFailed => "无法读取 SVG 文件",
+        Key::SvgNotUtf8 => "SVG 文件必须是 UTF-8 文本",
+        Key::SvgTooLarge => "SVG 图标不能超过 256 KB",
+        Key::SvgInvalid => "请选择有效的 SVG 图标",
+        Key::SvgUnsafe => "SVG 图标不能包含脚本或 foreignObject",
+        Key::LegacyImportNoType => "请至少选择一种导入类型",
+        Key::LegacyImportNoDatabase => "未找到可导入的 EcoPaste 数据库",
+        Key::StorageDirsNested => "新旧数据目录不能互相包含",
+        Key::StorageTargetForeign => "目标目录是其他环境（开发 / 生产）的 Plico 数据目录",
+        Key::StorageTargetNotEmpty => "目标目录不为空，且不是 Plico 数据目录",
     }
 }

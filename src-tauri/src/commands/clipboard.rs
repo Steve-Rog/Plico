@@ -1312,11 +1312,15 @@ fn sort_clipboard_apps(apps: &mut [ClipboardApp]) {
 fn normalize_group_name(name: &str) -> Result<String> {
     let normalized = name.trim();
     if normalized.is_empty() {
-        return Err(AppError::Clipboard("分组名称不能为空".to_owned()));
+        return Err(AppError::Clipboard(
+            crate::i18n::text(crate::i18n::commands::Key::PinboardNameEmpty).to_owned(),
+        ));
     }
 
     if normalized.chars().count() > MAX_GROUP_NAME_CHARS {
-        return Err(AppError::Clipboard("分组名称不能超过 32 个字符".to_owned()));
+        return Err(AppError::Clipboard(
+            crate::i18n::text(crate::i18n::commands::Key::PinboardNameTooLong).to_owned(),
+        ));
     }
 
     Ok(normalized.to_owned())
@@ -1330,7 +1334,9 @@ fn normalize_group_icon(icon: &str) -> Result<String> {
     }
 
     if normalized.len() > MAX_GROUP_ICON_BYTES {
-        return Err(AppError::Clipboard("SVG 图标不能超过 256 KB".to_owned()));
+        return Err(AppError::Clipboard(
+            crate::i18n::text(crate::i18n::commands::Key::SvgTooLarge).to_owned(),
+        ));
     }
 
     if normalized.starts_with("<svg") {
@@ -1362,13 +1368,15 @@ fn normalize_group_color(color: Option<&str>) -> Result<Option<String>> {
 fn normalize_group_svg(icon: &str) -> Result<()> {
     let normalized = icon.trim_start();
     if !normalized.starts_with("<svg") {
-        return Err(AppError::Clipboard("请选择有效的 SVG 图标".to_owned()));
+        return Err(AppError::Clipboard(
+            crate::i18n::text(crate::i18n::commands::Key::SvgInvalid).to_owned(),
+        ));
     }
 
     let lower = normalized.to_ascii_lowercase();
     if lower.contains("<script") || lower.contains("<foreignobject") {
         return Err(AppError::Clipboard(
-            "SVG 图标不能包含脚本或 foreignObject".to_owned(),
+            crate::i18n::text(crate::i18n::commands::Key::SvgUnsafe).to_owned(),
         ));
     }
 
@@ -1479,17 +1487,26 @@ pub async fn import_clipboard_group_svg(path: String) -> Result<String> {
         .unwrap_or_default()
         .to_ascii_lowercase();
     if extension != "svg" {
-        return Err(AppError::Clipboard("请选择 SVG 文件".to_owned()));
+        return Err(AppError::Clipboard(
+            crate::i18n::text(crate::i18n::commands::Key::SvgPickFile).to_owned(),
+        ));
     }
 
-    let bytes = std::fs::read(path)
-        .map_err(|err| AppError::Clipboard(format!("无法读取 SVG 文件：{err}")))?;
+    let bytes = std::fs::read(path).map_err(|err| {
+        AppError::Clipboard(format!(
+            "{}: {err}",
+            crate::i18n::text(crate::i18n::commands::Key::SvgReadFailed)
+        ))
+    })?;
     if bytes.len() > MAX_GROUP_ICON_BYTES {
-        return Err(AppError::Clipboard("SVG 文件不能超过 256 KB".to_owned()));
+        return Err(AppError::Clipboard(
+            crate::i18n::text(crate::i18n::commands::Key::SvgTooLarge).to_owned(),
+        ));
     }
 
-    let icon = String::from_utf8(bytes)
-        .map_err(|_| AppError::Clipboard("SVG 文件必须是 UTF-8 文本".to_owned()))?;
+    let icon = String::from_utf8(bytes).map_err(|_| {
+        AppError::Clipboard(crate::i18n::text(crate::i18n::commands::Key::SvgNotUtf8).to_owned())
+    })?;
     normalize_group_svg(&icon)?;
 
     Ok(icon)
@@ -1694,7 +1711,9 @@ pub async fn update_clipboard_item_group(
         .iter()
         .any(|group| group.id == group_id);
     if !exists {
-        return Err(AppError::Clipboard("分组不存在".to_owned()));
+        return Err(AppError::Clipboard(
+            crate::i18n::text(crate::i18n::commands::Key::PinboardMissing).to_owned(),
+        ));
     }
 
     crate::db::items::update_item_group(&pool, &id, Some(&group_id)).await

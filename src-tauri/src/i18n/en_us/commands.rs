@@ -1,6 +1,6 @@
 use crate::i18n::keys::CommandKey as Key;
 
-/// 返回美式英文 Tauri 命令错误根因文案。
+/// User-facing causes of Tauri command errors, in American English.
 pub fn label(key: Key) -> &'static str {
     match key {
         Key::DragSourceFilesMissing => "The dragged source files no longer exist",
@@ -14,5 +14,35 @@ pub fn label(key: Key) -> &'static str {
         Key::LegacyMigrationFailed => {
             "Plico could not import your EcoPaste data. The original data was not touched: quit EcoPaste and open Plico again to retry."
         }
+        Key::BackupPasswordRequired => "Enter the backup password",
+        Key::BackupPasswordTooShort => "The backup password needs at least 8 characters",
+        Key::BackupPlainWithPassword => "An unencrypted backup does not use a password",
+        Key::BackupPickSaveLocation => "Choose where to save the backup",
+        Key::BackupWrongExtension => "The backup file must end in .plicobak",
+        Key::BackupPickFile => "Choose a .plicobak or .ecopastebak backup file",
+        Key::BackupNotValid => "This is not a valid Plico backup file",
+        Key::BackupHeaderInvalid => "The backup file header is not valid",
+        Key::BackupEncryptionUnsupported => "This backup encryption is not supported",
+        Key::BackupWrongPassword => "Wrong password or damaged backup file",
+        Key::BackupMissingManifest => "The backup has no manifest.json",
+        Key::BackupMissingDatabase => "The backup has no history database",
+        Key::BackupMissingSettings => "The backup has no settings file",
+        Key::BackupVersionUnsupported => "This backup format version is not supported",
+        Key::PinboardNameEmpty => "The pinboard name cannot be empty",
+        Key::PinboardNameTooLong => "The pinboard name can have at most 32 characters",
+        Key::PinboardMissing => "This pinboard no longer exists",
+        Key::SvgPickFile => "Choose an SVG file",
+        Key::SvgReadFailed => "Cannot read the SVG file",
+        Key::SvgNotUtf8 => "The SVG file must be UTF-8 text",
+        Key::SvgTooLarge => "The SVG icon cannot be larger than 256 KB",
+        Key::SvgInvalid => "Choose a valid SVG icon",
+        Key::SvgUnsafe => "The SVG icon cannot contain scripts or foreignObject",
+        Key::LegacyImportNoType => "Choose at least one kind of data to import",
+        Key::LegacyImportNoDatabase => "No EcoPaste database was found to import",
+        Key::StorageDirsNested => "The new and the current data folder cannot be inside each other",
+        Key::StorageTargetForeign => {
+            "The chosen folder holds Plico data of another environment (development / production)"
+        }
+        Key::StorageTargetNotEmpty => "The chosen folder is not empty and is not a Plico data folder",
     }
 }

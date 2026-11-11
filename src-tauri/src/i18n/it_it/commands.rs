@@ -14,5 +14,39 @@ pub fn label(key: Key) -> &'static str {
         Key::LegacyMigrationFailed => {
             "Plico non è riuscito a importare i dati di EcoPaste. I dati originali non sono stati toccati: chiudi EcoPaste e riapri Plico per riprovare."
         }
+        Key::BackupPasswordRequired => "Inserisci la password del backup",
+        Key::BackupPasswordTooShort => "La password del backup deve avere almeno 8 caratteri",
+        Key::BackupPlainWithPassword => "Un backup non cifrato non usa password",
+        Key::BackupPickSaveLocation => "Scegli dove salvare il backup",
+        Key::BackupWrongExtension => "Il file di backup deve terminare con .plicobak",
+        Key::BackupPickFile => "Scegli un file di backup .plicobak o .ecopastebak",
+        Key::BackupNotValid => "Non è un file di backup di Plico valido",
+        Key::BackupHeaderInvalid => "L'intestazione del file di backup non è valida",
+        Key::BackupEncryptionUnsupported => "Questo tipo di cifratura del backup non è supportato",
+        Key::BackupWrongPassword => "Password errata o file di backup danneggiato",
+        Key::BackupMissingManifest => "Nel backup manca il file manifest.json",
+        Key::BackupMissingDatabase => "Nel backup manca il database della cronologia",
+        Key::BackupMissingSettings => "Nel backup manca il file delle impostazioni",
+        Key::BackupVersionUnsupported => "Questa versione del formato di backup non è supportata",
+        Key::PinboardNameEmpty => "Il nome della raccolta non può essere vuoto",
+        Key::PinboardNameTooLong => "Il nome della raccolta può avere al massimo 32 caratteri",
+        Key::PinboardMissing => "Questa raccolta non esiste più",
+        Key::SvgPickFile => "Scegli un file SVG",
+        Key::SvgReadFailed => "Impossibile leggere il file SVG",
+        Key::SvgNotUtf8 => "Il file SVG deve essere testo UTF-8",
+        Key::SvgTooLarge => "L'icona SVG non può superare 256 KB",
+        Key::SvgInvalid => "Scegli un'icona SVG valida",
+        Key::SvgUnsafe => "L'icona SVG non può contenere script o foreignObject",
+        Key::LegacyImportNoType => "Scegli almeno un tipo di dati da importare",
+        Key::LegacyImportNoDatabase => "Non è stato trovato nessun database di EcoPaste da importare",
+        Key::StorageDirsNested => {
+            "La nuova cartella dati e quella attuale non possono stare una dentro l'altra"
+        }
+        Key::StorageTargetForeign => {
+            "La cartella scelta contiene dati di Plico di un altro ambiente (sviluppo / produzione)"
+        }
+        Key::StorageTargetNotEmpty => {
+            "La cartella scelta non è vuota e non è una cartella dati di Plico"
+        }
     }
 }

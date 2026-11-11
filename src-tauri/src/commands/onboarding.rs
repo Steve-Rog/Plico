@@ -141,14 +141,17 @@ pub async fn import_legacy_data(
     types: Vec<LegacyImportSelection>,
 ) -> Result<OnboardingLegacyImportResult> {
     if types.is_empty() {
-        return Err(AppError::Clipboard("请至少选择一种导入类型".to_owned()));
+        return Err(AppError::Clipboard(
+            crate::i18n::text(crate::i18n::commands::Key::LegacyImportNoType).to_owned(),
+        ));
     }
 
     let detection = inspect_legacy_data().await?;
-    let db_path = detection
-        .importable_database
-        .clone()
-        .ok_or_else(|| AppError::Clipboard("未找到可导入的旧版数据库".to_owned()))?;
+    let db_path = detection.importable_database.clone().ok_or_else(|| {
+        AppError::Clipboard(
+            crate::i18n::text(crate::i18n::commands::Key::LegacyImportNoDatabase).to_owned(),
+        )
+    })?;
     let legacy_db_path = PathBuf::from(&db_path);
     let legacy_pool = open_legacy_pool(&legacy_db_path).await?;
     let db = app.state::<DatabaseState>();
