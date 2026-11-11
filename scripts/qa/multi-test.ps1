@@ -1,7 +1,7 @@
 # Multi-select check (keyboard): put three known texts on the clipboard (newest first), open the shelf,
 # extend the selection with Shift+Right twice, press Enter and compare what the paste target received.
 # Run with the PC idle: it simulates keys. Needs the release build running.
-# Pass the PID from Get-Process EcoPaste: Start-Process returns a launcher PID, not the real one.
+# Pass the PID from Get-Process Plico: Start-Process returns a launcher PID, not the real one.
 # Mouse clicks cannot be tested here: the app runs elevated and Windows (UIPI) drops injected clicks
 # coming from a non-elevated shell. Ctrl/Shift+click has to be checked by hand.
 param([int]$AppPid, [string]$ShotPng)
