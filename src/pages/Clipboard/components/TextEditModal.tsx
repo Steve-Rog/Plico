@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { updateClipboardItemText } from "@/commands";
 import type { ClipboardItem } from "@/types/clipboard";
+import { log } from "@/utils/log";
 
 export interface TextEditTarget {
   item: ClipboardItem;
@@ -57,6 +58,9 @@ const TextEditModal: FC<TextEditModalProps> = (props) => {
       if (updated) onSaved(updated);
 
       onClose();
+    } catch (error) {
+      // `updateClipboardItemText` already showed the error: keep the editor open with the text.
+      log.warn("save edited text failed", error);
     } finally {
       setSaving(false);
     }

@@ -15,8 +15,8 @@ use std::sync::Mutex;
 use windows::core::w;
 use windows::Win32::Foundation::{COLORREF, POINT, RECT, SIZE};
 use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject, DrawTextW, GetDC,
-    ReleaseDC, SelectObject, SetBkMode, SetTextColor, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+    CreateCompatibleDC, CreateDIBSection, CreateFontW, DeleteDC, DeleteObject, DrawTextW, GdiFlush,
+    GetDC, ReleaseDC, SelectObject, SetBkMode, SetTextColor, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
     CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DIB_RGB_COLORS, DT_END_ELLIPSIS, DT_NOPREFIX,
     DT_SINGLELINE, DT_WORDBREAK, HBITMAP, HDC, OUT_DEFAULT_PRECIS, TRANSPARENT,
 };
@@ -136,6 +136,8 @@ pub(super) unsafe fn render_card(source: &GhostSource) -> Option<(HBITMAP, SIZE)
     let previous = SelectObject(dc, bitmap);
     SetBkMode(dc, TRANSPARENT);
     draw_texts(dc, source);
+    // GDI may batch the text drawing; the pixels are read and rewritten directly below.
+    let _ = GdiFlush();
 
     if let Some(png) = &source.png {
         composite_thumbnail(pixels, png);

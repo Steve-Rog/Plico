@@ -167,7 +167,27 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
         return is_public_v4(v4);
     }
 
-    let first = ip.segments()[0];
+    let segments = ip.segments();
+    let embedded = |high: u16, low: u16| {
+        let [a, b] = high.to_be_bytes();
+        let [c, d] = low.to_be_bytes();
+        Ipv4Addr::new(a, b, c, d)
+    };
+
+    // Forms that carry an IPv4 address: judged by that address.
+    // ::a.b.c.d (IPv4-compatible, deprecated) and 64:ff9b::/96 (NAT64).
+    if segments[..6] == [0; 6] && !ip.is_unspecified() && !ip.is_loopback() {
+        return is_public_v4(embedded(segments[6], segments[7]));
+    }
+    if segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+        return is_public_v4(embedded(segments[6], segments[7]));
+    }
+    // 2002::/16 (6to4): the IPv4 address follows the prefix.
+    if segments[0] == 0x2002 {
+        return is_public_v4(embedded(segments[1], segments[2]));
+    }
+
+    let first = segments[0];
     !(ip.is_unspecified()
         || ip.is_loopback()
         || ip.is_multicast()
@@ -175,8 +195,12 @@ fn is_public_v6(ip: Ipv6Addr) -> bool {
         || (first & 0xfe00) == 0xfc00
         // fe80::/10 link-local
         || (first & 0xffc0) == 0xfe80
-        // 2001:db8::/32 documentation
-        || (first == 0x2001 && ip.segments()[1] == 0x0db8))
+        // fec0::/10 site-local (deprecated, still routed inside some networks)
+        || (first & 0xffc0) == 0xfec0
+        // 64:ff9b:1::/48 local-use NAT64
+        || (first == 0x64 && segments[1] == 0xff9b && segments[2] == 1)
+        // 2001::/32 Teredo (hides an IPv4 address) and 2001:db8::/32 documentation
+        || (first == 0x2001 && (segments[1] == 0 || segments[1] == 0x0db8)))
 }
 
 #[cfg(test)]
@@ -214,9 +238,24 @@ mod tests {
             "http://[fd00::1]/",
             "http://[fe80::1]/",
             "http://[::ffff:192.168.1.1]/",
+            "http://[::192.168.1.1]/",
+            "http://[64:ff9b::c0a8:101]/",
+            "http://[64:ff9b:1::1]/",
+            "http://[2002:c0a8:101::1]/",
+            "http://[2002:7f00:1::]/",
+            "http://[fec0::1]/",
+            "http://[2001:0:4136:e378::1]/",
         ] {
             assert!(!allowed(url), "should refuse {url}");
         }
+    }
+
+    #[test]
+    fn public_addresses_inside_ipv6_forms_are_allowed() {
+        // 93.184.215.14 through NAT64 and 6to4, and an ordinary global address.
+        assert!(allowed("http://[64:ff9b::5db8:d70e]/"));
+        assert!(allowed("http://[2002:5db8:d70e::1]/"));
+        assert!(allowed("http://[2606:4700:4700::1111]/"));
     }
 
     #[test]

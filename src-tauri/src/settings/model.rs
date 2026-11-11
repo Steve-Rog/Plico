@@ -383,14 +383,16 @@ impl Default for Content {
             paste_plain: false,
             paste_files_as_path: false,
             show_original_preview: true,
-            delete_confirm: true,
+            // Paste-like, for new installs (saved values are kept): delete at once, Ctrl+Z undoes it.
+            delete_confirm: false,
             delete_favorite_items: false,
             delete_favorite_confirm: true,
             delete_pinned_items: false,
             delete_pinned_confirm: true,
             delete_favorite_items_only_in_favorite_group: true,
             auto_favorite: false,
-            update_on_reuse: false,
+            // Paste-like, for new installs: a pasted item moves back to the front of the history.
+            update_on_reuse: true,
             sort: ClipboardItemSort::UpdatedAt,
             item_actions: vec![
                 ItemAction::Copy,

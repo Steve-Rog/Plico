@@ -6,7 +6,7 @@ import {
   WINDOW_OPEN_RANGE_OPTIONS,
 } from "@/constants/windowOpenSelection";
 import type { Settings } from "@/types/settings";
-import { isMac, isWin } from "@/utils/is";
+import { isDev, isMac, isWin } from "@/utils/is";
 import type { PreferenceSetting, PreferenceTab } from "../types/preferences";
 
 const CLICK_ACTION_OPTIONS = [
@@ -28,6 +28,14 @@ const CLIPBOARD_SORT_OPTIONS = [
   { value: "updatedAtDesc" },
   { value: "useCountDesc" },
 ];
+/**
+ * The bottom bar (Paste-style shelf) draws its own square cards: line count, image height, the
+ * original-on-hover title swap and the hover action buttons only apply to the vertical list.
+ */
+const isShelfLayout = (settings: Settings) => {
+  return settings.clipboard.window.position === "bottom";
+};
+
 const PREFERENCE_TABS: PreferenceTab[] = [
   {
     icon: "i-lucide:clipboard-plus",
@@ -372,6 +380,7 @@ const PREFERENCE_TABS: PreferenceTab[] = [
               orderPath: ["clipboard", "content", "itemActionOrder"],
               type: "sortableCheckboxTree",
             },
+            disabledWhen: isShelfLayout,
             id: "actions.visible",
             keywords: ["action", "hover", "buttons"],
             path: ["clipboard", "content", "itemActions"],
@@ -583,6 +592,7 @@ const PREFERENCE_TABS: PreferenceTab[] = [
           },
           {
             control: { max: 5, min: 1, suffixKey: "lines", type: "number" },
+            disabledWhen: isShelfLayout,
             id: "appearance.textMaxLines",
             keywords: ["density", "text", "line", "compact"],
             path: ["clipboard", "display", "textMaxLines"],
@@ -592,6 +602,7 @@ const PREFERENCE_TABS: PreferenceTab[] = [
           },
           {
             control: { max: 100, min: 20, suffixKey: "px", type: "number" },
+            disabledWhen: isShelfLayout,
             id: "appearance.imageMaxHeight",
             keywords: ["density", "image", "height", "thumbnail"],
             path: ["clipboard", "display", "imageMaxHeight"],
@@ -610,6 +621,7 @@ const PREFERENCE_TABS: PreferenceTab[] = [
           },
           {
             control: { type: "switch" },
+            disabledWhen: isShelfLayout,
             id: "appearance.showOriginalPreview",
             keywords: ["note", "hover", "original", "preview"],
             path: ["clipboard", "content", "showOriginalPreview"],
@@ -915,11 +927,6 @@ const PREFERENCE_TABS: PreferenceTab[] = [
             id: "about.github",
             keywords: ["github", "source", "repository"],
           },
-          {
-            control: { type: "sponsorQr" },
-            id: "about.sponsor",
-            keywords: ["sponsor", "donate", "support"],
-          },
         ],
       },
     ],
@@ -927,12 +934,18 @@ const PREFERENCE_TABS: PreferenceTab[] = [
 ];
 
 /**
- * Hidden in this fork: there is no ClipboardSuper update channel yet (the inherited
- * updater points to an expired upstream domain), and the sponsor QR belongs to upstream.
+ * Hidden for now: Plico has no update channel yet (the inherited updater points to an expired
+ * upstream domain) and its repository is private, so the GitHub link would show a 404. The window
+ * lifecycle table is a developer tool, shown in dev builds only.
  */
 const HIDDEN_SECTIONS = new Set(["updates"]);
-const HIDDEN_SETTINGS = new Set(["about.checkUpdates", "about.sponsor"]);
+const HIDDEN_SETTINGS = new Set([
+  "about.checkUpdates",
+  "about.github",
+  ...(isDev ? [] : ["diagnostics.windowLifecycle"]),
+]);
 
+/** Sections and tabs left with no setting are dropped too (the About tab, for now). */
 export const preferenceTabs: PreferenceTab[] = PREFERENCE_TABS.map((tab) => {
   const sections = tab.sections
     .filter((section) => {
@@ -944,9 +957,14 @@ export const preferenceTabs: PreferenceTab[] = PREFERENCE_TABS.map((tab) => {
       });
 
       return { ...section, settings };
+    })
+    .filter((section) => {
+      return section.settings.length > 0;
     });
 
   return { ...tab, sections };
+}).filter((tab) => {
+  return tab.sections.length > 0;
 });
 
 /**

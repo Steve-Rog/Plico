@@ -1,9 +1,6 @@
 {
   "about": {
-    "checkUpdates": "Controlla aggiornamenti",
-    "sponsor": "Sostieni",
-    "sponsorHint": "Se Plico ti è utile, puoi sostenere il progetto.",
-    "sponsorQrAlt": "Codice QR per sostenere il progetto"
+    "checkUpdates": "Controlla aggiornamenti"
   },
   "backup": {
     "export": {
@@ -149,10 +146,6 @@
         "github": {
           "controlLabel": "Apri",
           "title": "GitHub"
-        },
-        "sponsor": {
-          "description": "Se Plico ti è utile, puoi sostenere il progetto.",
-          "title": "Sostieni"
         }
       },
       "actions": {
@@ -182,7 +175,7 @@
         },
         "visible": {
           "controlLabel": "Gestisci",
-          "description": "Scegli quali pulsanti di azione compaiono passando il mouse su un elemento.",
+          "description": "Scegli quali pulsanti di azione compaiono passando il mouse su un elemento. Solo con la finestra a elenco (non con la barra in basso).",
           "title": "Azioni rapide visibili"
         }
       },
@@ -192,7 +185,7 @@
           "title": "File mostrati al massimo"
         },
         "imageMaxHeight": {
-          "description": "Altezza massima delle miniature nell'elenco verticale.",
+          "description": "Altezza massima delle miniature nell'elenco verticale. Solo con la finestra a elenco (non con la barra in basso).",
           "title": "Altezza massima immagini"
         },
         "language": {
@@ -205,11 +198,11 @@
           "title": "Lingua"
         },
         "showOriginalPreview": {
-          "description": "Gli elementi con un titolo mostrano il titolo; passando il mouse sulla card compare il contenuto originale.",
+          "description": "Gli elementi con un titolo mostrano il titolo; passando il mouse sulla card compare il contenuto originale. Solo con la finestra a elenco (non con la barra in basso).",
           "title": "Mostra l'originale al passaggio del mouse"
         },
         "textMaxLines": {
-          "description": "Numero massimo di righe mostrate nelle card di testo dell'elenco verticale.",
+          "description": "Numero massimo di righe mostrate nelle card di testo dell'elenco verticale. Solo con la finestra a elenco (non con la barra in basso).",
           "title": "Righe di testo al massimo"
         },
         "theme": {

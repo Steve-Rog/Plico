@@ -12,7 +12,7 @@ use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject, AC_SRC_ALPHA,
-    AC_SRC_OVER, BLENDFUNCTION, HBITMAP, HDC,
+    AC_SRC_OVER, BLENDFUNCTION, HBITMAP, HDC, HGDIOBJ,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -31,6 +31,8 @@ pub struct GhostOverlay {
     hwnd: HWND,
     dc: HDC,
     bitmap: HBITMAP,
+    /// What `dc` held before `bitmap`; selected back so the bitmap is free before it is deleted.
+    previous: HGDIOBJ,
     size: SIZE,
     shown: bool,
 }
@@ -51,6 +53,8 @@ impl GhostOverlay {
         // SAFETY: plain Win32 / GDI calls; every handle is owned by the returned value (or released
         // on the failure paths).
         unsafe {
+            // Before any GDI allocation, so this early return leaks nothing.
+            let instance = GetModuleHandleW(None).ok()?;
             let (bitmap, size) = super::windows_dragimage::render_card(source)?;
 
             let screen = GetDC(None);
@@ -60,9 +64,8 @@ impl GhostOverlay {
                 let _ = DeleteObject(bitmap);
                 return None;
             }
-            SelectObject(dc, bitmap);
+            let previous = SelectObject(dc, bitmap);
 
-            let instance = GetModuleHandleW(None).ok()?;
             let class_name = w!("PlicoDragGhost");
             let class = WNDCLASSW {
                 lpfnWndProc: Some(window_proc),
@@ -92,6 +95,7 @@ impl GhostOverlay {
                 None,
             );
             if hwnd.0 == 0 {
+                SelectObject(dc, previous);
                 let _ = DeleteDC(dc);
                 let _ = DeleteObject(bitmap);
                 return None;
@@ -101,6 +105,7 @@ impl GhostOverlay {
                 hwnd,
                 dc,
                 bitmap,
+                previous,
                 size,
                 shown: false,
             })
@@ -166,6 +171,7 @@ impl Drop for GhostOverlay {
         // SAFETY: releases exactly what `new` created.
         unsafe {
             let _ = DestroyWindow(self.hwnd);
+            SelectObject(self.dc, self.previous);
             let _ = DeleteDC(self.dc);
             let _ = DeleteObject(self.bitmap);
         }

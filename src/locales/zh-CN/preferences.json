@@ -1,9 +1,6 @@
 {
   "about": {
-    "checkUpdates": "检查更新",
-    "sponsor": "赞赏支持",
-    "sponsorHint": "如果 Plico 帮到了你，可以给项目一点支持。",
-    "sponsorQrAlt": "赞赏二维码"
+    "checkUpdates": "检查更新"
   },
   "backup": {
     "export": {
@@ -149,10 +146,6 @@
         "github": {
           "controlLabel": "打开",
           "title": "GitHub"
-        },
-        "sponsor": {
-          "description": "如果 Plico 帮到了你，可以给项目一点支持。",
-          "title": "赞赏支持"
         }
       },
       "actions": {
@@ -182,7 +175,7 @@
         },
         "visible": {
           "controlLabel": "管理",
-          "description": "选择鼠标悬停在记录上时显示的操作按钮。",
+          "description": "选择鼠标悬停在记录上时显示的操作按钮。 仅适用于列表窗口（底部栏不适用）。",
           "title": "显示的快捷动作"
         }
       },
@@ -192,7 +185,7 @@
           "title": "文件最多显示数量"
         },
         "imageMaxHeight": {
-          "description": "限制图片记录在列表卡片中的缩略图高度。",
+          "description": "限制图片记录在列表卡片中的缩略图高度。 仅适用于列表窗口（底部栏不适用）。",
           "title": "图片最大显示高度"
         },
         "language": {
@@ -205,11 +198,11 @@
           "title": "语言"
         },
         "showOriginalPreview": {
-          "description": "有备注的记录默认显示备注，鼠标移入卡片时临时显示原始内容。",
+          "description": "有备注的记录默认显示备注，鼠标移入卡片时临时显示原始内容。 仅适用于列表窗口（底部栏不适用）。",
           "title": "悬停显示原始内容"
         },
         "textMaxLines": {
-          "description": "限制文本记录在列表卡片中最多显示的行数。",
+          "description": "限制文本记录在列表卡片中最多显示的行数。 仅适用于列表窗口（底部栏不适用）。",
           "title": "文本内容最大显示行数"
         },
         "theme": {

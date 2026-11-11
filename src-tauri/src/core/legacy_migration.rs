@@ -111,8 +111,7 @@ pub(crate) async fn migrate_env_dir(
         return Err(err);
     }
 
-    fs::rename(&staging, &new_env)
-        .with_context(|| format!("failed to move {staging:?} to {new_env:?}"))?;
+    rename_with_retry(&staging, &new_env)?;
     log::info!("legacy migration: copied {old_env:?} to {new_env:?}");
 
     Ok(MigrationOutcome::Migrated)
@@ -202,8 +201,7 @@ async fn copy_custom_data_dir(old_custom: &Path, env: &str) -> Result<PathBuf> {
         return Err(err);
     }
 
-    fs::rename(&staging, &new_custom)
-        .with_context(|| format!("failed to move {staging:?} to {new_custom:?}"))?;
+    rename_with_retry(&staging, &new_custom)?;
     log::info!("legacy migration: copied custom data dir {old_custom:?} to {new_custom:?}");
 
     Ok(new_custom)
@@ -287,6 +285,32 @@ fn copy_dir(source: &Path, target: &Path, skip: &dyn Fn(&Path) -> bool) -> Resul
     }
 
     Ok(())
+}
+
+/// Moves the finished staging folder into place. On Windows an antivirus or the search indexer can
+/// still hold the files just copied, so a refused rename is tried again for about a second.
+fn rename_with_retry(from: &Path, to: &Path) -> Result<()> {
+    const ATTEMPTS: u32 = 5;
+    const PAUSE: std::time::Duration = std::time::Duration::from_millis(200);
+
+    let mut attempt = 1;
+    loop {
+        match fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(err)
+                if attempt < ATTEMPTS && err.kind() == std::io::ErrorKind::PermissionDenied =>
+            {
+                log::warn!("legacy migration: move to {to:?} refused (attempt {attempt}): {err}");
+                attempt += 1;
+                std::thread::sleep(PAUSE);
+            }
+            Err(err) => {
+                return Err(anyhow::Error::new(err)
+                    .context(format!("failed to move {from:?} to {to:?}"))
+                    .into());
+            }
+        }
+    }
 }
 
 fn remove_staging(staging: &Path) -> Result<()> {

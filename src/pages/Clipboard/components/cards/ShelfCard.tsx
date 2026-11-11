@@ -46,8 +46,11 @@ interface ShelfCardProps {
   availableActions?: ClipboardAction[];
   /** Pinboards the item belongs to, shown as colored dots in the header. */
   pinboards?: Array<{ color: string | null; id: string; name: string }>;
-  /** Position in the list; the first cards enter one after another when the shelf opens. */
-  index?: number;
+  /**
+   * Position among the visible cards (0 = first on screen): when the shelf opens they enter one
+   * after another, also when it reopens scrolled.
+   */
+  enterOrder?: number;
   rootRef?: Ref<HTMLDivElement>;
 }
 
@@ -70,7 +73,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     onDoubleClick,
     availableActions,
     pinboards = [],
-    index = 0,
+    enterOrder = 0,
     rootRef,
   } = props;
   const { t, i18n } = useTranslation("clipboard");
@@ -80,7 +83,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   const typeLabel = item.note?.trim() || t(`types.${typeKey}`);
   // The card is tinted glass in the color of its type (see `.shelf-card` in global.scss).
   const cardStyle = {
-    "--card-index": Math.min(index, MAX_ENTER_STAGGER),
+    "--card-index": Math.min(Math.max(0, enterOrder), MAX_ENTER_STAGGER),
     "--card-tint": TYPE_HEADER_COLORS[typeKey] ?? TYPE_HEADER_COLORS.text,
   } as CSSProperties;
 

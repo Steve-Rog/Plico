@@ -1045,14 +1045,15 @@ const List: FC = () => {
     };
   }, [isShelf, selectedId, firstVisibleIndex, total, loadedInitial]);
 
-  // Scrolling moves the cards under the ring: follow them frame by frame, without sliding.
+  // Scrolling, a resize, or cards moving in the list (pin / unpin, new items) shift the cards under
+  // the ring: follow them, at most once a frame and without sliding.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list root only exists once loaded
   useEffect(() => {
     const root = rootRef.current;
     if (!isShelf || !root) return;
 
     let frame = 0;
-    const handleScroll = () => {
+    const scheduleRingUpdate = () => {
       if (frame !== 0) return;
 
       frame = requestAnimationFrame(() => {
@@ -1061,11 +1062,17 @@ const List: FC = () => {
       });
     };
 
-    root.addEventListener("scroll", handleScroll, true);
+    root.addEventListener("scroll", scheduleRingUpdate, true);
+    const resizeObserver = new ResizeObserver(scheduleRingUpdate);
+    resizeObserver.observe(root);
+    const mutationObserver = new MutationObserver(scheduleRingUpdate);
+    mutationObserver.observe(root, { childList: true, subtree: true });
 
     return () => {
       cancelAnimationFrame(frame);
-      root.removeEventListener("scroll", handleScroll, true);
+      root.removeEventListener("scroll", scheduleRingUpdate, true);
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
     };
   }, [isShelf, loadedInitial, total]);
 
@@ -1355,8 +1362,8 @@ const List: FC = () => {
         <div className={cn("h-full w-75 py-3 pr-4", { "pl-5": index === 0 })}>
           <ShelfCard
             availableActions={availableActions}
+            enterOrder={index - firstVisibleIndex}
             hintKey={hintKey}
-            index={index}
             isMultiSelected={multiIds.includes(item.id)}
             isSelected={isItemSelected}
             item={item}

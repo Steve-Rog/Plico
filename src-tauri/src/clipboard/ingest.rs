@@ -171,6 +171,8 @@ pub(crate) struct EditedText {
     pub search_text: Option<String>,
     pub summary: Option<String>,
     pub size: Option<i64>,
+    /// The edited text contains a key or token, like a captured secret (masked, never previewed).
+    pub contains_secret: bool,
 }
 
 /// Derives the stored fields for `text` typed in the editor.
@@ -182,6 +184,7 @@ pub(crate) fn edited_text_fields(text: &str) -> EditedText {
         search_text: draft.search_text,
         summary: draft.summary,
         size: draft.size,
+        contains_secret: contains_secret(text),
     }
 }
 

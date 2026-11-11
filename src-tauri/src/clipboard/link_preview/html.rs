@@ -27,6 +27,9 @@ pub fn extract(html: &str, page_url: &Url) -> PageMetadata {
     let mut title = None;
     let mut icon = None;
     let mut apple_icon = None;
+    // Only the first `<title>` is read: a page full of unclosed ones would otherwise be scanned to
+    // the end once per tag.
+    let mut title_seen = false;
 
     let mut rest = html;
     while let Some(start) = rest.find('<') {
@@ -38,8 +41,14 @@ pub fn extract(html: &str, page_url: &Url) -> PageMetadata {
 
         match name.as_str() {
             "/head" | "body" => break,
-            "title" if title.is_none() => {
-                if let Some(close) = after.to_ascii_lowercase().find("</title") {
+            "title" if !title_seen => {
+                title_seen = true;
+                // ASCII match, so `close` is a char boundary; no lowercased copy of the page.
+                let close = after
+                    .as_bytes()
+                    .windows(b"</title".len())
+                    .position(|window| window.eq_ignore_ascii_case(b"</title"));
+                if let Some(close) = close {
                     title = clean_text(&after[..close]);
                 }
             }

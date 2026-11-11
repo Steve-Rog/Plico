@@ -32,11 +32,6 @@ html body {
   }
 }
 
-.shelf-panel-flush {
-  border: 0 !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
-}
-
 .shelf-panel {
   // Liquid glass: light enough that the window's native blur (desktop behind) shows through.
   background: rgba(246, 243, 239, 0.5);
@@ -51,6 +46,17 @@ html body {
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.18),
       0 12px 40px rgba(0, 0, 0, 0.3);
+  }
+
+  // Windows: the window is the rounded container, so the panel draws no frame or drop shadow of
+  // its own, only the light top edge (one per theme).
+  &.shelf-panel-flush {
+    border: 0;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+
+  html.dark &.shelf-panel-flush {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
   }
 }
 
@@ -129,20 +135,31 @@ html body {
   }
 }
 
-// Selected pill in the shelf top bar: coral-tinted glass with a soft glow instead of a solid fill.
+// Selected pill in the shelf top bar: glass tinted with the theme accent (coral) and a soft glow
+// instead of a solid fill. The accent comes from antd, so it follows the theme.
 .shelf-pill-active {
-  background: linear-gradient(180deg, rgba(173, 61, 38, 0.22), rgba(173, 61, 38, 0.12));
-  border: 1px solid rgba(173, 61, 38, 0.45);
+  --pill-accent: var(--ant-color-primary);
+
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--pill-accent) 22%, transparent),
+    color-mix(in srgb, var(--pill-accent) 12%, transparent)
+  );
+  border: 1px solid color-mix(in srgb, var(--pill-accent) 45%, transparent);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    0 4px 12px rgba(173, 61, 38, 0.2);
+    0 4px 12px color-mix(in srgb, var(--pill-accent) 20%, transparent);
 
   html.dark & {
-    background: linear-gradient(180deg, rgba(255, 170, 130, 0.5), rgba(255, 149, 99, 0.3));
-    border-color: rgba(255, 200, 170, 0.7);
+    background: linear-gradient(
+      180deg,
+      color-mix(in srgb, color-mix(in srgb, var(--pill-accent) 80%, white) 50%, transparent),
+      color-mix(in srgb, var(--pill-accent) 30%, transparent)
+    );
+    border-color: color-mix(in srgb, color-mix(in srgb, var(--pill-accent) 55%, white) 70%, transparent);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.45),
-      0 4px 12px rgba(255, 149, 99, 0.35);
+      0 4px 12px color-mix(in srgb, var(--pill-accent) 35%, transparent);
   }
 }
 

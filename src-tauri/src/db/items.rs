@@ -256,6 +256,7 @@ pub async fn image_file_names(pool: &SqlitePool) -> Result<std::collections::Has
 
 /// Replaces the text of a text item after the user edited it. `updated_at` and all metadata
 /// (favorite, pinned, pinboards, note, source app) stay as they are; FTS follows via trigger.
+/// A secret typed in marks the item sensitive; a sensitive item stays sensitive.
 /// Fails when no text item has this id.
 pub async fn update_item_text(
     pool: &SqlitePool,
@@ -264,7 +265,7 @@ pub async fn update_item_text(
 ) -> Result<()> {
     let result = sqlx::query(
         "UPDATE clipboard_items SET content = ?, content_hash = ?, sub_kind = ?, search_text = ?, \
-         summary = ?, size = ? WHERE id = ? AND kind = ?",
+         summary = ?, size = ?, is_sensitive = (is_sensitive OR ?) WHERE id = ? AND kind = ?",
     )
     .bind(&text.content)
     .bind(content_hash(ClipboardKind::Text, &text.content))
@@ -272,6 +273,7 @@ pub async fn update_item_text(
     .bind(&text.search_text)
     .bind(&text.summary)
     .bind(text.size)
+    .bind(text.contains_secret)
     .bind(id)
     .bind(ClipboardKind::Text)
     .execute(pool)
@@ -1051,6 +1053,35 @@ mod tests {
         update_item_text(&pool, "link", &as_link).await.unwrap();
         let saved = find_item_by_id(&pool, "link").await.unwrap().unwrap();
         assert_eq!(saved.sub_kind, Some(ClipboardSubKind::Url));
+    }
+
+    #[tokio::test]
+    async fn a_secret_typed_in_marks_the_item_sensitive_for_good() {
+        let pool = memory_pool().await;
+        insert_item(&pool, &sample_item("note")).await.unwrap();
+
+        let token = format!("deploy with ghp_{}", "A1b2".repeat(9));
+        let fields = crate::clipboard::ingest::edited_text_fields(&token);
+        assert!(fields.contains_secret);
+        update_item_text(&pool, "note", &fields).await.unwrap();
+        assert!(
+            find_item_by_id(&pool, "note")
+                .await
+                .unwrap()
+                .unwrap()
+                .is_sensitive
+        );
+
+        let plain = crate::clipboard::ingest::edited_text_fields("nothing secret here");
+        update_item_text(&pool, "note", &plain).await.unwrap();
+        assert!(
+            find_item_by_id(&pool, "note")
+                .await
+                .unwrap()
+                .unwrap()
+                .is_sensitive,
+            "a sensitive item is never downgraded by an edit"
+        );
     }
 
     #[tokio::test]
