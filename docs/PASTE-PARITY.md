@@ -2,7 +2,8 @@
 
 Goal: on Windows 11, the closest possible equivalent of Paste for macOS, in looks and behavior.
 Sources: Paste features as publicly documented; OpenPaste (`openwarelabs/open-paste` @ `164115e`) and
-EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-11-11 (Mac session: rebrand, chips, edit text, drag to pinboard, link previews, design).
+EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-11-11 evening (Windows PC: review fixes, pinned cards, selection ring, cleanup;
+not built on the Mac yet, see ROADMAP "Resume here — Mac").
 
 Legend: ✅ done in the shelf · 🟡 exists (backend or old vertical UI) but not yet in the shelf / partial · ❌ missing.
 Priority: **P0** first iteration · **P1** next · **P2** later.
@@ -13,12 +14,12 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 |---|---|---|---|
 | Bottom shelf on the cursor monitor, never steals focus | ✅ | this fork: `WindowPosition::Bottom` + non-activating window | — |
 | Horizontal cards, header tinted with the app color, type + relative time | ✅ | `ShelfCard.tsx`, `useAppColor.ts` | — |
-| Large previews: text, image, color swatch, link, files | ✅ | `ShelfCard.tsx` (link = domain + URL, no web preview yet) | — |
+| Large previews: text, image, color swatch, link, files | ✅ | `ShelfCard.tsx` (links with image + title when the link preview is fetched) | — |
 | Translucent panel (acrylic) + rounded corners + slide-up entrance | ✅ | `apply_shelf_backdrop`, `.shelf-panel`; verify acrylic stays blurred while the window is inactive | P1 |
 | Pinboards as named tabs with color dots in the top bar | ✅ | `Group.tsx` shelf tabs + `clipboard_groups.color` (migration 0002); empty starter pinboard "Appunti utili" created once | — |
-| Light / dark theme | ✅ | Plico identity: coral / deep-coral accent on ink / paper, tinted glass cards per type, glass pills; both themes checked on macOS 2026-11-11; Windows acrylic pending | — |
+| Light / dark theme | ✅ | Plico identity: coral / deep-coral accent on ink / paper, tinted glass cards per type, glass pills; checked on macOS and on the Windows acrylic 2026-11-11; the shelf light theme is still to finish (ROADMAP Next) | — |
 | Card hover actions hidden, context menu on right click | ✅ | native menu from EcoPaste | — |
-| Number badges 1–9 while holding Ctrl | ✅ | large badge over the app icon (`ShelfCard.tsx`) — not yet checked in the running app | — |
+| Number badges 1–9 while holding Ctrl | ✅ | large badge over the app icon (`ShelfCard.tsx`); checked on Windows 2026-11-11 | — |
 
 ## Keyboard and paste
 
@@ -29,24 +30,25 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Ctrl+1…9 quick paste | ✅ | EcoPaste | — |
 | Paste as plain text (Shift+Enter) | ✅ | hook forwards Shift with Enter; Ctrl+Enter still works | — |
 | Space = full preview (Quick Look) | ✅ | hold Space; panel placed above the shelf, centered on the card (`window/preview.rs`) | — |
-| Multi-select (Shift/Ctrl) and paste several items together | 🟡 | Shift+Arrow (checked with `scripts/qa/multi-test.ps1`), Ctrl+click toggle, Shift+click range; Enter pastes all (text joined by newlines, other kinds one after another), Esc cancels. Mouse part not checked in the running app (elevated app drops injected clicks) | P1 |
+| Multi-select (Shift/Ctrl) and paste several items together | ✅ | Shift+Arrow, Ctrl+click toggle, Shift+click range; Enter pastes all (text joined by newlines, other kinds one after another), Esc cancels; a plain click / plain arrow / filter change drops the selection, as in Paste. Checked by the user on Windows 2026-11-11; macOS pending | — |
 | Paste Stack (collect, then paste in sequence) | ❌ | new | P2 |
 | Dead keys / IME in type-to-search | ❌ | forward composition or switch to focusable input | P1 |
 | Global shortcut configurable, Win+V takeover | ✅ | EcoPaste | — |
-| Paste-feel defaults: ⌥V / Alt+V to open, copy sound on | 🟡 | both exist as settings (shortcut configurable, `clipboard.feedback.copySound` off by default); change the defaults for new installs, own sound asset, check ⌥V "√" and Windows Alt+V menu conflicts | P1 |
+| Paste-feel defaults for new installs | ✅ | ⌥⇧V / Alt+Shift+V to open (⌥V types "√" on macOS, Alt+V opens menus on Windows), own copy sound on, delete without confirmation (Ctrl+Z undoes), a pasted item moves to the front (`updateOnReuse`); saved settings keep their values | — |
 
 ## Items and pinboards
 
 | Paste feature | Status | Notes | Prio |
 |---|---|---|---|
 | Create / rename / recolor / reorder / delete pinboards | ✅ | group modal has a Paste-style color picker | — |
-| Add item to pinboard (menu, drag & drop) | ✅ | menu ✅; drag a card onto a pinboard tab or Preferiti, with an outline on the tab while dragging (`drag_out::tracker` polls the cursor during the native drag). Checked on macOS; Windows pending (not compiled on the Mac) | — |
+| Add item to pinboard (menu, drag & drop) | ✅ | menu ✅; drag a card onto a pinboard tab or Preferiti, with an outline on the tab while dragging (`drag_out::tracker` polls the cursor during the native drag). Checked on macOS, and on Windows with synthetic drags 2026-11-11 (live highlight, card-like ghost, one notification); the macOS drag-state fix after the review is not built on the Mac yet | — |
 | Item in several pinboards | ✅ | `clipboard_item_groups` N:N (migration 0003), checkable "Raccolte" menu, colored dots on cards — not yet checked in the running app | — |
 | Rename item (custom title) | ✅ | EcoPaste note shown as card title, labelled "Rinomina" | — |
 | Edit text item | ✅ | "Modifica testo" in the menu, ⌘E / Ctrl+E (also from the Space preview); full text loaded from Rust, type re-detected, place and metadata kept; rich text saved as plain with a warning; masked sensitive items refused. Checked on macOS; Windows pending | — |
-| Undo delete | ✅ | Ctrl+Z within 10 s (`clipboard/trash.rs`), image file kept until expiry — not yet checked in the running app | — |
+| Undo delete | ✅ | Ctrl+Z within 10 s (`clipboard/trash.rs`), image file kept until expiry; checked on Windows 2026-11-11 (DB count 1→0→1) | — |
+| Pin an item to the top | ✅ | pinned items come first; glowing accent edge + round pin badge on the app icon (Ctrl+T / ⌘T). Checked on Windows 2026-11-11 | — |
 | Drag item out into another app | ✅ | EcoPaste `drag_out` | — |
-| Rich link preview (title, image) | ✅ | image, title, favicon, site name; fetched in Rust with a public-address policy (also after DNS and redirects), size/time limits, no cookies; never for sensitive items or local addresses; setting "Anteprima dei link" (on). Checked on macOS; Windows pending | — |
+| Rich link preview (title, image) | ✅ | image, title, favicon, site name; fetched in Rust with a public-address policy (also after DNS and redirects), size/time limits, no cookies; never for sensitive items, local addresses or links that look like a secret / one-time link (token, code, signature parameters, reset / verify / unsubscribe paths); setting "Anteprima dei link" (on). Checked on macOS; Windows pending | — |
 | Text recognition (OCR) in images, searchable | ❌ | Windows.Media.Ocr, local | P2 |
 
 ## Search
@@ -76,7 +78,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Item | Status | Notes | Prio |
 |---|---|---|---|
 | Italian localization | ✅ | it-IT frontend + Rust (tray, menus, errors); default language, system locale `it*` detected | — |
-| macOS build verified | 🟡 | 2026-11-10 on macOS 27.0.1 arm64: release `.app` builds (needs `src-tauri/.cargo/config.toml`, see ROADMAP), gates green; checked capture (text, URL, source app), ⌥C shelf at the bottom without taking focus, type-to-search, Enter and click + Enter paste into TextEdit (needs the accessibility permission, re-granted after each ad-hoc rebuild). Not checked: images/files, Space preview, multi-select, drag out, tray, Preferences; signed build | P1 |
+| macOS build verified | 🟡 | 2026-11-10 on macOS 27.0.1 arm64: release `.app` builds (needs `src-tauri/.cargo/config.toml`, see ROADMAP), gates green; checked capture (text, URL, source app), ⌥C shelf at the bottom without taking focus, type-to-search, Enter and click + Enter paste into TextEdit (needs the accessibility permission, re-granted after each ad-hoc rebuild). Not checked: images/files, Space preview, multi-select, drag out, tray, Preferences. Signed local builds with `scripts/build-mac-app.sh`. The 20 Windows-day commits (2026-11-11) are not built on the Mac yet | P1 |
 | Launch at login, tray | ✅ | | — |
 | Updater pointing to our own releases (or off) | ✅ | off (`UPDATES_ENABLED = false`), UI entries hidden; own channel later (M7) | — |
 | Signed installer | ❌ | Defender false positives upstream (#1380) | P1 |

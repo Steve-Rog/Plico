@@ -1,13 +1,14 @@
-# ClipboardSuper roadmap
+# Plico roadmap
 
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-11.
+Last updated: 2026-11-11 (evening, Windows PC).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
-> **Next session on the Windows PC: start at [Resume here — Windows day](#resume-here--windows-day-handover-2026-11-11-from-the-mac).**
+> **Next session on the Mac: start at [Resume here — Mac](#resume-here--mac-handover-2026-11-11-from-the-windows-pc).**
+> On the Windows PC instead: the open Windows checks are in the same section, part 4.
 
 ## Current position
 
@@ -15,45 +16,38 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 - Paste-style UI (cards, top bar, acrylic panel): ✅ `dfe751f`
 - P0 batch (pinboard colors, Italian locale, Shift+Enter plain paste, password-manager filter, Space preview above the shelf): ✅ `26c3bb7`
 - Project skills `cs-*`, review agents, `scripts/qa/`: ✅ `2d81f26`
-- P1 batch 1: app filter `a094cd1`, undo delete `1548303`, number badges `da2b72e`, updater off `0be8878`, item in several pinboards `61d06a4` — ✅ committed, gates green (clippy, 185 Rust tests, tsc, biome, i18n), **not yet verified in the running app**.
+- P1 batch 1 (app filter, undo delete, number badges, updater off, item in several pinboards), review fixes, CSP + `asset:` scope, multi-select: ✅
+- 2026-11-10/11 on the Mac: macOS build + signed local builds, Plico rebrand with data migration, type/app filter chips, edit text, drag a card onto a pinboard, copied-image previews, Paste-feel defaults, link previews, Plico design: ✅ checked by hand on macOS.
+- 2026-11-11 on the Windows PC (`a5be7f9`..`12efd7a`, 20 commits, all pushed):
+  - first Windows build of the Mac work (no compile fix needed), EcoPaste data migration checked on real data;
+  - bugs the user reported fixed: type filter, wheel scroll, Alt+Shift+V default, live drag feedback and drag ghost, centered tabs;
+  - iOS-style polish: sliding selection ring, soft shadows, spring open, card cascade; pinned cards with a glowing edge and a pin badge on the app icon;
+  - multi-axis review of `7124d7e..8f8d8a0` and two fix batches (details below), link previews skip secret / one-time links, EcoPaste custom data folders are copied;
+  - repository cleanup: Chinese comments → English, Chinese errors → i18n, crate `plico`, upstream files and other AI tools removed.
+  Checked by the user on the Windows release build; **none of it built on the Mac yet**.
 
-- Review fixes `6825078` `909ad03`, CSP + `asset:` scope `5f39756`, multi-select `5c0b108` — ✅ pushed (multi-select mouse clicks still to check by hand)
-- 2026-11-10/11 on the Mac: macOS build + signed local builds, Plico rebrand with data migration, type/app filter chips + quick type icons + starter pinboard, edit text, drag a card onto a pinboard, review cleanups, copied-image previews, reopen → Preferences, Paste-feel defaults (Alt+V, copy sound), link previews, Plico design (tinted glass, type colors, square cards). All checked by hand on macOS; **Windows not built yet** (see "Resume here").
-
-We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 not started.
+We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 
 ## Milestones
 
 | # | Milestone | Status | Done | Left |
 |---|---|---|---|---|
-| M0 | Baseline | 🔄 | fork, Windows release build, RAM/CPU/latency measurements (AUDIT §9) | compatibility matrix: Chrome, Edge, VS Code, Office, Terminal, WPS (Shift+Insert vs Ctrl+V) |
-| M1 | Fork cleanup | 🔄 | it-IT frontend + Rust, default language; CSP set and `asset:` scope limited to the resources dir (checked on the release build: thumbnails and app icons load) | rebranding to Plico done on macOS (name, icons, identifier `app.plico`, data migration); Windows build and checks pending; key Chinese comments; backup error texts are Chinese-only |
-| M2 | Backend | 🔄 | password-manager markers (Windows + macOS); pinboard colors (migration 0002) | N:N item ↔ pinboard table (P1, in progress); app filter (P1, in progress); undo delete buffer (P1, in progress); date filter (P2); `(is_pinned, updated_at)` index; read pool separate from write pool; image processing off the watcher thread |
-| M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, slide-up; tested 1920×1200 + 3440×1440 | verify acrylic stays blurred while inactive; mixed-DPI multi-monitor (moved to M6) |
-| M4 | Paste-style UI | ✅ | done natively on EcoPaste instead of porting the OpenPaste renderer: horizontal cards, app-color headers, pinboard tabs, type-to-search, Space preview | light-theme colors; type filter chips; IME / dead keys in type-to-search (all P1) |
-| M5 | Paste features | 🔄 | Ctrl+1…9, plain paste, drag out, pinboard reorder/recolor | P1: number badges, edit text, rename wording, multi-select, drag onto tab · P2: Paste Stack, rich link preview (opt-in network), OCR |
-| M6 | QA and performance | ⬜ | `scripts/qa/` e2e checks | 10k/50k items, 8K images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private) |
-| M7 | Release | ⛔ | — | code signing ⛔, NSIS and/or MSIX, autostart via Task Scheduler, portable build, docs; macOS build verified ⛔ |
+| M0 | Baseline | 🔄 | fork, Windows release build, RAM/CPU/latency measurements (AUDIT §9) | compatibility matrix: Chrome, Edge, VS Code, Office, Terminal, WPS (paste key is Ctrl+V) |
+| M1 | Fork cleanup | ✅ | it-IT default; CSP + `asset:` scope; Plico rebrand (name, icons, identifier `app.plico`, data migration) on both platforms; English comments; i18n errors; crate `plico`; upstream workflows / docs / AI tool copies removed | tray glyph on a light Windows taskbar; old `EcoPasteAdmin` task (needs an admin terminal) |
+| M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004) | date filter (P2); `(is_pinned, updated_at)` index; read pool separate from write pool; image processing off the watcher thread; drop link-preview rows with their item |
+| M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive; mixed-DPI multi-monitor (M6) |
+| M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search, Space preview, filter chips, selection ring, pinned cards | shelf light theme; IME / dead keys in type-to-search (P1) |
+| M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: shelf shortcuts in Preferences · P2: Paste Stack, date filter, OCR |
+| M6 | QA and performance | ⬜ | `scripts/qa/` e2e checks | 10k/50k items, 8K images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
+| M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
 
 ## Next
 
-0. **Windows day (user, 2026-11-11):** first build on the PC, compile fixes for the Windows-only code
-   written on the Mac, then the Plico rebrand, filter chips, edit text and drag-onto-pinboard checks
-   (see "Plico rebrand" handover). (M1/M5)
-1. **Paste-feel defaults** (S, user request 2026-11-10), for new installs only; existing settings are
-   published data and keep their value:
-   - shelf shortcut ⌥V / Alt+V instead of ⌥C. Caveats to check first: on macOS ⌥V types "√" (it would
-     become impossible to type), on Windows Alt+V opens the View menu in Explorer and other apps;
-   - copy sound on by default (the setting `clipboard.feedback.copySound` already exists, off today) with
-     a sound of our own (Paste's sound is its asset, not reusable).
-2. **Light theme** of the shelf. (P1, M4)
-3. **macOS checks by hand:** images and files, Space preview, multi-select, drag out, tray,
-   Preferences. (P1 "macOS build verified")
-4. **IME / dead keys in type-to-search.** (P1, risk)
-5. **P2 features:** Paste Stack, date filter chip, OCR. (M5) Rich link previews done 2026-11-11.
-6. **Design polish** of the app (user request 2026-11-11).
-7. M0 compatibility matrix + M6 load tests (10k items, images); M7 prep (installer, release workflow).
-8. **Shelf shortcuts in Preferences** (user request 2026-11-11, when to do it: to be decided). The
+1. **Mac session** (see "Resume here — Mac"): build the 20 Windows-day commits, check the macOS-side
+   changes, finish the macOS checks never done (images, files, Space preview, tray, Preferences).
+2. **Light theme** of the shelf (P1, M4). "Chiaro" can already be picked in Preferences.
+3. **IME / dead keys in type-to-search.** (P1, risk)
+4. **Shelf shortcuts in Preferences** (user request 2026-11-11, when to do it: to be decided). The
    Shortcuts tab lists only the global ones (open shelf, open Preferences, Win+V). Show the keys that
    work inside the shelf too: Ctrl+E edit text, Ctrl+T pin to the top, Ctrl+D favorite, Ctrl+M title,
    Ctrl+C copy, Ctrl+O open, Ctrl+Backspace/Delete delete, Ctrl+Z undo delete, Ctrl+1…9 quick paste,
@@ -63,25 +57,87 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
    better if they can be changed (needs a settings field per action with defaults, the recorder
    control reused, conflict checks against each other and the global ones, and the Windows keyboard
    hook path in `List.tsx` reading them instead of the literals).
+5. **P2 features:** Paste Stack, date filter chip, OCR. (M5)
+6. **Review leftovers** (see "Review of `7124d7e..8f8d8a0`", still open): preview rows kept after a
+   delete until restart; previews dir resolved per row; `paste_clipboard_items` logic in `commands/`;
+   `TextEditModal` copies `target.text` through an effect; `/update` route; `preferenceSchema.ts` >
+   1000 lines; per-card `backdrop-filter` cost (measure first).
+7. M0 compatibility matrix + M6 load tests (10k items, images); M7 prep (signing, release workflow,
+   updater decision).
 
 ## Needs the user
 
 | Item | Why | Blocks |
 |---|---|---|
+| Delete the old `EcoPasteAdmin` task: `schtasks /Delete /TN EcoPasteAdmin /F` in an administrator terminal, then uninstall EcoPaste | a normal launch cannot delete an elevated task | M1 done on Windows |
+| Install the new Plico build on Windows (installer from `--bundles nsis`) and look at names / icons / tray on a light taskbar | the agent cannot see the screen | M1 |
 | Code-signing certificate (OV/EV or Azure Trusted Signing) | Defender false positives on unsigned builds (upstream #1380) | M7 signed installer |
-| A macOS CI runner (a Mac is now available) | macOS build checked by hand on 2026-11-10; CI still needed for releases | M7 macOS |
-| Re-enable GitHub Actions on `Steve-Rog/ClipboardSuper` (currently disabled) + secrets | CI gates and release builds | M6/M7 automation |
-| Look at Plico on Windows and on the Mac (icons, tray, texts) | the agent could not see the running app | M1 done |
-| Updater decision: off for good, or own endpoint + signing key | upstream endpoint is an expired domain | M1, M7 |
-| Network policy for sync (link previews decided 2026-11-10: on by default, never for sensitive items or local addresses) | privacy | sync |
+| A macOS CI runner | macOS builds are checked by hand | M7 macOS |
+| Re-enable GitHub Actions on `Steve-Rog/ClipboardSuper` + secrets, with new workflows | upstream's were removed 2026-11-11 | M6/M7 automation |
+| Updater decision: off for good, or own endpoint + signing key | the inherited key is upstream's | M7 |
+| Network policy for sync (link previews decided 2026-11-11: on by default, never for sensitive items, local addresses or links with tokens / one-time links) | privacy | sync |
 
 ## Risks
 
+- **macOS:** 20 commits written and checked only on Windows (see "Resume here — Mac").
 - IME / dead keys not handled by type-to-search (keyboard hook path).
-- macOS: built and partly checked by hand (2026-11-10); images, preview, multi-select, tray still unchecked.
 - WebView2 memory: ~190 MB private at idle; fewer preloaded webviews / light mode in M6.
-- Upstream drift: large diffs in files EcoPaste changes often make merges costly.
+- Upstream drift: the fork now differs in most files (English comments, crate name), so merging
+  EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+
+## Resume here — Mac (handover 2026-11-11, from the Windows PC)
+
+State: `main` = `origin/main` at `12efd7a`, working tree clean, everything pushed. The Mac last built
+at about `eb3545d`; since then 20 commits landed on the Windows PC. Gates there: biome, tsc, i18n,
+fmt, clippy, 238 Rust tests (8 ignored). **Nothing below has been built on macOS.**
+
+### 1. Build on the Mac
+1. Quit Plico. `git pull`, then `pnpm install` (release-it and its plugins were removed, the
+   lockfile changed) and `pnpm build:icon` if the icons are missing.
+2. In `src-tauri`: `cargo clippy --all-targets -- -D warnings`, `cargo test --lib`, then
+   `scripts/build-mac-app.sh` (signed with "Plico Dev", so the accessibility permission survives).
+3. Expect possible compile fixes only in code under `cfg(target_os = "macos")` that changed since:
+   - `commands/drag.rs`, macOS branch of `start_drag_clipboard_item`: a `fallback_tracker` now
+     finishes the tracker when `run_on_main_thread` fails;
+   - `drag_out/macos.rs`: the ObjC drag source class is now `PlicoDragSource` (was
+     `EcoPasteDragSource`); only the name and comments changed;
+   - the crate is now `plico` / `plico_lib` (`main.rs`); log lines start with `plico_lib::`.
+   Everything else in the 20 commits is shared code or Windows-only.
+
+### 2. Check on macOS, in this order
+| # | What | How / expected |
+|---|---|---|
+| 1 | Starts, data kept | Plico opens with the history, pinboards and settings of the last Mac session (no migration this time: `~/Library/Application Support/app.plico/prod` already exists). |
+| 2 | Drag onto a pinboard | Fixed for macOS after the review (`ShelfCard.tsx`): while dragging a card the tabs light up and the source card dims, cleared on `drag-out://ended`. Drop adds it once ("Aggiunto a …"). Drag out to TextEdit still works. |
+| 3 | Selection ring and cascade | Arrows: one ring slides between cards; it follows after ⌘T (pin) and a window resize; reopening scrolled, cards still enter one after another. |
+| 4 | Pinned cards | ⌘T: thin glowing edge in the accent color + round pin badge on the app icon corner, light and dark theme. |
+| 5 | Multi-select | Shift+arrows, ⌘+click, Shift+click; a plain click / plain arrow / typing a search drops the selection; Enter pastes all. |
+| 6 | Wheel / trackpad | Vertical wheel scrolls the shelf sideways smoothly and stops; a click interrupts it. Check that trackpad two-finger horizontal swipes still work as before. |
+| 7 | Preferences | With "Barra in basso" text lines, image height, "show original" and visible quick actions are greyed with a note; no Info tab; no "Ciclo di vita delle finestre"; texts in Italian. |
+| 8 | Link previews | A public link gets image + title; a link with `?token=` / a password-reset or unsubscribe link gets none. |
+| 9 | Errors in Italian | e.g. Preferences → Backup → import a non-backup file: the error is in Italian (was Chinese). |
+| 10 | Never checked on macOS | images and files cards, Space preview, tray menu, onboarding flow. |
+
+### 3. Where things are on the Mac
+- Data `~/Library/Application Support/app.plico/prod`, log `~/Library/Logs/app.plico/Plico.log` (UTC).
+- Shortcut: the saved value is kept; new installs get ⌥⇧V (Alt+Shift+V).
+- Test builds: `scripts/build-mac-app.sh`; ad-hoc `pnpm tauri build` needs the accessibility
+  permission again after each build.
+
+### 4. Still open on Windows (for the next PC session)
+- User: delete the `EcoPasteAdmin` task (admin terminal) and uninstall EcoPaste; install the new
+  build (`pnpm tauri build --bundles nsis -c <no-updater.json>`, see `cs-verify`) and check names,
+  Start menu, tray tooltip, taskbar / Alt+Tab icons, tray glyph on a light taskbar.
+- Not checked by hand on Windows yet: edit text (Ctrl+E), the "Raccolte" menu with several
+  pinboards, link previews, copied image files, copy sound, migration-failure exit, a `file://` link
+  refused, the sensitive drag ghost.
+- Claude's sandboxed shell cannot send keys to the desktop (`SendInput` has no foreground window);
+  QA scripts must run outside the sandbox. Test builds: `--plico-admin-restarted` skips UAC.
+- Trellis tasks still open (close each once its checks above pass on both platforms):
+  `11-10-plico-rebrand`, `11-10-type-filter-chips`, `11-10-edit-text-item`,
+  `11-10-drag-card-to-pinboard`, `11-10-link-preview`, `11-10-paste-feel-defaults`,
+  `11-11-design-polish`.
 
 ## Plico rebrand (2026-11-10, Trellis task `11-10-plico-rebrand`)
 
@@ -104,9 +160,12 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 - Permission: on macOS 27 it is Privacy e sicurezza → "Controllo del dispositivo e accesso ai dati". Ad-hoc builds are matched by cdhash, which changes on every rebuild: remove the entry with − and add the `.app` again (toggling keeps the old cdhash). Without it the ⌘V is dropped; the log now says `paste keystroke will be dropped` (`keystroke/macos.rs`). A stable signing identity would avoid this. Data dir `~/Library/Application Support/com.ayangweb.eco-paste/prod`, log `~/Library/Logs/com.ayangweb.eco-paste/EcoPaste.log`.
 - Not checked on macOS: images and files, Space preview, multi-select, drag out, tray, Preferences, onboarding flow.
 
-## Resume here — Windows day (handover 2026-11-11, from the Mac)
+## Windows day (2026-11-11): handover from the Mac, done
 
-State: `main` = `origin/main` at `eb3545d`, working tree clean. Everything is pushed.
+History: what the Mac session handed over. Build, migration and most checks were done that day
+(see "Windows day progress" below); what is still open is in "Resume here — Mac", part 4.
+
+State then: `main` = `origin/main` at `eb3545d`.
 Since the last Windows session (`5c0b108`) about 40 commits landed, all written and checked on the
 Mac. **None of the Windows-only code has been compiled yet.**
 
