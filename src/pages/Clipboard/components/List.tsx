@@ -1224,7 +1224,9 @@ const List: FC = () => {
 
     if (isShelf) {
       return (
-        <div className={cn("h-full w-63 py-2 pr-4", { "pl-5": index === 0 })}>
+        // Square cards: the width matches the height the 340 px shelf leaves for a card
+        // (`SHELF_HEIGHT_LOGICAL` in Rust). A fixed width keeps the virtual list's measurements stable.
+        <div className={cn("h-full w-75 py-2 pr-4", { "pl-5": index === 0 })}>
           <ShelfCard
             availableActions={availableActions}
             hintKey={hintKey}
@@ -1280,9 +1282,9 @@ const List: FC = () => {
       return (
         <div
           aria-hidden="true"
-          className={cn("h-full w-63 py-2 pr-4", { "pl-5": index === 0 })}
+          className={cn("h-full w-75 py-2 pr-4", { "pl-5": index === 0 })}
         >
-          <div className="size-full rounded-3 bg-ant-fill-quaternary" />
+          <div className="size-full rounded-4 bg-ant-fill-quaternary" />
         </div>
       );
     }

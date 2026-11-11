@@ -24,6 +24,10 @@
   selected pills as coral-tinted glass with glow (`.shelf-pill-active`), frosted chips and search
   field (`.shelf-glass`), translucent text drag preview on macOS (72% background).
 
+- Square shelf cards (user request 2026-11-11): fixed `w-75` slot (284 px card) matching the card
+  height left by the 340 px shelf; one card fewer fits. An `aspect-square` slot was tried and
+  dropped: content widened cards and the virtual list measured them wrong.
+
 ## Acceptance Criteria
 - [x] Shelf and Preferences show the Plico colors in dark mode (checked by eye, 2026-11-11).
 - [x] Light mode looked at (2026-11-11): paper/white surfaces, deep coral accents, type colors readable.
