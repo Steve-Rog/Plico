@@ -7,6 +7,8 @@ mod state;
 
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(target_os = "macos")]
+mod macos_slide;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
@@ -129,8 +131,16 @@ pub fn show_window(app_handle: &AppHandle, label: &str) -> Result<()> {
         }
     }
 
+    // A macOS shelf sliding away turns around from where it is, on the same monitor.
+    #[cfg(target_os = "macos")]
+    let turning_back = label == CLIPBOARD_WINDOW_LABEL && macos::is_clipboard_panel_hiding();
+    #[cfg(not(target_os = "macos"))]
+    let turning_back = false;
+
     if label == CLIPBOARD_WINDOW_LABEL {
-        if let Err(err) = apply_clipboard_window_layout(app_handle) {
+        if turning_back {
+            // Keep the layout: the panel goes back to its resting frame.
+        } else if let Err(err) = apply_clipboard_window_layout(app_handle) {
             log::warn!("apply clipboard window layout failed: {err}");
         }
     } else if label == ONBOARDING_WINDOW_LABEL {

@@ -24,8 +24,8 @@ const Clipboard = () => {
   const settings = useSnapshot(settingsState);
   const isShelf = settings.clipboard.window.position === "bottom";
   const panelRef = useRef<HTMLDivElement>(null);
-  // Windows: the acrylic belongs to the window, so the window would have to move, not the page.
-  const shelfMotion = useShelfMotion(panelRef, !isWin);
+  // The window moves, not the page (macOS); where it does not, the cards enter instead.
+  const shelfMotion = useShelfMotion(panelRef, isWin);
 
   useTauriListen<WindowVisibilityPayload>(
     TAURI_EVENT.WINDOW_VISIBILITY,
