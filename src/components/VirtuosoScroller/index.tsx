@@ -10,6 +10,12 @@ const VIRTUOSO_SCROLLBAR_OPTIONS = {
     autoHide: "move",
   },
 } satisfies PartialOptions;
+/** Like Paste's shelf: the list still scrolls (wheel, keys, trackpad), with no bar drawn. */
+const HIDDEN_SCROLLBAR_OPTIONS = {
+  scrollbars: {
+    visibility: "hidden",
+  },
+} satisfies PartialOptions;
 
 export type VirtuosoScrollerRef = HTMLElement | Window | null;
 
@@ -22,6 +28,8 @@ interface VirtuosoScrollerProps {
   className?: string;
   /** Horizontal lists: a vertical mouse wheel scrolls sideways (no Shift needed). */
   wheelToHorizontal?: boolean;
+  /** Draws no scrollbar at all. */
+  hideScrollbar?: boolean;
 }
 
 /** Pixels scrolled sideways per pixel of vertical wheel, so one notch moves about a card. */
@@ -34,7 +42,12 @@ const WHEEL_EASING = 0.18;
  * scroll viewport as the element that receives all scroll calls and events.
  */
 const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
-  const { children, className, wheelToHorizontal = false } = props;
+  const {
+    children,
+    className,
+    hideScrollbar = false,
+    wheelToHorizontal = false,
+  } = props;
   const rootRef = useRef<HTMLDivElement>(null);
   const [scroller, setScroller] = useState<VirtuosoScrollerRef>(null);
   const [initialize, osInstance] = useOverlayScrollbars({
@@ -47,7 +60,9 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
         viewport.style.overflowY = "var(--os-viewport-overflow-y)";
       },
     },
-    options: VIRTUOSO_SCROLLBAR_OPTIONS,
+    options: hideScrollbar
+      ? HIDDEN_SCROLLBAR_OPTIONS
+      : VIRTUOSO_SCROLLBAR_OPTIONS,
   });
 
   useEffect(() => {

@@ -1130,7 +1130,7 @@ const List: FC = () => {
       ref={rootRef}
       role="listbox"
     >
-      <VirtuosoScroller wheelToHorizontal={isShelf}>
+      <VirtuosoScroller hideScrollbar={isShelf} wheelToHorizontal={isShelf}>
         {renderVirtuoso}
       </VirtuosoScroller>
 
