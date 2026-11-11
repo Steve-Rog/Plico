@@ -126,7 +126,10 @@ pub fn save_window_state(app: &AppHandle, label: &str) -> Result<()> {
     let pos = window.outer_position().map_err(|e| anyhow::anyhow!(e))?;
     let size = window.inner_size().map_err(|e| anyhow::anyhow!(e))?;
 
-    let store = app.state::<WindowStateStore>();
+    // Not managed when setup stopped early (failed data migration): nothing to save then.
+    let Some(store) = app.try_state::<WindowStateStore>() else {
+        return Ok(());
+    };
     store.save(
         label,
         WindowState {

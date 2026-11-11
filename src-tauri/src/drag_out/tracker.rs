@@ -158,12 +158,21 @@ impl DragTracker {
             return;
         };
 
-        let mut last = self.inner.last.lock().expect("drag tracker poisoned");
+        let mut last = self
+            .inner
+            .last
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if *last == Some(point) {
             return;
         }
         *last = Some(point);
         drop(last);
+
+        // `finish` may have run while this iteration was reading the pointer: no `moved` after `ended`.
+        if !self.inner.active.load(Ordering::Relaxed) {
+            return;
+        }
 
         if let Err(err) = self
             .inner

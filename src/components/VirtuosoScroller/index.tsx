@@ -3,6 +3,7 @@ import { useOverlayScrollbars } from "overlayscrollbars-react";
 import type { FC, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "@/utils/cn";
+import { prefersReducedMotion } from "@/utils/motion";
 
 const VIRTUOSO_SCROLLBAR_OPTIONS = {
   scrollbars: {
@@ -71,9 +72,22 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
     let target = scroller.scrollLeft;
     let frame = 0;
 
+    const maxScroll = () => {
+      return Math.max(0, scroller.scrollWidth - scroller.clientWidth);
+    };
+
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+    };
+
     // Eases toward the target instead of jumping, so the wheel feels smooth.
     const animate = () => {
-      const distance = target - scroller.scrollLeft;
+      // The list can shrink while scrolling (items removed, filter changed).
+      target = Math.min(target, maxScroll());
+
+      const before = scroller.scrollLeft;
+      const distance = target - before;
       if (Math.abs(distance) < 1) {
         scroller.scrollLeft = target;
         frame = 0;
@@ -81,7 +95,19 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
         return;
       }
 
-      scroller.scrollLeft += distance * WHEEL_EASING;
+      // At least 1 px a frame: a smaller step can be rounded away and the loop would never end.
+      const step = distance * WHEEL_EASING;
+      scroller.scrollLeft =
+        before + (Math.abs(step) < 1 ? Math.sign(distance) : step);
+
+      // Nothing moved (edge reached or the step was rounded away): stop here.
+      if (scroller.scrollLeft === before) {
+        target = before;
+        frame = 0;
+
+        return;
+      }
+
       frame = requestAnimationFrame(animate);
     };
 
@@ -93,16 +119,32 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
       event.preventDefault();
       if (frame === 0) target = scroller.scrollLeft;
 
-      const max = scroller.scrollWidth - scroller.clientWidth;
-      target = Math.min(max, Math.max(0, target + event.deltaY * WHEEL_SPEED));
+      target = Math.min(
+        maxScroll(),
+        Math.max(0, target + event.deltaY * WHEEL_SPEED),
+      );
+
+      if (prefersReducedMotion()) {
+        scroller.scrollLeft = target;
+
+        return;
+      }
+
       if (frame === 0) frame = requestAnimationFrame(animate);
     };
 
+    // A click or drag takes over from the wheel animation.
+    const handlePointerDown = () => {
+      stop();
+    };
+
     scroller.addEventListener("wheel", handleWheel, { passive: false });
+    scroller.addEventListener("pointerdown", handlePointerDown);
 
     return () => {
-      cancelAnimationFrame(frame);
+      stop();
       scroller.removeEventListener("wheel", handleWheel);
+      scroller.removeEventListener("pointerdown", handlePointerDown);
     };
   }, [scroller, wheelToHorizontal]);
 

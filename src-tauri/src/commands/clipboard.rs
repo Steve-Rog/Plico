@@ -805,7 +805,7 @@ fn redact_sensitive_list_item(item: &mut ClipboardItem, redact_sensitive: bool) 
 }
 
 /// 生成敏感文本遮罩：每行保留头尾少量字符，中间以星号替换。
-fn mask_sensitive_text(text: &str) -> String {
+pub(crate) fn mask_sensitive_text(text: &str) -> String {
     text.split('\n')
         .map(mask_sensitive_line)
         .collect::<Vec<_>>()
@@ -1743,9 +1743,28 @@ pub async fn open_clipboard_item_link(
         value.to_owned()
     };
 
+    // `file://` and other schemes would let "open link" launch a file or reach a network share.
+    if !is_openable_link(&url) {
+        return Err(AppError::Clipboard(
+            crate::i18n::commands::label(
+                crate::i18n::current_language(&app),
+                crate::i18n::commands::Key::ExternalUrlUnsupported,
+            )
+            .to_owned(),
+        ));
+    }
+
     app.opener()
         .open_url(url, None::<&str>)
         .map_err(|err| AppError::Clipboard(err.to_string()))
+}
+
+/// Links "open link" may hand to the system: web pages and e-mail addresses only.
+fn is_openable_link(url: &str) -> bool {
+    let lower = url.trim_start().to_ascii_lowercase();
+    ["https://", "http://", "mailto:"]
+        .iter()
+        .any(|scheme| lower.starts_with(scheme))
 }
 
 /// 在系统文件管理器中显示条目对应文件：files 类取第一条路径，text 类（subKind=path）按 trim 后的字面量。
@@ -1942,6 +1961,17 @@ mod tests {
             false,
             false,
         ));
+    }
+
+    #[test]
+    fn only_web_and_mail_links_are_opened() {
+        assert!(is_openable_link("https://example.com/a?b=c"));
+        assert!(is_openable_link("HTTP://example.com"));
+        assert!(is_openable_link("mailto:someone@example.com"));
+        assert!(!is_openable_link("file:///C:/Windows/System32/calc.exe"));
+        assert!(!is_openable_link("file://server/share"));
+        assert!(!is_openable_link("javascript:alert(1)"));
+        assert!(!is_openable_link("ms-settings:privacy"));
     }
 
     #[test]

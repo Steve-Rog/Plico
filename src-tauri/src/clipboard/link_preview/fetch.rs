@@ -133,6 +133,8 @@ fn client() -> anyhow::Result<&'static reqwest::Client> {
             }
         }))
         .dns_resolver(Arc::new(PublicResolver))
+        // A proxy would resolve the host itself and bypass `PublicResolver`.
+        .no_proxy()
         .build()?;
 
     Ok(CLIENT.get_or_init(|| client))

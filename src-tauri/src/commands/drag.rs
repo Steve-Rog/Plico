@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use sqlx::SqlitePool;
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::clipboard::{icon_png, FileIconStore, ImageStore};
 use crate::core::{AppError, Result};
@@ -11,7 +11,7 @@ use crate::db::items::find_item_by_id;
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind, Platform};
 use crate::db::DatabaseState;
 use crate::drag_out;
-use crate::settings::Language;
+use crate::settings::{Language, SettingsStore};
 use crate::window::{self, CLIPBOARD_WINDOW_LABEL};
 
 /// 拖拽载荷：按 kind 解析成统一表示，再分派到对应的 drag-out 实现。
@@ -59,10 +59,19 @@ pub async fn start_drag_clipboard_item(
     let window = window::get_window(&app, CLIPBOARD_WINDOW_LABEL)?;
 
     let preview = build_preview(&item, &payload, &store, &file_icon_store, &pool).await;
-    let ghost = ghost_source(&item, &payload, preview.clone(), lang);
+    let mask_text = item.is_sensitive
+        && app
+            .state::<SettingsStore>()
+            .snapshot()
+            .clipboard
+            .sensitive
+            .redact_secrets;
+    let ghost = ghost_source(&item, &payload, preview.clone(), lang, mask_text);
     drag_out::set_current_ghost(ghost.clone());
     let tracker =
         drag_out::tracker::DragTracker::start(&app, &window, item.id.clone(), Some(ghost))?;
+    // The closure owns the tracker; if it never runs, this copy stops the poller and the overlay.
+    let fallback_tracker = tracker.clone();
 
     #[cfg(target_os = "macos")]
     {
@@ -73,7 +82,10 @@ pub async fn start_drag_clipboard_item(
                 tracker.finish();
             }
         })
-        .map_err(|err| AppError::Clipboard(format!("dispatch to main thread failed: {err}")))?;
+        .map_err(|err| {
+            fallback_tracker.finish();
+            AppError::Clipboard(format!("dispatch to main thread failed: {err}"))
+        })?;
     }
 
     #[cfg(target_os = "windows")]
@@ -84,7 +96,10 @@ pub async fn start_drag_clipboard_item(
             tracker.finish();
             let _ = tx.send(result);
         })
-        .map_err(|err| AppError::Clipboard(format!("dispatch to main thread failed: {err}")))?;
+        .map_err(|err| {
+            fallback_tracker.finish();
+            AppError::Clipboard(format!("dispatch to main thread failed: {err}"))
+        })?;
 
         rx.recv()
             .map_err(|err| AppError::Clipboard(format!("drag result channel closed: {err}")))??;
@@ -205,12 +220,14 @@ async fn build_preview(
 }
 
 /// What the dragged card looks like next to the pointer: its type name and color (as on the shelf
-/// cards), plus the start of the text or the thumbnail.
+/// cards), plus the start of the text or the thumbnail. With `mask_text` the text is shown masked,
+/// as on the card of a sensitive item.
 fn ghost_source(
     item: &ClipboardItem,
     payload: &DragPayload,
     preview: Option<Vec<u8>>,
     lang: Language,
+    mask_text: bool,
 ) -> drag_out::tracker::GhostSource {
     let (title, tint) = match (item.sub_kind, item.kind) {
         (Some(ClipboardSubKind::Html), _) => ("HTML", 0x2563C9),
@@ -268,11 +285,25 @@ fn ghost_source(
         title: title.to_owned(),
         tint,
         text: match payload {
-            DragPayload::Text { plain, .. } => Some(plain.clone()),
+            DragPayload::Text { plain, .. } => Some(ghost_text(plain, mask_text)),
             DragPayload::Files(_) => None,
         },
         png: preview,
     }
+}
+
+/// Most characters the ghost can show; the ghost lives until the next drag, so the whole text (it
+/// can be megabytes) is not kept.
+const GHOST_TEXT_MAX_CHARS: usize = 160;
+
+/// Start of the text for the ghost, masked for a sensitive item.
+fn ghost_text(plain: &str, mask: bool) -> String {
+    let start: String = plain.trim().chars().take(GHOST_TEXT_MAX_CHARS).collect();
+    if mask {
+        return crate::commands::clipboard::mask_sensitive_text(&start);
+    }
+
+    start
 }
 
 /// Widest drag ghost, px. The ghost hangs off the pointer, so a big one hides the pinboard tab the
@@ -373,6 +404,21 @@ mod tests {
 
         assert_eq!(decoded.width(), DRAG_PREVIEW_MAX_WIDTH);
         assert_eq!(decoded.height(), DRAG_PREVIEW_MAX_WIDTH / 2);
+    }
+
+    #[test]
+    fn ghost_text_is_cut_and_masked_for_sensitive_items() {
+        let long = "x".repeat(10_000);
+        assert_eq!(
+            ghost_text(&long, false).chars().count(),
+            GHOST_TEXT_MAX_CHARS
+        );
+
+        let secret = "ghp_abcdefghijklmnopqrstuvwxyz0123456789";
+        let masked = ghost_text(secret, true);
+        assert_ne!(masked, secret);
+        assert!(masked.contains('*'));
+        assert_eq!(ghost_text(secret, false), secret);
     }
 
     #[test]

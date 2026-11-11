@@ -112,7 +112,7 @@ pub fn request(app: &AppHandle, item: &ClipboardItem) {
     let hash = link_previews::url_hash(url.as_str());
     if !in_flight()
         .lock()
-        .expect("link preview queue poisoned")
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert(hash.clone())
     {
         return;
@@ -127,7 +127,7 @@ pub fn request(app: &AppHandle, item: &ClipboardItem) {
         }
         in_flight()
             .lock()
-            .expect("link preview queue poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(&hash);
     });
 }

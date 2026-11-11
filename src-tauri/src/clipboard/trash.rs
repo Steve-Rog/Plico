@@ -113,12 +113,20 @@ pub async fn delete_with_undo(app: &AppHandle, pool: &SqlitePool, id: &str) -> R
 /// Commits every pending deletion (removes their image files). Called once on app exit so a quit
 /// inside the undo window does not leave deleted images on disk.
 pub async fn finalize_pending(app: &AppHandle) {
-    let pending = app.state::<DeletedItems>().drain();
+    // Not managed when setup stopped early (failed data migration): nothing is pending then.
+    let (Some(trash), Some(database)) = (
+        app.try_state::<DeletedItems>(),
+        app.try_state::<DatabaseState>(),
+    ) else {
+        return;
+    };
+
+    let pending = trash.drain();
     if pending.is_empty() {
         return;
     }
 
-    let pool = app.state::<DatabaseState>().pool().await;
+    let pool = database.pool().await;
     for item in &pending {
         finalize(app, &pool, item).await;
     }

@@ -194,6 +194,8 @@ const List: FC = () => {
   // biome-ignore lint/correctness/useExhaustiveDependencies: snapshot 作触发器，不需在回调内读取
   useEffect(() => {
     setSelectedId(null);
+    // Cards selected under the old filter may now be hidden: Enter must not paste them.
+    clearMultiSelection();
     if (keywordRef.current !== keyword) keywordRef.current = keyword;
     deferredReloadRef.current = false;
     closePreview("filterChange");
@@ -323,8 +325,10 @@ const List: FC = () => {
     if (label !== WINDOW_LABEL.CLIPBOARD) return;
 
     clipboardWindowVisibleRef.current = visible;
-    setMultiIds([]);
+    clearMultiSelection();
     setIsShiftPressed(false);
+    // Ctrl+digit pastes and hides the shelf while Ctrl is still down: its keyup may never arrive.
+    setIsModifierPressed(false);
     if (!visible) return;
 
     // The cards are still entering for a moment: place the selection ring once they have settled.
@@ -381,6 +385,13 @@ const List: FC = () => {
    */
   const removeItem = (id: string) => {
     removeItemById(id);
+    setMultiIds((current) => {
+      if (!current.includes(id)) return current;
+
+      return current.filter((value) => {
+        return value !== id;
+      });
+    });
   };
 
   const patchItem = (id: string, patch: Partial<ClipboardItem>) => {
@@ -913,8 +924,11 @@ const List: FC = () => {
     if (!next) return;
 
     // Shift+arrow extends the multi-selection from the card that was highlighted.
+    // A plain arrow goes back to a single selection, as in Paste.
     if (isShelf && (event.shiftKey || isShiftPressed)) {
       extendMultiSelection(getActiveItem()?.id ?? null, next.item.id);
+    } else {
+      clearMultiSelection();
     }
 
     setSelectedId(next.item.id);
@@ -1283,6 +1297,8 @@ const List: FC = () => {
         return;
       }
 
+      // A plain click goes back to a single selection, as in Paste.
+      clearMultiSelection();
       setSelectedId(item.id);
 
       if (autoPaste === "singleClickPaste") {
@@ -1506,6 +1522,15 @@ const List: FC = () => {
     }
 
     setMultiIds(anchorIndex <= index ? ids : ids.reverse());
+  }
+
+  /**
+   * Drops the multi-selection; skips the state update (and the render) when it is already empty.
+   */
+  function clearMultiSelection() {
+    setMultiIds((current) => {
+      return current.length === 0 ? current : [];
+    });
   }
 
   /**

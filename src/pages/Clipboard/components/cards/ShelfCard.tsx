@@ -18,6 +18,8 @@ import { dragState } from "@/stores/dragState";
 import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
+import { isWin } from "@/utils/is";
+import { log } from "@/utils/log";
 
 /** Most pinboard dots shown in the card header; more would overflow the time line. */
 const MAX_PINBOARD_DOTS = 4;
@@ -102,8 +104,12 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
 
     try {
       await startDragClipboardItem(item.id);
-    } finally {
+      // Windows: the command returns after the drop. macOS: it returns as soon as the drag is
+      // queued, so the state stays set until `drag-out://ended` clears it.
+      if (isWin) dragState.itemId = null;
+    } catch (error) {
       dragState.itemId = null;
+      log.warn("start drag failed", error);
     }
   };
 
