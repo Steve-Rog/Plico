@@ -14,6 +14,7 @@ import Highlight from "@/components/Highlight";
 import KeyHint from "@/components/KeyHint";
 import { TYPE_HEADER_COLORS } from "@/constants/brand";
 import { clipboardViewState } from "@/stores/clipboardView";
+import { dragState } from "@/stores/dragState";
 import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
@@ -66,6 +67,8 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     rootRef,
   } = props;
   const { t, i18n } = useTranslation("clipboard");
+  const { itemId: dragItemId } = useSnapshot(dragState);
+  const isDragSource = dragItemId === item.id;
   const typeKey = item.subKind ?? item.kind;
   const typeLabel = item.note?.trim() || t(`types.${typeKey}`);
   // The card is tinted glass in the color of its type (see `.shelf-card` in global.scss).
@@ -89,7 +92,13 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
 
   const handleDragStart = async (event: DragEvent) => {
     event.preventDefault();
-    await startDragClipboardItem(item.id);
+    dragState.itemId = item.id;
+
+    try {
+      await startDragClipboardItem(item.id);
+    } finally {
+      dragState.itemId = null;
+    }
   };
 
   const handleContextMenu = async (event: MouseEvent) => {
@@ -114,6 +123,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
         "shelf-card relative flex h-full flex-col overflow-hidden rounded-4 outline-3 outline-solid outline-transparent transition-[outline-color,transform] duration-150 ease-out motion-reduce:transition-none",
         {
           "outline-ant-primary": isSelected || isMultiSelected,
+          "scale-95 opacity-45": isDragSource,
         },
       )}
       draggable

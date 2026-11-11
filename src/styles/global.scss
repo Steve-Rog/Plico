@@ -95,6 +95,61 @@ html body {
   }
 }
 
+// Drop targets while a card is dragged (pinboard tabs, Preferiti). They use an inset outline and a
+// background fill so nothing is clipped by the top bar; --drop-color is the pinboard's own color
+// (set inline on the tab), falling back to the theme color.
+.drop-zone {
+  outline: 1.5px dashed color-mix(in srgb, var(--drop-color, var(--ant-color-primary)) 65%, transparent);
+  outline-offset: -2px;
+  animation: drop-zone-breathe 1.2s ease-in-out infinite;
+}
+
+.drop-hover {
+  background: color-mix(in srgb, var(--drop-color, var(--ant-color-primary)) 32%, transparent) !important;
+  outline: 2px solid var(--drop-color, var(--ant-color-primary));
+  outline-offset: -2px;
+  transform: scale(1.05);
+  transition:
+    background-color 120ms ease-out,
+    transform 120ms ease-out;
+}
+
+.drop-landed {
+  animation: drop-landed 450ms cubic-bezier(0.2, 0.9, 0.3, 1.3);
+}
+
+@keyframes drop-zone-breathe {
+  50% {
+    background-color: color-mix(in srgb, var(--drop-color, var(--ant-color-primary)) 12%, transparent);
+  }
+}
+
+@keyframes drop-landed {
+  0% {
+    background-color: color-mix(in srgb, var(--drop-color, var(--ant-color-primary)) 55%, transparent);
+    transform: scale(1.14);
+  }
+
+  55% {
+    transform: scale(0.96);
+  }
+
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drop-zone,
+  .drop-landed {
+    animation: none;
+  }
+
+  .drop-hover {
+    transform: none;
+  }
+}
+
 // Frosted glass for small controls in the shelf (filter chips, search field).
 .shelf-glass {
   background: rgba(255, 255, 255, 0.45);

@@ -7,6 +7,11 @@
   shipped as `src-tauri/assets/sounds/plico-copy.mp3`; EcoPaste's `copy.mp3` removed.
 - Saved settings are published data: an existing value (⌥C, sound off) is kept.
 
+## Update (user, 2026-11-11, Windows)
+Alt+V alone felt unnatural: the default is now ⌥⇧V / Alt+Shift+V (V as in paste; no clash with the
+View menu or with typing "√"). Saved values are still kept; the user's own saved Alt+C was changed
+by hand to Alt+Shift+V.
+
 ## Known trade-offs
 - ⌥V on macOS types "√"; with the shortcut it can no longer be typed. Windows: Alt+V opens the
   View menu in Explorer and some apps. Accepted by the user; changeable in Preferences → Scorciatoie.

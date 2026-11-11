@@ -538,7 +538,7 @@
       "shortcuts": {
         "openClipboard": {
           "description": "Open or hide the clipboard window.",
-          "placeholder": "Alt+V",
+          "placeholder": "Alt+Shift+V",
           "title": "Open Clipboard Window"
         },
         "openPreference": {

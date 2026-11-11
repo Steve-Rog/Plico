@@ -538,7 +538,7 @@
       "shortcuts": {
         "openClipboard": {
           "description": "打开或隐藏剪贴板窗口。",
-          "placeholder": "Alt+V",
+          "placeholder": "Alt+Shift+V",
           "title": "打开剪贴板窗口"
         },
         "openPreference": {

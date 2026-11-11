@@ -190,7 +190,7 @@ async fn build_preview(
         DragPayload::Files(paths) => {
             if matches!(item.kind, ClipboardKind::Image) {
                 if let Some(bytes) = read_image_thumbnail(image_store, &item.content) {
-                    return Some(bytes);
+                    return Some(shrink_drag_preview(bytes));
                 }
                 // 缩略图缺失（首次拖拽 + 前端尚未浏览过）：回退 OS 图标，不阻塞拖拽启动。
             }
@@ -198,6 +198,31 @@ async fn build_preview(
                 .await
                 .or_else(|| icon_png(&paths[0], None))
         }
+    }
+}
+
+/// Widest drag ghost, px. The ghost hangs off the pointer, so a big one hides the pinboard tab the
+/// card is being dropped on.
+const DRAG_PREVIEW_MAX_WIDTH: u32 = 120;
+
+/// Scales a thumbnail down for use as the drag ghost; the original bytes are kept when it is
+/// already small or cannot be decoded.
+fn shrink_drag_preview(bytes: Vec<u8>) -> Vec<u8> {
+    let Ok(image) = image::load_from_memory(&bytes) else {
+        return bytes;
+    };
+    if image.width() <= DRAG_PREVIEW_MAX_WIDTH {
+        return bytes;
+    }
+
+    let height = (u64::from(image.height()) * u64::from(DRAG_PREVIEW_MAX_WIDTH)
+        / u64::from(image.width()))
+    .max(1) as u32;
+    let small = image.thumbnail(DRAG_PREVIEW_MAX_WIDTH, height);
+    let mut out = std::io::Cursor::new(Vec::new());
+    match small.write_to(&mut out, image::ImageFormat::Png) {
+        Ok(()) => out.into_inner(),
+        Err(_) => bytes,
     }
 }
 
@@ -251,5 +276,36 @@ fn current_platform() -> Platform {
     #[cfg(target_os = "windows")]
     {
         Platform::Windows
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn png(width: u32, height: u32) -> Vec<u8> {
+        let buf = image::RgbaImage::from_pixel(width, height, image::Rgba([10, 20, 30, 255]));
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(buf)
+            .write_to(&mut out, image::ImageFormat::Png)
+            .unwrap();
+        out.into_inner()
+    }
+
+    #[test]
+    fn large_drag_previews_are_scaled_down_keeping_the_ratio() {
+        let small = shrink_drag_preview(png(600, 300));
+        let decoded = image::load_from_memory(&small).unwrap();
+
+        assert_eq!(decoded.width(), DRAG_PREVIEW_MAX_WIDTH);
+        assert_eq!(decoded.height(), DRAG_PREVIEW_MAX_WIDTH / 2);
+    }
+
+    #[test]
+    fn small_or_undecodable_previews_are_left_alone() {
+        let tiny = png(80, 40);
+
+        assert_eq!(shrink_drag_preview(tiny.clone()), tiny);
+        assert_eq!(shrink_drag_preview(vec![1, 2, 3]), vec![1, 2, 3]);
     }
 }

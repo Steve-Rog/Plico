@@ -19,14 +19,19 @@ export interface VirtuosoScrollerChildrenProps {
 interface VirtuosoScrollerProps {
   children: (props: VirtuosoScrollerChildrenProps) => ReactNode;
   className?: string;
+  /** Horizontal lists: a vertical mouse wheel scrolls sideways (no Shift needed). */
+  wheelToHorizontal?: boolean;
 }
+
+/** Pixels scrolled sideways per pixel of vertical wheel, so one notch moves about a card. */
+const WHEEL_SPEED = 2.5;
 
 /**
  * Bridges OverlayScrollbars with react-virtuoso while keeping Virtuoso's own
  * scroll viewport as the element that receives all scroll calls and events.
  */
 const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
-  const { children, className } = props;
+  const { children, className, wheelToHorizontal = false } = props;
   const rootRef = useRef<HTMLDivElement>(null);
   const [scroller, setScroller] = useState<VirtuosoScrollerRef>(null);
   const [initialize, osInstance] = useOverlayScrollbars({
@@ -57,6 +62,25 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
       osInstance()?.destroy();
     };
   }, [initialize, osInstance, scroller]);
+
+  useEffect(() => {
+    if (!wheelToHorizontal || !(scroller instanceof HTMLElement)) return;
+
+    // Native listener: React registers wheel handlers as passive and could not cancel the default.
+    const handleWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY))
+        return;
+
+      event.preventDefault();
+      scroller.scrollLeft += event.deltaY * WHEEL_SPEED;
+    };
+
+    scroller.addEventListener("wheel", handleWheel, { passive: false });
+
+    return () => {
+      scroller.removeEventListener("wheel", handleWheel);
+    };
+  }, [scroller, wheelToHorizontal]);
 
   const handleScrollerRef = useCallback((ref: VirtuosoScrollerRef) => {
     setScroller(ref);

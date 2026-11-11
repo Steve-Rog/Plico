@@ -121,7 +121,7 @@ Mac. **None of the Windows-only code has been compiled yet.**
 | 1 | Data migration | First launch of Plico: history, favorites, pinboards, settings and images from EcoPaste are there. `%LOCALAPPDATA%\com.ayangweb.eco-paste` unchanged; new data in `%LOCALAPPDATA%\app.plico\prod`. |
 | 2 | Old launchers gone | Task Manager → Startup: no "EcoPaste". `schtasks /Query /TN EcoPasteAdmin` → not found. Then uninstall EcoPaste. |
 | 3 | Names and icons | Installer, `Plico.exe`, Start menu, tray tooltip "Plico", taskbar and Alt+Tab icons. Tray glyph is white: check it on a light taskbar too. |
-| 4 | Shortcut | Your migrated settings keep Alt+C; new installs get Alt+V (watch for Explorer's Alt+V "View" menu). |
+| 4 | Shortcut | Your migrated settings keep Alt+C; new installs get Alt+Shift+V (V as in paste). |
 | 5 | Design | Tinted glass cards and pills over the Windows acrylic, square cards, light and dark theme. Acrylic may look different from macOS vibrancy. |
 | 6 | Filter chips | Filter button: type and app chips; quick type icons; Backspace removes chips (keys come through the hook). |
 | 7 | Edit text | Ctrl+E on a text card, menu "Modifica testo", Ctrl+Enter saves; Enter in the editor must not paste. |
@@ -179,3 +179,9 @@ Gates green; Rust, React and security reviewers: no Blocker, verdict "approve wi
 - ℹ️ Dead keys (e.g. US-International layout): the hook returns nothing for a dead key, so it reaches the app behind the shelf and the next key is not composed. The Italian layout has no dead keys, so this only matters for other layouts. Not fixed (needs a layout to test on).
 
 - ℹ️ Multi-select (commit after 5f39756): backend `paste_clipboard_items`, Shift+Arrow checked by `scripts/qa/multi-test.ps1` (3 cards pasted in order, Esc clears). Ctrl+click / Shift+click could not be automated: the app runs elevated and Windows drops injected mouse clicks; the hook now also forwards Shift so those clicks work without focus. Check by hand.
+
+### Windows day: bugs reported by the user (2026-11-11) and fixes
+- **Filters did not filter:** `useClipboardItems` dropped `typeFilter` from its query and reload deps. Fixed; checked on the running app: the "Immagine" chip shows only images.
+- **Wheel:** scrolling the shelf needed Shift+wheel; now a plain wheel scrolls it sideways (`VirtuosoScroller` `wheelToHorizontal`, 2.5 px per px). Checked: 4 notches move about 4 cards.
+- **Shortcut:** default is now Alt+Shift+V (user's saved value changed too). Checked: opens the shelf.
+- **Drag onto a pinboard:** while a card is dragged the source card dims, pinboard tabs and Preferiti show a dashed "drop zone" outline, the one under the pointer fills with its own color, and it bounces when the card lands. The highlight is an inset outline (it was an outline clipped by the bar), a late move event can no longer relight a tab after the drop, and the image drag ghost is scaled to 120 px so it does not hide the tab. Checked with a synthetic drag (screenshots) on a non-elevated Plico; the elevated app drops injected mouse input, so mouse tests need `runAsAdmin` off temporarily.

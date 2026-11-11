@@ -321,7 +321,7 @@ mod tests {
         assert!(parsed.general.auto_start);
         assert!(!parsed.general.run_as_admin);
         assert!(parsed.general.tray_icon, "default kept");
-        assert_eq!(parsed.shortcuts.open_clipboard, "Alt+V");
+        assert_eq!(parsed.shortcuts.open_clipboard, "Alt+Shift+V");
         assert!(
             parsed.clipboard.feedback.copy_sound,
             "copy sound on by default"

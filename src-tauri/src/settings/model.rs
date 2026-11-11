@@ -137,8 +137,8 @@ pub struct Shortcuts {
 impl Default for Shortcuts {
     fn default() -> Self {
         Self {
-            // Paste-like: Option+V / Alt+V. Only new installs get it; a saved value is kept.
-            open_clipboard: "Alt+V".into(),
+            // Paste-like: Option+Shift+V / Alt+Shift+V (V as in paste). Only new installs get it; a saved value is kept.
+            open_clipboard: "Alt+Shift+V".into(),
             open_preference: "Alt+X".into(),
             win_v: false,
         }
