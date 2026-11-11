@@ -61,7 +61,7 @@ import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
 import { getMessageApi } from "@/utils/feedback";
 import { isMac, isWin } from "@/utils/is";
-import { prefersReducedMotion } from "@/utils/motion";
+import { prefersReducedMotion, SHELF_CARDS_ENTER_MS } from "@/utils/motion";
 import {
   CARD_DROPPED_EVENT,
   type CardDroppedDetail,
@@ -1878,8 +1878,8 @@ const TopItemList: FC<TopItemListProps> = (props) => {
 
 /** Distance from the card edge to the outer edge of the selection ring (gap + ring width), px. */
 const RING_INFLATE = 5;
-/** A bit longer than the card entrance (`ENTER_MS` in the page), before the ring is placed. */
-const RING_SETTLE_MS = 950;
+/** A bit longer than the card entrance, before the ring is placed. */
+const RING_SETTLE_MS = SHELF_CARDS_ENTER_MS + 40;
 const RING_EASING = "cubic-bezier(0.2, 0.9, 0.25, 1)";
 const RING_TRANSITION = `transform 240ms ${RING_EASING}, width 240ms ${RING_EASING}, height 240ms ${RING_EASING}, opacity 160ms ease-out`;
 

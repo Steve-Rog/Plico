@@ -7,15 +7,11 @@ import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
 import { cn } from "@/utils/cn";
 import { isWin } from "@/utils/is";
-import { prefersReducedMotion } from "@/utils/motion";
-import { SPRING_EASING } from "@/utils/spring";
 import Footer from "./components/Footer";
 import Group from "./components/Group";
 import Header from "./components/Header";
 import List from "./components/List";
-
-/** How long the cards of a just-opened shelf take to enter; matches `.shelf-entering` in global.scss. */
-const ENTER_MS = 900;
+import { useShelfMotion } from "./hooks/useShelfMotion";
 
 interface WindowVisibilityPayload {
   label: string;
@@ -28,32 +24,20 @@ const Clipboard = () => {
   const settings = useSnapshot(settingsState);
   const isShelf = settings.clipboard.window.position === "bottom";
   const panelRef = useRef<HTMLDivElement>(null);
-  const enteringTimerRef = useRef<number | undefined>(void 0);
+  // Windows: the acrylic belongs to the window, so the window would have to move, not the page.
+  const shelfMotion = useShelfMotion(panelRef, !isWin);
 
   useTauriListen<WindowVisibilityPayload>(
     TAURI_EVENT.WINDOW_VISIBILITY,
     (event) => {
       const { label, visible } = event.payload;
-      if (label !== WINDOW_LABEL.CLIPBOARD || !visible) return;
+      if (label !== WINDOW_LABEL.CLIPBOARD) return;
 
-      const panel = panelRef.current;
-      if (!panel || prefersReducedMotion()) return;
-
-      // Entrance: the panel rises from the bottom edge on a light spring, and the cards appear one
-      // after another (`.shelf-entering`, global.scss).
-      panel.animate(
-        [
-          { opacity: 0.4, transform: "translateY(100%)" },
-          { opacity: 1, transform: "translateY(0)" },
-        ],
-        { duration: 460, easing: SPRING_EASING },
-      );
-
-      window.clearTimeout(enteringTimerRef.current);
-      panel.classList.add("shelf-entering");
-      enteringTimerRef.current = window.setTimeout(() => {
-        panel.classList.remove("shelf-entering");
-      }, ENTER_MS);
+      if (visible) {
+        shelfMotion.open();
+      } else {
+        shelfMotion.close();
+      }
     },
   );
 
@@ -67,6 +51,8 @@ const Clipboard = () => {
           "shelf-panel-flush rounded-2": isWin,
         })}
         data-tauri-drag-region
+        // Separate keys: the vertical list must not reuse the panel node and its hidden frame.
+        key="shelf"
         ref={panelRef}
       >
         <div
@@ -87,6 +73,7 @@ const Clipboard = () => {
     <div
       className="flex size-screen flex-col overflow-hidden bg-ant-container"
       data-tauri-drag-region
+      key="list"
     >
       <Header />
 

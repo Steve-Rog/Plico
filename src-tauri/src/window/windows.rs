@@ -13,6 +13,12 @@ use crate::{keyboard, mouse};
 
 static PRE_EDIT_FOREGROUND_HWND: Mutex<Option<isize>> = Mutex::new(None);
 
+// TODO(windows): slide the shelf window itself on open and close. The acrylic belongs to the
+// window (DWM), so the page cannot slide: start at the monitor's bottom edge and step the window
+// up with SetWindowPos(SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE), one step per DwmFlush,
+// ~260 ms with an iOS curve; close ~180 ms ease-in before the hide, cancelled by a new show; no
+// slide when another monitor lies below. Not written yet because this code cannot be compiled
+// from the Mac; see docs/ROADMAP.md.
 pub fn show_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     let window = get_window(app_handle, label)?;
     if label == CLIPBOARD_WINDOW_LABEL {

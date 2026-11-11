@@ -1,6 +1,8 @@
 pub mod lifecycle;
 pub(super) mod position;
 pub mod preview;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod slide;
 mod state;
 
 #[cfg(target_os = "macos")]
@@ -169,6 +171,12 @@ fn delays_clipboard_visibility_event(label: &str) -> bool {
 }
 
 pub fn hide_window(app_handle: &AppHandle, label: &str) -> Result<()> {
+    // The macOS shelf is already sliding away: its resign-key and a second Esc land here again.
+    #[cfg(target_os = "macos")]
+    if label == CLIPBOARD_WINDOW_LABEL && macos::is_clipboard_panel_hiding() {
+        return Ok(());
+    }
+
     // Save any window's live geometry before hiding: moves and resizes are saved here and
     // restored on the next show / launch.
     if let Err(err) = state::save_window_state(app_handle, label) {
@@ -190,6 +198,25 @@ pub fn hide_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     result
 }
 
+/// Hides the shelf before a paste keystroke and makes sure it is not key window.
+///
+/// macOS: a shelf already sliding away ignores the hide, but a click during the slide may have
+/// made the panel key again, and the ⌘V would land in it. Resigning here, not in [`hide_window`],
+/// keeps the resign-key handler from calling itself.
+pub fn hide_window_for_paste(app_handle: &AppHandle) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    let was_hiding = macos::is_clipboard_panel_hiding();
+
+    hide_window(app_handle, CLIPBOARD_WINDOW_LABEL)?;
+
+    #[cfg(target_os = "macos")]
+    if was_hiding {
+        macos::resign_clipboard_panel_key(app_handle)?;
+    }
+
+    Ok(())
+}
+
 pub fn toggle_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     // A destroyed on-demand window (Preferences after the idle timeout) has no instance: counts
     // as not visible → show rebuilds it.
@@ -197,6 +224,11 @@ pub fn toggle_window(app_handle: &AppHandle, label: &str) -> Result<()> {
         .get_webview_window(label)
         .and_then(|window| window.is_visible().ok())
         .unwrap_or(false);
+    // A macOS shelf sliding away is still visible to AppKit, but for the user it is closing: the
+    // shortcut opens it again.
+    #[cfg(target_os = "macos")]
+    let visible =
+        visible && !(label == CLIPBOARD_WINDOW_LABEL && macos::is_clipboard_panel_hiding());
     if visible {
         hide_window(app_handle, label)
     } else {

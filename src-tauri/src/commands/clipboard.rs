@@ -450,7 +450,7 @@ pub async fn paste_clipboard_item(
         if let Err(err) = window::macos::resign_clipboard_panel_key(&app) {
             log::warn!("resign clipboard panel key before paste failed: {err:?}");
         }
-    } else if let Err(err) = window::hide_window(&app, CLIPBOARD_WINDOW_LABEL) {
+    } else if let Err(err) = window::hide_window_for_paste(&app) {
         log::warn!("hide clipboard window before paste failed: {err:?}");
     }
 
@@ -538,7 +538,7 @@ pub async fn paste_clipboard_items(
                 if let Err(err) = window::macos::resign_clipboard_panel_key(&app) {
                     log::warn!("resign clipboard panel key before paste failed: {err:?}");
                 }
-            } else if let Err(err) = window::hide_window(&app, CLIPBOARD_WINDOW_LABEL) {
+            } else if let Err(err) = window::hide_window_for_paste(&app) {
                 log::warn!("hide clipboard window before paste failed: {err:?}");
             }
             tokio::time::sleep(std::time::Duration::from_millis(50)).await;
