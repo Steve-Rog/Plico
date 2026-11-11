@@ -82,7 +82,7 @@ After any plan, status or landed slice:
 - Code-signing certificate (OV/EV or Azure Trusted Signing) — M7, Defender false positives.
 - A Mac or a macOS CI runner — macOS build verified.
 - GitHub Actions re-enable on `Steve-Rog/ClipboardSuper` (currently disabled) and secrets (updater key, signing).
-- Rebranding: final name, icon, bundle identifier (changing `com.ayangweb.eco-paste` moves the data dir — needs a migration plan).
+- Rebranding is done (Plico, identifier `app.plico`, crate `plico`); EcoPaste data is migrated on first launch (`core/legacy_migration.rs`). Changing the identifier again would move the data dir and need another migration.
 - Updater: off, or own endpoint + signing key.
 - Anything with network access (link previews, sync): opt-in decision and privacy note.
 - Pushing to `origin`, releases, installing new toolchains.

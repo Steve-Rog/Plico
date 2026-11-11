@@ -11,7 +11,7 @@ Adapted from addyosmani/agent-skills `debugging-and-error-recovery` and obra/sup
 
 1. **Reproduce** reliably. Write down the exact steps and the observed vs expected result. If it is UI, get a screenshot (`cs-verify`).
 2. **Gather evidence**, don't guess:
-   - app log: `%LOCALAPPDATA%\com.ayangweb.eco-paste\` (log directory from Preferences → Data);
+   - app log: `%LOCALAPPDATA%\app.plico\logs\Plico.log` on Windows, `~/Library/Logs/app.plico/Plico.log` on macOS (times in UTC; also Preferences → Data → log folder);
    - DB state via `node:sqlite` (read-only) — e.g. last items ordered by `updated_at`;
    - window state: enumerate the process windows (title, rect, visible, cloaked) — the shelf may simply be on another monitor;
    - frontend errors: a crashed React tree shows "Unexpected Application Error" in the shelf — read the stack.

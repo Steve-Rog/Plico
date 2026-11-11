@@ -21,13 +21,16 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 ## 2. Build (Windows)
 
 ```powershell
-# a running EcoPaste.exe locks the file; renaming a running exe is allowed
-$exe = 'src-tauri\target\release\EcoPaste.exe'
-if (Test-Path $exe) { Remove-Item 'src-tauri\target\release\EcoPaste.prev.exe' -ea 0; Rename-Item $exe 'EcoPaste.prev.exe' }
-pnpm tauri build --no-bundle
+# no signing key on the dev PCs: build without the updater artifacts
+'{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content "$env:TEMP\plico-no-updater.json"
+pnpm tauri build --no-bundle -c "$env:TEMP\plico-no-updater.json"   # --bundles nsis for the installer
+# then launch the test build without the UAC prompt (when "run as administrator" is on):
+Start-Process src-tauri\target\release\Plico.exe -ArgumentList '--plico-admin-restarted'
 ```
 
-Stop the old instance first (`Stop-Process -Name EcoPaste`). If it runs elevated ("run as administrator" setting) only the user can quit it (tray → Esci): ask them. The single-instance plugin forwards new launches to the old process.
+A running `target\release\Plico.exe` locks the file: stop it first (`Get-Process Plico`, check the path is the test build). An installed Plico running elevated ("run as administrator" setting) can only be quit by the user (tray → Esci): ask them. The single-instance plugin forwards new launches to the old process.
+
+Simulated keys and clicks from a sandboxed shell never reach the desktop (`SendInput` succeeds but there is no foreground window): run the QA scripts outside the sandbox, and warn the user before and after.
 
 ## 3. End-to-end checks (`scripts/qa/`, Windows, PowerShell 7)
 
@@ -36,13 +39,13 @@ They send real keystrokes and overwrite the clipboard for ~15 s: **tell the user
 | Script | Checks |
 |---|---|
 | `capture.mjs eco <clipboard.db> 10` | copy → stored latency (expect ~15 ms) |
-| `overlay-paste.ps1 -AppPid <pid> -Hotkey alt+c` | shelf open time, Esc, Enter paste into a test window |
+| `overlay-paste.ps1 -AppPid <pid> -Hotkey alt+shift+v` | shelf open time, Esc, Enter paste into a test window |
 | `shelf-test.ps1` | bottom geometry, focus stays on target, typed letters don't leak, search + Enter |
 | `arrow-test.ps1` | → + Enter pastes the 2nd item, saves a screenshot |
 | `p0-test.ps1` | concealed marker not stored, Shift+Enter leaves only text on the clipboard, tabs + Space preview screenshots |
 | `showcase.ps1` | seeds varied items and screenshots the shelf |
 
-DB path: `%LOCALAPPDATA%\com.ayangweb.eco-paste\prod\db\clipboard.db`; settings: `...\prod\config\settings.json` (edit only while the app is stopped).
+DB path: `%LOCALAPPDATA%\app.plico\prod\db\clipboard.db`; settings: `...\prod\config\settings.json` (edit only while the app is stopped); log: `%LOCALAPPDATA%\app.plico\logs\Plico.log` (UTC times). The old EcoPaste data in `%LOCALAPPDATA%\com.ayangweb.eco-paste` is only read by the first-launch migration: never write there.
 
 Screenshots: windows are layered/transparent, so capture with `BitBlt` + `CAPTUREBLT` (`snapcore.cs`), and capture the **monitor the shelf is on** (it follows the cursor). Crop out unrelated screen content before sharing — it is the user's desktop.
 
