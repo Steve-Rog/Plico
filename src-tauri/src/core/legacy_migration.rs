@@ -6,7 +6,9 @@
 //! database through `VACUUM INTO` (a consistent snapshot even while EcoPaste is still running),
 //! everything else file by file. The copy is built in a staging folder and renamed into place
 //! at the end, so a failure or a crash never leaves a half-filled Plico folder and the next
-//! launch tries again. The old folder is only read.
+//! launch tries again. If EcoPaste used a custom data folder, that folder is copied the same way
+//! to `PlicoData` next to it. The old folders are only read (SQLite may refresh the `-shm` index
+//! of a database EcoPaste still has open).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -16,7 +18,11 @@ use sqlx::sqlite::SqliteConnectOptions;
 use sqlx::{ConnectOptions, Connection};
 use tauri::{AppHandle, Manager};
 
-use crate::core::paths::{env_dir, rebase_storage_manifest, STORAGE_MANIFEST_FILENAME};
+use crate::core::paths::{
+    env_dir, has_valid_storage_identity, point_storage_manifest, rebase_storage_manifest,
+    storage_manifest_data_dir, write_storage_identity, CUSTOM_DATA_DIR_NAME,
+    LEGACY_CUSTOM_DATA_DIR_NAME, STORAGE_MANIFEST_FILENAME,
+};
 use crate::core::{AppError, Result};
 use crate::i18n::commands::Key as CommandKey;
 use crate::settings::Language;
@@ -98,7 +104,7 @@ pub(crate) async fn migrate_env_dir(
     let staging = local_data.join(format!(".{env}.migrating"));
     remove_staging(&staging)?;
 
-    if let Err(err) = fill_staging(&old_env, &staging, &new_env).await {
+    if let Err(err) = fill_staging(&old_env, &staging, &new_env, env).await {
         if let Err(cleanup_err) = remove_staging(&staging) {
             log::warn!("legacy migration: staging cleanup failed: {cleanup_err}");
         }
@@ -112,15 +118,95 @@ pub(crate) async fn migrate_env_dir(
     Ok(MigrationOutcome::Migrated)
 }
 
-async fn fill_staging(old_env: &Path, staging: &Path, new_env: &Path) -> Result<()> {
-    copy_dir(old_env, staging, &is_live_database_file)?;
+async fn fill_staging(old_env: &Path, staging: &Path, new_env: &Path, env: &str) -> Result<()> {
+    copy_data_root(old_env, staging).await?;
 
-    let old_db = old_env.join(DB_DIR).join(DB_FILENAME);
-    if old_db.exists() {
-        snapshot_database(&old_db, &staging.join(DB_DIR).join(DB_FILENAME)).await?;
+    let manifest = staging.join(STORAGE_MANIFEST_FILENAME);
+    let Some(old_custom) =
+        storage_manifest_data_dir(&manifest)?.filter(|data_dir| data_dir != old_env)
+    else {
+        return rebase_storage_manifest(&manifest, old_env, new_env);
+    };
+
+    // EcoPaste kept its data in a folder the user chose. Plico must not open that database (its
+    // migrations would change it and EcoPaste could no longer start), so it gets its own copy.
+    if !old_custom.is_dir() {
+        log::warn!(
+            "legacy migration: custom data dir {old_custom:?} is missing, using the default"
+        );
+        return point_storage_manifest(&manifest, new_env);
     }
 
-    rebase_storage_manifest(&staging.join(STORAGE_MANIFEST_FILENAME), old_env, new_env)
+    match copy_custom_data_dir(&old_custom, env).await {
+        Ok(new_custom) => point_storage_manifest(&manifest, &new_custom),
+        Err(err) => {
+            // E.g. the chosen drive is read-only now: keep the data, in the default dir.
+            log::warn!(
+                "legacy migration: copy next to {old_custom:?} failed, using the default dir: {err}"
+            );
+            copy_data_root(&old_custom, staging).await?;
+            point_storage_manifest(&manifest, new_env)
+        }
+    }
+}
+
+/// Copies a data root (files plus a consistent snapshot of its database) into `target`.
+async fn copy_data_root(source: &Path, target: &Path) -> Result<()> {
+    copy_dir(source, target, &is_live_database_file)?;
+
+    let db = source.join(DB_DIR).join(DB_FILENAME);
+    if db.exists() {
+        snapshot_database(&db, &target.join(DB_DIR).join(DB_FILENAME)).await?;
+    }
+
+    Ok(())
+}
+
+/// Copies EcoPaste's custom data dir (`<parent>/EcoPasteData/<env>`) to Plico's own container
+/// next to it (`<parent>/PlicoData/<env>`), through a staging folder like the default dir.
+/// Returns the new data dir. A finished copy left by an earlier attempt is reused.
+async fn copy_custom_data_dir(old_custom: &Path, env: &str) -> Result<PathBuf> {
+    let container = old_custom
+        .parent()
+        .context("custom data dir has no parent")?;
+    let base = match container.file_name() {
+        Some(name) if name == LEGACY_CUSTOM_DATA_DIR_NAME => container
+            .parent()
+            .context("custom data dir has no parent")?,
+        _ => container,
+    };
+    let new_custom = base.join(CUSTOM_DATA_DIR_NAME).join(env);
+
+    if new_custom.exists() {
+        if has_valid_storage_identity(&new_custom)? {
+            log::info!("legacy migration: reusing the earlier copy at {new_custom:?}");
+            return Ok(new_custom);
+        }
+        return Err(anyhow::anyhow!("{new_custom:?} exists and is not a Plico data dir").into());
+    }
+
+    let staging = base
+        .join(CUSTOM_DATA_DIR_NAME)
+        .join(format!(".{env}.migrating"));
+    remove_staging(&staging)?;
+
+    let copied = async {
+        copy_data_root(old_custom, &staging).await?;
+        write_storage_identity(&staging)
+    }
+    .await;
+    if let Err(err) = copied {
+        if let Err(cleanup_err) = remove_staging(&staging) {
+            log::warn!("legacy migration: custom staging cleanup failed: {cleanup_err}");
+        }
+        return Err(err);
+    }
+
+    fs::rename(&staging, &new_custom)
+        .with_context(|| format!("failed to move {staging:?} to {new_custom:?}"))?;
+    log::info!("legacy migration: copied custom data dir {old_custom:?} to {new_custom:?}");
+
+    Ok(new_custom)
 }
 
 /// The database and its sidecars are copied through [`snapshot_database`], not as raw files.
@@ -439,32 +525,127 @@ mod tests {
         assert_eq!(snapshot_tree(&layout.old_env()), before);
     }
 
-    #[tokio::test]
-    async fn manifest_pointing_to_a_custom_dir_is_kept() {
-        let layout = Layout::new();
-        let custom = layout
-            .local_data
-            .parent()
-            .unwrap()
-            .join("EcoPasteData/prod");
+    fn point_old_manifest_at(layout: &Layout, data_dir: &Path) {
         let manifest = serde_json::json!({
             "version": 1,
             "environment": "prod",
-            "dataDir": custom,
+            "dataDir": data_dir,
             "updatedAt": "2026-11-10T00:00:00Z",
         });
         write(
             &layout.old_env().join("storage.json"),
             &manifest.to_string(),
         );
+    }
 
-        assert_eq!(layout.migrate().await.unwrap(), MigrationOutcome::Migrated);
-
+    fn new_manifest_data_dir(layout: &Layout) -> PathBuf {
         let copied: serde_json::Value = serde_json::from_str(
             &fs::read_to_string(layout.new_env().join("storage.json")).unwrap(),
         )
         .unwrap();
-        assert_eq!(copied["dataDir"], serde_json::json!(custom));
+        PathBuf::from(copied["dataDir"].as_str().unwrap())
+    }
+
+    fn custom_dirs(layout: &Layout) -> (PathBuf, PathBuf) {
+        let base = layout.local_data.parent().unwrap().join("D-drive");
+        (base.join("EcoPasteData/prod"), base.join("PlicoData/prod"))
+    }
+
+    #[tokio::test]
+    async fn custom_data_dir_is_copied_next_to_it_and_left_untouched() {
+        let layout = Layout::new();
+        let (old_custom, new_custom) = custom_dirs(&layout);
+        write(
+            &old_custom.join(".ecopaste-storage.json"),
+            r#"{"version":1,"environment":"prod","createdAt":"2026-01-01T00:00:00Z"}"#,
+        );
+        write(&old_custom.join("config/settings.json"), r#"{"a":1}"#);
+        write(&old_custom.join("resources/images/ab/abc.png"), "png");
+        let conn = create_db(&old_custom.join("db/clipboard.db"), 4).await;
+        point_old_manifest_at(&layout, &old_custom);
+        let before = without_shm(snapshot_tree(&old_custom));
+
+        assert_eq!(layout.migrate().await.unwrap(), MigrationOutcome::Migrated);
+
+        assert_eq!(new_manifest_data_dir(&layout), new_custom);
+        assert_eq!(
+            fs::read_to_string(new_custom.join("config/settings.json")).unwrap(),
+            r#"{"a":1}"#
+        );
+        assert!(new_custom.join("resources/images/ab/abc.png").exists());
+        assert!(has_valid_storage_identity(&new_custom).unwrap());
+        assert!(!new_custom
+            .parent()
+            .unwrap()
+            .join(".prod.migrating")
+            .exists());
+
+        let mut copy = SqliteConnectOptions::new()
+            .filename(new_custom.join("db/clipboard.db"))
+            .read_only(true)
+            .connect()
+            .await
+            .unwrap();
+        let count: i64 = sqlx::query("SELECT COUNT(*) FROM items")
+            .fetch_one(&mut copy)
+            .await
+            .unwrap()
+            .get(0);
+        assert_eq!(count, 4);
+
+        // Compared while EcoPaste's connection is still open: closing it checkpoints the WAL.
+        assert_eq!(without_shm(snapshot_tree(&old_custom)), before);
+        drop(conn);
+    }
+
+    #[tokio::test]
+    async fn missing_custom_data_dir_falls_back_to_the_default() {
+        let layout = Layout::new();
+        let (old_custom, _) = custom_dirs(&layout);
+        point_old_manifest_at(&layout, &old_custom);
+
+        assert_eq!(layout.migrate().await.unwrap(), MigrationOutcome::Migrated);
+        assert_eq!(new_manifest_data_dir(&layout), layout.new_env());
+    }
+
+    #[tokio::test]
+    async fn an_earlier_copy_of_the_custom_dir_is_reused() {
+        let layout = Layout::new();
+        let (old_custom, new_custom) = custom_dirs(&layout);
+        write(&old_custom.join("config/settings.json"), r#"{"old":true}"#);
+        point_old_manifest_at(&layout, &old_custom);
+        write_storage_identity(&new_custom).unwrap();
+        write(
+            &new_custom.join("config/settings.json"),
+            r#"{"copied":true}"#,
+        );
+
+        assert_eq!(layout.migrate().await.unwrap(), MigrationOutcome::Migrated);
+        assert_eq!(new_manifest_data_dir(&layout), new_custom);
+        assert_eq!(
+            fs::read_to_string(new_custom.join("config/settings.json")).unwrap(),
+            r#"{"copied":true}"#
+        );
+    }
+
+    #[tokio::test]
+    async fn a_foreign_folder_in_the_way_falls_back_to_the_default() {
+        let layout = Layout::new();
+        let (old_custom, new_custom) = custom_dirs(&layout);
+        write(&old_custom.join("config/settings.json"), r#"{"a":1}"#);
+        point_old_manifest_at(&layout, &old_custom);
+        write(&new_custom.join("someone-else.txt"), "not ours");
+
+        assert_eq!(layout.migrate().await.unwrap(), MigrationOutcome::Migrated);
+        assert_eq!(new_manifest_data_dir(&layout), layout.new_env());
+        assert_eq!(
+            fs::read_to_string(layout.new_env().join("config/settings.json")).unwrap(),
+            r#"{"a":1}"#
+        );
+        assert_eq!(
+            fs::read_to_string(new_custom.join("someone-else.txt")).unwrap(),
+            "not ours"
+        );
     }
 
     #[tokio::test]

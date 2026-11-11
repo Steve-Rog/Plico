@@ -318,7 +318,7 @@
           "title": "Hide Window After Copy"
         },
         "linkPreview": {
-          "description": "For copied links, fetch the title, image and icon from the site. Never for sensitive items or local network addresses.",
+          "description": "For copied links, fetch the title, image and icon from the site. Never for sensitive items, local network addresses or links with tokens and codes (password reset, sign-in by email, unsubscribe).",
           "title": "Link previews"
         },
         "plainDefault": {

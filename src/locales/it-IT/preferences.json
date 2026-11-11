@@ -318,7 +318,7 @@
           "title": "Nascondi dopo la copia"
         },
         "linkPreview": {
-          "description": "Per i link copiati scarica dal sito titolo, immagine e icona. Mai per elementi sensibili o indirizzi della rete locale.",
+          "description": "Per i link copiati scarica dal sito titolo, immagine e icona. Mai per elementi sensibili, indirizzi della rete locale o link con token e codici (reset password, accesso via email, disiscrizione).",
           "title": "Anteprima dei link"
         },
         "plainDefault": {

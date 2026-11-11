@@ -202,9 +202,9 @@ Gates green before and after. Rust, React and security reviewers plus a Preferen
 - Wheel scroll: steps of at least 1 px, stops when nothing moves, re-clamps to the list end, stops on pointer down, instant with reduced motion.
 - macOS drag: the dragged-card state is only cleared on `drag-out://ended` (the command returns at once there), errors are logged.
 
-**Decisions for the user:**
-- Link previews are on by default (PRD decision 2026-11-10). Reviewers: make them opt-in (onboarding question) or skip URLs with query/fragment, since a GET can use up one-time links (reset, magic login, unsubscribe) and shows the IP to the site.
-- An EcoPaste custom data dir is adopted as-is, so Plico applies migration 0004 to EcoPaste's DB (old app may refuse to start). Proposal: copy it into `PlicoData` like the default dir.
+**Decisions (user, 2026-11-11), done:**
+- Link previews stay on by default (Paste-like), but links that look like a secret or a one-time link are never fetched (`policy::carries_secret`): query/fragment names such as `token`, `code`, `key`, `sig`, `auth`, `otp`, `session`, `oobCode`, anything containing `token`/`secret`/`password`/`signature`, signed S3/GCS URLs (`X-Amz-*`, `X-Goog-*`), JWT values, and path words `reset`, `verify`, `confirm`, `activate`, `invite`, `magic`, `unsubscribe`, `otp`. Such a card keeps domain + URL. Also applied to redirects. Ordinary links with parameters (YouTube `?v=`, search `?q=`, shop `?ref=`) keep their preview. Tests added. Preferences text updated in it/en/zh.
+- An EcoPaste custom data dir (`<parent>/EcoPasteData/<env>`) is now copied to `<parent>/PlicoData/<env>` (staging + `VACUUM INTO`, identity written) and Plico's manifest points there; EcoPaste's folder is only read. Missing custom dir → default dir; target not writable or a foreign folder in the way → copied into the default dir instead; a finished copy from an earlier attempt is reused. 4 tests added. Not checked on a real custom-dir install.
 
 **Open (batch 2):**
 - Preferences: with "Barra in basso", text lines / image height / "show original on hover" / visible quick actions do nothing (they are for the vertical list) → `disabledWhen`. "Chiaro" theme before the shelf light theme exists. Info → GitHub opens the private repo (404 for others). Diagnostics "window lifecycle" is a developer tool. Defaults vs Paste for new installs: delete confirm off (undo exists), "update on reuse" on (to confirm). Upstream leftovers: `public/sponsor-qr.png`, `/update` route. `preferenceSchema.ts` > 1000 lines.

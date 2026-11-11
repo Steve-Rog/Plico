@@ -7,7 +7,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use url::{Host, Url};
 
-/// Whether a URL may be fetched for a preview: http(s), default port, a host that is not local.
+/// Whether a URL may be fetched for a preview: http(s), default port, a host that is not local, and
+/// nothing in it that looks like a secret.
 pub fn is_url_allowed(url: &Url) -> bool {
     if !matches!(url.scheme(), "http" | "https") {
         return false;
@@ -18,6 +19,9 @@ pub fn is_url_allowed(url: &Url) -> bool {
     if !url.username().is_empty() || url.password().is_some() {
         return false;
     }
+    if carries_secret(url) {
+        return false;
+    }
 
     match url.host() {
         Some(Host::Domain(domain)) => is_public_domain(domain),
@@ -25,6 +29,98 @@ pub fn is_url_allowed(url: &Url) -> bool {
         Some(Host::Ipv6(ip)) => is_public_ip(IpAddr::V6(ip)),
         None => false,
     }
+}
+
+/// Query / fragment parameter names that carry a credential or a one-time code.
+const SECRET_PARAMS: [&str; 28] = [
+    "access_token",
+    "api_key",
+    "apikey",
+    "auth",
+    "authorization",
+    "code",
+    "id_token",
+    "jwt",
+    "key",
+    "magic",
+    "nonce",
+    "oobcode",
+    "otp",
+    "pass",
+    "passwd",
+    "password",
+    "pwd",
+    "refresh_token",
+    "reset",
+    "secret",
+    "session",
+    "sessionid",
+    "sid",
+    "sig",
+    "signature",
+    "ticket",
+    "token",
+    "verify",
+];
+
+/// Words in a parameter name that always mean a secret (`reset_token`, `client_secret`, …).
+const SECRET_PARAM_PARTS: [&str; 5] = ["token", "secret", "password", "signature", "otp"];
+
+/// Path words of one-time links: opening them can use the link up or perform the action.
+const ONE_TIME_PATH_WORDS: [&str; 12] = [
+    "activate",
+    "confirm",
+    "invite",
+    "magic",
+    "one-time",
+    "onetime",
+    "otp",
+    "passwordless",
+    "reset",
+    "unsubscribe",
+    "verify",
+    "verification",
+];
+
+/// Whether the link looks like a credential, a signed URL or a one-time link (password reset,
+/// magic sign-in, e-mail confirmation, unsubscribe). Fetching it would send the secret to the site
+/// and could use the link up before the user opens it.
+fn carries_secret(url: &Url) -> bool {
+    let fragment_pairs = url
+        .fragment()
+        .map(|fragment| url::form_urlencoded::parse(fragment.as_bytes()).collect::<Vec<_>>())
+        .unwrap_or_default();
+    let has_secret_param = url
+        .query_pairs()
+        .chain(fragment_pairs)
+        .any(|(name, value)| is_secret_param(&name) || looks_like_jwt(&value));
+    if has_secret_param {
+        return true;
+    }
+
+    url.path_segments().is_some_and(|mut segments| {
+        segments.any(|segment| {
+            looks_like_jwt(segment)
+                || segment
+                    .to_ascii_lowercase()
+                    .split(['-', '_', '.'])
+                    .any(|part| ONE_TIME_PATH_WORDS.contains(&part))
+        })
+    })
+}
+
+fn is_secret_param(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    SECRET_PARAMS.contains(&name.as_str())
+        || SECRET_PARAM_PARTS.iter().any(|part| name.contains(part))
+        // Signed cloud-storage URLs (S3, GCS).
+        || name.starts_with("x-amz-")
+        || name.starts_with("x-goog-")
+}
+
+/// A JSON Web Token: three base64url parts, the first one starting with `eyJ` (`{"`).
+fn looks_like_jwt(value: &str) -> bool {
+    value.starts_with("eyJ") && value.split('.').count() == 3 && value.len() > 30
 }
 
 /// Names that only exist on the local machine or network.
@@ -118,6 +214,42 @@ mod tests {
             "http://[fd00::1]/",
             "http://[fe80::1]/",
             "http://[::ffff:192.168.1.1]/",
+        ] {
+            assert!(!allowed(url), "should refuse {url}");
+        }
+    }
+
+    #[test]
+    fn ordinary_links_with_parameters_keep_their_preview() {
+        assert!(allowed("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s"));
+        assert!(allowed("https://www.amazon.it/dp/B0C1234?ref=nav&th=1"));
+        assert!(allowed("https://www.google.com/search?q=plico+clipboard"));
+        assert!(allowed("https://example.com/article#section-2"));
+        assert!(allowed(
+            "https://github.com/Steve-Rog/ClipboardSuper/pull/12"
+        ));
+        assert!(allowed("https://example.com/blog/how-to-confirmation-bias"));
+    }
+
+    #[test]
+    fn secret_and_one_time_links_are_refused() {
+        for url in [
+            "https://example.com/reset?token=abc123",
+            "https://example.com/auth/callback?code=4/0AX4XfWh&state=xyz",
+            "https://app.example.com/#access_token=ya29.a0Af&token_type=Bearer",
+            "https://example.com/login?reset_token=abc",
+            "https://example.com/api?client_secret=s3cr3t",
+            "https://bucket.s3.amazonaws.com/file.pdf?X-Amz-Signature=deadbeef&X-Amz-Expires=300",
+            "https://storage.googleapis.com/b/o?X-Goog-Signature=abc",
+            "https://acct.blob.core.windows.net/c/f?sv=2022&sig=abc%3D",
+            "https://example.com/password/reset/9f8e7d6c",
+            "https://example.com/account/verify-email/abc",
+            "https://example.com/unsubscribe/12345",
+            "https://example.com/magic-link/abc",
+            "https://example.com/confirm/abc",
+            "https://example.com/s/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl",
+            "https://example.com/?jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl",
+            "https://example.com/__/auth/action?mode=resetPassword&oobCode=abc",
         ] {
             assert!(!allowed(url), "should refuse {url}");
         }

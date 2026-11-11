@@ -8,6 +8,10 @@ A copied link shows like in Paste: the site's image, the page title, the site ic
   private addresses (localhost, 127.x, 10.x, 172.16–31.x, 192.168.x, link-local, `.local`), or for
   apps already ignored (they are not captured at all).
 - The card shows image (og:image), title, favicon and domain.
+- (2026-11-11, after the security review) Still on by default, but links that look like a secret
+  or a one-time link (token/code/key/signature parameters, signed cloud URLs, JWTs, reset / verify /
+  confirm / unsubscribe / magic-link paths) are never fetched: opening them could use the link up
+  or send the secret to the site. See `link_preview/policy.rs`.
 
 ## Requirements
 - Fetch happens in Rust, in the background, after the link is captured; the card first shows today's

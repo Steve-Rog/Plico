@@ -274,7 +274,7 @@ pub fn state_dir(app: &AppHandle) -> Result<PathBuf> {
 
 /// Points the bootstrap manifest at `to` when it currently points at `from`.
 /// Used when a data root is copied to a new place: a manifest that names a custom data dir is
-/// left alone, because that dir is not part of the copy. Missing manifest is not an error.
+/// left alone here (the legacy migration copies that dir itself). Missing manifest is not an error.
 pub(crate) fn rebase_storage_manifest(manifest_path: &Path, from: &Path, to: &Path) -> Result<()> {
     let Some(mut manifest) = read_storage_manifest(manifest_path)? else {
         return Ok(());
@@ -282,6 +282,22 @@ pub(crate) fn rebase_storage_manifest(manifest_path: &Path, from: &Path, to: &Pa
     if manifest.data_dir != from {
         return Ok(());
     }
+
+    manifest.data_dir = to.to_path_buf();
+    manifest.updated_at = Utc::now();
+    write_storage_manifest(manifest_path, &manifest)
+}
+
+/// Data dir a bootstrap manifest points at; `None` without a manifest.
+pub(crate) fn storage_manifest_data_dir(manifest_path: &Path) -> Result<Option<PathBuf>> {
+    Ok(read_storage_manifest(manifest_path)?.map(|manifest| manifest.data_dir))
+}
+
+/// Points an existing bootstrap manifest at `to`. Missing manifest is not an error.
+pub(crate) fn point_storage_manifest(manifest_path: &Path, to: &Path) -> Result<()> {
+    let Some(mut manifest) = read_storage_manifest(manifest_path)? else {
+        return Ok(());
+    };
 
     manifest.data_dir = to.to_path_buf();
     manifest.updated_at = Utc::now();
@@ -326,7 +342,7 @@ fn write_storage_manifest(path: &Path, manifest: &StorageManifest) -> Result<()>
     Ok(())
 }
 
-fn has_valid_storage_identity(data_dir: &Path) -> Result<bool> {
+pub(crate) fn has_valid_storage_identity(data_dir: &Path) -> Result<bool> {
     let identity_path = data_dir.join(STORAGE_IDENTITY_FILENAME);
     if !identity_path.exists() {
         return Ok(false);
