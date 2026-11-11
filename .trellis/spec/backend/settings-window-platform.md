@@ -403,14 +403,15 @@ task. Keep this Rust-owned; React only toggles `general.autoStart`.
   - `autostart::sync_enabled(app: &AppHandle, enabled: bool) -> Result<()>`
 - Launch-source matcher:
   - `autostart::is_autostart_launch(args: &[String]) -> bool`
-- Windows Run value name: app package name, currently `EcoPaste`.
+- Windows Run value name: the app name (`productName`), `Plico`. The old `EcoPaste` entry is
+  removed by the first-launch data migration.
 - Windows autostart launch arg: `--auto-launch`.
 
 ### 3. Contracts
 
 - Normal Windows autostart uses one effective Run entry only.
 - New Run entries are written with `WindowsEnableMode::CurrentUser`, so an
-  elevated EcoPaste process must not create a fresh HKLM Run value.
+  elevated Plico process must not create a fresh HKLM Run value.
 - Startup initialization syncs the OS Run entries with
   `settings.general.auto_start`, so upgrades can repair stale entries from older
   versions.
@@ -428,8 +429,8 @@ task. Keep this Rust-owned; React only toggles `general.autoStart`.
   `set_autostart(false)` action fails instead of persisting a false setting while
   Windows can still start the app.
 - Remove matching `StartupApproved\Run` shadow values best-effort when deleting
-  Run values so Task Manager and Autoruns do not keep stale EcoPaste rows.
-- `admin::sync_scheduled_task` owns the `EcoPasteAdmin` task for administrator
+  Run values so Task Manager and Autoruns do not keep stale Plico rows.
+- `admin::sync_scheduled_task` owns the `PlicoAdmin` task (the migration removes the old `EcoPasteAdmin`) for administrator
   relaunch support. Do not use that task as a second normal autostart path
   without redesigning the interaction with `general.auto_start`.
 
@@ -456,9 +457,9 @@ task. Keep this Rust-owned; React only toggles `general.autoStart`.
 - Good: user upgrades with both HKCU and HKLM Run values; next startup removes
   the duplicate when permissions allow, while the already-racing secondary
   instance exits without opening preferences.
-- Base: user has a locked HKLM Run value from an older install; EcoPaste keeps
+- Base: user has a locked HKLM Run value from an older install; Plico keeps
   that single entry and avoids adding HKCU.
-- Base: user manually launches EcoPaste while it is running; the primary
+- Base: user manually launches Plico while it is running; the primary
   instance opens preferences as expected.
 - Bad: `auto-launch` stays in dynamic Windows mode and creates HKLM when the app
   happens to be elevated.
@@ -471,12 +472,12 @@ task. Keep this Rust-owned; React only toggles `general.autoStart`.
 - Unit tests: `is_autostart_launch` returns true when `--auto-launch` is present
   and false for a regular executable-only argument list.
 - Windows validation: enable autostart as normal user and elevated user, inspect
-  Autoruns for a single EcoPaste Run entry, then disable and verify no Run entry
+  Autoruns for a single Plico Run entry, then disable and verify no Run entry
   remains.
-- Upgrade validation: seed both HKCU and HKLM `...\Run\EcoPaste` values, launch
-  EcoPaste once, and verify duplicate cleanup or single-entry fallback.
+- Upgrade validation: seed both HKCU and HKLM `...\Run\Plico` values, launch
+  Plico once, and verify duplicate cleanup or single-entry fallback.
 - Administrator validation: with `general.runAsAdmin=true`, confirm
-  `EcoPasteAdmin` remains a relaunch helper and does not combine with duplicate
+  `PlicoAdmin` remains a relaunch helper and does not combine with duplicate
   Run entries to start multiple processes at login.
 
 ### 7. Wrong vs Correct
@@ -542,12 +543,12 @@ not a frontend-only permission prompt.
   - `AdminLaunchStatus.runningAsAdmin: bool`
   - `AdminLaunchStatus.taskReady: bool`
 - Internal restart marker:
-  - `--ecopaste-admin-restarted`
+  - `--plico-admin-restarted`
 
 ### 3. Contracts
 
 - `runAsAdmin` records persistent user intent. The current Windows access token
-  is the source of truth for whether EcoPaste is actually elevated.
+  is the source of truth for whether Plico is actually elevated.
 - Windows elevation detection uses `OpenProcessToken` and
   `GetTokenInformation(TokenElevation)`.
 - Release startup calls the admin auto-elevation check before normal Tauri setup
@@ -658,23 +659,23 @@ not a frontend-only preference action.
 - `update::schedule_auto_check` must run for the whole app session: it performs
   the initial delayed background check, then computes the next due time from
   `update.lastCheckedAt + update.frequency` so the configured cadence is honored
-  even when EcoPaste stays open for days. The scheduler may cap long sleeps to
+  even when Plico stays open for days. The scheduler may cap long sleeps to
   refresh settings, but network checks must still pass through Rust-side
   `should_auto_check` throttling.
 - `update.skippedVersion` suppresses that exact version for both manual and
   automatic checks; a newer different version is shown normally.
 - React renders `AppUpdateStatus` and sends user intent through command wrappers
   only. Do not call updater plugin APIs directly from React components.
-- Stable endpoint default:
-  `https://releases.ecopaste.cn/update?channel=stable`.
-- Optional environment overrides:
-  - `ECOPASTE_UPDATE_ENDPOINT`: stable channel endpoint.
-  - `ECOPASTE_UPDATE_BETA_ENDPOINT`: beta channel endpoint; defaults to
-    `https://releases.ecopaste.cn/update?channel=beta` and is checked before
-    the stable endpoint when `includeBeta` is true.
-  - `ECOPASTE_UPDATE_NIGHTLY_ENDPOINT`: nightly channel endpoint; defaults to
-    `https://releases.ecopaste.cn/update?channel=nightly` and is checked before
-    beta and stable endpoints when `includeNightly` is true.
+- Updates are off for now (`UPDATES_ENABLED = false` in `update.rs`; the Preferences update
+  section is hidden): Plico has no release channel yet and the inherited updater public key is
+  upstream's. Before turning them on, generate Plico's own key and build the endpoint into the
+  binary.
+- Endpoints come only from environment variables (no built-in default):
+  - `PLICO_UPDATE_ENDPOINT`: stable channel endpoint.
+  - `PLICO_UPDATE_BETA_ENDPOINT`: beta channel endpoint, checked before the stable endpoint
+    when `includeBeta` is true.
+  - `PLICO_UPDATE_NIGHTLY_ENDPOINT`: nightly channel endpoint, checked before beta and stable
+    when `includeNightly` is true.
   - `TAURI_UPDATER_PUBLIC_KEY` or `TAURI_SIGNING_PUBLIC_KEY`: public updater
     verification key injected into the plugin at runtime.
   - `TAURI_SIGNING_PRIVATE_KEY`: build-time private key used by Tauri bundling
@@ -719,7 +720,7 @@ not a frontend-only preference action.
 - Frontend checks: `pnpm tsc` and `pnpm lint`.
 - Packaging/build check: `pnpm build` for route and locale integration.
 - Manual signed-artifact check must assert that a successful install terminates
-  the old process, relaunches EcoPaste, and reports the new version after
+  the old process, relaunches Plico, and reports the new version after
   startup.
 - Manual update-server checks when release artifacts exist:
   - mock endpoint returns newer signed version -> update found and install path

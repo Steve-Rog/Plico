@@ -1,6 +1,6 @@
 # Backend Development Guidelines
 
-Rust owns EcoPaste's durable and system-facing behavior. Frontend code should
+Rust owns Plico's durable and system-facing behavior. Frontend code should
 not duplicate backend decisions about clipboard kinds, search, stored settings,
 window placement, or OS-specific side effects.
 

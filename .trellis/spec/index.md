@@ -1,12 +1,12 @@
-# EcoPaste Specification Index
+# Plico Specification Index
 
-These specs capture how EcoPaste is built today. Read this index together with
+These specs capture how Plico is built today. Read this index together with
 `AGENTS.md`; when they overlap, `AGENTS.md` is the project-level authority and
 these files add source-backed detail.
 
 ## Project Shape
 
-EcoPaste is a Tauri v2 desktop app for macOS and Windows. Product behavior is
+Plico (a fork of EcoPaste 1.1) is a Tauri v2 desktop app for Windows and macOS. Product behavior is
 Rust-first: clipboard capture and writeback, database access, settings
 persistence, window positioning, shortcuts, tray, autostart, backup, and storage
 live in `src-tauri/src/`. The React app in `src/` renders UI, mirrors settings,

@@ -1,6 +1,6 @@
 # Frontend Development Guidelines
 
-The frontend renders EcoPaste UI and ordinary interactions. It calls Rust for
+The frontend renders the Plico UI and ordinary interactions. It calls Rust for
 business data, persistence, OS behavior, and cross-window lifecycle state.
 
 ## Guides

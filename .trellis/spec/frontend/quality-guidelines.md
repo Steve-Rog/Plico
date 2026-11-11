@@ -124,7 +124,7 @@ those paths.
 - Verify dry-run output includes the expected `npm version`, bumper writes for
   both Cargo files, release commit message, and `v${version}` tag.
 - Verify current metadata alignment: `package.json.version`,
-  `src-tauri/Cargo.toml`, the root `EcoPaste` entry in `src-tauri/Cargo.lock`,
+  `src-tauri/Cargo.toml`, the root `plico` entry in `src-tauri/Cargo.lock`,
   and Tauri's package-json version pointer.
 
 ### 7. Wrong vs Correct

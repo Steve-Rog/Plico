@@ -57,7 +57,9 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
    Shortcuts tab lists only the global ones (open shelf, open Preferences, Win+V). Show the keys that
    work inside the shelf too: Ctrl+E edit text, Ctrl+T pin to the top, Ctrl+D favorite, Ctrl+M title,
    Ctrl+C copy, Ctrl+O open, Ctrl+Backspace/Delete delete, Ctrl+Z undo delete, Ctrl+1…9 quick paste,
-   Space preview, Shift+arrows multi-select, Shift/Ctrl+Enter paste as plain text. At least read-only;
+   Space preview, Shift+arrows multi-select, Shift/Ctrl+Enter paste as plain text. A read-only
+   control already exists (`settingControls/ShortcutTagsControl.tsx`, "shortcuts inside the shelf
+   are fixed in code"), so the read-only part is mostly schema + texts. At least read-only;
    better if they can be changed (needs a settings field per action with defaults, the recorder
    control reused, conflict checks against each other and the global ones, and the Windows keyboard
    hook path in `List.tsx` reading them instead of the literals).
@@ -223,3 +225,24 @@ Gates green before and after. Rust, React and security reviewers plus a Preferen
 - Frontend: the selection ring follows cards after pin/unpin and resize (ResizeObserver + MutationObserver, once a frame); the open cascade counts from the first visible card; `TextEditModal` keeps the editor open on a failed save; `.shelf-panel-flush` without `!important` (dark variant kept); the active pill uses the theme accent.
 
 **Still open:** "Chiaro" theme offered before the shelf light theme exists; `/update` route; `preferenceSchema.ts` > 1000 lines; previews dir resolved per row; preview rows kept after delete until restart; per-card `backdrop-filter` cost (measure); `paste_clipboard_items` logic in `commands/`; `TextEditModal` copies `target.text` through an effect.
+
+### Repository cleanup (2026-11-11, user request)
+- AI tools: kept Claude Code (`.claude`) and Codex (`.codex`, `.agents`) with Trellis; removed the
+  Cursor, Kiro, OpenCode, Gemini and Copilot copies (~220 files) and their Trellis template hashes.
+- Upstream files removed: EcoPaste's GitHub workflows (nightly / release / PR check: M7 needs new
+  ones), release-it and its dependencies, CHANGELOG and every zh-CN doc copy, the upstream Trellis
+  task archive (2026-06 / 2026-07) and upstream's AI journal. README / CONTRIBUTING / package.json
+  rewritten for Plico, crediting EcoPaste (Apache-2.0).
+- Names: Rust crate `EcoPaste` → `plico` (lib `plico_lib`); npm package `plico`; non-contract
+  EcoPaste names in code and tests renamed. Kept on purpose (data contracts): the
+  `com.ayangweb.eco-paste` migration, `.ecopastebak` / `ECOPASTEBAK1`, `.ecopaste-storage.json`,
+  `EcoPasteData`, `EcoPasteAdmin`, EcoPaste v1 import paths.
+- ~30 user-facing errors that were hard-coded in Chinese (backup, pinboards, SVG icons, data
+  folder, EcoPaste import) are Rust i18n keys in it / en / zh (`i18n::text(key)`).
+- All ~2,100 Chinese comment lines (Rust + frontend) translated to English, comments only, checked
+  line by line; AGENTS.md rewritten in English for Plico (Trellis block untouched); Trellis specs
+  updated where they described EcoPaste names, admin task / argument and updater endpoints.
+- QA scripts and the `cs-verify` / `cs-debug` / `cs-pm` skills point at Plico paths, Alt+Shift+V
+  and `--plico-admin-restarted`.
+- Left as is: `.trellis/workflow.md` and the Trellis skill references (managed by Trellis; their
+  Chinese words are examples of user replies); zh-CN locale files and the zh text in Rust i18n.

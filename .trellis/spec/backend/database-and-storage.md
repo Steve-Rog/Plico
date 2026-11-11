@@ -113,10 +113,11 @@ the clipboard watcher, copies known content directories, replaces the database
 pool through `DatabaseState::close_and_replace`, rebases settings and resource
 stores, emits `settings://updated`, and emits a clipboard import refresh.
 
-`backup/mod.rs` exports `.ecopastebak` packages in two modes:
+`backup/mod.rs` exports `.plicobak` packages (and still imports `.ecopastebak`) in two modes:
 
 - Plain mode: ZIP payload.
-- Encrypted mode: EcoPaste container with Argon2id and XChaCha20Poly1305.
+- Encrypted mode: the `ECOPASTEBAK1` container inherited from EcoPaste, with Argon2id and
+  XChaCha20Poly1305.
 
 The backup receive flow uses a pending slot when the preference window has been
 destroyed, mirroring the preference-highlight pending-slot pattern in

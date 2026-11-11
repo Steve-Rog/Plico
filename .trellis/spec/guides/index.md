@@ -1,6 +1,6 @@
 # Thinking Guides
 
-Use these guides when a change could drift across EcoPaste's Rust, React,
+Use these guides when a change could drift across Plico's Rust, React,
 database, settings, or native platform boundaries.
 
 ## Guides

@@ -1,80 +1,93 @@
 # AGENTS.md
 
-> 本文件是本项目 AI 编码工具的**单一真相源**。其它工具入口若存在，只应引用本文件，不要重复维护规则。
-> 分阶段 backlog 已迁移到 `.trellis/tasks/`，每个任务的 PRD 与研究资料以 Trellis task 为准。
+> This file is the **single source of truth** for AI coding tools in this project. Other tool
+> entry points, if any, should only point here instead of repeating the rules.
+> The phased backlog lives in `.trellis/tasks/`; each task's PRD and research are the reference.
+> Project status and next steps: `docs/ROADMAP.md`; Paste feature checklist: `docs/PASTE-PARITY.md`.
 
-EcoPaste 是跨平台剪贴板管理器，采用 Rust-First 的 Tauri 架构。
+Plico is a Paste-style clipboard manager for Windows 11 and macOS, local and offline, with a
+Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).
 
-## 快速原则
+## Key principles
 
-- **Rust-First**：业务、系统能力、数据库与持久化优先放 Rust；前端只做展示与交互。
-- **仅支持 macOS + Windows**：不要新增 Linux 代码、依赖、构建产物或文档承诺。
-- **已发布版本按发布数据处理**：数据结构、配置格式、默认值和 migration 变更必须有明确迁移策略，不再直接覆盖已发布数据契约。
-- **主动演进当前项目**：实现新能力时以当前代码、产品需求和平台约束为准，把当前仓库作为唯一实现基线。
-- **尊重 dirty worktree**：不要回滚或覆盖非本轮改动；需要动到已修改文件时先读清楚。
-- **提交与推送分支策略**：需要推送代码且当前分支是 `master` 时，自动新建工作分支，在新分支提交并推送；当前分支不是 `master` 时，先询问用户是在当前分支提交并推送，还是新建分支后提交并推送。
+- **Rust first**: business logic, system integration, database and persistence go in Rust; the
+  frontend only renders and handles interaction.
+- **Windows and macOS only**: Windows 11 is the main target; macOS code must keep building. No
+  Linux code, dependencies, build artifacts or documentation promises.
+- **Existing data is published data**: data structures, config formats, defaults and migrations
+  need an explicit migration strategy; never overwrite a published data contract in place. This
+  includes data imported from EcoPaste.
+- **Evolve the current project**: build on the current code, product needs and platform limits;
+  this repository is the only implementation baseline.
+- **Respect a dirty worktree**: never revert or overwrite changes you did not make in this round;
+  read a modified file carefully before touching it.
+- **Commits and pushes**: the default branch is `main`. Commit and push only when the user asks.
 
-## 技术栈
+## Tech stack
 
-| 维度 | 选型                                            |
-| ---- | ----------------------------------------------- |
-| 桌面 | Tauri v2                                        |
-| 前端 | React 19 + Ant Design v6 + UnoCSS `presetWind4` |
-| 状态 | Valtio（仅 UI 状态与设置镜像）                  |
-| 后端 | Rust + sqlx + SQLite                            |
-| 构建 | Vite + pnpm                                     |
-| 质量 | Biome、rustfmt、clippy、cargo test              |
+| Area     | Choice                                          |
+| -------- | ----------------------------------------------- |
+| Desktop  | Tauri v2                                        |
+| Frontend | React 19 + Ant Design v6 + UnoCSS `presetWind4` |
+| State    | Valtio (UI state and settings mirror only)      |
+| Backend  | Rust + sqlx + SQLite                            |
+| Build    | Vite + pnpm                                     |
+| Quality  | Biome, rustfmt, clippy, cargo test              |
 
-## 架构边界
+## Architecture boundaries
 
-**必须在 Rust 实现**
+**Must be in Rust**
 
-- 剪贴板监听、写回剪贴板、模拟粘贴，以及监听回环抑制。
-- 所有数据库读写、SQLite FTS5 搜索、历史记录清理。
-- 内容类型识别：URL、email、color、path。
-- 窗口定位计算、OS 级键盘钩子、全局快捷键、托盘、自启。
-- 图片落盘、缩略图、文件元信息读取、设置项持久化。
-- Rust 侧直接展示给用户的短文案（托盘、原生右键菜单、命令返回 toast）走 `i18n/` 模块；日志与内部错误上下文不走这里。
+- Clipboard watching, writing back, simulated paste, and writeback loop suppression.
+- All database reads and writes, SQLite FTS5 search, history cleanup.
+- Content type detection: URL, email, color, path.
+- Window positioning, OS keyboard hooks, global shortcuts, tray, launch at login.
+- Image storage, thumbnails, file metadata, settings persistence.
+- Short user-facing text shown by Rust (tray, native context menu, command error toasts) goes
+  through the `i18n/` module (`i18n::text(key)` where no `AppHandle` is at hand); logs and
+  internal error context stay in English in the code.
 
-**保留在前端**
+**Stays in the frontend**
 
-- 组件渲染、虚拟滚动、瀑布流、动画、列表选中态。
-- 主题视觉应用、CSS 变量注入、前端 i18n 文案渲染（Rust 侧文案见上）。
-- HTML sanitize 与预览、RTF 渲染、Markdown 渲染。
-- 普通键盘交互；Windows 主窗口收不到键时走 Rust `keyboard/` 事件。
+- Component rendering, virtual scrolling, animations, list selection state.
+- Applying the theme, CSS variables, rendering frontend i18n text (Rust text: see above).
+- HTML sanitizing and preview, RTF rendering, Markdown rendering.
+- Ordinary keyboard interaction; when the Windows shelf gets no keys, Rust `keyboard/` events.
 
-**跨端契约**
+**Cross-layer contracts**
 
-- 前端通过 `#[tauri::command]` 调 Rust，Rust 用 `emit` 通知刷新。
-- 事件名用 `domain://action`，如 `clipboard://updated`、`settings://updated`、`window://visibility`、`keyboard://nav`。
-- 命令名、事件名、channel/storage key 等跨端或多处复用字面量必须集中维护：Rust 模块常量 + `src/constants/` 同步更新。
+- The frontend calls Rust through `#[tauri::command]`; Rust notifies refreshes with `emit`.
+- Event names use `domain://action`, e.g. `clipboard://updated`, `settings://updated`,
+  `window://visibility`, `keyboard://nav`.
+- Command names, event names, channel / storage keys and other literals shared across layers are
+  kept in one place: a Rust module constant + `src/constants/`, updated together.
 
-## 目录约定
+## Directory layout
 
 ```text
 src-tauri/
   src/
-    commands/   # tauri command 入口，只做校验与转发
-    db/         # sqlx 仓储、连接池、模型
-    clipboard/  # 剪贴板读写、监听、内容识别
-    window/     # 窗口管理、定位、平台特化
-    keystroke/  # 模拟粘贴按键注入
-    keyboard/   # OS 级键盘钩子（仅 windows）
-    mouse/      # 全局鼠标钩子，主窗口失焦隐藏（仅 windows）
-    shortcut/   # 全局快捷键
-    tray/       # 托盘菜单
-    menu/       # 列表项右键菜单（macOS muda / Windows webview 窗）
-    drag_out/   # OS 级拖出（文件/图片/文本拖到外部应用）
-    backup/     # .ecopastebak 历史备份导出与接收
-    i18n/       # Rust 侧用户可见文案（托盘、菜单、命令 toast）
-    autostart/  # 开机自启
-    settings/   # 设置模型与持久化
-    core/       # 错误类型、路径、prevent_default（setup 在 lib.rs）
+    commands/   # tauri command entry points: validation and forwarding only
+    db/         # sqlx repositories, pool, models
+    clipboard/  # clipboard read/write, watcher, content detection, link previews
+    window/     # window management, positioning, platform specifics
+    keystroke/  # simulated paste keys
+    keyboard/   # OS keyboard hook (Windows only)
+    mouse/      # global mouse hook, hide the shelf on outside clicks (Windows only)
+    shortcut/   # global shortcuts
+    tray/       # tray menu
+    menu/       # item context menu (macOS muda / Windows webview window)
+    drag_out/   # OS drag-out (files / images / text into other apps)
+    backup/     # .plicobak backup export and import (also reads .ecopastebak)
+    i18n/       # Rust-side user-facing text (tray, menus, command toasts)
+    autostart/  # launch at login
+    settings/   # settings model and persistence
+    core/       # error type, paths, EcoPaste data migration, prevent_default (setup in lib.rs)
   migrations/
-src/            # 前端 components/pages/stores/hooks/locales/utils
+src/            # frontend components/pages/stores/hooks/locales/utils
 ```
 
-## 常用命令
+## Common commands
 
 ```bash
 pnpm install
@@ -82,98 +95,130 @@ pnpm tauri dev
 pnpm tauri build
 pnpm lint
 pnpm format
+node scripts/qa/check-i18n.mjs
 
 cd src-tauri
 cargo fmt
-cargo clippy -- -D warnings
-cargo test
+cargo clippy --all-targets -- -D warnings
+cargo test --lib
 ```
 
-## Rust 约定
+## Rust conventions
 
-- 命令与仓储函数使用 `async`，返回 `Result<T, AppError>`；`AppError` 序列化为 `{ kind, message }`。
-- `message` 写用户可读根因，不加 `"xxx failed: {err}"` 动作前缀；动作上下文由前端 toast label 拼接，技术上下文写日志。
-- 错误处理用 `thiserror` 定义错误类型、`anyhow` 做内部传播、`tauri-plugin-log` 记录上下文。
-- 数据库使用 Tauri `State<SqlitePool>`；不要每次新建连接。
-- Cargo 依赖版本不要写 patch 级完整版本；所有依赖优先写主版本号，如 `"2"`，确需收窄时最多写到 minor，如 `"0.9"`，除非有明确锁定原因。
-- SQL 用 `sqlx::query` / `query_as`，不用 `query!` 宏，避免维护离线缓存。
-- 已发布版本的 schema 变更必须新增 migration；已发布 migration 不回改。
-- 改 schema 时同步检查所有 `SELECT`、`INSERT`、`UPDATE`、`bind`、测试结构体字面量；`query_as` 字段不匹配可能表现为 UI 空结果。
-- 表必须有 `created_at` / `updated_at`，类型 `TEXT NOT NULL`；剪贴板 `updated_at` 表示内容重新使用时间，收藏、置顶、备注等元数据更新不要刷新它。
-- `commands/` 保持薄层：参数校验 + 调用下层模块，不写业务逻辑。
-- 平台代码用 `#[cfg(target_os = "macos")]` / `#[cfg(target_os = "windows")]` 隔离；新增能力两端同步实现，或显式标注 TODO。
+- Commands and repository functions are `async` and return `Result<T, AppError>`; `AppError`
+  serializes as `{ kind, message }`.
+- `message` is the root cause the user can read, without an `"xxx failed: {err}"` prefix: the
+  frontend toast label adds the action, technical context goes to the log.
+- Errors: `thiserror` for error types, `anyhow` for internal propagation, `tauri-plugin-log`
+  for context.
+- The database is Tauri `State<SqlitePool>`; never open a new connection per call.
+- Cargo dependencies use major versions (`"2"`), at most minor (`"0.9"`) when needed, never a
+  full patch version unless there is a clear reason to pin.
+- SQL uses `sqlx::query` / `query_as`, not the `query!` macros (no offline cache to maintain).
+- A schema change in a released version needs a new migration; released migrations are never
+  edited.
+- When the schema changes, check every `SELECT`, `INSERT`, `UPDATE`, `bind` and test struct
+  literal; a `query_as` field mismatch can show up as an empty UI.
+- Tables have `created_at` / `updated_at` as `TEXT NOT NULL`; a clipboard item's `updated_at`
+  means "content used again": favorite, pin, note and other metadata updates must not touch it.
+- `commands/` stays thin: validate arguments + call the lower modules, no business logic.
+- Platform code goes behind `#[cfg(target_os = "macos")]` / `#[cfg(target_os = "windows")]`;
+  new features are implemented on both, or marked with an explicit TODO.
+- Names inherited from EcoPaste that are data contracts stay: the `com.ayangweb.eco-paste` data
+  migration, `.ecopastebak` / `ECOPASTEBAK1`, `.ecopaste-storage.json`, `EcoPasteData`,
+  `EcoPasteAdmin`, the EcoPaste v1 import paths.
 
-## 前端约定
+## Frontend conventions
 
-**React 与组件**
+**React and components**
 
-- 组件用 `FC<Props>`；函数体内解构 `props`，不要在参数处解构。
-- 解构时需要透传剩余字段就用 `...rest` 收尾。
-- React 19 优先用 Actions、`use`、`useOptimistic`、ref as prop；不要新增 `forwardRef`。
-- JSX 事件回调提取为命名函数；单一动作用动词名，通用事件用 `handleXxx`。
-- 箭头函数一律使用 `{}` 和显式 `return`；不要单表达式隐式返回。
-- `useEffect` 只写同步副作用；异步初始化用 `useMount` + `useUnmount`，清理句柄用 `useRef`。
+- Components are `FC<Props>`; destructure `props` in the body, not in the parameter list.
+- When the remaining fields are passed on, end the destructuring with `...rest`.
+- React 19: prefer Actions, `use`, `useOptimistic`, ref as a prop; no new `forwardRef`.
+- JSX event callbacks are named functions: a verb for a single action, `handleXxx` for generic
+  events.
+- Arrow functions always use `{}` and an explicit `return`; no single-expression implicit return.
+- `useEffect` only for synchronous side effects; async setup uses `useMount` + `useUnmount`,
+  with cleanup handles in `useRef`.
 
-**状态、数据与平台 API**
+**State, data and platform APIs**
 
-- Valtio 只存 UI 状态和设置镜像；业务数据从 Rust command 拉取，不在前端建数据库副本。
-- 异步统一 `async` / `await` + `try` / `catch`；不要 `.then()` / `.catch()` / `.finally()` 链式写法。
-- 表达未定义用 `void 0`，不要写 `undefined`。
-- 日志统一走 `@/utils/log`，禁止裸 `console.*`。
-- 平台与环境判断统一从 `@/utils/is` 引入。
-- 当前窗口统一用 `getCurrentWebviewWindow()`，不要用 `getCurrentWindow()`。
+- Valtio holds only UI state and the settings mirror; business data comes from Rust commands,
+  never a database copy in the frontend.
+- Async code is `async` / `await` + `try` / `catch`; no `.then()` / `.catch()` / `.finally()`
+  chains.
+- Write `void 0`, not `undefined`.
+- Logging goes through `@/utils/log`; no bare `console.*`.
+- Platform and environment checks come from `@/utils/is`.
+- The current window is `getCurrentWebviewWindow()`, never `getCurrentWindow()`.
 
-**样式与 UI**
+**Styles and UI**
 
-- 优先使用 Ant Design v6 组件；prop 命名用 `open` / `checked` / `disabled` / `onClick`。
-- 自定义 antd 内部结构优先用组件 `classNames` / `styles` 语义槽位；谨慎使用 `.ant-*` 全局覆盖。
-- 样式使用 UnoCSS；条件 className 统一用 `cn from "@/utils/cn"` + 对象语法，不拼模板字符串或 `+`。
-- 颜色只能用 antd token 映射类，如 `text-ant-secondary`、`bg-ant-container`、`border-ant-border`；需要新颜色先扩 `src/unocss/presetAntdColors.ts`。
-- 普通文本继承全局 `text-ant-text`；次级信息优先 `text-ant-secondary`，更浅层级需有明确设计理由。
-- 字号用标准语义字号：`text-xs`、`text-sm`、`text-base`、`text-lg`；不要用 `text-3` / `text-3.5`。
-- 尺寸走 wind4 数字制（1 = 4px），如 `p-1.5`、`gap-2`、`rounded-2.5`、`w-36`；不要写任意 px 类或 inline px。
-- 主题通过根部 `ConfigProvider` 的 `theme.algorithm` 切换，同时把 `light` / `dark` 类同步到 `<html>`。
+- Prefer Ant Design v6 components; props named `open` / `checked` / `disabled` / `onClick`.
+- Customize antd internals through the components' `classNames` / `styles` slots first; use
+  `.ant-*` global overrides with care.
+- Styles use UnoCSS; conditional classes use `cn` from `@/utils/cn` with object syntax, no
+  template strings or `+`.
+- Colors only through antd token classes such as `text-ant-secondary`, `bg-ant-container`,
+  `border-ant-border`; a new color first extends `src/unocss/presetAntdColors.ts`. In
+  `global.scss` use the `--ant-*` CSS variables instead of hard-coded colors.
+- Ordinary text inherits the global `text-ant-text`; secondary information prefers
+  `text-ant-secondary`, lighter levels need a clear design reason.
+- Font sizes are the semantic ones: `text-xs`, `text-sm`, `text-base`, `text-lg`; not `text-3` /
+  `text-3.5`.
+- Sizes use the wind4 number scale (1 = 4px): `p-1.5`, `gap-2`, `rounded-2.5`, `w-36`; no
+  arbitrary px classes or inline px.
+- The theme switches through `theme.algorithm` of the root `ConfigProvider`, with the `light` /
+  `dark` class synced on `<html>`.
 
-**内容与列表**
+**Content and lists**
 
-- i18n 文案必须同步补齐 `zh-CN`（默认）和 `en-US`。
-- 列表使用 `react-virtuoso` 虚拟滚动。
-- HTML 内容必须经 DOMPurify sanitize 再渲染。
+- i18n text always exists in `it-IT` (default), `en-US` and `zh-CN`.
+- Lists use `react-virtuoso` virtual scrolling.
+- HTML content is sanitized with DOMPurify before rendering.
 
-## 通用代码规范
+## General code rules
 
-- 非显然函数 / 方法上方写文档注释：TS/JS 用多行 JSDoc，Rust 用连续 `///`；getter/setter、显然一行包装、纯字面量常量可省。
-- 优先早返回，避免把主流程包进嵌套 `if`。
-- hooks、变量声明、副作用、不同语义阶段和 `return` 前用空行分组。
-- 函数体内少写注释；只解释隐藏约束、反直觉行为或规避原因。
-- 不写历史残留注释，不引用 TODO 阶段号或外部行号。
-- 不做超出当前需求的抽象、兼容垫片或提前优化；React hook / 工具函数遇到真实复杂度再抽象。
-- 提交信息用单行 Conventional Commits，如 `feat:`、`fix:`、`refactor:`、`docs:`。
-- 改 UI 后必须实际操作验证主路径与边界，不只靠类型检查。
+- Non-obvious functions / methods get a doc comment above them: multi-line JSDoc in TS/JS,
+  consecutive `///` in Rust; getters/setters, obvious one-line wrappers and plain literal
+  constants can skip it.
+- Comments and docs are in English.
+- Return early instead of wrapping the main flow in nested `if`s.
+- Separate hooks, declarations, side effects, different phases and the `return` with blank lines.
+- Few comments inside function bodies; only for hidden constraints, counter-intuitive behavior
+  or the reason for a workaround.
+- No history comments, no TODO phase numbers or external line numbers.
+- No abstraction, compatibility shim or optimization beyond the current need; extract React
+  hooks / helpers only when real complexity appears.
+- Commit messages are Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `chore:`),
+  header and body lines under 100 characters (commitlint).
+- After a UI change, try the main path and the edge cases in the running app, not only the type
+  check.
 
-## 外部文档
+## External docs
 
-- Ant Design v6：<https://ant.design/components/overview-cn> · <https://ant.design/docs/react/customize-theme-cn>
-- UnoCSS：<https://unocss.dev/> · <https://unocss.dev/presets/wind4>
-- Tauri v2：<https://tauri.app/llms-full.txt>
+- Ant Design v6: <https://ant.design/components/overview> · <https://ant.design/docs/react/customize-theme>
+- UnoCSS: <https://unocss.dev/> · <https://unocss.dev/presets/wind4>
+- Tauri v2: <https://tauri.app/llms-full.txt>
 
-## ClipboardSuper fork: skills e agenti
+## Project skills and agents
 
-Questo fork punta a replicare Paste per macOS su Windows 11 (e macOS). Skill di progetto in `.claude/skills/cs-*`, agenti in `.claude/agents/cs-*`:
+The goal is to bring Paste for macOS to Windows 11 (and keep macOS working). Project skills are in
+`.claude/skills/cs-*`, agents in `.claude/agents/cs-*`:
 
-| Skill | Quando |
+| Skill | When |
 | --- | --- |
-| `cs-pm` | roadmap, priorità, stato del progetto, smistamento ai `cs-*` (`docs/ROADMAP.md`) |
-| `cs-paste-parity` | scegliere / consegnare la prossima funzione Paste (`docs/PASTE-PARITY.md`) |
-| `cs-frontend` | UI della shelf, card, tab, anteprima, impostazioni |
-| `cs-rust-backend` | `src-tauri/`: cattura, DB, comandi, finestre, hook tastiera |
-| `cs-i18n` | testi in it-IT (default), en-US, zh-CN |
-| `cs-security` | privacy dei dati copiati, rendering, CSP, rete |
-| `cs-debug` | qualsiasi errore, prima di proporre fix |
-| `cs-verify` | prove reali prima di dire "fatto" (`scripts/qa/`) |
-| `cs-review` | review prima di commit / push |
+| `cs-pm` | roadmap, priorities, project status, routing to the other `cs-*` (`docs/ROADMAP.md`) |
+| `cs-paste-parity` | picking / delivering the next Paste feature (`docs/PASTE-PARITY.md`) |
+| `cs-frontend` | shelf UI, cards, tabs, preview, Preferences |
+| `cs-rust-backend` | `src-tauri/`: capture, DB, commands, windows, keyboard hook |
+| `cs-i18n` | text in it-IT (default), en-US, zh-CN |
+| `cs-security` | privacy of copied data, rendering, CSP, network |
+| `cs-debug` | any error, before proposing a fix |
+| `cs-verify` | real checks before saying "done" (`scripts/qa/`) |
+| `cs-review` | review before commit / push |
 
-Agenti di review da lanciare in parallelo: `cs-rust-reviewer`, `cs-react-reviewer`, `cs-security-auditor`.
+Review agents to run in parallel: `cs-rust-reviewer`, `cs-react-reviewer`, `cs-security-auditor`.
 
 <!-- TRELLIS:START -->
 

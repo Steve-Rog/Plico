@@ -49,7 +49,7 @@ redaction, the boundary has drifted.
 
 ## Platform Boundary
 
-EcoPaste supports macOS and Windows only. Platform code uses
+Plico supports Windows and macOS only. Platform code uses
 `#[cfg(target_os = "macos")]` and `#[cfg(target_os = "windows")]` modules:
 
 - `window/macos.rs` turns the clipboard window into an NSPanel and uses main-thread

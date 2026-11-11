@@ -2,7 +2,7 @@
 
 ## Rust-First Boundary
 
-For EcoPaste, most cross-layer features should start with a Rust contract. The
+For Plico, most cross-layer features should start with a Rust contract. The
 frontend renders and sends intent; Rust owns system behavior, storage, content
 classification, cleanup, and OS integration.
 
