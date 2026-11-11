@@ -270,12 +270,21 @@ pub fn remove_legacy_scheduled_task() {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
 
-    if let Err(err) = Command::new("schtasks")
+    match Command::new("schtasks")
         .args(["/Delete", "/TN", LEGACY_TASK_NAME, "/F"])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
     {
-        log::warn!("failed to delete legacy administrator launch task: {err}");
+        Ok(output) if output.status.success() => {}
+        Ok(output) => {
+            // Also the case when the task does not exist; an elevated task needs an elevated
+            // process to be deleted, so a normal launch cannot remove it.
+            log::info!(
+                "legacy administrator launch task not deleted: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+        }
+        Err(err) => log::warn!("failed to delete legacy administrator launch task: {err}"),
     }
 }
 

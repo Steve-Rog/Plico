@@ -131,6 +131,13 @@ Mac. **None of the Windows-only code has been compiled yet.**
 | 11 | Copy sound | Preferences → Azioni → Dopo la copia → Suono di copia (off in migrated settings). |
 | 12 | Still open from before | Ctrl/Shift+click multi-select; right-click "Raccolte" menu; delete an image and quit within 10 s. |
 
+### Windows day progress (2026-11-11, morning, Claude on the PC)
+- ✅ Build: `clippy -D warnings`, 227 tests, `pnpm tauri build --no-bundle` all passed with no compile fix for the Mac-written Windows code. Output `src-tauri/target/release/Plico.exe`.
+- ✅ Check 1 (data migration): first launch created `%LOCALAPPDATA%\app.plico\prod`; 96 items, 3 pinboards, 8 apps identical to the old DB; old folder content unchanged (only SQLite's `clipboard.db-shm` index was touched). Settings differ from the old file only by fields added with the new defaults.
+- ✅ Fixed: autostart cleanup wrote under `HKLM\...\Run` even when no entry existed, so a non-elevated launch logged `Accesso negato`; now it only touches HKLM when the entry exists. The legacy `EcoPasteAdmin` task delete now logs why it did not delete.
+- ⛔ Check 2 partly: the old `EcoPasteAdmin` scheduled task (run level Highest) is still there. A normal launch cannot delete an elevated task: run `schtasks /Delete /TN EcoPasteAdmin /F` from an administrator terminal, or uninstall the old EcoPaste.
+- ⏳ Checks 3–12 (names/icons, shortcut, design, chips, edit, drag, previews, sound, multi-select) need eyes and a mouse: see the table above.
+
 ### 3. Where things are on Windows
 - Data `%LOCALAPPDATA%\app.plico\prod`; log `%LOCALAPPDATA%\app.plico\logs\Plico.log` (UTC).
 - `scripts/qa/*.ps1`: the process is now `Plico` (`Get-Process Plico`); `multi-test.ps1` still looks
