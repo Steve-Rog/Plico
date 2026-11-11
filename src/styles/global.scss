@@ -64,10 +64,12 @@ html body {
     rgba(255, 255, 255, 0.55) 100%
   );
   backdrop-filter: blur(18px) saturate(1.4);
-  border: 1px solid color-mix(in srgb, var(--card-tint) 35%, rgba(255, 255, 255, 0.7));
+  border: 1px solid color-mix(in srgb, var(--card-tint) 22%, rgba(255, 255, 255, 0.55));
+  // Soft, short shadows (the list clips anything past the card padding) and a thin light edge on top.
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    0 6px 18px rgba(20, 21, 25, 0.12);
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 1px 2px rgba(20, 21, 25, 0.06),
+    0 4px 10px -1px rgba(20, 21, 25, 0.1);
 
   html.dark & {
     background: linear-gradient(
@@ -76,10 +78,54 @@ html body {
       color-mix(in srgb, var(--card-tint) 12%, transparent) 45%,
       rgba(255, 255, 255, 0.05) 100%
     );
-    border-color: color-mix(in srgb, var(--card-tint) 45%, rgba(255, 255, 255, 0.25));
+    border-color: color-mix(in srgb, var(--card-tint) 25%, rgba(255, 255, 255, 0.12));
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.22),
-      0 8px 22px rgba(0, 0, 0, 0.3);
+      inset 0 1px 0 rgba(255, 255, 255, 0.26),
+      0 1px 2px rgba(0, 0, 0, 0.25),
+      0 5px 11px -1px rgba(0, 0, 0, 0.32);
+  }
+}
+
+// Selection ring (iOS-style): a thin ring set apart from the card, slid by the list (List.tsx).
+.shelf-ring {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  pointer-events: none;
+  border: 2px solid var(--ant-color-primary);
+  border-radius: 21px;
+  box-shadow: 0 0 16px color-mix(in srgb, var(--ant-color-primary) 30%, transparent);
+  opacity: 0;
+  will-change: transform, width, height;
+}
+
+// Cards of a just-opened shelf enter one after another (--card-index is set per card).
+.shelf-entering {
+  .shelf-card {
+    animation: shelf-card-in 380ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+    animation-delay: calc(var(--card-index, 0) * 32ms);
+  }
+
+  .shelf-ring {
+    opacity: 0 !important;
+  }
+}
+
+@keyframes shelf-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-entering .shelf-card {
+    animation: none;
+  }
+
+  .shelf-ring {
+    transition: none !important;
   }
 }
 

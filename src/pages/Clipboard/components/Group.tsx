@@ -103,7 +103,7 @@ const GROUP_BUTTON_BASE_CLASS =
 const GROUP_ICON_BUTTON_CLASS = GROUP_BUTTON_BASE_CLASS;
 /** Paste-style pinboard tab: color dot + name. */
 const SHELF_TAB_CLASS =
-  "flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border-0 bg-transparent px-3 text-sm transition-[color,background-color,box-shadow,transform] duration-150 ease-out motion-reduce:transition-none";
+  "flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-full border-0 bg-transparent px-3.5 text-sm transition-[color,background-color,box-shadow,transform] duration-150 ease-out motion-reduce:transition-none";
 /**
  * Drop-state color of a pinboard tab: its own color, so the tab fills with it while a card hovers.
  */
@@ -781,7 +781,7 @@ const Group: FC = () => {
         {inlineCustomGroups.length > 0 && (
           // Side padding and the matching negative margin leave room for the glow and the drop
           // outline, which the horizontal clip would otherwise cut off.
-          <div className="-mx-2 flex min-w-0 shrink-0 items-center gap-1 overflow-x-clip overflow-y-visible px-2">
+          <div className="-mx-2 flex min-w-0 shrink-0 items-center gap-1.5 overflow-x-clip overflow-y-visible px-2">
             {inlineCustomGroups.map((record) => {
               const selected = groupId === record.id;
 
@@ -830,7 +830,7 @@ const Group: FC = () => {
                     {isShelf ? (
                       <>
                         <span
-                          className="size-2.5 shrink-0 rounded-full bg-ant-fill"
+                          className="size-3 shrink-0 rounded-full bg-ant-fill"
                           style={
                             record.color ? { background: record.color } : void 0
                           }

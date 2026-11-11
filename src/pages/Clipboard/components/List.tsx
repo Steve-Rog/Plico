@@ -61,6 +61,7 @@ import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
 import { getMessageApi } from "@/utils/feedback";
 import { isMac, isWin } from "@/utils/is";
+import { prefersReducedMotion } from "@/utils/motion";
 import {
   CARD_DROPPED_EVENT,
   type CardDroppedDetail,
@@ -325,6 +326,11 @@ const List: FC = () => {
     setMultiIds([]);
     setIsShiftPressed(false);
     if (!visible) return;
+
+    // The cards are still entering for a moment: place the selection ring once they have settled.
+    window.setTimeout(() => {
+      updateSelectionRingRef.current(true);
+    }, RING_SETTLE_MS);
 
     const {
       scrollToTopOnOpen,
@@ -979,6 +985,76 @@ const List: FC = () => {
     requestReloadAtTop();
   }
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const ringRef = useRef<HTMLDivElement>(null);
+
+  /**
+   * The highlighted card is marked by one ring that slides from card to card (iOS-style) instead of
+   * an outline on each card. It is positioned from the card's on-screen box.
+   */
+  const updateSelectionRing = (animate: boolean) => {
+    const ring = ringRef.current;
+    const root = rootRef.current;
+    if (!ring || !root) return;
+
+    const activeId = getActiveItem()?.id;
+    const card = activeId ? itemElementMapRef.current.get(activeId) : void 0;
+    if (!card) {
+      ring.style.opacity = "0";
+
+      return;
+    }
+
+    const cardBox = card.getBoundingClientRect();
+    const rootBox = root.getBoundingClientRect();
+
+    ring.style.transition =
+      animate && !prefersReducedMotion() ? RING_TRANSITION : "none";
+    ring.style.opacity = "1";
+    ring.style.width = `${cardBox.width + 2 * RING_INFLATE}px`;
+    ring.style.height = `${cardBox.height + 2 * RING_INFLATE}px`;
+    ring.style.transform = `translate(${cardBox.left - rootBox.left - RING_INFLATE}px, ${cardBox.top - rootBox.top - RING_INFLATE}px)`;
+  };
+  const updateSelectionRingRef = useRef(updateSelectionRing);
+  updateSelectionRingRef.current = updateSelectionRing;
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: these values are what moves the ring
+  useEffect(() => {
+    if (!isShelf) return;
+
+    const frame = requestAnimationFrame(() => {
+      updateSelectionRingRef.current(true);
+    });
+
+    return () => {
+      cancelAnimationFrame(frame);
+    };
+  }, [isShelf, selectedId, firstVisibleIndex, total, loadedInitial]);
+
+  // Scrolling moves the cards under the ring: follow them frame by frame, without sliding.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the list root only exists once loaded
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!isShelf || !root) return;
+
+    let frame = 0;
+    const handleScroll = () => {
+      if (frame !== 0) return;
+
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        updateSelectionRingRef.current(false);
+      });
+    };
+
+    root.addEventListener("scroll", handleScroll, true);
+
+    return () => {
+      cancelAnimationFrame(frame);
+      root.removeEventListener("scroll", handleScroll, true);
+    };
+  }, [isShelf, loadedInitial, total]);
+
   if (loading && !loadedInitial) {
     return (
       <div className="flex flex-1 items-center justify-center">
@@ -1011,11 +1087,14 @@ const List: FC = () => {
     <div
       className="relative flex-1 overflow-hidden"
       onPointerLeave={handlePreviewAreaPointerLeave}
+      ref={rootRef}
       role="listbox"
     >
       <VirtuosoScroller wheelToHorizontal={isShelf}>
         {renderVirtuoso}
       </VirtuosoScroller>
+
+      {isShelf && <div aria-hidden className="shelf-ring" ref={ringRef} />}
 
       {multiIds.length > 0 && (
         <div className="pointer-events-none absolute right-5 bottom-1 z-10 rounded-full bg-ant-primary px-3 py-0.5 text-ant-bg-base text-xs shadow-md">
@@ -1257,10 +1336,11 @@ const List: FC = () => {
       return (
         // Square cards: the width matches the height the 340 px shelf leaves for a card
         // (`SHELF_HEIGHT_LOGICAL` in Rust). A fixed width keeps the virtual list's measurements stable.
-        <div className={cn("h-full w-75 py-2 pr-4", { "pl-5": index === 0 })}>
+        <div className={cn("h-full w-75 py-3 pr-4", { "pl-5": index === 0 })}>
           <ShelfCard
             availableActions={availableActions}
             hintKey={hintKey}
+            index={index}
             isMultiSelected={multiIds.includes(item.id)}
             isSelected={isItemSelected}
             item={item}
@@ -1313,7 +1393,7 @@ const List: FC = () => {
       return (
         <div
           aria-hidden="true"
-          className={cn("h-full w-75 py-2 pr-4", { "pl-5": index === 0 })}
+          className={cn("h-full w-75 py-3 pr-4", { "pl-5": index === 0 })}
         >
           <div className="size-full rounded-4 bg-ant-fill-quaternary" />
         </div>
@@ -1741,6 +1821,13 @@ const TopItemList: FC<TopItemListProps> = (props) => {
     </div>
   );
 };
+
+/** Distance from the card edge to the outer edge of the selection ring (gap + ring width), px. */
+const RING_INFLATE = 5;
+/** A bit longer than the card entrance (`ENTER_MS` in the page), before the ring is placed. */
+const RING_SETTLE_MS = 950;
+const RING_EASING = "cubic-bezier(0.2, 0.9, 0.25, 1)";
+const RING_TRANSITION = `transform 240ms ${RING_EASING}, width 240ms ${RING_EASING}, height 240ms ${RING_EASING}, opacity 160ms ease-out`;
 
 // Stable references: Virtuoso reads `components` on every render and must never get `undefined`.
 const LIST_COMPONENTS = { TopItemList };

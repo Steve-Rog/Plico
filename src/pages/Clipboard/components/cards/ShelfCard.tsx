@@ -21,6 +21,8 @@ import { cn } from "@/utils/cn";
 
 /** Most pinboard dots shown in the card header; more would overflow the time line. */
 const MAX_PINBOARD_DOTS = 4;
+/** Cards past this position enter together with it, so a long shelf does not take long to appear. */
+const MAX_ENTER_STAGGER = 8;
 /** Paste-like: short texts are shown larger so a card is not mostly empty. */
 const SHORT_TEXT_CHARS = 40;
 const MEDIUM_TEXT_CHARS = 140;
@@ -42,6 +44,8 @@ interface ShelfCardProps {
   availableActions?: ClipboardAction[];
   /** Pinboards the item belongs to, shown as colored dots in the header. */
   pinboards?: Array<{ color: string | null; id: string; name: string }>;
+  /** Position in the list; the first cards enter one after another when the shelf opens. */
+  index?: number;
   rootRef?: Ref<HTMLDivElement>;
 }
 
@@ -64,6 +68,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     onDoubleClick,
     availableActions,
     pinboards = [],
+    index = 0,
     rootRef,
   } = props;
   const { t, i18n } = useTranslation("clipboard");
@@ -73,6 +78,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   const typeLabel = item.note?.trim() || t(`types.${typeKey}`);
   // The card is tinted glass in the color of its type (see `.shelf-card` in global.scss).
   const cardStyle = {
+    "--card-index": Math.min(index, MAX_ENTER_STAGGER),
     "--card-tint": TYPE_HEADER_COLORS[typeKey] ?? TYPE_HEADER_COLORS.text,
   } as CSSProperties;
 
@@ -122,7 +128,9 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
       className={cn(
         "shelf-card relative flex h-full flex-col overflow-hidden rounded-4 outline-3 outline-solid outline-transparent transition-[outline-color,transform,opacity] duration-150 ease-out motion-reduce:transition-none",
         {
-          "outline-ant-primary": isSelected || isMultiSelected,
+          // The highlighted card is marked by the sliding ring in the list; only the multi-selection
+          // keeps a per-card outline.
+          "outline-ant-primary": isMultiSelected,
           "scale-95 opacity-45": isDragSource,
         },
       )}

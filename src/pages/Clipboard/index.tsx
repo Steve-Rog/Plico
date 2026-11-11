@@ -7,10 +7,15 @@ import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
 import { cn } from "@/utils/cn";
 import { isWin } from "@/utils/is";
+import { prefersReducedMotion } from "@/utils/motion";
+import { SPRING_EASING } from "@/utils/spring";
 import Footer from "./components/Footer";
 import Group from "./components/Group";
 import Header from "./components/Header";
 import List from "./components/List";
+
+/** How long the cards of a just-opened shelf take to enter; matches `.shelf-entering` in global.scss. */
+const ENTER_MS = 900;
 
 interface WindowVisibilityPayload {
   label: string;
@@ -23,6 +28,7 @@ const Clipboard = () => {
   const settings = useSnapshot(settingsState);
   const isShelf = settings.clipboard.window.position === "bottom";
   const panelRef = useRef<HTMLDivElement>(null);
+  const enteringTimerRef = useRef<number | undefined>(void 0);
 
   useTauriListen<WindowVisibilityPayload>(
     TAURI_EVENT.WINDOW_VISIBILITY,
@@ -30,14 +36,24 @@ const Clipboard = () => {
       const { label, visible } = event.payload;
       if (label !== WINDOW_LABEL.CLIPBOARD || !visible) return;
 
-      // Paste-style entrance: the panel slides up from the bottom edge on every show.
-      panelRef.current?.animate(
+      const panel = panelRef.current;
+      if (!panel || prefersReducedMotion()) return;
+
+      // Entrance: the panel rises from the bottom edge on a light spring, and the cards appear one
+      // after another (`.shelf-entering`, global.scss).
+      panel.animate(
         [
           { opacity: 0.4, transform: "translateY(100%)" },
           { opacity: 1, transform: "translateY(0)" },
         ],
-        { duration: 220, easing: "cubic-bezier(0.2, 0.9, 0.25, 1)" },
+        { duration: 460, easing: SPRING_EASING },
       );
+
+      window.clearTimeout(enteringTimerRef.current);
+      panel.classList.add("shelf-entering");
+      enteringTimerRef.current = window.setTimeout(() => {
+        panel.classList.remove("shelf-entering");
+      }, ENTER_MS);
     },
   );
 
