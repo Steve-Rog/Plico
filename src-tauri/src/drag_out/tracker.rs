@@ -15,6 +15,15 @@ use tauri::{AppHandle, Emitter, WebviewWindow};
 
 use crate::core::Result;
 
+/// What the card looks like while it is dragged over the shelf (Windows draws it itself there).
+#[derive(Debug, Clone)]
+pub enum GhostSource {
+    /// The start of a text card.
+    Text(String),
+    /// PNG bytes of an image / file icon.
+    Png(Vec<u8>),
+}
+
 pub const DRAG_MOVED_EVENT: &str = "drag-out://moved";
 pub const DRAG_ENDED_EVENT: &str = "drag-out://ended";
 
@@ -66,7 +75,12 @@ pub struct DragTracker {
 
 impl DragTracker {
     /// Reads the window frame and starts polling the cursor.
-    pub fn start(app: &AppHandle, window: &WebviewWindow, item_id: String) -> Result<Self> {
+    pub fn start(
+        app: &AppHandle,
+        window: &WebviewWindow,
+        item_id: String,
+        ghost: Option<GhostSource>,
+    ) -> Result<Self> {
         let origin = window.inner_position().map_err(|e| anyhow::anyhow!(e))?;
         let size = window.inner_size().map_err(|e| anyhow::anyhow!(e))?;
         let scale = window.scale_factor().map_err(|e| anyhow::anyhow!(e))?;
@@ -91,8 +105,21 @@ impl DragTracker {
 
         let poller = tracker.clone();
         std::thread::spawn(move || {
+            #[cfg(target_os = "windows")]
+            let mut overlay = ghost
+                .as_ref()
+                .and_then(super::windows_overlay::GhostOverlay::new);
+            #[cfg(not(target_os = "windows"))]
+            let _ = ghost;
+
             while poller.inner.active.load(Ordering::Relaxed) {
                 poller.report_move();
+
+                #[cfg(target_os = "windows")]
+                if let Some(overlay) = overlay.as_mut() {
+                    poller.follow_with(overlay);
+                }
+
                 std::thread::sleep(POLL_INTERVAL);
             }
         });
@@ -141,6 +168,18 @@ impl DragTracker {
         {
             log::debug!("emit {DRAG_MOVED_EVENT} failed: {err}");
         }
+    }
+
+    /// Windows: keeps the ghost window next to the pointer while it is over the shelf.
+    #[cfg(target_os = "windows")]
+    fn follow_with(&self, overlay: &mut super::windows_overlay::GhostOverlay) {
+        let Some(Cursor::Physical(x, y)) = cursor_position() else {
+            return;
+        };
+        let inside = to_client_point(Cursor::Physical(x, y), self.inner.frame).inside;
+
+        overlay.update((x as i32, y as i32), inside);
+        overlay.pump();
     }
 
     fn current_point(&self) -> Option<DragPoint> {

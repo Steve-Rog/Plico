@@ -32,7 +32,10 @@ pub mod macos;
 pub mod windows;
 
 #[cfg(target_os = "windows")]
-mod windows_ghost;
+mod windows_dragimage;
+
+#[cfg(target_os = "windows")]
+mod windows_overlay;
 
 /// 启动一次文件类型的 drag-out。
 ///

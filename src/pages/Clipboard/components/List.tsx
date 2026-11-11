@@ -1,4 +1,4 @@
-import { useMount } from "ahooks";
+import { useEventListener, useMount } from "ahooks";
 import { Empty, Spin } from "antd";
 import type { TFunction } from "i18next";
 import type {
@@ -60,8 +60,14 @@ import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
 import { getMessageApi } from "@/utils/feedback";
-import { isMac } from "@/utils/is";
-import { type DragEndedPayload, findDropTarget } from "../dropTarget";
+import { isMac, isWin } from "@/utils/is";
+import {
+  CARD_DROPPED_EVENT,
+  type CardDroppedDetail,
+  type DragEndedPayload,
+  type DropTarget,
+  findDropTarget,
+} from "../dropTarget";
 import type { WindowVisibilityPayload } from "../hooks/previewController";
 import {
   isSpaceKey,
@@ -468,8 +474,17 @@ const List: FC = () => {
     if (!payload.inside) return;
 
     const target = findDropTarget(payload.x, payload.y);
-    const item = target ? findItemById(payload.itemId) : null;
-    if (!target || !item) return;
+    if (!target) return;
+
+    await applyCardDrop(payload.itemId, target);
+  };
+
+  /**
+   * Adds the dropped card to the pinboard or favorites it, with the confirmation message.
+   */
+  const applyCardDrop = async (itemId: string, target: DropTarget) => {
+    const item = findItemById(itemId);
+    if (!item) return;
 
     const message = getMessageApi();
 
@@ -507,8 +522,17 @@ const List: FC = () => {
     reloadCurrentRangeRef.current();
   });
 
+  // macOS: the drop position comes from Rust. On Windows the tabs report the drop themselves.
   useTauriListen<DragEndedPayload>(TAURI_EVENT.DRAG_OUT_ENDED, (event) => {
+    if (isWin) return;
+
     void handleCardDropped(event.payload);
+  });
+
+  useEventListener(CARD_DROPPED_EVENT, (event: Event) => {
+    const { detail } = event as CustomEvent<CardDroppedDetail>;
+
+    void applyCardDrop(detail.itemId, detail.target);
   });
 
   /**

@@ -59,7 +59,13 @@ pub async fn start_drag_clipboard_item(
     let window = window::get_window(&app, CLIPBOARD_WINDOW_LABEL)?;
 
     let preview = build_preview(&item, &payload, &store, &file_icon_store, &pool).await;
-    let tracker = drag_out::tracker::DragTracker::start(&app, &window, item.id.clone())?;
+    let ghost = match &payload {
+        DragPayload::Text { plain, .. } => {
+            Some(drag_out::tracker::GhostSource::Text(plain.clone()))
+        }
+        DragPayload::Files(_) => preview.clone().map(drag_out::tracker::GhostSource::Png),
+    };
+    let tracker = drag_out::tracker::DragTracker::start(&app, &window, item.id.clone(), ghost)?;
 
     #[cfg(target_os = "macos")]
     {

@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import type {
   CSSProperties,
   Dispatch,
+  DragEvent,
   FC,
   MouseEvent,
   RefObject,
@@ -43,9 +44,12 @@ import type {
 } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
 import { getModalApi } from "@/utils/feedback";
+import { isWin } from "@/utils/is";
 import {
   type DragEndedPayload,
   type DragPoint,
+  type DropTarget,
+  dispatchCardDropped,
   dropTargetKey,
   findDropTarget,
 } from "../dropTarget";
@@ -217,7 +221,21 @@ const Group: FC = () => {
     };
   }, [visibleCustomGroups.length]);
 
+  /**
+   * Plays the short "landed" bounce on the tab a card was just dropped on.
+   */
+  const playLanded = (key: string) => {
+    window.clearTimeout(landedTimerRef.current);
+    setLandedKey(key);
+    landedTimerRef.current = window.setTimeout(() => {
+      setLandedKey(null);
+    }, DROP_LANDED_MS);
+  };
+
+  // macOS: the native drag does not reach the page, so the pointer position comes from Rust.
   useTauriListen<DragPoint>(TAURI_EVENT.DRAG_OUT_MOVED, (event) => {
+    if (isWin) return;
+
     // A last move event can arrive after the drag ended; it must not light a tab up again.
     if (dragState.itemId === null) return;
 
@@ -228,22 +246,63 @@ const Group: FC = () => {
 
   useTauriListen<DragEndedPayload>(TAURI_EVENT.DRAG_OUT_ENDED, (event) => {
     const { inside, x, y } = event.payload;
-    const landed = inside ? dropTargetKey(findDropTarget(x, y)) : null;
 
     dragState.itemId = null;
     setDropHoverKey(null);
-    if (!landed) return;
+    if (isWin) return;
 
-    window.clearTimeout(landedTimerRef.current);
-    setLandedKey(landed);
-    landedTimerRef.current = window.setTimeout(() => {
-      setLandedKey(null);
-    }, DROP_LANDED_MS);
+    const landed = inside ? dropTargetKey(findDropTarget(x, y)) : null;
+    if (landed) playLanded(landed);
   });
 
   useUnmount(() => {
     window.clearTimeout(landedTimerRef.current);
   });
+
+  /**
+   * Windows: the OS drag loop blocks the main thread, so events sent from Rust only reach the page
+   * after the drop. The tabs therefore use the browser's own drag events, which arrive live and
+   * also make the cursor show "copy" instead of "not allowed".
+   */
+  const getDropHandlers = (target: DropTarget) => {
+    if (!isWin) return {};
+
+    const key = dropTargetKey(target) ?? "";
+
+    const handleDragOver = (event: DragEvent<HTMLElement>) => {
+      if (dragState.itemId === null) return;
+
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+      setDropHoverKey(key);
+    };
+
+    const handleDragLeave = (event: DragEvent<HTMLElement>) => {
+      const next = event.relatedTarget;
+      if (next instanceof Node && event.currentTarget.contains(next)) return;
+
+      setDropHoverKey((current) => {
+        return current === key ? null : current;
+      });
+    };
+
+    const handleDrop = (event: DragEvent<HTMLElement>) => {
+      const { itemId } = dragState;
+      if (itemId === null) return;
+
+      event.preventDefault();
+      setDropHoverKey(null);
+      playLanded(key);
+      dispatchCardDropped({ itemId, target });
+    };
+
+    return {
+      onDragEnter: handleDragOver,
+      onDragLeave: handleDragLeave,
+      onDragOver: handleDragOver,
+      onDrop: handleDrop,
+    };
+  };
 
   /**
    * CSS classes of a drop target: dashed hint while a card is dragged, filled when the pointer is
@@ -684,6 +743,9 @@ const Group: FC = () => {
           )}
           data-type={type}
           data-value={value}
+          {...(type === "range" && value === "favorite"
+            ? getDropHandlers({ kind: "favorite" })
+            : {})}
           onClick={handleGroupClick}
           type="button"
         >
@@ -754,6 +816,10 @@ const Group: FC = () => {
                           )
                     }
                     data-group-id={record.id}
+                    {...getDropHandlers({
+                      groupId: record.id,
+                      kind: "pinboard",
+                    })}
                     onClick={handleGroupClick}
                     onContextMenu={handleCustomGroupContextMenu}
                     style={getDropColorStyle(record.color)}
