@@ -16,6 +16,8 @@ use tauri::{AppHandle, Emitter, WebviewWindow};
 use crate::core::Result;
 
 /// What the dragged card looks like next to the pointer (Windows draws it itself).
+// Only the Windows drag image reads the fields; macOS lets AppKit draw the drag image.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 #[derive(Debug, Clone)]
 pub struct GhostSource {
     /// Type name shown at the top, already translated.
