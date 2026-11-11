@@ -89,10 +89,14 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 
 - macOS build of the branch: clippy failed on `GhostSource` fields read only by the Windows drag
   image (dead code on macOS); fixed with a `cfg_attr`. Then clippy, 233 Rust tests, signed build ok.
-- **Open:** the page rises in 260 ms on `cubic-bezier(0.32, 0.72, 0, 1)` with a fade, no overshoot
-  (the spring's ~3% overshoot cut the top edge; `src/utils/spring.ts` removed). It starts on the
-  first drawn frame: WKWebView draws its first frame 40–90 ms after the panel is ordered in, so
-  starting on the event lost up to 2/3 of the rise (measured with rAF samples in the log).
+- **Open:** the page rises in 340 ms on `cubic-bezier(0.4, 0.14, 0.1, 1)` (like an Apple spring
+  starting at rest: 95% after ~235 ms, soft landing, no overshoot; `src/utils/spring.ts` removed),
+  transform only. It starts on the second drawn frame: WKWebView draws its first frames 40–90 ms
+  after the panel is ordered in. The first version (260 ms, `cubic-bezier(0.32, 0.72, 0, 1)`, with
+  a fade) started at full speed and caught up the late frames at once: 161 px in one frame,
+  reported by the user as a jerk. Measured after the change (rAF samples, 4 opens): first steps
+  5–28 px, peak ~58 px per frame mid-way, no frame over 22 ms. No opacity on the panel: below 1
+  it changes how WebKit composites the cards' backdrop blur.
 - **Close:** `window://visibility` false is emitted at once, the page slides down in 180 ms
   (ease-in) and stays in its hidden frame (`fill: forwards`), the NSPanel orders out 220 ms later
   (`CLIPBOARD_PANEL_HIDE_DELAY`). The panel resigns key at once, so a paste's ⌘V (50 ms after the
@@ -109,7 +113,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - **Reopen:** the first frame is the hidden one (no flash of the last close frame, no jump).
   Safety net: if the open event is lost, focus / pointer / key / `visibilitychange` reveal it.
 - Cards cascade: 240 ms, 18 ms per card for the first 8, 6 px; selection ring after 440 ms.
-- `prefers-reduced-motion`: a 120 ms fade, no movement. Search `clearOnHide` waits for the close.
+- `prefers-reduced-motion`: a 120 ms fade, no movement (the only place the panel fades). Search `clearOnHide` waits for the close.
 - Checked on macOS (dark + light theme): open, Esc, click outside, Enter paste into TextEdit,
   reopen after close; frame timings logged during the test, then the logging removed. Not checked
   by hand: two shortcut presses within 220 ms (automation cannot send the global shortcut while

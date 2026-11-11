@@ -15,8 +15,14 @@ import {
 /** A frame of the panel: only opacity and transform move. */
 type ShelfFrame = Keyframe & { opacity: number | string; transform: string };
 
+// The slide moves only the transform: opacity below 1 on the panel changes how WebKit composites
+// the cards' backdrop blur, and switching back at the end shows as a hitch. Below the window
+// edge the panel is clipped anyway; the extra 48 px keep its drop shadow out of view too.
 const SHOWN_FRAME: ShelfFrame = { opacity: 1, transform: "translateY(0)" };
-const HIDDEN_FRAME: ShelfFrame = { opacity: 0, transform: "translateY(100%)" };
+const HIDDEN_FRAME: ShelfFrame = {
+  opacity: 1,
+  transform: "translateY(calc(100% + 48px))",
+};
 const FADED_FRAME: ShelfFrame = { opacity: 0, transform: "translateY(0)" };
 
 /**
@@ -26,10 +32,10 @@ const FADED_FRAME: ShelfFrame = { opacity: 0, transform: "translateY(0)" };
 const REVEAL_GUARD_MS = 300;
 
 /**
- * Longest wait for the first drawn frame after an open; past it the slide starts anyway, so a
+ * Longest wait for the drawn frames after an open; past it the slide starts anyway, so a
  * paused frame loop cannot keep the shelf hidden.
  */
-const FIRST_FRAME_TIMEOUT_MS = 120;
+const FIRST_FRAME_TIMEOUT_MS = 150;
 
 /**
  * Slide of the shelf panel on open and close (macOS, where the glass is drawn by the page).
@@ -72,6 +78,13 @@ export const useShelfMotion = (
       opacity: style.opacity,
       transform: style.transform === "none" ? "translateY(0)" : style.transform,
     };
+  };
+
+  /**
+   * Where a fade-in starts: a panel parked below the window edge counts as fully transparent.
+   */
+  const fadeStartOpacity = (frame: ShelfFrame) => {
+    return frame.transform === SHOWN_FRAME.transform ? frame.opacity : 0;
   };
 
   /**
@@ -128,7 +141,7 @@ export const useShelfMotion = (
     const animation = animatePanel(
       panel,
       reduced
-        ? [{ opacity: from.opacity }, { opacity: 1 }]
+        ? [{ opacity: fadeStartOpacity(from) }, { opacity: 1 }]
         : [from, SHOWN_FRAME],
       {
         duration: reduced ? SHELF_FADE_MS : SHELF_OPEN_MS,
@@ -144,15 +157,18 @@ export const useShelfMotion = (
   };
 
   /**
-   * Opens the shelf. A window just ordered in draws its first frame only after a while (40-90 ms
-   * measured on macOS), so the slide starts on that frame, or after a short timeout at the latest.
+   * Opens the shelf. A window just ordered in draws its first frames late and unevenly (40-90 ms
+   * measured on macOS), so the slide starts on the second drawn frame, when frames come
+   * regularly, or after a short timeout at the latest.
    */
   const open = () => {
     if (openingRef.current) return;
 
     openingRef.current = true;
     cancelPendingStart();
-    firstFrameRef.current = window.requestAnimationFrame(slideIn);
+    firstFrameRef.current = window.requestAnimationFrame(() => {
+      firstFrameRef.current = window.requestAnimationFrame(slideIn);
+    });
     firstFrameTimerRef.current = window.setTimeout(
       slideIn,
       FIRST_FRAME_TIMEOUT_MS,

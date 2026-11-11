@@ -6,8 +6,8 @@ export const prefersReducedMotion = () => {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 };
 
-/** Shelf rise on open, ms. */
-export const SHELF_OPEN_MS = 260;
+/** Shelf rise on open, ms (95% of the way after ~235 ms, then a soft landing). */
+export const SHELF_OPEN_MS = 340;
 
 /**
  * Shelf descent on close, ms. The macOS panel orders out a little after this
@@ -18,8 +18,13 @@ export const SHELF_CLOSE_MS = 180;
 /** Cross-fade used instead of the slide when the system asks for less motion, ms. */
 export const SHELF_FADE_MS = 120;
 
-/** iOS sheet curve: fast start, long soft landing, no overshoot. */
-export const SHELF_OPEN_EASING = "cubic-bezier(0.32, 0.72, 0, 1)";
+/**
+ * Like an Apple spring that starts at rest: gentle start, long soft landing, no overshoot.
+ * The start must be slow: the first frames after the window appears come late, and a curve that
+ * starts at full speed catches up all at once (161 px in one frame measured with the old
+ * `cubic-bezier(0.32, 0.72, 0, 1)`).
+ */
+export const SHELF_OPEN_EASING = "cubic-bezier(0.4, 0.14, 0.1, 1)";
 
 /** Ease-in for the close: the shelf leaves faster than it arrived. */
 export const SHELF_CLOSE_EASING = "cubic-bezier(0.4, 0, 0.84, 0.44)";
