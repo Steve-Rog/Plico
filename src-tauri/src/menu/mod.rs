@@ -1,6 +1,6 @@
-//! 列表项右键菜单（Rust 侧）：macOS 走原生 muda（[`clipboard_item::native`]），
-//! Windows 走自定义 webview 窗（[`context_window`]，避免 muda `TrackPopupMenu`
-//! 抢前台焦点）。
+//! Item context menu (Rust side): native muda on macOS ([`clipboard_item::native`]),
+//! a custom webview window on Windows ([`context_window`], because muda's `TrackPopupMenu`
+//! takes the foreground focus).
 
 pub mod clipboard_item;
 

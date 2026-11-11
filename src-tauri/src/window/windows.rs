@@ -1,4 +1,5 @@
-//! Windows 窗口管理：剪贴板窗口默认不可聚焦，输入控件编辑期间临时恢复可聚焦。
+//! Windows windows: the shelf is not focusable by default, and becomes focusable for a while
+//! when an input is being edited.
 
 use std::sync::Mutex;
 

@@ -1,4 +1,5 @@
-//! `#[tauri::command]` 入口层（薄封装）：参数校验 + 调用 `clipboard` / `db` 下层，不写业务逻辑。
+//! `#[tauri::command]` entry points (thin layer): validate arguments and call into `clipboard` /
+//! `db`, no business logic.
 
 mod admin;
 mod autostart;
@@ -13,8 +14,8 @@ mod storage;
 pub mod update;
 mod window;
 
-// glob 再导出：`#[tauri::command]` 会在函数旁生成隐藏辅助项（`__cmd__*`），
-// `generate_handler!` 依赖它们，故用 `*` 一并带出，而非逐个具名 re-export。
+// Glob re-export: `#[tauri::command]` generates hidden helpers (`__cmd__*`) next to each function
+// and `generate_handler!` needs them, so `*` brings them along instead of naming each re-export.
 pub use admin::*;
 pub use autostart::*;
 pub use backup::*;

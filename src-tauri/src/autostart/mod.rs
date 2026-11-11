@@ -1,7 +1,8 @@
-//! 自启动：直接用 `auto-launch` crate 实现，绕过 `tauri-plugin-autostart` 上游 bug
-//! （tauri-apps/plugins-workspace#1922：macOS 下 `is_enabled` 误报、`enable` 路径写错）。
+//! Launch at login, with the `auto-launch` crate directly, working around an upstream bug of
+//! `tauri-plugin-autostart` (tauri-apps/plugins-workspace#1922: wrong `is_enabled` on macOS and
+//! a wrong path written by `enable`).
 //!
-//! 启动参数固定追加 `--auto-launch`，用于识别本次启动来源。
+//! The launch always adds `--auto-launch`, so the app knows how it was started.
 
 use std::env;
 
@@ -70,7 +71,7 @@ pub fn sync_enabled(app: &AppHandle, enabled: bool) -> Result<()> {
     set_enabled(app, enabled)
 }
 
-/// 判断进程参数是否来自 EcoPaste 注册的系统自启动项。
+/// Whether the process arguments come from the login item Plico registered.
 pub fn is_autostart_launch(args: &[String]) -> bool {
     args.iter().any(|arg| arg == AUTO_LAUNCH_ARG)
 }

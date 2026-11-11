@@ -1,6 +1,7 @@
-//! 设置数据模型。
+//! Settings data model.
 //!
-//! 每个字段都 `#[serde(default)]`，缺字段时回落到 `Default`，这样新增字段不破坏旧配置文件。
+//! Every field is `#[serde(default)]`: a missing field falls back to `Default`, so new fields
+//! never break older settings files.
 
 use serde::{Deserialize, Serialize};
 
@@ -25,11 +26,11 @@ pub struct Settings {
 #[serde(default, rename_all = "camelCase")]
 pub struct General {
     pub auto_start: bool,
-    /// Windows: persist the user's intent to run EcoPaste with administrator privileges.
+    /// Windows: persist the user's intent to run Plico with administrator privileges.
     pub run_as_admin: bool,
-    /// macOS 菜单栏 / Windows 系统托盘图标。
+    /// macOS menu bar / Windows notification area icon.
     pub tray_icon: bool,
-    /// macOS Dock / Windows 任务栏图标。
+    /// macOS Dock / Windows taskbar icon.
     pub dock_icon: bool,
 }
 
@@ -44,7 +45,8 @@ impl Default for General {
     }
 }
 
-/// 首次启动引导状态。业务数据仍由各自设置项持久化，本结构只记录引导进度。
+/// First-launch onboarding state. Each setting keeps its own value; this only records the
+/// onboarding progress.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Onboarding {
@@ -55,7 +57,8 @@ pub struct Onboarding {
     pub default_pinboard_created: bool,
 }
 
-/// 旧版数据导入的轻量状态记录；真实历史数据导入由 onboarding 导入流程负责。
+/// Light record of the old-data import; the actual history import is done by the onboarding
+/// import flow.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct OnboardingLegacyImport {
@@ -109,8 +112,9 @@ pub enum Language {
 }
 
 impl Language {
-    /// 把系统 locale（如 `zh_CN.UTF-8` / `en-US` / `ja-JP`）映射到支持的语言；
-    /// 任何 zh-* 都归到 zh-CN，其余一律 en-US。
+    /// Maps a system locale (`zh_CN.UTF-8` / `en-US` / `it-IT` / `ja-JP`, ...) to a supported
+    /// language:
+    /// any zh-* becomes zh-CN, any it-* it-IT, everything else en-US.
     pub fn from_system_locale(tag: &str) -> Self {
         let lower = tag.to_ascii_lowercase();
         if lower.starts_with("zh") {
@@ -126,11 +130,11 @@ impl Language {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Shortcuts {
-    /// 全局：唤起剪贴板窗口。
+    /// Global: open the shelf.
     pub open_clipboard: String,
-    /// 全局：打开偏好设置窗口。
+    /// Global: open the Preferences window.
     pub open_preference: String,
-    /// 仅 Windows：用 Win+V 唤起剪贴板窗口，替代系统剪贴板历史面板。默认关闭。
+    /// Windows only: Win+V opens the shelf instead of the system clipboard history. Off by default.
     pub win_v: bool,
 }
 
@@ -161,7 +165,8 @@ pub struct Clipboard {
     pub link_preview: LinkPreview,
 }
 
-/// 剪贴板内容类型采集开关。关闭后监听与手动读取都不入库对应类型。
+/// Capture switches per content type. A type turned off is not stored by the watcher or a manual
+/// read.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Capture {
@@ -170,11 +175,11 @@ pub struct Capture {
     pub rtf: bool,
     pub image: bool,
     pub files: bool,
-    /// 文本最大收录大小，单位 MB。`0` = 不限制。
+    /// Largest text to store, in MB. `0` = no limit.
     pub max_text_mb: u32,
-    /// 图片最大收录大小，单位 MB。`0` = 不限制。
+    /// Largest image to store, in MB. `0` = no limit.
     pub max_image_mb: u32,
-    /// 剪贴板同时提供多种表示时的采集优先级。
+    /// Capture priority when the clipboard offers several forms at once.
     pub order: Vec<CaptureKind>,
 }
 
@@ -194,17 +199,18 @@ impl Default for Capture {
 }
 
 impl Capture {
-    /// 返回文本最大收录字节数；`None` 表示不限制。
+    /// Largest text to store in bytes; `None` means no limit.
     pub fn max_text_bytes(&self) -> Option<u64> {
         mb_to_bytes(self.max_text_mb)
     }
 
-    /// 返回图片最大收录字节数；`None` 表示不限制。
+    /// Largest image to store in bytes; `None` means no limit.
     pub fn max_image_bytes(&self) -> Option<u64> {
         mb_to_bytes(self.max_image_mb)
     }
 
-    /// 返回去重且补齐缺失项后的采集顺序，避免配置文件里手改出重复项后影响读取。
+    /// The capture order with duplicates removed and missing kinds added, so a hand-edited
+    /// settings file with duplicates cannot break reading.
     pub fn ordered_kinds(&self) -> Vec<CaptureKind> {
         let mut order = Vec::new();
         for kind in self
@@ -221,7 +227,7 @@ impl Capture {
         order
     }
 
-    /// 判断某个采集类型当前是否开启。
+    /// Whether a capture kind is on.
     pub fn is_enabled(&self, kind: CaptureKind) -> bool {
         match kind {
             CaptureKind::Text => self.text,
@@ -233,7 +239,7 @@ impl Capture {
     }
 }
 
-/// 把用户设置的 MB 值转换为字节阈值；`0` 表示不限。
+/// Turns the user's MB value into a byte limit; `0` means no limit.
 fn mb_to_bytes(mb: u32) -> Option<u64> {
     if mb == 0 {
         return None;
@@ -253,19 +259,20 @@ pub enum CaptureKind {
 }
 
 impl CaptureKind {
-    /// 默认顺序保持历史硬编码语义：文件 > 图片 > HTML > RTF > 纯文本。
+    /// The default order keeps the old hard-coded meaning: files > image > HTML > RTF > plain
+    /// text.
     pub fn default_order() -> Vec<Self> {
         vec![Self::Files, Self::Image, Self::Html, Self::Rtf, Self::Text]
     }
 }
 
-/// 隐私保护设置。命中规则的内容可分别控制是否收录、是否脱敏展示。
+/// Privacy settings. For content matching the rules, storing and masking are set separately.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Sensitive {
-    /// 命中高置信密钥 / Token 时是否保存到历史记录。
+    /// Whether high-confidence keys / tokens are saved to the history.
     pub collect_secrets: bool,
-    /// 已保存的敏感内容是否在列表与预览中脱敏展示。
+    /// Whether saved sensitive content is masked in the list and the preview.
     pub redact_secrets: bool,
     /// Skip copies that password managers mark as "do not record" (Windows clipboard markers).
     pub ignore_concealed: bool,
@@ -281,8 +288,8 @@ impl Default for Sensitive {
     }
 }
 
-/// 应用过滤规则。
-/// `excluded_app_ids` 命中复制来源时，对应剪贴板内容不入库。
+/// App filter rules.
+/// When the copy comes from an app in `excluded_app_ids`, it is not stored.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Filters {
@@ -300,9 +307,10 @@ impl Default for Filters {
 fn default_excluded_app_ids() -> Vec<String> {
     #[cfg(target_os = "macos")]
     {
-        // 系统级密码 / 密钥工具：用户从这里复制的几乎都是敏感凭据，默认不入库。
-        // - com.apple.keychainaccess：钥匙串访问
-        // - com.apple.Passwords：macOS 15 起的「密码」App
+        // System password / key tools: what users copy there is almost always a credential, so
+        // not stored by default.
+        // - com.apple.keychainaccess: Keychain Access
+        // - com.apple.Passwords: the Passwords app (macOS 15+)
         vec![
             "com.apple.keychainaccess".to_owned(),
             "com.apple.Passwords".to_owned(),
@@ -310,8 +318,10 @@ fn default_excluded_app_ids() -> Vec<String> {
     }
     #[cfg(target_os = "windows")]
     {
-        // Windows 无系统内置的密码管理 App（凭据管理器是 Control Panel 子项，不会作为复制来源）。
-        // 第三方密码管理器（1Password / Bitwarden / KeePass 等）因人而异，留给用户在 UI 勾选。
+        // Windows has no built-in password app (Credential Manager is a Control Panel item and
+        // never a copy source).
+        // Third-party password managers (1Password / Bitwarden / KeePass, ...) vary per user and
+        // are left to the UI.
         Vec::new()
     }
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
@@ -336,40 +346,42 @@ mod tests {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Content {
-    /// 点击列表项时的自动粘贴行为。
+    /// Auto-paste behavior when an item is clicked.
     pub auto_paste: AutoPaste,
-    /// 中键点击列表项时执行的动作。
+    /// What a middle click on an item does.
     pub middle_click: MiddleClickAction,
-    /// 复制（写回剪贴板）时去除格式。
+    /// Remove formatting when copying (writing back to the clipboard).
     pub copy_plain: bool,
-    /// 从历史复制后隐藏剪贴板窗口。
+    /// Hide the shelf after copying from history.
     pub copy_then_hide_window: bool,
-    /// 粘贴时去除格式。
+    /// Remove formatting when pasting.
     pub paste_plain: bool,
-    /// 粘贴文件记录时，默认写入路径文本而不是文件本身。
+    /// Pasting a files item writes the path text instead of the files.
     pub paste_files_as_path: bool,
-    /// 鼠标悬停时显示原始内容预览（HTML/RTF 渲染前的原文）。
+    /// On hover, show the original content (the HTML/RTF source before rendering).
     pub show_original_preview: bool,
-    /// 删除普通条目前是否需要二次确认；收藏 / 置顶条目由各自确认开关单独控制。
+    /// Ask before deleting ordinary items; favorites / pinned items have their own switches.
     pub delete_confirm: bool,
-    /// 是否允许删除收藏条目；关闭时收藏条目不显示删除入口。
+    /// Whether favorites can be deleted; when off they show no delete action.
     pub delete_favorite_items: bool,
-    /// 删除收藏条目前是否需要二次确认。
+    /// Ask before deleting favorites.
     pub delete_favorite_confirm: bool,
-    /// 是否允许删除置顶条目；关闭时置顶条目不显示删除入口。
+    /// Whether pinned items can be deleted; when off they show no delete action.
     pub delete_pinned_items: bool,
-    /// 删除置顶条目前是否需要二次确认。
+    /// Ask before deleting pinned items.
     pub delete_pinned_confirm: bool,
-    /// 开启后已收藏条目仅能在收藏分组删除，普通条目不受影响。
+    /// When on, favorites can only be deleted in the Favorites view; ordinary items are unaffected.
     pub delete_favorite_items_only_in_favorite_group: bool,
     pub auto_favorite: bool,
-    /// 从历史中复制 / 粘贴时，是否刷新使用次数与 `updated_at`。
+    /// Whether copying / pasting from history refreshes the use count and `updated_at`.
     pub update_on_reuse: bool,
-    /// 历史列表默认排序，和 `ClipboardItemQuery.sort` 使用同一套契约字面量。
+    /// Default history order, same literals as `ClipboardItemQuery.sort`.
     pub sort: ClipboardItemSort,
-    /// 列表项悬停操作按钮（仅保存已启用项，顺序按 `item_action_order` 过滤）。
+    /// Hover action buttons of list items (only the enabled ones, ordered by
+    /// `item_action_order`).
     pub item_actions: Vec<ItemAction>,
-    /// 列表项悬停操作按钮的完整排序，包含未启用项，供偏好弹框下次打开时恢复位置。
+    /// Full order of the hover action buttons, disabled ones too, so the Preferences dialog
+    /// restores positions next time.
     pub item_action_order: Vec<ItemAction>,
 }
 
@@ -418,15 +430,15 @@ impl Default for Content {
     }
 }
 
-/// 历史列表里不同内容类型的展示上限。
+/// Display limits per content type in the history list.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Display {
-    /// 文本摘要最多显示行数。
+    /// Most lines of a text summary.
     pub text_max_lines: u8,
-    /// 图片缩略图显示高度，单位 px。
+    /// Image thumbnail height, in px.
     pub image_max_height: u16,
-    /// 文件列表最多返回并显示的条目数。
+    /// Most file entries returned and shown.
     pub file_max_count: u8,
 }
 
@@ -441,7 +453,8 @@ impl Default for Display {
 }
 
 impl Display {
-    /// 返回主列表文件条目上限，并夹在 UI 支持的范围内控制 IPC 与 icon 抽取成本。
+    /// The file entry limit of the main list, clamped to what the UI supports to bound IPC and
+    /// icon extraction.
     pub fn file_entry_limit(self) -> usize {
         usize::from(self.file_max_count.clamp(1, 5))
     }
@@ -450,7 +463,7 @@ impl Display {
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum AutoPaste {
-    /// 点击只选中，不自动执行动作。
+    /// A click only selects, no action.
     Disabled,
     SingleClickPaste,
     #[default]
@@ -462,7 +475,7 @@ pub enum AutoPaste {
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum MiddleClickAction {
-    /// 中键点击仅选中，不自动执行动作。
+    /// A middle click only selects, no action.
     #[default]
     Disabled,
     SingleClickPaste,
@@ -519,13 +532,13 @@ pub enum PreviewHoverDelayMs {
 #[serde(default, rename_all = "camelCase")]
 pub struct History {
     pub retention: Retention,
-    /// 最多保留条数。`0` = 不限。
+    /// Most items kept. `0` = no limit.
     pub max_count: u32,
-    /// 自动清理周期（小时）。`0` = 关闭周期清理，但启动时仍清理一次。
+    /// Cleanup interval (hours). `0` = no periodic cleanup, but it still runs once at startup.
     pub cleanup_interval_hours: u32,
 }
 
-/// 历史保留时长。`unit = Forever` 时忽略 `value`。
+/// How long history is kept. `value` is ignored when `unit = Forever`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Retention {
@@ -556,9 +569,9 @@ pub enum RetentionUnit {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Search {
-    /// 剪贴板窗口每次显示时自动聚焦搜索框。
+    /// Focus the search box each time the shelf shows.
     pub default_focus: bool,
-    /// 剪贴板窗口隐藏时清空搜索关键词。
+    /// Clear the search keyword when the shelf hides.
     pub clear_on_hide: bool,
 }
 
@@ -575,17 +588,18 @@ impl Default for Search {
 #[serde(default, rename_all = "camelCase")]
 pub struct Window {
     pub position: WindowPosition,
-    /// 打开剪贴板窗口时把历史列表回到顶部。
+    /// Scroll the history back to the start when the shelf opens.
     pub scroll_to_top_on_open: bool,
-    /// 打开剪贴板窗口时切换到指定范围；`Preserve` 表示保持上次状态。
+    /// View to select when the shelf opens; `Preserve` keeps the last one.
     pub select_range_on_open: WindowOpenRangeSelection,
-    /// 打开剪贴板窗口时切换到指定分类；`Preserve` 表示保持上次状态。
+    /// Category to select when the shelf opens; `Preserve` keeps the last one.
     pub select_category_on_open: WindowOpenCategorySelection,
-    /// 打开剪贴板窗口时切换到指定自定义分组；可为 preserve / all / group:<id>。
+    /// Pinboard to select when the shelf opens: preserve / all / group:<id>.
     pub select_group_on_open: String,
-    /// 隐藏窗口轻量化：剪贴板窗口隐藏后进入 dormant，非剪贴板窗口空闲后释放 WebView。
+    /// Lightweight hidden windows: the shelf goes dormant when hidden, other windows release
+    /// their WebView when idle.
     pub lightweight_mode: bool,
-    /// 非剪贴板窗口隐藏后释放 WebView 的空闲秒数。
+    /// Idle seconds after which a hidden non-shelf window releases its WebView.
     pub idle_destroy_seconds: u32,
 }
 

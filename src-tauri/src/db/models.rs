@@ -38,20 +38,23 @@ pub struct ClipboardItem {
     pub kind: ClipboardKind,
     pub sub_kind: Option<ClipboardSubKind>,
     pub group_id: Option<String>,
-    /// 复制时的来源应用 id（macOS = bundle id，Windows = 可执行文件绝对路径）；
-    /// 监听 / 命令链路若未能取到前台应用则为 `None`。引用 `clipboard_apps(id)`，
-    /// 删除应用记录时置 NULL，不会级联删条目。
+    /// Source app id at copy time (macOS = bundle id, Windows = executable absolute path);
+    /// `None` when the watcher / command could not get the frontmost app. References
+    /// `clipboard_apps(id)`;
+    /// deleting the app sets it to NULL, items are not deleted with it.
     pub source_app_id: Option<String>,
     pub content: String,
-    /// 去重指纹：`blake3(kind:content)`，由 `db::items::content_hash` 计算并在入库前比对。
+    /// Dedup fingerprint: `blake3(kind:content)`, computed by `db::items::content_hash` and
+    /// compared before insert.
     pub content_hash: String,
     pub search_text: Option<String>,
-    /// 列表渲染用的纯文本摘要（最多 512 字符）。HTML/RTF 也只存纯文本截断
-    /// （来源是 OS 同时提供的纯文本，不解析富文本）；Image/Files 为 `None`。
-    /// 完整内容仍在 `content`，预览/写回时再读。
+    /// Plain-text summary for the list (at most 512 characters). HTML/RTF also store only cut
+    /// plain text
+    /// (from the plain text the OS provides; rich text is not parsed); `None` for Image/Files.
+    /// The full content stays in `content`, read for preview / writeback.
     pub summary: Option<String>,
-    /// Files 类型专用：紧凑格式记录每个路径的类型，如 "d,f,f" 表示 [dir, file, file]。
-    /// d=directory, f=file。用于删除文件后仍能准确显示 icon。
+    /// Files only: the kind of each path in a compact form, e.g. "d,f,f" = [dir, file, file].
+    /// d=directory, f=file. Keeps the right icon after the files are deleted.
     pub file_types: Option<String>,
     pub size: Option<i64>,
     pub width: Option<i64>,
@@ -59,15 +62,17 @@ pub struct ClipboardItem {
     pub use_count: i64,
     pub is_favorite: bool,
     pub is_pinned: bool,
-    /// 命中敏感内容规则且被收录的条目；展示是否脱敏由当前设置决定。
+    /// The item matched a sensitive-content rule and was stored; whether it is masked depends on
+    /// the current setting.
     pub is_sensitive: bool,
     pub platform: Platform,
     pub note: Option<String>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 
-    /// 来源应用名称。仅 list 查询通过 LEFT JOIN `clipboard_apps` 填充；
-    /// 单条 `SELECT_ITEM` 路径与 `INSERT` 不读不写，`#[sqlx(default)]` 保证缺列时为 `None`。
+    /// Source app name. Only filled by the list query's LEFT JOIN on `clipboard_apps`;
+    /// the single `SELECT_ITEM` path and `INSERT` neither read nor write it; `#[sqlx(default)]`
+    /// makes it `None` when the column is missing.
     #[sqlx(default)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_app_name: Option<String>,
@@ -76,44 +81,48 @@ pub struct ClipboardItem {
     #[sqlx(default)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub group_ids: Option<String>,
-    /// 来源应用图标文件名（`<hash>.png`）。同 [`source_app_name`] 由 list 查询补齐，
-    /// 命令层据此解析为绝对路径写入 [`source_app_icon_path`]。
+    /// Source app icon file name (`<hash>.png`). Filled by the list query like
+    /// [`source_app_name`];
+    /// the commands resolve it to an absolute path in [`source_app_icon_path`].
     #[sqlx(default)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_app_icon_file: Option<String>,
-    /// 命令层用 `AppIconStore` 把 `icon_file` 解析后的磁盘绝对路径；
-    /// 前端可直接 `convertFileSrc` 渲染。来源不在 SQL，纯后置填充。
+    /// Absolute path of `icon_file`, resolved by the commands with `AppIconStore`;
+    /// the frontend can `convertFileSrc` it. Not from SQL, filled in afterwards.
     #[sqlx(default)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_app_icon_path: Option<String>,
-    /// Image 类型条目的缩略图绝对路径；命令层按需确保缩略图存在后回填，
-    /// 前端可直接 `convertFileSrc` 渲染，避免逐条再发取图命令。
+    /// Thumbnail absolute path of an image item; the commands make sure the thumbnail exists and
+    /// fill it in,
+    /// so the frontend can `convertFileSrc` it without one image command per item.
     #[sqlx(default)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_thumbnail_path: Option<String>,
-    /// Files 类型条目对应的预处理后的文件条目，数量由命令层按设置截断。
-    /// 前端 `FilesCard` 直接 map 渲染，无需再解析 `content` / `file_types`。
+    /// The preprocessed file entries of a files item, cut to the configured count by the commands.
+    /// The frontend's `FilesCard` maps them directly, without parsing `content` / `file_types`.
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub file_entries: Option<Vec<FileEntry>>,
-    /// Files 卡片渲染模式：单文件且为图片走 `ImagePreview`，其它走 `List`。
-    /// 命令层在填充 `file_entries` 时一并计算，前端无需再判定。
+    /// How a files card renders: one image file uses `ImagePreview`, anything else `List`.
+    /// Computed by the commands together with `file_entries`, so the frontend does not decide.
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files_preview_kind: Option<FilesPreviewKind>,
-    /// 当前条目右键菜单可用的动作列表（按 kind / sub_kind 计算），按建议展示顺序排列。
-    /// 前端只负责把动作映射成菜单项 + 文案 + 快捷键，不再判定「能否打开链接」等业务条件。
+    /// Context-menu actions available for this item (by kind / sub_kind), in the suggested order.
+    /// The frontend only maps them to menu items + labels + shortcuts and no longer decides rules
+    /// such as "can it open a link".
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub available_actions: Vec<ClipboardAction>,
-    /// `sub_kind = Color` 时的规范化 CSS 颜色串（命令层用 [`crate::clipboard::sanitize_css_color`] 校验后填充）。
-    /// 前端可直接塞 `style.background`，无需自行判断 `summary` 是否合法。
+    /// Normalized CSS color for `sub_kind = Color` (checked by the commands with
+    /// [`crate::clipboard::sanitize_css_color`]).
+    /// The frontend can put it in `style.background` without checking `summary` itself.
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color_preview: Option<String>,
-    /// 按本地时区对 `created_at` 做三档格式化，命令层填充供前端直接渲染：
-    /// 今天 → `HH:mm`，今年内 → `MM-DD HH:mm`，跨年 → `YYYY-MM-DD HH:mm`。
-    /// 前端不再需要引入 dayjs。
+    /// `created_at` formatted in the local time zone, three ways, filled by the commands:
+    /// today → `HH:mm`, this year → `MM-DD HH:mm`, earlier → `YYYY-MM-DD HH:mm`.
+    /// So the frontend needs no dayjs.
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub display_created_at: String,
@@ -149,42 +158,42 @@ pub struct LinkPreviewRow {
     pub updated_at: DateTime<Utc>,
 }
 
-/// 右键菜单可执行的动作种类。
-/// 顺序约定见 [`crate::commands::clipboard::compute_available_actions`]。
+/// Kinds of context-menu actions.
+/// The order is defined in [`crate::commands::clipboard::compute_available_actions`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ClipboardAction {
-    /// 普通粘贴（恒在）。
+    /// Paste (always there).
     Paste,
-    /// 文本条目额外提供「粘贴为纯文本」。
+    /// Text items also get "paste as plain text".
     PasteAsPlainText,
-    /// 文件条目额外提供「粘贴为路径」（写回纯文本路径列表）。
+    /// Files items also get "paste as path" (writes the path list as plain text).
     PasteAsPath,
-    /// 复制回剪贴板（恒在）。
+    /// Copy back to the clipboard (always there).
     Copy,
-    /// 将图片条目另存到本地文件（`kind = image`）。
+    /// Save an image item to a file (`kind = image`).
     SaveImage,
-    /// 在浏览器打开链接（`sub_kind = url`）。
+    /// Open a link in the browser (`sub_kind = url`).
     OpenLink,
-    /// 调起邮件客户端（`sub_kind = email`）。
+    /// Open the mail client (`sub_kind = email`).
     SendEmail,
-    /// 在 Finder 中显示（macOS，`sub_kind = path` 或 `kind = files`）。
+    /// Show in Finder (macOS, `sub_kind = path` or `kind = files`).
     RevealInFinder,
-    /// 在资源管理器中显示（Windows，`sub_kind = path` 或 `kind = files`）。
+    /// Show in Explorer (Windows, `sub_kind = path` or `kind = files`).
     RevealInExplorer,
-    /// 切换收藏（恒在；前端按 `is_favorite` 切「收藏 / 取消收藏」文案）。
+    /// Toggle favorite (always there; the frontend switches the label by `is_favorite`).
     ToggleFavorite,
-    /// 切换置顶（恒在；前端按 `is_pinned` 切「置顶 / 取消置顶」文案）。
+    /// Toggle pinned (always there; the frontend switches the label by `is_pinned`).
     TogglePinned,
     /// Edit the item's text (`kind = text`).
     EditText,
-    /// 编辑备注（恒在）。
+    /// Edit the note (always there).
     EditNote,
-    /// 删除条目（恒在）。
+    /// Delete the item (always there).
     Delete,
 }
 
-/// Files 类型条目里的单条文件/目录元信息，由命令层组装后返回前端。
+/// Metadata of one file / folder in a files item, built by the commands for the frontend.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileEntry {
@@ -192,30 +201,31 @@ pub struct FileEntry {
     pub name: String,
     pub is_dir: bool,
     pub is_image: bool,
-    /// 命令层组装时实时检测：路径是否仍存在于磁盘，前端据此对失效条目划删除线并回退预览。
+    /// Checked live by the commands: whether the path still exists; the frontend strikes out
+    /// missing entries and falls back in the preview.
     pub exists: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_path: Option<String>,
 }
 
-/// Files 卡片的渲染模式（命令层计算后塞给前端）。
+/// How a files card renders (computed by the commands for the frontend).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum FilesPreviewKind {
-    /// 单文件且为图片，直接渲染图片预览。
+    /// One file that is an image: render the image preview.
     ImagePreview,
-    /// 多文件或非图片，渲染图标 + 文件名列表。
+    /// Several files or not an image: icon + file name list.
     List,
 }
 
-/// 剪贴板来源应用（macOS bundle id / Windows exe 路径作主键），
-/// 名称与图标按 id 去重共享，单条剪贴板记录通过 `source_app_id` 引用。
+/// The app a clipboard item came from (macOS bundle id / Windows exe path as primary key);
+/// name and icon are shared per id, and each clipboard record refers to it by `source_app_id`.
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipboardApp {
     pub id: String,
     pub name: String,
-    /// `app-icons/<hash>.png` 形式的文件名（无分片目录前缀）；无图标则 `None`。
+    /// File name in the form `app-icons/<hash>.png` (no shard folder); `None` without an icon.
     pub icon_file: Option<String>,
     pub platform: Platform,
     pub created_at: DateTime<Utc>,
@@ -255,8 +265,10 @@ pub struct ClipboardItemQuery {
     pub group_id: Option<String>,
     pub favorite: Option<bool>,
     pub pinned: Option<bool>,
-    /// 列表顶部 Tab 过滤（前端只需传这一个；Rust 侧翻译成 kind / favorite）。
-    /// 显式设置时覆盖 `kind` / `favorite`；为 None 时走显式字段（保留给单测）。
+    /// Top tab filter of the list (the frontend passes only this; Rust turns it into kind /
+    /// favorite).
+    /// When set it overrides `kind` / `favorite`; when None the explicit fields apply (kept for
+    /// unit tests).
     pub group: Option<ClipboardGroupFilter>,
     /// Content-type chip in the search bar. Takes precedence over `kind` / the group tab's kind.
     pub type_filter: Option<ClipboardTypeFilter>,
@@ -278,7 +290,7 @@ pub enum ClipboardTypeFilter {
     Color,
 }
 
-/// 列表顶部分组 Tab：UI 概念，与 `ClipboardGroup`（用户自建分组）不同。
+/// Top tab group of the list: a UI notion, not the same as `ClipboardGroup` (user pinboards).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ClipboardGroupFilter {
@@ -306,10 +318,11 @@ impl Default for ClipboardItemQuery {
     }
 }
 
-/// 列表查询的一页结果：项 + 当前过滤下的总数 + 是否还有下一页。
-/// `total` 让 Footer 等 UI 无需再单独 IPC `count_clipboard_items`，
-/// `has_more` 由 Rust 用 `offset + list.len() < total` 精确计算，
-/// 避免前端用 `len == page_size` 近似（恰好整除时多一次空请求）。
+/// One page of a list query: items + total under the current filter + whether more pages exist.
+/// With `total` the footer and other UI need no separate `count_clipboard_items` IPC,
+/// and Rust computes `has_more` exactly as `offset + list.len() < total`,
+/// instead of the frontend guessing with `len == page_size` (an extra empty request on exact
+/// multiples).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipboardItemPage {

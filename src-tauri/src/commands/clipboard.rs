@@ -1,4 +1,4 @@
-//! 剪贴板相关命令：手动重新读取、解析图片路径。供前端按需触发。
+//! Clipboard commands: list, read again, write back / paste, edit, images and icons, pinboards.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -27,27 +27,28 @@ use crate::db::DatabaseState;
 use crate::settings::SettingsStore;
 use crate::window::{self, CLIPBOARD_WINDOW_LABEL};
 
-/// 与前端 `src/constants/events.ts` 的 `TAURI_EVENT.CLIPBOARD_UPDATED` 一一对应。
+/// Matches `TAURI_EVENT.CLIPBOARD_UPDATED` in the frontend's `src/constants/events.ts`.
 const CLIPBOARD_UPDATED_EVENT: &str = "clipboard://updated";
 
-/// 与前端 `src/constants/events.ts` 的 `TAURI_EVENT.CLIPBOARD_GROUPS_UPDATED` 一一对应。
+/// Matches `TAURI_EVENT.CLIPBOARD_GROUPS_UPDATED` in the frontend's `src/constants/events.ts`.
 const CLIPBOARD_GROUPS_UPDATED_EVENT: &str = "clipboard-groups://updated";
 
 const DEFAULT_CLIPBOARD_GROUP_ICON: &str = "i-lets-icons:folder";
 const MAX_GROUP_NAME_CHARS: usize = 32;
 const MAX_GROUP_ICON_BYTES: usize = 256 * 1024;
 
-/// `read_clipboard` 的返回：入库后的记录 + 是否命中去重（前端据此决定提示/滚动行为）。
+/// What `read_clipboard` returns: the stored record + whether it was a dedup hit (the frontend
+/// uses it for hints / scrolling).
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadClipboardResult {
     pub item: ClipboardItem,
     pub deduplicated: bool,
-    /// 剪贴板为空 / 无可识别内容时为 `false`，此时 `item` 为 `None`。
+    /// `false` when the clipboard is empty / has nothing recognizable; then `item` is `None`.
     pub captured: bool,
 }
 
-/// 新建或更新自定义剪贴板分组的输入。
+/// Input to create or update a custom pinboard.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipboardGroupInput {
@@ -60,7 +61,7 @@ pub struct ClipboardGroupInput {
     pub is_hidden: bool,
 }
 
-/// 批量保存自定义分组排序和主界面显隐状态的输入。
+/// Input to save the pinboard order and which pinboards the shelf shows, in one go.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipboardGroupLayoutInput {
@@ -68,13 +69,15 @@ pub struct ClipboardGroupLayoutInput {
     pub visible_ids: Vec<String>,
 }
 
-/// 手动读取当前剪贴板并入库（「重新读取」按钮）。
+/// Reads the current clipboard by hand and stores it (the "read again" button).
 ///
-/// 复用监听管线：read_all → build_item（含图片落盘）→ persist_and_notify（去重入库 + emit）。
-/// 与 OS 监听走同一条入库路径，语义一致；emit 同样触发前端列表刷新。
+/// Reuses the watcher pipeline: read_all → build_item (stores images) → persist_and_notify
+/// (dedup, store, emit).
+/// Same storage path as the OS watcher, same meaning; the emit refreshes the frontend list too.
 ///
-/// `ClipboardReader` 持有的 `ClipboardContext` 是 `!Send`，故读取与转换全部在
-/// await 之前的同步块内完成并 drop，之后才进入异步入库——保证命令 future 满足 `Send`。
+/// The `ClipboardContext` held by `ClipboardReader` is `!Send`, so reading and converting finish
+/// in a synchronous block before any await and are dropped there; only then the async insert
+/// runs, so the command future is `Send`.
 #[tauri::command]
 pub async fn read_clipboard(
     app: AppHandle,
@@ -83,10 +86,11 @@ pub async fn read_clipboard(
     app_icon_store: State<'_, AppIconStore>,
     registry: State<'_, AppsRegistry>,
 ) -> Result<Option<ReadClipboardResult>> {
-    // 先在同步段抓前台应用 + 读取剪贴板。
-    // 注意：手动「重新读取」时前台应用就是 EcoPaste 自己，不像 OS 监听场景能拿到原应用——
-    // 这里仍保留探测：若用户在外部应用复制后立刻命令式触发，多少能捕获到正确来源；
-    // 命中我们自己也无害（apps 表只是多记一条「EcoPaste」）。
+    // Catch the frontmost app and read the clipboard in the synchronous part first.
+    // Note: on a manual "read again" the frontmost app is Plico itself, unlike the OS watcher.
+    // The detection is kept anyway: when triggered right after a copy in another app it may still
+    // catch the right source;
+    // catching ourselves is harmless (the apps table just gets a "Plico" row).
     let (item_opt, source) = {
         let source = detect_frontmost();
         let reader = ClipboardReader::new()?;
@@ -103,7 +107,7 @@ pub async fn read_clipboard(
             None => None,
         };
         (item, source)
-        // reader 在此 drop，!Send 句柄不跨下方 await。
+        // The reader is dropped here, so the !Send handle does not cross the await below.
     };
 
     let Some(mut item) = item_opt else {
@@ -124,15 +128,19 @@ pub async fn read_clipboard(
     }))
 }
 
-/// 把入库的图片文件名解析为磁盘绝对路径，供前端预览取图。
-/// `thumbnail = true` 取缩略图，否则取原图。
+/// Resolves a stored image file name to an absolute path on disk, for frontend previews.
+/// `thumbnail = true` gives the thumbnail, otherwise the original.
 ///
-/// 缩略图按需生成：不存在时在 `spawn_blocking` 里从原图解码 + 缩放 + 编码后落盘，再返回路径。
-/// 解码/编码是 CPU 阻塞活，放到阻塞线程池避免占用 async worker；且「返回时文件已确保存在」，
-/// 前端拿到路径即可安全 `convertFileSrc` 加载，不会撞到半成品文件。
+/// Thumbnails are made on demand: when missing, `spawn_blocking` decodes, scales and encodes the
+/// original and writes it, then the path is returned.
+/// Decoding/encoding blocks the CPU, so it runs on the blocking pool instead of an async worker;
+/// and since the file exists when the path is returned,
+/// the frontend can `convertFileSrc` it safely and never hits a half-written file.
 ///
-/// `file_name` 来自前端（即记录的 `content`），是唯一的外部输入，需防路径穿越：
-/// 仅允许「单层、纯 `<hash>.png` 形态」的文件名，含分隔符 / `..` / 子目录一律拒绝。
+/// `file_name` comes from the frontend (the record's `content`) and is the only outside input, so
+/// path traversal is blocked:
+/// only a single-level, plain `<hash>.png` name is accepted; separators, `..` or subfolders are
+/// refused.
 #[tauri::command]
 pub async fn get_clipboard_image_path(
     store: State<'_, ImageStore>,
@@ -155,8 +163,8 @@ pub async fn get_clipboard_image_path(
         .ok_or_else(|| AppError::Clipboard("image path is not valid utf-8".to_owned()))
 }
 
-/// 把 `clipboard_apps.icon_file`（形如 `<hash>.png`）解析为磁盘绝对路径，
-/// 供前端用 `convertFileSrc` 渲染。文件名复用图片同款防穿越校验。
+/// Resolves `clipboard_apps.icon_file` (`<hash>.png`) to an absolute path on disk,
+/// for the frontend's `convertFileSrc`. The file name gets the same traversal check as images.
 #[tauri::command]
 pub async fn get_clipboard_app_icon_path(
     store: State<'_, AppIconStore>,
@@ -170,9 +178,9 @@ pub async fn get_clipboard_app_icon_path(
         .ok_or_else(|| AppError::Clipboard("app icon path is not valid utf-8".to_owned()))
 }
 
-/// 将图片历史记录另存为本地 PNG 文件。
+/// Saves an image history item as a PNG file on disk.
 ///
-/// 保存对话框默认打开系统下载目录，用户可在对话框中自由选择最终位置。
+/// The save dialog opens in the system Downloads folder; the user picks the final place.
 #[tauri::command]
 pub async fn save_clipboard_image_to_file(
     app: AppHandle,
@@ -241,18 +249,19 @@ pub async fn save_clipboard_image_to_file(
         .ok_or_else(|| AppError::Clipboard("save path is not valid utf-8".to_owned()))
 }
 
-/// `get_file_icon_path` 的返回：icon 绝对路径 + 文件当前是否存在于磁盘。
-/// 前端据 `exists = false` 给已删除的文件显示弱化样式 / 提示。
+/// What `get_file_icon_path` returns: the icon's absolute path + whether the file still exists.
+/// With `exists = false` the frontend shows deleted files dimmed / with a hint.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileIconResult {
-    /// icon 文件磁盘绝对路径；抽取失败 / 路径已删除且未缓存时为 `None`。
+    /// Absolute path of the icon file; `None` when extraction failed / the path is gone and not
+    /// cached.
     pub icon_path: Option<String>,
-    /// 当前路径是否仍存在于磁盘。
+    /// Whether the path still exists on disk.
     pub exists: bool,
 }
 
-/// 偏好页来源应用列表项：在 DB 模型基础上补齐前端可直接渲染的 icon 绝对路径。
+/// A source app in the Preferences list: the DB model plus the icon's absolute path, ready to render.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipboardAppView {
@@ -267,7 +276,7 @@ pub struct ClipboardAppView {
 
 const PREVIEW_FILE_ENTRY_LIMIT: usize = 64;
 
-/// 预览窗口专用 payload：只暴露 Content Viewer 渲染所需的归一化字段。
+/// Payload of the preview window: only the normalized fields the Content Viewer renders.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipboardPreviewPayload {
@@ -275,7 +284,7 @@ pub struct ClipboardPreviewPayload {
     pub kind: ClipboardKind,
     pub sub_kind: Option<ClipboardSubKind>,
     pub updated_at: DateTime<Utc>,
-    /// 预览窗口展示用纯文本。HTML / RTF 条目返回 `search_text`，不返回富文本源。
+    /// Plain text for the preview window. HTML / RTF items give `search_text`, never the rich source.
     pub text: Option<String>,
     pub image_path: Option<String>,
     pub image_width: Option<i64>,
@@ -287,7 +296,7 @@ pub struct ClipboardPreviewPayload {
     pub total_files: usize,
 }
 
-/// 预览窗口里的单个文件条目，比列表卡片保留更多文件并带上 size。
+/// One file in the preview window; keeps more files than the list card and adds the size.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipboardPreviewFileEntry {
@@ -301,10 +310,12 @@ pub struct ClipboardPreviewFileEntry {
     pub icon_path: Option<String>,
 }
 
-/// 获取文件类型 icon 的磁盘绝对路径，供前端 FilesCard 渲染。
+/// Absolute path of a file-type icon, for the frontend's FilesCard.
 ///
-/// 懒加载：缓存 miss 时，若路径存在则抽取 icon 并缓存；路径已删除则 `iconPath = None`（前端显示弱化态）。
-/// `file_types` 来自 `clipboard_items.file_types`（如 "d,f,f"），`index` 为路径在列表中的索引（0-based）。
+/// Lazy: on a cache miss the icon is extracted and cached when the path exists; for a deleted
+/// path `iconPath = None` (the frontend shows it dimmed).
+/// `file_types` comes from `clipboard_items.file_types` (e.g. "d,f,f"), `index` is the path's
+/// position in the list (0-based).
 #[tauri::command]
 pub async fn get_file_icon_path(
     db: State<'_, DatabaseState>,
@@ -321,9 +332,10 @@ pub async fn get_file_icon_path(
     Ok(FileIconResult { icon_path, exists })
 }
 
-/// 读取单条剪贴板记录的完整预览 payload。
+/// Reads the full preview payload of one clipboard record.
 ///
-/// 列表查询会裁剪 text content；预览必须走完整记录，再按 Content Viewer 的三类视图归一化。
+/// List queries cut text content; the preview needs the full record, normalized to the Content
+/// Viewer's three views.
 #[tauri::command]
 pub async fn get_clipboard_preview_payload(
     app: AppHandle,
@@ -354,17 +366,17 @@ pub async fn get_clipboard_preview_payload(
     Ok(Some(payload))
 }
 
-/// 播放一次复制成功提示音，用于偏好设置页试听。
+/// Plays the copy sound once, for the preview button in Preferences.
 #[tauri::command]
 pub async fn play_copy_sound() {
     crate::clipboard::play_copy_sound();
 }
 
-/// 把指定历史记录写回系统剪贴板（不触发模拟粘贴）。
-/// `plain = true` 强制纯文本，剥离 HTML/RTF。
+/// Writes a history item back to the system clipboard (no simulated paste).
+/// `plain = true` forces plain text, without HTML/RTF.
 ///
-/// `ClipboardContext` 是 `!Send`，写回逻辑在 `clipboard::write_to_clipboard` 内同步完成，
-/// 之后无 await，命令 future 仍满足 `Send`。
+/// `ClipboardContext` is `!Send`; the writeback finishes synchronously inside
+/// `clipboard::write_to_clipboard` with no await after it, so the command future stays `Send`.
 #[tauri::command]
 pub async fn write_to_clipboard(
     app: AppHandle,
@@ -394,13 +406,16 @@ pub async fn write_to_clipboard(
     Ok(())
 }
 
-/// 「点击列表项 → 自动粘贴」的组合命令：写回剪贴板 + 隐藏剪贴板窗口 + 触发系统级粘贴。
+/// "Click an item → paste it": write back to the clipboard + hide the shelf + system paste.
 ///
-/// 窗口已是非激活面板（macOS NSPanel `nonactivating_panel` / Windows `focusable=false`），
-/// show 时不会把前台 App 推走，前台焦点始终在用户原窗口。
-/// macOS 上 panel 会成为 key window，CGEvent ⌘V 若不先 hide 会被 panel 自己吞掉，
-/// hide 后插入 50ms 让 panel 真正 order_out（hide_window 是 run_on_main_thread 异步派发，
-/// 右键菜单触发时主线程仍在处理菜单关闭，不等会出现 ⌘V 早于 hide 完成的竞态）。
+/// The window is a non-activating panel (macOS NSPanel `nonactivating_panel` / Windows
+/// `focusable=false`),
+/// so showing it never pushes the frontmost app away: focus stays on the user's window.
+/// On macOS the panel becomes key window and would swallow a CGEvent ⌘V unless hidden first;
+/// after hiding, 50 ms let the panel really order out (hide_window is dispatched async through
+/// run_on_main_thread,
+/// and from the context menu the main thread is still closing the menu: without the wait ⌘V can
+/// land before the hide).
 #[tauri::command]
 pub async fn paste_clipboard_item(
     app: AppHandle,
@@ -427,8 +442,10 @@ pub async fn paste_clipboard_item(
     mark_item_reused_if_enabled(&app, &pool, &id, item.kind).await?;
 
     if window::is_clipboard_window_pinned() {
-        // 固定时窗口保持可见：macOS 上 panel 仍是 key window 会吞掉 ⌘V，需先 resign key
-        // 让键焦点回到前台 App 的窗口；Windows 剪贴板窗口 focusable=false，无需处理。
+        // A pinned window stays visible: on macOS the panel is still key window and would swallow
+        // ⌘V, so resign key first
+        // to give key focus back to the frontmost app's window; on Windows the shelf is
+        // focusable=false, nothing to do.
         #[cfg(target_os = "macos")]
         if let Err(err) = window::macos::resign_clipboard_panel_key(&app) {
             log::warn!("resign clipboard panel key before paste failed: {err:?}");
@@ -437,14 +454,15 @@ pub async fn paste_clipboard_item(
         log::warn!("hide clipboard window before paste failed: {err:?}");
     }
 
-    // hide / resign 都是 run_on_main_thread 异步派发；不等一拍，simulate_paste 的 ⌘V
-    // 会赶在 panel 真正 order_out / 让出 key 前命中 panel 自己（webview 吞掉）。
+    // hide / resign are dispatched async through run_on_main_thread; without one beat,
+    // simulate_paste's ⌘V
+    // would reach the panel itself (swallowed by the webview) before it orders out / gives up key.
     tokio::time::sleep(std::time::Duration::from_millis(50)).await;
 
     crate::keystroke::simulate_paste()?;
 
-    // 固定窗口下粘贴完把 key 拿回来，让用户继续用键盘 / 列表操作；
-    // 再等一拍让 ⌘V 事件被目标 App 消费完，避免 make_key 抢回焦点把按键吞回 panel。
+    // With a pinned window, take key back after the paste so the user can keep using the keyboard;
+    // wait one more beat so the target app consumes ⌘V first, or make_key would pull it back.
     if window::is_clipboard_window_pinned() {
         #[cfg(target_os = "macos")]
         {
@@ -563,12 +581,13 @@ fn combine_text_items(items: &[ClipboardItem]) -> ClipboardItem {
     combined
 }
 
-/// 计算复制写回是否强制走纯文本；默认复制纯文本只作用于文本记录。
+/// Whether a copy writes plain text only; "copy as plain text" only applies to text items.
 fn should_write_plain_for_copy(force_plain: bool, kind: ClipboardKind, copy_plain: bool) -> bool {
     force_plain || kind == ClipboardKind::Text && copy_plain
 }
 
-/// 计算粘贴写回是否强制走纯文本；文本去格式与文件路径粘贴分别由各自设置控制。
+/// Whether a paste writes plain text only; text formatting and file-path paste have their own
+/// settings.
 fn should_write_plain_for_paste(
     force_plain: bool,
     kind: ClipboardKind,
@@ -580,7 +599,7 @@ fn should_write_plain_for_paste(
         || kind == ClipboardKind::Files && paste_files_as_path
 }
 
-/// 按设置决定是否把复制 / 粘贴历史记录计为一次复用。
+/// Counts a copy / paste from history as a reuse when the setting says so.
 async fn mark_item_reused_if_enabled(
     app: &AppHandle,
     pool: &SqlitePool,
@@ -607,7 +626,7 @@ async fn mark_item_reused_if_enabled(
     Ok(())
 }
 
-/// 从历史复制后按设置隐藏剪贴板窗口；固定状态下尊重用户显式 pin。
+/// Hides the shelf after a copy from history when set; a window the user pinned stays.
 fn hide_clipboard_window_after_copy(app: &AppHandle) {
     if window::is_clipboard_window_pinned() {
         return;
@@ -618,12 +637,13 @@ fn hide_clipboard_window_after_copy(app: &AppHandle) {
     }
 }
 
-/// 列表查询命令（薄封装）：参数缺省时走 Rust 端默认（limit=20, offset=0, updatedAtDesc）；
-/// `keyword` 非空时由 `query_items` 内部自动委派 FTS5。
-/// 返回 [`ClipboardItemPage`]：顶页项 + 同过滤下的总数 + `hasMore`，
-/// 供前端一次 IPC 同时拿到「列表 / Footer 总数 / 是否还有下一页」。
-/// 顺带把 `source_app_icon_file` 解析为绝对路径写到 `source_app_icon_path`，
-/// 前端无需再拉 `get_clipboard_app_icon_path`。
+/// List query (thin wrapper): missing arguments use the Rust defaults (limit=20, offset=0,
+/// updatedAtDesc);
+/// a non-empty `keyword` makes `query_items` use FTS5.
+/// Returns a [`ClipboardItemPage`]: the page + the total under the same filter + `hasMore`,
+/// so one IPC gives the frontend the list, the footer total and whether more pages exist.
+/// It also resolves `source_app_icon_file` to an absolute `source_app_icon_path`,
+/// so the frontend does not need `get_clipboard_app_icon_path`.
 #[tauri::command]
 pub async fn list_clipboard_items(
     app: AppHandle,
@@ -659,11 +679,11 @@ pub async fn list_clipboard_items(
     })
 }
 
-/// 单条查询命令：监听到 `clipboard://updated` 后前端按 id 拉单条，
-/// 避免事件驱动刷新时整页 refetch。不存在返回 `None`，前端按需降级。
+/// Single-item query: after `clipboard://updated` the frontend fetches one item by id,
+/// instead of refetching the page. Missing → `None`, the frontend degrades.
 ///
-/// 这里故意走列表视图（text 类型 content 置空）保持与列表查询同款裁剪；
-/// 需要完整 content 的写回/预览走各自专用命令。
+/// It deliberately uses the list view (text content emptied) to cut like the list query;
+/// writeback / preview, which need the full content, have their own commands.
 #[tauri::command]
 pub async fn get_clipboard_item(
     app: AppHandle,
@@ -717,8 +737,8 @@ fn allow_file_image_preview(app: &AppHandle, item: &ClipboardItem) {
     }
 }
 
-/// 为 image 条目补齐缩略图绝对路径，前端可直接渲染。
-/// 历史脏数据（非 `<hash>.png`）或缩略图生成失败时降级为 `None`，不影响列表返回。
+/// Adds the thumbnail's absolute path to image items, ready for the frontend to render.
+/// Old bad data (not `<hash>.png`) or a failed thumbnail gives `None`, the list still returns.
 async fn attach_image_thumbnail_path(store: &ImageStore, item: &mut ClipboardItem) -> Result<()> {
     if item.kind != ClipboardKind::Image {
         return Ok(());
@@ -741,7 +761,8 @@ async fn attach_image_thumbnail_path(store: &ImageStore, item: &mut ClipboardIte
 
     item.image_thumbnail_path = immediate_path.to_str().map(str::to_owned);
 
-    // 缩略图不存在时后台异步预热，避免把大图缩放阻塞在列表/单条查询的返回路径上。
+    // A missing thumbnail is warmed up in the background, so scaling a big image never delays the
+    // list / single-item query.
     if !thumb_exists {
         let store = store.clone();
         tauri::async_runtime::spawn_blocking(move || {
@@ -754,8 +775,9 @@ async fn attach_image_thumbnail_path(store: &ImageStore, item: &mut ClipboardIte
     Ok(())
 }
 
-/// 把 `clipboard_apps.icon_file` 解析为磁盘绝对路径写回 [`ClipboardItem::source_app_icon_path`]，
-/// utf-8 转换失败时直接置 `None`（前端可降级到首字母占位）。
+/// Resolves `clipboard_apps.icon_file` to an absolute path in
+/// [`ClipboardItem::source_app_icon_path`];
+/// a failed UTF-8 conversion gives `None` (the frontend falls back to an initial).
 fn attach_source_app_icon_path(store: &AppIconStore, item: &mut ClipboardItem) {
     item.source_app_icon_path = item
         .source_app_icon_file
@@ -763,7 +785,7 @@ fn attach_source_app_icon_path(store: &AppIconStore, item: &mut ClipboardItem) {
         .and_then(|name| store.icon_path(name).to_str().map(str::to_owned));
 }
 
-/// 把来源应用 DB 模型转换为偏好页列表可直接渲染的视图模型。
+/// Turns a source-app DB model into the view model the Preferences list renders.
 fn build_clipboard_app_view(store: &AppIconStore, app: ClipboardApp) -> ClipboardAppView {
     let icon_path = app
         .icon_file
@@ -781,8 +803,8 @@ fn build_clipboard_app_view(store: &AppIconStore, app: ClipboardApp) -> Clipboar
     }
 }
 
-/// 仅当 `sub_kind = Color` 时，把 `summary`（或 `content` 兜底）规范化为可信 CSS 颜色串
-/// 写入 `color_preview`，前端无需再自行校验即可塞 `style.background`。
+/// Only for `sub_kind = Color`: normalizes `summary` (or `content`) to a trusted CSS color
+/// in `color_preview`, so the frontend can put it in `style.background` without checks.
 fn attach_color_preview(item: &mut ClipboardItem) {
     if item.sub_kind != Some(ClipboardSubKind::Color) {
         return;
@@ -792,7 +814,8 @@ fn attach_color_preview(item: &mut ClipboardItem) {
     item.color_preview = sanitize_css_color(source);
 }
 
-/// 按当前设置对敏感文本列表项返回脱敏摘要，避免前端列表暴露完整凭据。
+/// With redaction on, sensitive text items get a masked summary, so the list never shows the
+/// whole credential.
 fn redact_sensitive_list_item(item: &mut ClipboardItem, redact_sensitive: bool) {
     if !redact_sensitive || !item.is_sensitive || item.kind != ClipboardKind::Text {
         return;
@@ -804,7 +827,7 @@ fn redact_sensitive_list_item(item: &mut ClipboardItem, redact_sensitive: bool) 
     item.color_preview = None;
 }
 
-/// 生成敏感文本遮罩：每行保留头尾少量字符，中间以星号替换。
+/// Masks sensitive text: each line keeps a few characters at both ends, stars in between.
 pub(crate) fn mask_sensitive_text(text: &str) -> String {
     text.split('\n')
         .map(mask_sensitive_line)
@@ -812,7 +835,7 @@ pub(crate) fn mask_sensitive_text(text: &str) -> String {
         .join("\n")
 }
 
-/// 遮罩单行敏感文本；短文本全量替换，长文本保留前后 4 个字符。
+/// Masks one line; short text is replaced entirely, longer text keeps 4 characters at each end.
 fn mask_sensitive_line(line: &str) -> String {
     const VISIBLE_EDGE_CHARS: usize = 4;
     const MAX_MASK_CHARS: usize = 8;
@@ -833,7 +856,7 @@ fn mask_sensitive_line(line: &str) -> String {
     [head, "*".repeat(mask_len), tail].concat()
 }
 
-/// 返回预览 payload 的文本子类型；脱敏展示时敏感内容强制按纯文本展示。
+/// The text sub-kind of the preview payload; masked sensitive content is shown as plain text.
 fn preview_sub_kind(item: &ClipboardItem, redact_sensitive: bool) -> Option<ClipboardSubKind> {
     if redact_sensitive && item.is_sensitive && item.kind == ClipboardKind::Text {
         return None;
@@ -842,7 +865,7 @@ fn preview_sub_kind(item: &ClipboardItem, redact_sensitive: bool) -> Option<Clip
     item.sub_kind
 }
 
-/// 返回预览窗口展示用文本；HTML / RTF 使用 OS 提供的纯文本表示，避免前端渲染富文本源。
+/// Text for the preview window; HTML / RTF use the OS plain text, so no rich source is rendered.
 fn preview_text(item: &ClipboardItem, redact_sensitive: bool) -> String {
     let source = match item.sub_kind {
         Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf) => {
@@ -858,9 +881,9 @@ fn preview_text(item: &ClipboardItem, redact_sensitive: bool) -> String {
     source.to_owned()
 }
 
-/// 把 `created_at`（UTC）按本地时区做三档展示格式化：
-/// 今天 → `HH:mm:ss`，今年内 → `MM-DD HH:mm`，跨年 → `YYYY-MM-DD HH:mm`。
-/// `now` 由调用方在批处理外取一次，避免列表内逐条 syscall。
+/// Formats `created_at` (UTC) in the local time zone, three ways:
+/// today → `HH:mm:ss`, this year → `MM-DD HH:mm`, earlier → `YYYY-MM-DD HH:mm`.
+/// The caller takes `now` once per batch, not one syscall per item.
 fn attach_display_created_at(item: &mut ClipboardItem, now: &chrono::DateTime<Local>) {
     let local = item.created_at.with_timezone(&Local);
     let today = now.date_naive() == local.date_naive();
@@ -875,9 +898,9 @@ fn attach_display_created_at(item: &mut ClipboardItem, now: &chrono::DateTime<Lo
     };
 }
 
-/// 按 `kind` / `sub_kind` 计算右键菜单可用动作，按建议展示顺序返回。
-/// 前端只负责把每个动作映射成 `MenuItemOptions`（文案 + 快捷键），
-/// 不再自行判定「能否打开链接 / 是否文件可揭示」等业务规则。
+/// The context-menu actions available for a `kind` / `sub_kind`, in the suggested order.
+/// The frontend only maps each action to `MenuItemOptions` (label + shortcut)
+/// and no longer decides rules such as "can it open a link / can the file be revealed".
 fn compute_available_actions(item: &ClipboardItem) -> Vec<ClipboardAction> {
     let mut actions = Vec::with_capacity(10);
 
@@ -920,14 +943,15 @@ fn compute_available_actions(item: &ClipboardItem) -> Vec<ClipboardAction> {
     actions
 }
 
-/// 生成图片另存为对话框默认文件名。
+/// Default file name in the "save image as" dialog.
 fn default_saved_image_file_name(item: &ClipboardItem) -> String {
     let local = item.created_at.with_timezone(&Local);
 
     format!("Plico-image-{}.png", local.format("%Y%m%d-%H%M%S"))
 }
 
-/// 保存文件对话框会短暂转移焦点；期间暂停剪贴板窗口失焦/外部点击自动隐藏。
+/// The save dialog takes focus for a moment; meanwhile the shelf does not auto-hide on blur /
+/// outside clicks.
 struct ClipboardAutoHideSuspendGuard;
 
 impl ClipboardAutoHideSuspendGuard {
@@ -944,9 +968,9 @@ impl Drop for ClipboardAutoHideSuspendGuard {
     }
 }
 
-/// 为 files 条目按设置组装前若干项 [`FileEntry`]：
-/// 路径 / 文件名 / 目录标记 / 图片标记 / icon 绝对路径，前端直接渲染。
-/// 非 files 条目或无路径时保持 `file_entries = None`。
+/// Builds the first few [`FileEntry`] items of a files item, as configured:
+/// path / name / folder flag / image flag / icon absolute path, ready to render.
+/// Non-files items or no paths keep `file_entries = None`.
 async fn attach_file_entries(
     pool: &SqlitePool,
     store: &FileIconStore,
@@ -1006,7 +1030,7 @@ async fn attach_file_entries(
     Ok(())
 }
 
-/// 将完整 `ClipboardItem` 转为预览窗口的轻量数据模型。
+/// Turns a full `ClipboardItem` into the preview window's light data model.
 async fn build_clipboard_preview_payload(
     pool: &SqlitePool,
     image_store: &ImageStore,
@@ -1054,7 +1078,7 @@ async fn build_clipboard_preview_payload(
     })
 }
 
-/// 解析 files 类型记录中的路径列表，最多返回前 64 项以控制 IPC 与 icon 抽取成本。
+/// Parses the paths of a files record, at most the first 64, to bound IPC and icon extraction.
 async fn build_preview_file_entries(
     pool: &SqlitePool,
     store: &FileIconStore,
@@ -1095,12 +1119,12 @@ async fn build_preview_file_entries(
     Ok(entries)
 }
 
-/// 统计 files payload 中的有效路径数量。
+/// Counts the valid paths in a files payload.
 fn count_file_paths(content: &str) -> usize {
     content.split('\n').filter(|path| !path.is_empty()).count()
 }
 
-/// 解析文件是否为目录：存在时信任实时 metadata，缺失时回退到入库时保存的 file_types。
+/// Whether a file is a folder: live metadata when it exists, else the file_types stored at copy.
 fn resolve_preview_file_is_dir(path: &Path, file_types: Option<&str>, index: usize) -> bool {
     if let Ok(metadata) = path.metadata() {
         return metadata.is_dir();
@@ -1112,7 +1136,7 @@ fn resolve_preview_file_is_dir(path: &Path, file_types: Option<&str>, index: usi
         .unwrap_or(false)
 }
 
-/// 解析普通文件大小；目录或缺失路径不显示 size。
+/// Size of an ordinary file; folders and missing paths show no size.
 fn resolve_preview_file_size(path: &Path, is_dir: bool) -> Option<i64> {
     if is_dir {
         return None;
@@ -1121,14 +1145,15 @@ fn resolve_preview_file_size(path: &Path, is_dir: bool) -> Option<i64> {
     path.metadata().ok().map(|metadata| metadata.len() as i64)
 }
 
-/// 将本地路径转为 UTF-8 字符串，失败时返回面向用户的 clipboard 错误。
+/// Turns a local path into a UTF-8 string, or a user-facing clipboard error.
 fn path_to_string(path: &Path, label: &str) -> Result<String> {
     path.to_str()
         .map(str::to_owned)
         .ok_or_else(|| AppError::Clipboard(format!("{label} is not valid utf-8")))
 }
 
-/// 与前端 `utils/is.ts` 的 `isImage` 同义：按扩展名（大小写不敏感）判断常见图片格式。
+/// Same as `isImage` in the frontend's `utils/is.ts`: common image formats by extension
+/// (case-insensitive).
 fn is_image_path(path: &str) -> bool {
     let Some(ext) = Path::new(path).extension().and_then(|e| e.to_str()) else {
         return false;
@@ -1152,8 +1177,9 @@ fn is_image_path(path: &str) -> bool {
     )
 }
 
-/// 解析文件 icon 路径：优先命中缓存，未命中时在路径存在的前提下抽取并落盘缓存。
-/// 返回 `(icon_path, exists)`，其中 `icon_path` 可能为 `None`（抽取失败或已删除且无缓存）。
+/// Resolves a file icon path: cache first; on a miss, extracted and cached when the path exists.
+/// Returns `(icon_path, exists)`; `icon_path` may be `None` (extraction failed, or deleted and
+/// not cached).
 async fn resolve_file_icon_path(
     pool: &SqlitePool,
     file_icon_store: &FileIconStore,
@@ -1176,12 +1202,15 @@ async fn resolve_file_icon_path(
     let cache_key = if is_directory == Some(true) {
         crate::clipboard::DIR_CACHE_KEY.to_string()
     } else {
-        // 路径存在时实时判断（覆盖入库后类型变化的情况）；已删除时按扩展名推断。
+        // Existing path: checked live (the kind may have changed since the copy); deleted: guessed
+        // from the extension.
         crate::clipboard::get_icon_cache_key(path_obj)
     };
 
-    // DB 命中后还要确认 icon 文件仍在磁盘上：用户清缓存 / 手动删 file-icons 目录后，
-    // 表里的 <hash>.png 映射就成了死引用，落到前端 convertFileSrc 会 404。缺了就当 miss 重抽。
+    // A DB hit still needs the icon file on disk: after the user cleans the cache / deletes the
+    // file-icons folder,
+    // the <hash>.png row is a dead reference and convertFileSrc would 404. Missing → treated as a
+    // miss and extracted again.
     if let Some(icon_file) = crate::db::file_icons::get_icon(pool, &cache_key, platform).await? {
         let icon_path = file_icon_store.icon_path(&icon_file);
         if icon_path.exists() {
@@ -1211,7 +1240,7 @@ async fn resolve_file_icon_path(
     Ok((icon_path.to_str().map(str::to_owned), exists))
 }
 
-/// 按 id 列表批量取来源应用——前端渲染卡片时一次性补齐图标/名称。
+/// Source apps for a list of ids, so the frontend fills icons/names for its cards at once.
 #[tauri::command]
 pub async fn list_clipboard_apps(
     db: State<'_, DatabaseState>,
@@ -1221,7 +1250,7 @@ pub async fn list_clipboard_apps(
     crate::db::apps::list_apps_by_ids(&pool, &ids).await
 }
 
-/// 列出可过滤应用：DB 已知应用加上本次运行中枚举到的临时应用。
+/// Apps that can be filtered: the ones known to the DB plus the running apps found now.
 #[tauri::command]
 pub async fn list_all_apps(
     app_icon_store: State<'_, AppIconStore>,
@@ -1255,7 +1284,7 @@ pub async fn list_history_apps(
         .collect())
 }
 
-/// 从用户手动选择的应用路径写入来源应用注册表。
+/// Adds an app the user picked by path to the source-app registry.
 #[tauri::command]
 pub async fn add_clipboard_app_from_path(
     app_icon_store: State<'_, AppIconStore>,
@@ -1267,7 +1296,8 @@ pub async fn add_clipboard_app_from_path(
     Ok(build_clipboard_app_view(&app_icon_store, app))
 }
 
-/// 删除未被历史记录引用的来源应用，通常用于从忽略列表移除手动/默认物化应用。
+/// Deletes source apps no history item refers to, usually when apps added by hand or by default
+/// leave the ignore list.
 #[tauri::command]
 pub async fn delete_unreferenced_clipboard_apps(
     registry: State<'_, AppsRegistry>,
@@ -1276,7 +1306,7 @@ pub async fn delete_unreferenced_clipboard_apps(
     delete_unreferenced_apps(registry.inner().clone(), ids).await
 }
 
-/// 合并 DB 已知应用与运行中临时应用，同 id 时保留 DB 行。
+/// Merges the apps known to the DB with the running ones; for the same id the DB row wins.
 fn merge_clipboard_apps(
     known_apps: Vec<ClipboardApp>,
     running_apps: Vec<ClipboardApp>,
@@ -1298,7 +1328,7 @@ fn merge_clipboard_apps(
     merged.into_values().collect()
 }
 
-/// 按名称和 id 稳定排序来源应用列表。
+/// Sorts source apps by name, then id (stable).
 fn sort_clipboard_apps(apps: &mut [ClipboardApp]) {
     apps.sort_by(|left, right| {
         left.name
@@ -1308,7 +1338,7 @@ fn sort_clipboard_apps(apps: &mut [ClipboardApp]) {
     });
 }
 
-/// 归一化分组名称，保证持久化前去除首尾空白并限制长度。
+/// Normalizes a pinboard name before saving: trimmed, with a length limit.
 fn normalize_group_name(name: &str) -> Result<String> {
     let normalized = name.trim();
     if normalized.is_empty() {
@@ -1326,7 +1356,7 @@ fn normalize_group_name(name: &str) -> Result<String> {
     Ok(normalized.to_owned())
 }
 
-/// 归一化分组图标；空值回退到默认预设图标，自定义 SVG 做基础校验。
+/// Normalizes a pinboard icon; empty falls back to the default preset, custom SVG gets basic checks.
 fn normalize_group_icon(icon: &str) -> Result<String> {
     let normalized = icon.trim();
     if normalized.is_empty() {
@@ -1364,7 +1394,7 @@ fn normalize_group_color(color: Option<&str>) -> Result<Option<String>> {
     Ok(Some(color.to_ascii_lowercase()))
 }
 
-/// 校验自定义 SVG 图标的基础形态。
+/// Basic shape checks for a custom SVG icon.
 fn normalize_group_svg(icon: &str) -> Result<()> {
     let normalized = icon.trim_start();
     if !normalized.starts_with("<svg") {
@@ -1383,22 +1413,22 @@ fn normalize_group_svg(icon: &str) -> Result<()> {
     Ok(())
 }
 
-/// 广播自定义分组变更，打开的前端窗口据此刷新分组列表。
+/// Broadcasts a pinboard change so open windows refresh their pinboard list.
 fn emit_clipboard_groups_updated(app: &AppHandle) {
     if let Err(err) = app.emit(CLIPBOARD_GROUPS_UPDATED_EVENT, ()) {
         log::warn!("emit clipboard groups updated failed: {err}");
     }
 }
 
-/// 列出全部分组（薄封装），供前端构建分组 tab 栏。
-/// 按 `sort_order` 升序，同序按 `created_at` 兜底。
+/// Lists all pinboards (thin wrapper), for the frontend's tab bar.
+/// Ordered by `sort_order` ascending, then by `created_at`.
 #[tauri::command]
 pub async fn list_clipboard_groups(db: State<'_, DatabaseState>) -> Result<Vec<ClipboardGroup>> {
     let pool = db.pool().await;
     crate::db::groups::list_groups(&pool).await
 }
 
-/// 新建自定义剪贴板分组。
+/// Creates a custom pinboard.
 #[tauri::command]
 pub async fn create_clipboard_group(
     app: AppHandle,
@@ -1427,7 +1457,7 @@ pub async fn create_clipboard_group(
     Ok(group)
 }
 
-/// 更新自定义剪贴板分组名称、图标和显示状态。
+/// Updates a custom pinboard's name, icon and visibility.
 #[tauri::command]
 pub async fn update_clipboard_group(
     app: AppHandle,
@@ -1447,7 +1477,7 @@ pub async fn update_clipboard_group(
     Ok(())
 }
 
-/// 批量更新自定义剪贴板分组排序和显示状态。
+/// Updates the order and visibility of the custom pinboards in one go.
 #[tauri::command]
 pub async fn update_clipboard_groups_layout(
     app: AppHandle,
@@ -1462,7 +1492,7 @@ pub async fn update_clipboard_groups_layout(
     Ok(())
 }
 
-/// 删除自定义剪贴板分组。
+/// Deletes a custom pinboard.
 #[tauri::command]
 pub async fn delete_clipboard_group(
     app: AppHandle,
@@ -1477,7 +1507,7 @@ pub async fn delete_clipboard_group(
     Ok(())
 }
 
-/// 读取用户通过 Tauri dialog 选择的 SVG 文件内容，供前端作为自定义分组图标保存。
+/// Reads an SVG file the user picked in the Tauri dialog, to save it as a pinboard icon.
 #[tauri::command]
 pub async fn import_clipboard_group_svg(path: String) -> Result<String> {
     let path = Path::new(&path);
@@ -1512,8 +1542,9 @@ pub async fn import_clipboard_group_svg(path: String) -> Result<String> {
     Ok(icon)
 }
 
-/// 翻转收藏状态（薄封装）。前端在调用前/后做乐观更新；这里不返回新状态，
-/// 失败时前端按需回滚 / 重拉单条。
+/// Toggles favorite (thin wrapper). The frontend updates optimistically; no new state is
+/// returned,
+/// on failure the frontend rolls back / refetches the item.
 #[tauri::command]
 pub async fn toggle_clipboard_item_favorite(
     db: State<'_, DatabaseState>,
@@ -1523,7 +1554,7 @@ pub async fn toggle_clipboard_item_favorite(
     crate::db::items::toggle_item_favorite(&pool, &id).await
 }
 
-/// 翻转置顶状态（薄封装）。不更新 `updated_at`，避免污染最近使用排序。
+/// Toggles pinned (thin wrapper). `updated_at` is not touched, so the recent-use order stays.
 #[tauri::command]
 pub async fn toggle_clipboard_item_pinned(
     db: State<'_, DatabaseState>,
@@ -1555,7 +1586,7 @@ pub async fn restore_deleted_clipboard_item(
     crate::clipboard::trash::restore_last(&app, &pool).await
 }
 
-/// 清空全部历史记录，并删除对应图片资源。完成后广播列表刷新事件。
+/// Clears the whole history and deletes its image files, then broadcasts a list refresh.
 #[tauri::command]
 pub async fn clear_clipboard_items(
     app: AppHandle,
@@ -1585,11 +1616,14 @@ pub async fn clear_clipboard_items(
     Ok(outcome.removed)
 }
 
-/// 更新备注（薄封装）。`note = None` 或空串清空备注；空串归一化为 None，
-/// 保证「无备注」在库里只有一种表示（NULL），避免后续筛选/展示判别两套逻辑。
+/// Updates the note (thin wrapper). `note = None` or an empty string clears it; empty becomes
+/// None,
+/// so "no note" has one form in the DB (NULL) and filters / display need no second rule.
 ///
-/// 备注更新结果：归一化后的备注串（去前后空白；纯空白返回 `None`）+ 是否触发 auto-favorite。
-/// 前端用 `note` 直接回填本地镜像，避免「输入 `   ` 时前端镜像非空但 DB 为 NULL」的漂移。
+/// Note update result: the normalized note (trimmed; only spaces gives `None`) + whether
+/// auto-favorite fired.
+/// The frontend copies `note` into its mirror, so typing `   ` cannot leave a non-empty mirror
+/// over a NULL in the DB.
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateNoteResult {
@@ -1597,9 +1631,9 @@ pub struct UpdateNoteResult {
     pub auto_favorited: bool,
 }
 
-/// 写入备注；`note` 由 Rust 统一 trim + 空串归一化为 NULL。
-/// auto-favorite：写入非空备注时，若 `settings.clipboard.content.autoFavorite` 开启，
-/// 顺带把 `is_favorite` 置为 true（已收藏的无变化；清空备注不触发）。
+/// Writes the note; Rust trims it and turns an empty string into NULL.
+/// auto-favorite: writing a non-empty note with `settings.clipboard.content.autoFavorite` on
+/// also sets `is_favorite` (no change when already a favorite; clearing the note does nothing).
 #[tauri::command]
 pub async fn update_clipboard_item_note(
     app: AppHandle,
@@ -1698,7 +1732,7 @@ pub async fn update_clipboard_item_text(
     get_clipboard_item(app, db, image_store, app_icon_store, file_icon_store, id).await
 }
 
-/// 更新条目所属分组；分组 id 来自右键菜单的实时分组列表。
+/// Sets the item's pinboard; the pinboard id comes from the context menu's live pinboard list.
 #[tauri::command]
 pub async fn update_clipboard_item_group(
     db: State<'_, DatabaseState>,
@@ -1732,9 +1766,10 @@ pub async fn toggle_clipboard_item_group(
     crate::db::groups::toggle_item_group(&pool, &id, &group_id).await
 }
 
-/// 打开条目 URL：按 `id` 取完整 `content`，trim 后用系统默认浏览器/邮件 client 打开。
-/// `mailto = true` 时自动补 `mailto:` 前缀，供右键菜单「发送邮件」复用。
-/// 仅适用于 text 类条目；files 类调用方应改用 `reveal_clipboard_item`。
+/// Opens an item's URL: takes the full `content` by `id`, trims it and opens it in the default
+/// browser / mail client.
+/// `mailto = true` adds the `mailto:` prefix, for the context menu's "send email".
+/// Text items only; for files items callers use `reveal_clipboard_item`.
 #[tauri::command]
 pub async fn open_clipboard_item_link(
     app: AppHandle,
@@ -1786,7 +1821,8 @@ fn is_openable_link(url: &str) -> bool {
         .any(|scheme| lower.starts_with(scheme))
 }
 
-/// 在系统文件管理器中显示条目对应文件：files 类取第一条路径，text 类（subKind=path）按 trim 后的字面量。
+/// Shows the item's file in the system file manager: the first path of a files item, or the
+/// trimmed text of a text item (subKind=path).
 #[tauri::command]
 pub async fn reveal_clipboard_item(
     app: AppHandle,
@@ -1819,7 +1855,7 @@ pub async fn reveal_clipboard_item(
         .map_err(|err| AppError::Clipboard(err.to_string()))
 }
 
-/// 校验图片文件名：必须是单层 `<name>.png`，不含路径分隔符 / 父目录引用。
+/// Checks an image file name: a single-level `<name>.png`, no path separators / parent references.
 fn validate_image_file_name(file_name: &str) -> Result<()> {
     let invalid = file_name.is_empty()
         || file_name.contains('/')
@@ -2122,7 +2158,7 @@ mod tests {
             "sub/dir.png",
             "a/b.png",
             "/abs.png",
-            "name..png", // 含 ".." 序列，保守拒绝
+            "name..png", // contains "..": refused to be safe
         ] {
             assert!(
                 validate_image_file_name(bad).is_err(),

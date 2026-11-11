@@ -1,15 +1,19 @@
-//! 列表项右键菜单（Rust 侧）。
+//! Item context menu (Rust side).
 //!
-//! - **macOS**：用原生 muda `Menu` + `popup_menu`。NSPanel 不 resignKey，菜单
-//!   弹出不会偷走前台焦点；菜单实例由 [`native::ClipboardItemMenuState`] 持有
-//!   到下次 popup 前替换，规避 tauri-apps/tauri#9470 的 muda use-after-free。
-//! - **Windows**：muda 的 `TrackPopupMenu` 必须把菜单 owner 拉到前台，会把用户
-//!   原本聚焦的目标 App（如资源管理器重命名编辑框）挤掉焦点。改用自定义
-//!   webview 窗（`focusable: false`，不偷焦点）实现，逻辑在
-//!   [`super::context_window`]。
+//! - **macOS**: native muda `Menu` + `popup_menu`. The NSPanel does not resign key, so the menu
+//!   does not steal the frontmost app's focus; the menu instance is kept by
+//!   [`native::ClipboardItemMenuState`]
+//!   until the next popup replaces it, avoiding the muda use-after-free of tauri-apps/tauri#9470.
+//! - **Windows**: muda's `TrackPopupMenu` must bring the menu owner to the front, which takes
+//!   focus away from
+//!   the app the user was in (e.g. an Explorer rename box). A custom
+//!   webview window (`focusable: false`, no focus stealing) is used instead, in
+//!   [`super::context_window`].
 //!
-//! 业务侧（toast / 二次确认 modal / 列表本地镜像同步）仍在前端 `List.tsx`
-//! 维护，本模块只负责「弹菜单 + 点击后 emit `clipboard://menu-action` 给前端」。
+//! The rest (toasts / confirm modals / syncing the list's local mirror) stays in the frontend's
+//! `List.tsx`;
+//! this module only shows the menu and, on a click, emits `clipboard://menu-action` to the
+//! frontend.
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
@@ -18,11 +22,12 @@ use crate::core::Result;
 use crate::db::DatabaseState;
 use crate::settings::Language;
 
-/// 前端订阅事件：携带 `{action, itemId}`，由 `List.tsx` 派发到现有处理逻辑。
+/// Event the frontend listens to: carries `{action, itemId}`; `List.tsx` dispatches it to the
+/// existing handlers.
 #[cfg(target_os = "macos")]
 pub const CLIPBOARD_MENU_ACTION_EVENT: &str = "clipboard://menu-action";
 
-/// 与前端 `ClipboardAction` 对齐（`serde(rename_all = "camelCase")`）。
+/// Matches the frontend's `ClipboardAction` (`serde(rename_all = "camelCase")`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ClipboardMenuAction {
@@ -44,7 +49,7 @@ pub enum ClipboardMenuAction {
 }
 
 impl ClipboardMenuAction {
-    /// 返回当前语言下的菜单文案；切换类动作按当前状态翻转。
+    /// The menu label in the current language; toggle actions flip with the current state.
     pub(super) fn label(
         self,
         lang: Language,
@@ -93,7 +98,7 @@ impl ClipboardMenuAction {
         crate::i18n::clipboard_menu::label(lang, key)
     }
 
-    /// 加速键文案（muda 与前端菜单共用 `"CmdOrCtrl+X"` 平台无关写法）。
+    /// Accelerator text (muda and the frontend menu share the platform-neutral `"CmdOrCtrl+X"`).
     pub(super) fn accelerator(self) -> Option<&'static str> {
         match self {
             Self::Paste => Some("Enter"),
@@ -113,7 +118,8 @@ impl ClipboardMenuAction {
     }
 }
 
-/// 视觉分组：组间插入分隔线，组内顺序与组顺序即菜单展示顺序。两端共用。
+/// Visual groups: a separator between groups; the order inside and between groups is the menu
+/// order. Shared by both platforms.
 pub(super) const ACTION_GROUPS: &[&[ClipboardMenuAction]] = &[
     &[
         ClipboardMenuAction::Paste,
@@ -138,7 +144,7 @@ pub(super) const ACTION_GROUPS: &[&[ClipboardMenuAction]] = &[
     &[ClipboardMenuAction::Delete],
 ];
 
-/// 右键菜单里的可选自定义分组；由命令入口从数据库实时读取。
+/// A custom pinboard offered in the context menu; read live from the database by the command.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct ClipboardMenuGroup {
@@ -146,7 +152,7 @@ pub(super) struct ClipboardMenuGroup {
     pub name: String,
 }
 
-/// 前端弹出右键菜单命令的入参。
+/// Input of the frontend's "show context menu" command.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PopupClipboardItemMenuInput {
@@ -160,7 +166,7 @@ pub struct PopupClipboardItemMenuInput {
     pub has_note: bool,
 }
 
-/// 构建右键菜单所需的完整上下文，包含命令参数与实时读取的分组列表。
+/// Builds the full context for the menu: the command arguments and the pinboards read live.
 #[derive(Debug, Clone)]
 pub(super) struct ClipboardItemMenuRequest {
     pub item_id: String,
@@ -172,8 +178,9 @@ pub(super) struct ClipboardItemMenuRequest {
     pub has_note: bool,
 }
 
-/// 菜单点击后 emit 给前端的 payload。Windows 自定义菜单窗也复用这个结构发回
-/// 剪贴板窗口，前端 `List.tsx` 只需订阅一次。
+/// Payload emitted to the frontend after a menu click. The Windows custom menu window sends the
+/// same structure back to
+/// the shelf, so `List.tsx` listens only once.
 #[cfg(target_os = "macos")]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -184,7 +191,7 @@ pub(super) struct MenuActionPayload {
 }
 
 // ============================================================================
-// macOS：muda 原生菜单
+// macOS: native muda menu
 // ============================================================================
 
 #[cfg(target_os = "macos")]
@@ -207,7 +214,8 @@ mod native {
         ACTION_GROUPS, CLIPBOARD_MENU_ACTION_EVENT,
     };
 
-    /// 菜单项 id 前缀；`on_menu_event` 按前缀分流到本模块，避免与托盘菜单 id 冲突。
+    /// Menu item id prefix; `on_menu_event` routes by prefix to this module, so ids never clash
+    /// with the tray menu.
     const MENU_PREFIX: &str = "cim::";
     const MOVE_GROUP_PREFIX: &str = "cim::moveToGroup::";
 
@@ -266,8 +274,9 @@ mod native {
         menu_id.strip_prefix(MOVE_GROUP_PREFIX).map(str::to_owned)
     }
 
-    /// 当前活跃的菜单 + 正在弹菜单的目标项 id；菜单持有到下次 popup 前替换，
-    /// 保证事件派发期间不会 use-after-free。
+    /// The active menu + the id of the item it is shown for; the menu lives until the next popup
+    /// replaces it,
+    /// so there is no use-after-free while events are dispatched.
     #[derive(Default)]
     pub(super) struct ClipboardItemMenuState {
         current: Mutex<Option<Menu<Wry>>>,
@@ -278,9 +287,10 @@ mod native {
         app.manage(ClipboardItemMenuState::default());
     }
 
-    /// 命令本身**立刻返回**：菜单的构建与弹出都被丢到主线程上异步执行。
-    /// muda 的 `MenuItem::with_id` 与 `popup_menu` 都必须主线程，且
-    /// `popup_menu` 在菜单关闭前不返回（模态阻塞）。
+    /// The command itself **returns at once**: building and showing the menu run async on the
+    /// main thread.
+    /// muda's `MenuItem::with_id` and `popup_menu` both need the main thread, and
+    /// `popup_menu` does not return until the menu closes (modal).
     pub(super) fn popup(app: &AppHandle, request: ClipboardItemMenuRequest) -> Result<()> {
         let state = app.try_state::<ClipboardItemMenuState>().ok_or_else(|| {
             AppError::Other(anyhow::anyhow!("ClipboardItemMenuState not managed"))
@@ -481,19 +491,20 @@ mod native {
 }
 
 // ============================================================================
-// 跨平台入口
+// Entry points for both platforms
 // ============================================================================
 
-/// setup 阶段调用：macOS 注册 muda 菜单状态；Windows 由 [`super::context_window::init`]
-/// 单独建窗，这里 no-op。
+/// Called in setup: macOS registers the muda menu state; Windows creates its window in
+/// [`super::context_window::init`],
+/// so this is a no-op there.
 #[allow(unused_variables)]
 pub fn init(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     native::init(app);
 }
 
-/// 在当前光标处弹出列表项右键菜单。`available_actions` / `is_favorite` 由
-/// 前端传入（来自 `ClipboardItem.availableActions` 与当前状态字段）。
+/// Shows the item context menu at the cursor. `available_actions` / `is_favorite` come from
+/// the frontend (from `ClipboardItem.availableActions` and the current state fields).
 #[tauri::command]
 pub async fn popup_clipboard_item_menu(
     app: AppHandle,
@@ -531,7 +542,7 @@ pub async fn popup_clipboard_item_menu(
     }
 }
 
-/// 全局菜单事件分发入口（注册在 `on_menu_event` 上）。Windows 不经此路径。
+/// Global menu event dispatch (registered on `on_menu_event`). Windows does not go through here.
 #[allow(unused_variables)]
 pub fn handle_menu_event(app: &AppHandle, menu_id: &str) {
     #[cfg(target_os = "macos")]

@@ -1,6 +1,7 @@
-//! 历史备份包导出与接收壳识别。
+//! History backup export / import, and recognizing received backup files.
 //!
-//! `.plicobak`（改名前为 `.ecopastebak`，格式相同）有两种格式：明文模式是标准 ZIP；加密模式是自有容器。
+//! `.plicobak` (`.ecopastebak` before the rename, same format) has two forms: plain mode is a
+//! standard ZIP; encrypted mode is our own container.
 
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Cursor, Read, Seek, Write};
@@ -49,25 +50,29 @@ const RESOURCES_ARCHIVE_DIR: &str = "resources";
 const CONFIG_ARCHIVE_DIR: &str = "config";
 const MANIFEST_FILENAME: &str = "manifest.json";
 
-/// 偏好窗口被销毁时暂存的待处理备份接收事件。
+/// A backup-received event kept while the Preferences window does not exist.
 ///
-/// `emit_received_backup` 在 preference 不存在（已空闲销毁）时无法 push 事件——重建是异步的，
-/// 前端 listener 尚未挂载。改为存入此 slot，由前端重建后通过 `take_pending_backup` 主动拉取，
-/// 两条路径（存活 push / 销毁 pull）互斥，避免事件丢失。
+/// `emit_received_backup` cannot push the event when Preferences was released for being idle:
+/// the rebuild is async
+/// and the frontend listener is not mounted yet. It goes into this slot instead and the rebuilt
+/// frontend pulls it with `take_pending_backup`;
+/// the two paths (push while alive / pull after a rebuild) exclude each other, so nothing is lost.
 static PENDING_BACKUP: LazyLock<Mutex<Option<BackupReceivedPayload>>> =
     LazyLock::new(|| Mutex::new(None));
 
-/// 应用是否已进入可安全建窗的就绪态（由 `RunEvent::Ready` 置位）。
+/// Whether the app is ready to create windows safely (set on `RunEvent::Ready`).
 ///
-/// macOS 冷启动用文件关联打开 app 时，系统会在事件循环刚起步、`setup` 尚未跑完时，
-/// 经 ObjC `application:openURLs:` **同步**投递 `RunEvent::Opened`。此刻去建偏好窗口会
-/// panic，而该回调跨 `extern "C"` 边界不可 unwind，直接 abort（应用闪退）。
-/// 故未就绪时只把文件路径压入 [`PENDING_OPEN_FILES`]，待 `Ready` 后由
-/// [`mark_app_ready`] 统一补投。
+/// When a file association cold-starts the app on macOS, the system delivers `RunEvent::Opened`
+/// **synchronously** through ObjC `application:openURLs:`
+/// while the event loop is just starting and `setup` has not finished. Creating Preferences then
+/// would
+/// panic, and that callback cannot unwind across the `extern "C"` boundary: abort (crash).
+/// So before ready the path only goes into [`PENDING_OPEN_FILES`], and after `Ready`
+/// [`mark_app_ready`] delivers them all.
 #[cfg(target_os = "macos")]
 static APP_READY: AtomicBool = AtomicBool::new(false);
 
-/// 就绪前到达的待处理打开文件路径队列（仅冷启动文件关联场景会用到）。
+/// Paths of files opened before ready (only used on a cold start through a file association).
 #[cfg(target_os = "macos")]
 static PENDING_OPEN_FILES: LazyLock<Mutex<Vec<PathBuf>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
@@ -216,7 +221,8 @@ struct BackupSourcePaths {
     settings_path: PathBuf,
 }
 
-/// 导出当前环境历史数据库、资源文件和设置为 `.ecopastebak` 备份包。
+/// Exports the current environment's history database, resources and settings as a `.plicobak`
+/// backup.
 pub async fn export_history_backup(
     app: &AppHandle,
     pool: &SqlitePool,
@@ -250,7 +256,8 @@ pub async fn export_history_backup(
     })
 }
 
-/// 从 `.ecopastebak` 导入历史和设置；合并写入当前库，覆盖热替换当前数据。
+/// Imports history and settings from a `.plicobak` / `.ecopastebak`; merge writes into the
+/// current DB, overwrite swaps the current data in place.
 pub async fn import_history_backup(
     app: &AppHandle,
     db: &crate::db::DatabaseState,
@@ -274,7 +281,7 @@ pub async fn import_history_backup(
     }
 }
 
-/// 识别 `.ecopastebak` 文件头并返回容器模式；不解密、不导入。
+/// Reads a backup file's header and returns its container mode; does not decrypt or import.
 pub fn inspect_backup_file(path: &Path) -> Result<BackupContainerMode> {
     ensure_backup_extension(path)?;
 
@@ -282,11 +289,12 @@ pub fn inspect_backup_file(path: &Path) -> Result<BackupContainerMode> {
     inspect_backup_reader(&mut file)
 }
 
-/// 将系统打开文件或拖入文件统一转成偏好页接收事件。
+/// Turns a file opened by the system or dropped on the app into a Preferences backup-received
+/// event.
 ///
-/// preference 已改为空闲可销毁窗口：若窗口仍存活，照常 show + push 事件；
-/// 若已销毁，先把 payload 存入 [`PENDING_BACKUP`]，再 show 触发重建——
-/// 前端重建后经 `take_pending_backup` 主动拉取，规避「重建异步、push 丢失」竞态。
+/// Preferences can be released when idle: if the window is alive, show it and push the event;
+/// if it is gone, store the payload in [`PENDING_BACKUP`] first, then show it to rebuild it:
+/// the rebuilt frontend pulls it with `take_pending_backup`, avoiding "async rebuild, lost push".
 pub fn emit_received_backup(
     app: &AppHandle,
     path: PathBuf,
@@ -318,7 +326,7 @@ pub fn emit_received_backup(
     Ok(())
 }
 
-/// 存入待处理备份接收事件，覆盖旧值（仅保留最近一次）。
+/// Stores the pending backup-received event, replacing the old one (only the latest is kept).
 fn set_pending_backup(payload: BackupReceivedPayload) {
     let mut guard = PENDING_BACKUP.lock().unwrap_or_else(|poisoned| {
         log::error!("pending backup mutex poisoned on set, recovering");
@@ -327,7 +335,7 @@ fn set_pending_backup(payload: BackupReceivedPayload) {
     *guard = Some(payload);
 }
 
-/// 取走并清空待处理备份接收事件，供偏好窗口重建后首屏拉取。
+/// Takes and clears the pending backup-received event, for the rebuilt Preferences' first render.
 pub fn take_pending_backup() -> Option<BackupReceivedPayload> {
     let mut guard = PENDING_BACKUP.lock().unwrap_or_else(|poisoned| {
         log::error!("pending backup mutex poisoned on take, recovering");
@@ -336,14 +344,17 @@ pub fn take_pending_backup() -> Option<BackupReceivedPayload> {
     guard.take()
 }
 
-/// 处理一次「系统打开文件」请求，对应用就绪状态鲁棒。
+/// Handles one "system opened a file" request, whatever the app's readiness.
 ///
-/// macOS 冷启动双击文件关联时，系统会在 `setup` 完成前从 ObjC `application:openURLs:`
-/// 同步投递 `RunEvent::Opened`。此时建窗会读取尚未 `manage` 的 state 而 panic，且 panic
-/// 无法穿过 tao 的 `extern "C"` 回调边界（`panic_cannot_unwind`）→ abort。
+/// On a macOS cold start by double-clicking an associated file, the system delivers
+/// `RunEvent::Opened` synchronously through ObjC `application:openURLs:` before `setup` finishes.
+/// Creating a window then reads state that is not `manage`d yet and panics, and the panic
+/// cannot cross tao's `extern "C"` callback boundary (`panic_cannot_unwind`) → abort.
 ///
-/// 故未就绪时只把路径压入 [`PENDING_OPEN_FILES`]，待 [`mark_app_ready`] 在 `RunEvent::Ready`
-/// 时排空处理；已就绪则立即处理。调用方仍应额外用 `catch_unwind` 兜底，杜绝任何残余 panic 越界。
+/// So before ready the path goes into [`PENDING_OPEN_FILES`] and [`mark_app_ready`] drains it on
+/// `RunEvent::Ready`;
+/// when ready it is handled at once. Callers still wrap it in `catch_unwind` so no leftover
+/// panic can escape.
 #[cfg(target_os = "macos")]
 pub fn handle_open_file(app: &AppHandle, path: PathBuf, source: BackupReceiveSource) {
     if !is_backup_path(&path) {
@@ -364,10 +375,11 @@ pub fn handle_open_file(app: &AppHandle, path: PathBuf, source: BackupReceiveSou
     }
 }
 
-/// 标记应用已就绪并排空启动期暂存的待打开文件。
+/// Marks the app ready and drains the files kept during startup.
 ///
-/// 在 `RunEvent::Ready` 调用——此时事件循环已运行、所有 state 已 `manage`，建窗安全。
-/// 排空前先置位 [`APP_READY`]，使其后到达的 `Opened` 直接走立即处理路径。
+/// Called on `RunEvent::Ready`: the event loop runs and every state is `manage`d, so windows are
+/// safe.
+/// [`APP_READY`] is set before draining, so an `Opened` arriving later is handled at once.
 #[cfg(target_os = "macos")]
 pub fn mark_app_ready(app: &AppHandle) {
     APP_READY.store(true, Ordering::Release);
@@ -387,14 +399,15 @@ pub fn mark_app_ready(app: &AppHandle) {
     }
 }
 
-/// 从进程参数中查找 `.ecopastebak` 路径，供 Windows 文件关联和第二实例回调使用。
+/// Finds a backup path in the process arguments, for the Windows file association and the
+/// second-instance callback.
 pub fn backup_path_from_args(args: &[String]) -> Option<PathBuf> {
     args.iter()
         .map(PathBuf::from)
         .find(|path| is_backup_path(path))
 }
 
-/// 判断路径是否看起来是备份包（含改名前的 `.ecopastebak`）。
+/// Whether a path looks like a backup (including `.ecopastebak` from before the rename).
 pub fn is_backup_path(path: &Path) -> bool {
     path.extension()
         .and_then(|value| value.to_str())
@@ -565,7 +578,7 @@ fn current_platform() -> &'static str {
     }
 }
 
-/// 汇总备份允许写入包内的源路径，避免把日志、缓存、临时文件等环境杂项带进迁移包。
+/// The source paths a backup may contain, so logs, caches and temp files never end up in it.
 fn backup_source_paths(app: &AppHandle) -> Result<BackupSourcePaths> {
     Ok(BackupSourcePaths {
         db_path: crate::db::db_path(app)?,
@@ -1389,7 +1402,7 @@ impl Drop for WatcherPauseRestore {
     }
 }
 
-/// 暂停剪贴板监听，并在 guard drop 时恢复导入前的暂停状态。
+/// Pauses the clipboard watcher and restores the previous pause state when the guard drops.
 fn pause_watcher(app: &AppHandle) -> WatcherPauseRestore {
     let pause = app.try_state::<crate::clipboard::WatcherPause>();
     let previous = pause.as_ref().is_some_and(|state| state.is_paused());
@@ -1403,7 +1416,7 @@ fn pause_watcher(app: &AppHandle) -> WatcherPauseRestore {
     }
 }
 
-/// 用备份数据库替换当前主数据库，并移除旧 WAL / SHM sidecar。
+/// Replaces the current main database with the backup's and removes the old WAL / SHM sidecars.
 fn replace_live_database(app: &AppHandle, src: &Path) -> Result<()> {
     let dst = crate::db::db_path(app)?;
     copy_file_to(src, &dst)?;
@@ -1418,7 +1431,7 @@ fn replace_live_database(app: &AppHandle, src: &Path) -> Result<()> {
     Ok(())
 }
 
-/// 覆盖导入后从新数据库重建来源应用内存缓存。
+/// After an overwrite import, rebuilds the source-app memory cache from the new database.
 async fn refresh_apps_registry(app: &AppHandle) {
     let Some(registry) = app.try_state::<crate::clipboard::AppsRegistry>() else {
         return;

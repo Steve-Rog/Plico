@@ -83,7 +83,8 @@ fn consumed_keys() -> &'static Mutex<HashSet<u32>> {
     SET.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
-/// 仅放行当前前端需要的 Ctrl 快捷键：C、Z (undo delete)、D、E (edit text)、F、K、M、N、O、P、Q、T、Enter、Backspace、Delete、逗号与数字 0-9。
+/// Only the Ctrl shortcuts the frontend uses pass: C, Z (undo delete), D, E (edit text), F, K, M,
+/// N, O, P, Q, T, Enter, Backspace, Delete, comma and digits 0-9.
 fn ctrl_shortcut_key(vk: u32) -> Option<String> {
     match vk as i32 {
         0x43 => Some("c".to_string()),
@@ -120,7 +121,7 @@ fn nav_key(vk: u32) -> Option<&'static str> {
     }
 }
 
-/// 预览按键需要 keydown / keyup 配对发送，供前端按住显示、松开关闭。
+/// Preview keys send keydown / keyup in pairs: the frontend shows while held and closes on release.
 fn preview_key(vk: u32) -> Option<&'static str> {
     match vk as i32 {
         VK_SPACE => Some(" "),
@@ -132,7 +133,7 @@ pub fn enable_navigation_keys(app: &AppHandle) {
     let _ = APP_HANDLE.set(app.clone());
     NAV_ENABLED.store(true, Ordering::Relaxed);
 
-    // 已有钩子线程时不再起新线程；NAV_ENABLED 的恢复就够了。
+    // A hook thread already exists: no new thread, restoring NAV_ENABLED is enough.
     if HOOK_THREAD_ID
         .lock()
         .expect("hook thread id poisoned")
@@ -151,7 +152,7 @@ pub fn enable_navigation_keys(app: &AppHandle) {
         *HOOK_THREAD_ID.lock().expect("hook thread id poisoned") = Some(GetCurrentThreadId());
 
         let mut msg: MSG = std::mem::zeroed();
-        // GetMessageW 收到 WM_QUIT 返回 0 → 消息泵自然退出。
+        // GetMessageW returns 0 on WM_QUIT → the message pump ends.
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {}
 
         UnhookWindowsHookEx(hook);
@@ -166,8 +167,8 @@ pub fn enable_navigation_keys(app: &AppHandle) {
 pub fn disable_navigation_keys() {
     NAV_ENABLED.store(false, Ordering::Relaxed);
 
-    // 隐藏窗口时主动通知前端 Ctrl 已松开：隐藏后钩子线程随即退出，
-    // 此后真实的 Ctrl keyup 不会再被捕获，否则前端会残留"Ctrl 按下"状态。
+    // When hiding, tell the frontend Ctrl is released: the hook thread exits right after,
+    // so the real Ctrl keyup is never caught and the frontend would keep "Ctrl down".
     if let Some(app) = APP_HANDLE.get() {
         if let Err(err) = app.emit(
             NAV_EVENT,
@@ -228,7 +229,8 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
             }
         }
 
-        // Ctrl 状态只用于前端展示与组合键识别，不在此处吞键，避免影响系统行为。
+        // Ctrl state is only for frontend display and key combos; not swallowed here, so system
+        // behavior is unchanged.
         return CallNextHookEx(null_mut(), code, wparam, lparam);
     }
 
@@ -345,8 +347,8 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                     log::warn!("emit nav event failed: {err:?}");
                 }
             }
-            // 记下 KEYDOWN 的 VK，配对的 KEYUP 也要吞——
-            // 否则背后被聚焦的应用会收到孤立 KEYUP，造成奇怪行为。
+            // Remember the KEYDOWN's VK: the paired KEYUP is swallowed too,
+            // or the focused app behind would get a lone KEYUP and act oddly.
             consumed_keys()
                 .lock()
                 .expect("consumed keys poisoned")

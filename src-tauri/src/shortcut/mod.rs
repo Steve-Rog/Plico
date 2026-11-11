@@ -1,7 +1,9 @@
-//! 全局快捷键：注册由 Rust 主导，前端在偏好设置里改完通过 `update_settings` 触发重注册。
+//! Global shortcuts: Rust registers them; Preferences changes trigger a new registration through
+//! `update_settings`.
 //!
-//! 配置来自 `settings::Shortcuts`。本模块只负责 OS 级注册——`paste_plain`
-//! 是窗口内交互（前端 `useKeyPress`），不在这里处理。
+//! The configuration is `settings::Shortcuts`. This module only does the OS registration:
+//! `paste_plain`
+//! is an in-window interaction (frontend `useKeyPress`), not handled here.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -40,7 +42,8 @@ struct ShortcutPause {
 }
 
 impl ShortcutPause {
-    /// 记录一次暂停请求，并返回是否需要实际注销已注册快捷键。
+    /// Records a pause request and returns whether the registered shortcuts must actually be
+    /// unregistered.
     fn suspend(&mut self) -> bool {
         self.resume_epoch += 1;
         self.suspend_count += 1;
@@ -48,7 +51,7 @@ impl ShortcutPause {
         self.suspend_count == 1
     }
 
-    /// 释放一次暂停请求；返回 `None` 表示没有对应的暂停可释放。
+    /// Releases a pause request; `None` means there was no pause to release.
     fn resume(&mut self) -> Option<bool> {
         if self.suspend_count == 0 {
             return None;
@@ -59,18 +62,18 @@ impl ShortcutPause {
         Some(self.suspend_count == 0)
     }
 
-    /// 开启新的恢复世代，用于让更早的延迟恢复任务失效。
+    /// Starts a new resume generation, which invalidates older delayed resume tasks.
     fn next_resume_epoch(&mut self) -> u64 {
         self.resume_epoch += 1;
         self.resume_epoch
     }
 
-    /// 判断延迟恢复任务是否仍对当前暂停状态有效。
+    /// Whether a delayed resume task is still valid for the current pause state.
     fn allows_resume(&self, epoch: u64) -> bool {
         self.resume_epoch == epoch && self.suspend_count == 0
     }
 
-    /// 判断全局快捷键是否处于暂停态。
+    /// Whether the global shortcuts are paused.
     fn suspended(&self) -> bool {
         self.suspend_count > 0
     }
@@ -81,7 +84,8 @@ pub fn init(app: &AppHandle, shortcuts: &Shortcuts) -> Result<()> {
     apply(app, shortcuts)
 }
 
-/// 暂停所有已注册的全局快捷键；用于前端录入快捷键期间避免旧绑定被触发。
+/// Pauses every registered global shortcut, so old bindings do not fire while a new one is
+/// recorded.
 pub fn suspend(app: &AppHandle) -> Result<()> {
     let manager = app.state::<ShortcutManager>();
     let should_unregister = {
@@ -96,7 +100,8 @@ pub fn suspend(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
-/// 释放一次全局快捷键暂停；只有所有录入器都结束后才按最新设置恢复注册。
+/// Releases one pause; the shortcuts are registered again from the latest settings only when
+/// every recorder is done.
 pub fn resume(app: &AppHandle) -> Result<()> {
     let manager = app.state::<ShortcutManager>();
     let should_schedule = {
@@ -119,7 +124,8 @@ pub fn resume(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
-/// 全量替换：先取消上一轮注册，再逐个注册新项。注册失败仅 emit 不中断其它项。
+/// Full replace: unregister the previous round, then register each new entry. A failure only
+/// emits, the others go on.
 pub fn apply(app: &AppHandle, shortcuts: &Shortcuts) -> Result<()> {
     unregister_active(app)?;
 
@@ -163,7 +169,7 @@ pub fn apply(app: &AppHandle, shortcuts: &Shortcuts) -> Result<()> {
     Ok(())
 }
 
-/// 判断是否仍有录入器持有全局快捷键暂停。
+/// Whether some recorder still holds a global shortcut pause.
 fn is_suspended(app: &AppHandle) -> bool {
     app.state::<ShortcutManager>()
         .pause
@@ -172,7 +178,8 @@ fn is_suspended(app: &AppHandle) -> bool {
         .suspended()
 }
 
-/// 延迟恢复全局快捷键；若用户立即切到另一个录入器，新 suspend 会让本次恢复失效。
+/// Resumes the global shortcuts after a delay; if the user moves straight to another recorder,
+/// its new suspend cancels this resume.
 fn schedule_resume(app: &AppHandle) {
     let app = app.clone();
     let epoch = {
@@ -195,7 +202,7 @@ fn schedule_resume(app: &AppHandle) {
     });
 }
 
-/// 只有仍处于同一恢复世代且暂停计数为 0 时，延迟恢复任务才允许执行。
+/// A delayed resume may run only in the same resume generation and with a pause count of 0.
 fn should_run_scheduled_resume(app: &AppHandle, epoch: u64) -> bool {
     let manager = app.state::<ShortcutManager>();
     let pause = manager.pause.lock().expect("shortcut state poisoned");
@@ -203,7 +210,7 @@ fn should_run_scheduled_resume(app: &AppHandle, epoch: u64) -> bool {
     pause.allows_resume(epoch)
 }
 
-/// 取消当前轮所有已注册快捷键，并清空内部 active 状态。
+/// Unregisters every shortcut of the current round and clears the internal active state.
 fn unregister_active(app: &AppHandle) -> Result<()> {
     let plugin = app.global_shortcut();
     let manager = app.state::<ShortcutManager>();
@@ -242,7 +249,8 @@ fn register_one(app: &AppHandle, action: &'static str, binding: &str) -> Result<
 }
 
 fn handle_event(app: &AppHandle, action: &'static str, event: ShortcutEvent) {
-    // Pressed 触发一次即可（Released 是按键松开），避免 toggle 在按下/松开各执行一次回弹。
+    // Fire once on Pressed (Released is the key going up), or a toggle would run on press and on
+    // release and bounce.
     if !matches!(event.state(), ShortcutState::Pressed) {
         return;
     }

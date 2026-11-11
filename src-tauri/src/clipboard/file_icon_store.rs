@@ -1,8 +1,8 @@
-//! 文件类型 icon 落盘：按 PNG 字节 blake3 命名，平铺在单层目录下。
+//! File-type icons on disk: named by the blake3 hash of the PNG bytes, in a single flat folder.
 //!
-//! 目录：`<app_local_data>/resources/file-icons/<hash>.png`。
-//! 与 `app-icons/` 分开，避免应用 icon 和文件 icon 混在一起难以管理。
-//! `file_type_icons.icon_file` 存「`<hash>.png`」纯文件名，不入库目录前缀。
+//! Folder: `<app_local_data>/resources/file-icons/<hash>.png`.
+//! Kept apart from `app-icons/` so app icons and file icons do not get mixed up.
+//! `file_type_icons.icon_file` stores the bare file name `<hash>.png`, without the folder.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
@@ -29,7 +29,7 @@ impl FileIconStore {
         })
     }
 
-    /// 重新绑定到当前真实数据根；数据目录热迁移后由存储命令调用。
+    /// Rebinds to the current data root; called by the storage commands after the data dir moves.
     pub fn rebase(&self, app: &AppHandle) -> Result<()> {
         let next = crate::core::paths::resources_dir(app)?.join(FILE_ICONS_DIR);
         *self
@@ -39,7 +39,7 @@ impl FileIconStore {
         Ok(())
     }
 
-    /// 落盘 PNG 字节，返回入库用文件名 `<hash>.png`。已存在则跳过写入（幂等）。
+    /// Writes PNG bytes and returns the stored file name `<hash>.png`. Skips existing files.
     pub fn store(&self, png_bytes: &[u8]) -> Result<String> {
         let digest = blake3_hex(png_bytes);
         let file_name = format!("{digest}.png");

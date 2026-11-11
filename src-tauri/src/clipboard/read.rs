@@ -1,10 +1,11 @@
-//! 剪贴板读取：基于 [`clipboard_rs`] 的薄封装，产出带类型标记的 [`ClipboardPayload`]。
+//! Clipboard reading: a thin wrapper over [`clipboard_rs`] that returns a typed [`ClipboardPayload`].
 //!
-//! [`clipboard_rs`] 已内置 macOS（`NSPasteboard`）/ Windows 的平台读取，
-//! 这里只负责按用户设置的优先级归类，并过滤掉空内容。
+//! [`clipboard_rs`] already handles macOS (`NSPasteboard`) and Windows;
+//! here we only pick by the user's priority and drop empty content.
 //!
-//! 图片读取走「PNG 直通优先」：源本身是 PNG 时直取原始字节、从头部解析尺寸（零解码/编码）；
-//! 仅当源是 TIFF/DIB 等非 PNG 时才回退到库的解码 + 重编码 PNG。
+//! Images prefer "PNG pass-through": when the source is PNG the raw bytes are taken and the size is
+//! read from the header (no decode/encode); only TIFF/DIB and other non-PNG sources fall back to
+//! the library's decode + PNG re-encode.
 
 use clipboard_rs::common::RustImage;
 use clipboard_rs::{Clipboard, ClipboardContext, ContentFormat};
@@ -13,8 +14,8 @@ use super::payload::{ClipboardPayload, ImagePayload, TextPayload};
 use crate::core::{AppError, Result};
 use crate::settings::{Capture, CaptureKind};
 
-/// 持有一个 [`ClipboardContext`] 的读取器。轻量，可按需创建；
-/// 监听线程（2.2）会持有一个长生命周期实例复用。
+/// A reader holding a [`ClipboardContext`]. Cheap to create;
+/// the watcher thread keeps one long-lived instance.
 pub struct ClipboardReader {
     ctx: ClipboardContext,
 }
@@ -25,9 +26,10 @@ impl ClipboardReader {
         Ok(Self { ctx })
     }
 
-    /// 读取当前剪贴板，按用户配置的内容类型顺序归类为单一载荷。
+    /// Reads the clipboard and returns one payload, following the user's content-type order.
     ///
-    /// 同一次复制可能同时存在文件、图片、HTML、RTF、纯文本表示；这里只返回第一个启用且可读取的类型。
+    /// One copy can hold files, an image, HTML, RTF and plain text; only the first enabled and
+    /// readable kind is returned.
     pub fn read_with_capture(&self, capture: &Capture) -> Result<Option<ClipboardPayload>> {
         let mut text_payload: Option<Option<TextPayload>> = None;
 
@@ -103,7 +105,7 @@ impl ClipboardReader {
         false
     }
 
-    /// 读取剪贴板文件路径列表；空列表视为无可用文件内容。
+    /// Reads the clipboard file paths; an empty list means no usable file content.
     fn read_files(&self) -> Result<Option<Vec<String>>> {
         if !self.ctx.has(ContentFormat::Files) {
             return Ok(None);
@@ -123,7 +125,7 @@ impl ClipboardReader {
         Ok(Some(files))
     }
 
-    /// 读取剪贴板中的文本族表示，包含纯文本、HTML 和 RTF。
+    /// Reads the text forms on the clipboard: plain text, HTML and RTF.
     fn read_text_payload(&self) -> Result<Option<TextPayload>> {
         let has_text = self.ctx.has(ContentFormat::Text);
         let has_html = self.ctx.has(ContentFormat::Html);
@@ -147,13 +149,13 @@ impl ClipboardReader {
         Ok(Some(TextPayload { text, html, rtf }))
     }
 
-    /// 读取图片为 PNG 载荷。
+    /// Reads the image as a PNG payload.
     ///
-    /// 快路径：剪贴板原生就带 PNG（浏览器复制图片等）时，直接取原始 PNG 字节，
-    /// 宽高从 PNG 头（IHDR）解析——全程零图像解码/编码。
+    /// Fast path: when the clipboard already has PNG (an image copied in a browser, etc.), take
+    /// the raw PNG bytes and read width/height from the PNG header (IHDR): no decode or encode.
     ///
-    /// 慢路径回退：源是 TIFF（macOS 截图/多数 App）/ DIB（Windows）等非 PNG 时，
-    /// 交给 [`clipboard_rs`] 解码再编码为 PNG（存储格式恒为 PNG，这次转码无法避免）。
+    /// Fallback: for TIFF (macOS screenshots, most apps) / DIB (Windows) and other non-PNG sources,
+    /// [`clipboard_rs`] decodes and re-encodes to PNG (storage is always PNG, so this is needed).
     fn read_image(&self) -> Result<Option<ImagePayload>> {
         if let Ok(bytes) = self.ctx.get_buffer(PNG_FORMAT) {
             if let Some((width, height)) = png_dimensions(&bytes) {
@@ -163,7 +165,8 @@ impl ClipboardReader {
                     height,
                 }));
             }
-            // 拿到了 PNG 格式字节但解析不出尺寸（异常/截断）：落到下方回退，由库重新解码。
+            // PNG bytes whose size cannot be read (broken/truncated): use the fallback below,
+            // where the library decodes again.
         }
 
         let image = self.ctx.get_image().map_err(clip_err)?;
@@ -185,16 +188,18 @@ impl ClipboardReader {
     }
 }
 
-/// 平台剪贴板里 PNG 的原始格式标识符，用于 `get_buffer` 直取原始字节。
+/// The platform clipboard's raw PNG format identifier, for `get_buffer` to read the raw bytes.
 #[cfg(target_os = "macos")]
 const PNG_FORMAT: &str = "public.png";
 #[cfg(target_os = "windows")]
 const PNG_FORMAT: &str = "PNG";
 
-/// 从 PNG 字节解析宽高（不解码像素）。
+/// Reads width and height from PNG bytes (without decoding pixels).
 ///
-/// PNG 布局固定：8 字节签名 + 4 字节 IHDR 长度 + 4 字节 "IHDR" + 宽(大端 u32) + 高(大端 u32)。
-/// 宽高位于偏移 16..24。校验签名与 IHDR 标记，任一不符返回 `None`（交回退路径处理）。
+/// The PNG layout is fixed: 8-byte signature + 4-byte IHDR length + "IHDR" + width (big-endian
+/// u32) + height (big-endian u32).
+/// Width and height are at offset 16..24. Signature and IHDR are checked; any mismatch returns
+/// `None` (the fallback path handles it).
 fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
     if bytes.len() < 24 || bytes[..8] != SIGNATURE || &bytes[12..16] != b"IHDR" {
@@ -208,8 +213,8 @@ fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     Some((width, height))
 }
 
-/// 仅当 `available` 时读取，读取失败或空串都归并为 `None`，
-/// 让「格式存在但内容为空」与「格式不存在」对下游表现一致。
+/// Reads only when `available`; a failed read or an empty string both become `None`,
+/// so "the format exists but is empty" looks the same as "the format is missing" downstream.
 fn read_optional(
     available: bool,
     read: impl FnOnce() -> clipboard_rs::common::Result<String>,
@@ -220,7 +225,7 @@ fn read_optional(
     read().ok().filter(|value| !value.is_empty())
 }
 
-/// 判断文本载荷中是否实际带有指定文本族表示。
+/// Whether the text payload really carries the given text form.
 fn text_contains_kind(text: &TextPayload, kind: CaptureKind) -> bool {
     let has_plain = !text.text.trim().is_empty();
 
@@ -261,11 +266,11 @@ mod tests {
         assert!(!is_zero_dword(&[]));
     }
 
-    // 这些测试会触碰真实系统剪贴板，依赖桌面会话，CI 无头环境下会失败，
-    // 故默认 ignore；本机验证用 `cargo test -- --ignored`。
+    // These tests touch the real system clipboard and need a desktop session (they fail on
+    // headless CI), so they are ignored by default; run them locally with `cargo test -- --ignored`.
     use clipboard_rs::{Clipboard, ClipboardContext};
 
-    /// 用 image crate 生成一张纯色 PNG，取其真实头部字节验证解析。
+    /// Makes a solid-color PNG with the image crate, to test parsing on a real header.
     fn sample_png(w: u32, h: u32) -> Vec<u8> {
         use std::io::Cursor;
         let buf = image::RgbaImage::from_pixel(w, h, image::Rgba([1, 2, 3, 255]));
@@ -283,11 +288,11 @@ mod tests {
 
     #[test]
     fn png_dimensions_rejects_non_png_and_truncated() {
-        // 非 PNG 签名。
+        // Not a PNG signature.
         assert_eq!(png_dimensions(b"not a png at all really"), None);
-        // 截断到 24 字节以下。
+        // Truncated below 24 bytes.
         assert_eq!(png_dimensions(&sample_png(8, 8)[..20]), None);
-        // 空。
+        // Empty.
         assert_eq!(png_dimensions(&[]), None);
     }
 
@@ -309,7 +314,7 @@ mod tests {
     fn round_trip_text() {
         let _guard = crate::clipboard::test_lock::serial();
         let ctx = ClipboardContext::new().unwrap();
-        ctx.set_text("hello ecopaste".to_string()).unwrap();
+        ctx.set_text("hello plico".to_string()).unwrap();
 
         let payload = ClipboardReader::new()
             .unwrap()
@@ -318,7 +323,7 @@ mod tests {
             .expect("clipboard should contain text");
 
         match payload {
-            ClipboardPayload::Text(text) => assert_eq!(text.text, "hello ecopaste"),
+            ClipboardPayload::Text(text) => assert_eq!(text.text, "hello plico"),
             other => panic!("expected text payload, got {other:?}"),
         }
     }

@@ -4,13 +4,14 @@ use core_graphics::event_source::{CGEventSource, CGEventSourceStateID};
 
 use crate::core::error::Result;
 
-/// kVK_ANSI_V，HIToolbox/Events.h 中定义的硬件无关键码。
+/// kVK_ANSI_V, the hardware-independent key code from HIToolbox/Events.h.
 const KEY_V: CGKeyCode = 0x09;
 
-/// 向系统事件队列投递一次 ⌘V，模拟「粘贴」。
+/// Posts one ⌘V to the system event queue, to paste.
 ///
-/// 需要使用者在「系统设置 → 隐私与安全性 → 辅助功能」授予本应用权限；
-/// 未授权时 CGEvent 会被静默丢弃，是 macOS 的安全模型限制，无法绕过。
+/// The user must grant this app the permission in System Settings → Privacy & Security →
+/// Accessibility;
+/// without it CGEvent is dropped silently: macOS security, cannot be worked around.
 pub fn simulate_paste() -> Result<()> {
     log_paste_context();
 

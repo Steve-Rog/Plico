@@ -19,8 +19,9 @@ pub(crate) mod test_support {
     use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
     use sqlx::SqlitePool;
 
-    /// 仓储层单测用的内存库连接池：单连接（保证所有查询命中同一个 in-memory DB）+
-    /// 开启外键（验证 `ON DELETE SET NULL`）+ 跑完整 `migrations`。
+    /// In-memory pool for repository unit tests: one connection (every query hits the same
+    /// in-memory DB) +
+    /// foreign keys on (to test `ON DELETE SET NULL`) + the full `migrations`.
     pub async fn memory_pool() -> SqlitePool {
         let options = SqliteConnectOptions::from_str("sqlite::memory:")
             .expect("valid sqlite url")

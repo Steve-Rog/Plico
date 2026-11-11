@@ -1,9 +1,9 @@
-//! 复制成功提示音。音频字节直接 `include_bytes!` 打入二进制——
-//! 24KB 的 mp3 比额外维护 resource 路径 + 运行时文件 IO 简单。
+//! The copy sound. The audio is compiled into the binary with `include_bytes!`:
+//! a 24 KB mp3 is simpler than a resource path plus file IO at runtime.
 //!
-//! rodio 的 `OutputStream` 是 `!Send` 且必须存活到播放结束，所以每次播放都
-//! 新开一条短命线程：建流 → 解码 → 播放 → sink 空了即释放。剪贴板事件频率
-//! 远低于音频开销（建流 ~ms 级），不必维护常驻 worker。
+//! rodio's `OutputStream` is `!Send` and must live until playback ends, so each play gets
+//! a short-lived thread: open stream → decode → play → released when the sink is empty. Clipboard
+//! events are far rarer than the audio cost (opening a stream takes ~ms), so no resident worker.
 
 use std::io::Cursor;
 
@@ -14,8 +14,8 @@ use crate::settings::SettingsStore;
 
 const COPY_SOUND_BYTES: &[u8] = include_bytes!("../../assets/sounds/plico-copy.mp3");
 
-/// 若设置启用了 `feedback.copy_sound`，异步播放一次提示音。
-/// 失败仅 warn——提示音不应阻断剪贴板入库主流程。
+/// Plays the sound once, asynchronously, when `feedback.copy_sound` is on.
+/// A failure is only a warning: the sound must never block storing the copy.
 pub fn maybe_play_copy(app: &AppHandle) {
     let enabled = app
         .try_state::<SettingsStore>()
@@ -27,7 +27,7 @@ pub fn maybe_play_copy(app: &AppHandle) {
     spawn_play();
 }
 
-/// 异步播放一次复制成功提示音，供偏好设置试听使用。
+/// Plays the copy sound once, asynchronously, for the preview button in Preferences.
 pub fn play_copy_sound() {
     spawn_play();
 }

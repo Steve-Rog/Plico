@@ -36,7 +36,7 @@ pub async fn insert_default_pinboard_if_none(pool: &SqlitePool, name: &str) -> R
     Ok(true)
 }
 
-/// 列出全部分组，按 `sort_order` 升序（同序时按 `created_at` 兜底，保证顺序稳定）。
+/// Lists every pinboard by `sort_order` ascending (then `created_at`, for a stable order).
 pub async fn list_groups(pool: &SqlitePool) -> Result<Vec<ClipboardGroup>> {
     let groups = sqlx::query_as::<_, ClipboardGroup>(LIST_GROUPS_SQL)
         .fetch_all(pool)
@@ -45,7 +45,7 @@ pub async fn list_groups(pool: &SqlitePool) -> Result<Vec<ClipboardGroup>> {
     Ok(groups)
 }
 
-/// 读取下一条自定义分组的排序值。
+/// The sort value for the next custom pinboard.
 pub async fn next_group_sort_order(pool: &SqlitePool) -> Result<i64> {
     let row: (Option<i64>,) = sqlx::query_as("SELECT MAX(sort_order) FROM clipboard_groups")
         .fetch_one(pool)
@@ -55,7 +55,7 @@ pub async fn next_group_sort_order(pool: &SqlitePool) -> Result<i64> {
     Ok(row.0.unwrap_or(-1) + 1)
 }
 
-/// 新建分组。
+/// Creates a pinboard.
 pub async fn insert_group(pool: &SqlitePool, group: &ClipboardGroup) -> Result<()> {
     sqlx::query(
         "INSERT INTO clipboard_groups (id, name, icon, color, is_hidden, sort_order, created_at, updated_at) \
@@ -75,7 +75,7 @@ pub async fn insert_group(pool: &SqlitePool, group: &ClipboardGroup) -> Result<(
     Ok(())
 }
 
-/// 更新分组基础信息。
+/// Updates a pinboard's basic fields.
 pub async fn update_group(
     pool: &SqlitePool,
     id: &str,
@@ -100,7 +100,7 @@ pub async fn update_group(
     Ok(())
 }
 
-/// 批量更新分组排序和隐藏状态。
+/// Updates the order and hidden flag of several pinboards at once.
 pub async fn update_group_layout(
     pool: &SqlitePool,
     ordered_ids: &[String],
@@ -126,7 +126,8 @@ pub async fn update_group_layout(
     Ok(())
 }
 
-/// 删除分组；其下记录的 `group_id` 由外键 `ON DELETE SET NULL` 自动置空（已启用 `foreign_keys`）。
+/// Deletes a pinboard; its items' `group_id` is cleared by the `ON DELETE SET NULL` foreign key
+/// (`foreign_keys` is on).
 pub async fn delete_group(pool: &SqlitePool, id: &str) -> Result<()> {
     sqlx::query("DELETE FROM clipboard_groups WHERE id = ?")
         .bind(id)
@@ -438,7 +439,8 @@ mod tests {
         delete_group(&pool, "g").await.unwrap();
 
         assert!(list_groups(&pool).await.unwrap().is_empty());
-        // 外键 ON DELETE SET NULL：分组删除后记录仍在，但 group_id 被置空。
+        // ON DELETE SET NULL foreign key: after the pinboard is deleted the item stays, with
+        // group_id cleared.
         let item = find_item_by_id(&pool, "i").await.unwrap().unwrap();
         assert_eq!(item.group_id, None);
     }

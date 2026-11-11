@@ -41,12 +41,12 @@ pub use write::write_to_clipboard;
 pub(crate) mod test_lock {
     use std::sync::{Mutex, MutexGuard};
 
-    /// 系统剪贴板是单一全局资源，触碰它的测试不能并行（否则相互覆盖内容而 flaky）。
-    /// 这些测试统一持有此锁串行执行，即使用默认多线程 runner 也稳定。
+    /// The system clipboard is one global resource: tests that touch it cannot run in parallel
+    /// (they would overwrite each other and flake). They all hold this lock to run one at a time.
     static LOCK: Mutex<()> = Mutex::new(());
 
-    /// 获取串行锁。即便上一个持锁测试 panic 导致锁中毒，也恢复使用——
-    /// 锁仅用于串行化，内部 `()` 无状态可破坏。
+    /// Takes the serial lock. A poisoned lock (a previous holder panicked) is used anyway:
+    /// it only serializes, the inner `()` has no state to break.
     pub fn serial() -> MutexGuard<'static, ()> {
         LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }

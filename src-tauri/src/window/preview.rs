@@ -1,9 +1,11 @@
-//! 系统级剪贴板预览窗口骨架。
+//! Skeleton of the system-level clipboard preview window.
 //!
-//! 预览窗口是透明的 full-screen overlay：Rust 负责按需建窗、复用窗口、
-//! 收集坐标上下文并广播，前端在该窗口内渲染预览内容与连接曲线。
-//! 窗口接入生命周期管理（`DestroyWhenIdle`）：隐藏空闲后销毁 WebView 释放内存，
-//! 仅在预览请求到达时按需建窗，不随剪贴板窗口显示预热。
+//! The preview window is a transparent full-screen overlay: Rust creates and reuses it on demand,
+//! collects the coordinate context and broadcasts it; the frontend renders the preview and the
+//! connecting curve in it.
+//! It is under lifecycle management (`DestroyWhenIdle`): when hidden and idle its WebView is
+//! destroyed to free memory,
+//! and it is created only when a preview request arrives, not warmed up with the shelf.
 
 #![allow(clippy::unused_unit)]
 
@@ -45,9 +47,11 @@ static PREVIEW_SESSION_ID: AtomicU64 = AtomicU64::new(0);
 static PREVIEW_SUPPRESSED: AtomicBool = AtomicBool::new(false);
 static PREVIEW_STATE: LazyLock<Mutex<Option<ClipboardPreviewState>>> =
     LazyLock::new(|| Mutex::new(None));
-/// 串行化建窗：多个预览请求（如连续 hover）可能并发走到「检查不存在 → 建窗」，
-/// 都过了存在性检查会触发重复 label 建窗报错。建窗都来自命令/后台线程、主线程从不持锁，
-/// 不会与 builder 内部的主线程派发互锁。
+/// Serializes window creation: several preview requests (quick hovers) may race through "not
+/// there → create",
+/// and passing the check together would create a duplicate label. Creation always comes from
+/// commands / background threads and the main thread never holds the lock,
+/// so it cannot deadlock with the builder's main-thread dispatch.
 static PREVIEW_BUILD_LOCK: Mutex<()> = Mutex::new(());
 
 #[cfg(target_os = "macos")]
@@ -129,7 +133,7 @@ pub struct ClipboardPreviewState {
     pub layout: PreviewLayout,
 }
 
-/// 打开或重定向预览窗口，并把最新预览状态广播到预览 webview。
+/// Opens or moves the preview window and broadcasts the latest preview state to its webview.
 pub fn show_clipboard_preview(
     app: &AppHandle,
     item_id: String,
@@ -178,7 +182,7 @@ pub fn show_clipboard_preview(
     Ok(Some(state))
 }
 
-/// 隐藏预览窗口并清空当前预览状态。
+/// Hides the preview window and clears the current preview state.
 pub fn close_clipboard_preview(app: &AppHandle) -> Result<()> {
     let request_id = PREVIEW_REQUEST_ID.fetch_add(1, Ordering::SeqCst) + 1;
     set_preview_state(None);
@@ -193,7 +197,8 @@ pub fn close_clipboard_preview(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
-/// 立即隐藏预览窗口并清空状态；用于剪贴板窗口隐藏等不需要退出动画的路径。
+/// Hides the preview window at once and clears the state; for paths without an exit animation,
+/// such as the shelf hiding.
 pub fn close_clipboard_preview_now(app: &AppHandle) -> Result<()> {
     PREVIEW_REQUEST_ID.fetch_add(1, Ordering::SeqCst);
     set_preview_state(None);
@@ -208,7 +213,8 @@ pub fn close_clipboard_preview_now(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
-/// 剪贴板窗口开始隐藏时压制后续过期 show 请求，并立即收起预览窗口。
+/// When the shelf starts hiding, blocks later stale show requests and folds the preview window
+/// at once.
 pub fn suppress_for_clipboard_hide(app: &AppHandle) {
     PREVIEW_SUPPRESSED.store(true, Ordering::SeqCst);
     if let Err(error) = close_clipboard_preview_now(app) {
@@ -216,13 +222,14 @@ pub fn suppress_for_clipboard_hide(app: &AppHandle) {
     }
 }
 
-/// 剪贴板窗口重新显示后允许新的预览请求进入。预览窗口不随剪贴板窗口预创建，
-/// 由首次 [`show_clipboard_preview`] 经 `ensure_preview_window` 按需建窗。
+/// After the shelf shows again, new preview requests are allowed. The preview window is not
+/// pre-created with the shelf;
+/// the first [`show_clipboard_preview`] creates it through `ensure_preview_window`.
 pub fn resume_after_clipboard_show() {
     PREVIEW_SUPPRESSED.store(false, Ordering::SeqCst);
 }
 
-/// 返回预览窗口最近一次收到的状态，供预览页首屏补拉。
+/// The latest state the preview window received, for the preview page's first render.
 pub fn get_clipboard_preview_state() -> Result<Option<ClipboardPreviewState>> {
     let guard = PREVIEW_STATE.lock().unwrap_or_else(|poisoned| {
         log::error!("preview state mutex poisoned on get, recovering");
@@ -232,11 +239,14 @@ pub fn get_clipboard_preview_state() -> Result<Option<ClipboardPreviewState>> {
     Ok(guard.clone())
 }
 
-/// 按需重建预览窗口。预览窗口不再由 Tauri 配置预创建（改为空闲销毁 + 按需重建），
-/// 所有选项必须在此用 builder 完整复刻原 `tauri.conf.json` 声明，否则重建后行为漂移。
+/// Rebuilds the preview window on demand. It is no longer pre-created from the Tauri config (now
+/// idle destroy + rebuild),
+/// so the builder must repeat every option of the old `tauri.conf.json` entry, or a rebuilt
+/// window would behave differently.
 ///
-/// 建窗后保持 `visible: false`：定位与显示由预览 show 流程统一处理；
-/// macOS 的 NSPanel 转换由 [`ensure_preview_window`] 在每次取窗时兜底执行。
+/// It is created `visible: false`: positioning and showing are done by the preview show flow;
+/// on macOS [`ensure_preview_window`] makes sure of the NSPanel conversion every time it fetches
+/// the window.
 pub fn build_clipboard_preview_window(app: &AppHandle) -> Result<()> {
     let _guard = PREVIEW_BUILD_LOCK.lock().unwrap_or_else(|poisoned| {
         log::error!("preview build mutex poisoned, recovering");
@@ -283,14 +293,15 @@ fn set_preview_state(state: Option<ClipboardPreviewState>) {
     *guard = state;
 }
 
-/// 判断剪贴板窗口是否仍处于可见状态，防止过期 hover 请求在剪贴板窗口隐藏后唤起预览。
+/// Whether the shelf is still visible, so a stale hover request cannot open a preview after the
+/// shelf hid.
 fn is_clipboard_window_visible(app: &AppHandle) -> bool {
     app.get_webview_window(CLIPBOARD_WINDOW_LABEL)
         .and_then(|window| window.is_visible().ok())
         .unwrap_or(false)
 }
 
-/// 延迟隐藏真实窗口，为前端退出动画留出一小段可见时间。
+/// Hides the real window after a delay, leaving the frontend's exit animation a moment.
 fn schedule_preview_window_hide(app: AppHandle, window: WebviewWindow, request_id: u64) {
     thread::spawn(move || {
         thread::sleep(Duration::from_millis(PREVIEW_HIDE_DELAY_MS));
@@ -308,7 +319,7 @@ fn schedule_preview_window_hide(app: AppHandle, window: WebviewWindow, request_i
     });
 }
 
-/// 返回本次 show 所属的可见会话 id；隐藏后再次 show 会开启新会话。
+/// The visible-session id of this show; showing again after a hide starts a new session.
 fn preview_session_id_for_show() -> u64 {
     let guard = PREVIEW_STATE.lock().unwrap_or_else(|poisoned| {
         log::error!("preview state mutex poisoned on session, recovering");
@@ -337,8 +348,8 @@ fn validate_anchor(anchor: &PreviewAnchorRect) -> Result<()> {
     Ok(())
 }
 
-/// 取预览窗口；已被空闲销毁（或尚未创建）时按需重建。
-/// macOS 下每次都兜底确保 NSPanel 转换完成，覆盖重建后的全新窗口。
+/// Gets the preview window; rebuilds it when released for being idle (or never created).
+/// On macOS it makes sure of the NSPanel conversion every time, covering fresh rebuilt windows.
 fn ensure_preview_window(app: &AppHandle) -> Result<WebviewWindow> {
     if app
         .get_webview_window(CLIPBOARD_PREVIEW_WINDOW_LABEL)
@@ -386,7 +397,8 @@ fn prepare_preview_window_for_show(
     raise_preview_window(app, window)
 }
 
-/// 平台 show 收口点；成功后推进生命周期到 `Visible`，使未触发的空闲销毁计时器过期。
+/// The single platform show; on success the lifecycle moves to `Visible`, so a pending idle
+/// destroy timer expires.
 fn show_preview_window(
     app: &AppHandle,
     window: &WebviewWindow,
@@ -410,9 +422,10 @@ fn show_preview_window(
     Ok(())
 }
 
-/// 平台 hide 收口点；成功后推进生命周期到 `HiddenWarm`，启动空闲销毁计时。
-/// 对已隐藏窗口的重复 hide（如剪贴板窗口隐藏时的压制路径）也会走到这里，
-/// 由生命周期管理器对重复进入 `HiddenWarm` 去重计时。
+/// The single platform hide; on success the lifecycle moves to `HiddenWarm` and the idle destroy
+/// timer starts.
+/// Hiding an already hidden window again (e.g. the shelf-hiding suppression path) also ends here,
+/// and the lifecycle manager deduplicates the timer on repeated `HiddenWarm`.
 fn hide_preview_window(app: &AppHandle, window: &WebviewWindow) -> Result<()> {
     #[cfg(target_os = "macos")]
     {
@@ -514,7 +527,8 @@ fn hide_macos_preview_panel(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
-/// 将预览窗口重新压到 Windows topmost 栈顶，避免被同为 always-on-top 的剪贴板窗口盖住。
+/// Raises the preview window to the top of the Windows topmost stack again, so the also
+/// always-on-top shelf does not cover it.
 #[cfg(target_os = "windows")]
 fn raise_windows_preview_window(window: &WebviewWindow, show: bool) -> Result<()> {
     let raw_hwnd = window.hwnd().map_err(|e| anyhow::anyhow!(e))?;
@@ -547,7 +561,8 @@ fn resolve_preview_monitor(app: &AppHandle) -> Result<tauri::Monitor> {
         .ok_or_else(|| anyhow::anyhow!("primary monitor not found").into())
 }
 
-/// 用完整显示器区域作为预览 overlay 边界，避免 macOS Dock 压缩 `work_area` 后截断连线。
+/// Uses the whole monitor area as the preview overlay bounds, so the macOS Dock shrinking
+/// `work_area` does not cut the connecting line.
 fn preview_overlay_bounds(monitor: &tauri::Monitor) -> PhysicalRect<i32, u32> {
     PhysicalRect {
         position: *monitor.position(),
@@ -571,7 +586,8 @@ fn apply_preview_window_bounds(
     Ok(())
 }
 
-/// 返回实际预览窗口尺寸；Windows 避免精确全屏触发系统勿扰模式。
+/// The real preview window size; on Windows an exact full screen would trigger the system's do
+/// not disturb, so it is avoided.
 fn preview_window_size(work_area: &PhysicalRect<i32, u32>) -> PhysicalSize<u32> {
     #[cfg(target_os = "windows")]
     {
@@ -814,7 +830,8 @@ fn inset_rect(rect: PreviewRect, amount: f64) -> PreviewRect {
     }
 }
 
-/// 返回剪贴板窗口内容区的屏幕几何，用于映射 WebView DOM rect 到预览 overlay 坐标。
+/// Screen geometry of the shelf's content area, to map WebView DOM rects to preview overlay
+/// coordinates.
 fn clipboard_window_rect(app: &AppHandle) -> Option<PreviewClipboardWindowRect> {
     let window = app.get_webview_window(CLIPBOARD_WINDOW_LABEL)?;
     let pos = window.inner_position().ok()?;

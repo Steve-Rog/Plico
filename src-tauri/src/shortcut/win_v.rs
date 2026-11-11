@@ -1,11 +1,13 @@
-//! Windows 专属：用低级键盘钩子接管 `Win+V`。
+//! Windows only: takes over `Win+V` with a low-level keyboard hook.
 //!
-//! `Win+V` 是 Windows 系统保留热键，`RegisterHotKey(MOD_WIN, V)`（全局快捷键插件底层）
-//! 无法拦截、也无法阻止系统剪贴板历史面板弹出。因此这里装一颗 `WH_KEYBOARD_LL` 钩子，
-//! 在 V 按下时若检测到 Win 键按住就吞掉该按键并 toggle 剪贴板窗口，使系统面板不再触发。
+//! `Win+V` is a reserved Windows hotkey: `RegisterHotKey(MOD_WIN, V)` (what the global shortcut
+//! plugin uses)
+//! cannot catch it or stop the system clipboard history from opening. So a `WH_KEYBOARD_LL` hook
+//! swallows V while Win is held and toggles the shelf, and the system panel never opens.
 //!
-//! 与 `keyboard/`（剪贴板窗口可见期间捕获导航键）不同：本钩子的生命周期由设置开关驱动，
-//! 开启即常驻，与剪贴板窗口可见性无关。
+//! Unlike `keyboard/` (navigation keys while the shelf is visible), this hook lives as long as
+//! the setting is on,
+//! whether the shelf is visible or not.
 
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -23,10 +25,12 @@ use winapi::um::winuser::{
 
 use crate::window::{self, CLIPBOARD_WINDOW_LABEL};
 
-/// V 键的虚拟键码，winapi 未直接导出。
+/// Virtual key code of V (not exported by winapi).
 const VK_V: u32 = 0x56;
-/// 注入给系统的占位键：`0xE8` 是未分配 VK（AutoHotkey 的 menu-mask key 同款），
-/// 注入它无实际副作用，却能让 shell 认为 Win 按住期间有过其它输入，从而不弹开始菜单。
+/// Placeholder key sent to the system: `0xE8` is an unassigned VK (like AutoHotkey's menu-mask
+/// key);
+/// sending it does nothing, but the shell sees other input while Win was held and does not open
+/// the Start menu.
 const VK_DUMMY: u16 = 0xE8;
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
@@ -34,7 +38,7 @@ static V_CONSUMED: AtomicBool = AtomicBool::new(false);
 static HOOK_THREAD_ID: Mutex<Option<u32>> = Mutex::new(None);
 static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
 
-/// 按设置开关启停 Win+V 接管钩子；幂等，可重复调用。
+/// Starts / stops the Win+V hook from the setting; idempotent.
 pub fn set_enabled(app: &AppHandle, enabled: bool) {
     if enabled {
         enable(app);
@@ -47,7 +51,7 @@ fn enable(app: &AppHandle) {
     let _ = APP_HANDLE.set(app.clone());
     ENABLED.store(true, Ordering::Relaxed);
 
-    // 已有钩子线程时不再起新线程；ENABLED 的恢复就够了。
+    // A hook thread already exists: no new thread, restoring ENABLED is enough.
     if HOOK_THREAD_ID
         .lock()
         .expect("win_v hook thread id poisoned")
@@ -68,7 +72,7 @@ fn enable(app: &AppHandle) {
             .expect("win_v hook thread id poisoned") = Some(GetCurrentThreadId());
 
         let mut msg: MSG = std::mem::zeroed();
-        // GetMessageW 收到 WM_QUIT 返回 0 → 消息泵自然退出。
+        // GetMessageW returns 0 on WM_QUIT → the message pump ends.
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {}
 
         UnhookWindowsHookEx(hook);
@@ -100,7 +104,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
 
     let kbd = &*(lparam as *const KBDLLHOOKSTRUCT);
 
-    // 自己注入的占位键放行，避免与真实按键混淆。
+    // Our own placeholder key passes, so it is not mistaken for a real key.
     if kbd.flags & LLKHF_INJECTED != 0 {
         return CallNextHookEx(null_mut(), code, wparam, lparam);
     }
@@ -119,8 +123,8 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
             return CallNextHookEx(null_mut(), code, wparam, lparam);
         }
 
-        // 按住 V 会持续触发 WM_KEYDOWN；swap 把首次按下与自动重复区分开，
-        // 只在首次 toggle，避免连续开合。重复期间仍吞键。
+        // Holding V keeps sending WM_KEYDOWN; the swap tells the first press from auto-repeat,
+        // so only the first toggles (no open/close flicker). Repeats are still swallowed.
         if V_CONSUMED.swap(true, Ordering::Relaxed) {
             return 1;
         }
@@ -132,14 +136,16 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
     }
 
     if (msg == WM_KEYUP || msg == WM_SYSKEYUP) && V_CONSUMED.swap(false, Ordering::Relaxed) {
-        // 配对吞掉 V 抬起：按下已被拦截，放行抬起会让前台应用收到孤立 KEYUP。
+        // Swallow the paired V up too: the press was caught, and a lone KEYUP would reach the
+        // frontmost app.
         return 1;
     }
 
     CallNextHookEx(null_mut(), code, wparam, lparam)
 }
 
-/// 注入一次占位键的按下/抬起，打断「Win 单击」语义，阻止系统在 Win 抬起时弹开始菜单。
+/// Sends one placeholder key down/up, breaking the "Win tapped alone" pattern so the system does
+/// not open the Start menu when Win goes up.
 fn suppress_start_menu() {
     let mut inputs: [INPUT; 2] = unsafe { std::mem::zeroed() };
 
@@ -179,7 +185,7 @@ fn suppress_start_menu() {
     }
 }
 
-/// 钩子线程不能直接操作窗口，回到主线程 toggle 剪贴板窗口。
+/// The hook thread cannot touch windows: toggle the shelf back on the main thread.
 fn schedule_toggle() {
     let Some(app) = APP_HANDLE.get() else {
         return;

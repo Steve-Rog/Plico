@@ -1,6 +1,8 @@
-//! 应用设置：单一真相源放在 `SettingsStore`，前端通过 `get_settings` / `update_settings` 命令访问。
+//! App settings: the single source of truth is `SettingsStore`; the frontend uses the
+//! `get_settings` / `update_settings` commands.
 //!
-//! 启动顺序：`init` 先建 store 并 manage 进 Tauri State，其它子系统（如全局快捷键）按需读取初始值。
+//! Startup order: `init` creates the store and manages it in Tauri State first; other subsystems
+//! (global shortcuts, ...) read their initial values from it.
 
 mod model;
 mod store;

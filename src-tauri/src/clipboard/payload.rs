@@ -1,34 +1,34 @@
-//! 一次剪贴板读取的「带类型标记」结果。
+//! The typed result of one clipboard read.
 //!
-//! 仅做原始读取与种类归类（text / image / files），映射到 [`crate::db::ClipboardKind`]。
-//! 子类型识别（url / email / color / path）、图片落盘与缩略图不在此处。
+//! Only the raw read and the kind (text / image / files), mapped to [`crate::db::ClipboardKind`].
+//! Sub-kind detection (url / email / color / path), image storage and thumbnails live elsewhere.
 
-/// 剪贴板内容按种类归类后的载荷。读取优先级：files > image > text。
+/// Clipboard content sorted by kind. Read priority: files > image > text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ClipboardPayload {
     Text(TextPayload),
     Image(ImagePayload),
-    /// 文件路径列表（裸路径，已由底层库去掉 `file://` 前缀并解码）。
+    /// File paths (bare paths: the library already removed the `file://` prefix and decoded them).
     Files(Vec<String>),
 }
 
-/// 文本载荷。同一次复制可能同时存在多种富文本表示，这里全部保留，
-/// 由下游（2.3）决定 `content` 与 `search_text` 的取舍。
+/// Text payload. One copy can carry several rich-text forms; all are kept here and
+/// the ingest step decides what goes into `content` and `search_text`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextPayload {
-    /// 纯文本表示，始终尝试读取；富文本场景下可作为降级 / 检索文本。
+    /// Plain-text form, always read; with rich text it is the fallback / search text.
     pub text: String,
-    /// HTML 表示，仅当剪贴板提供且非空时存在。
+    /// HTML form, only when the clipboard has a non-empty one.
     pub html: Option<String>,
-    /// RTF 表示，仅当剪贴板提供且非空时存在。
+    /// RTF form, only when the clipboard has a non-empty one.
     pub rtf: Option<String>,
 }
 
-/// 图片载荷。`bytes` 恒为 PNG 编码字节：源是 PNG 时为剪贴板原始字节（直通），
-/// 源是 TIFF/DIB 等时为库解码后重编码的 PNG。
+/// Image payload. `bytes` are always PNG: the clipboard's own bytes when the source is PNG
+/// (passed through), a PNG re-encoded by the library when the source is TIFF/DIB and similar.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImagePayload {
-    /// PNG 编码字节。用于去重哈希与 2.3 的落盘，不直接回传前端。
+    /// PNG bytes, for the dedup hash and for storage; never sent to the frontend.
     pub bytes: Vec<u8>,
     pub width: u32,
     pub height: u32,

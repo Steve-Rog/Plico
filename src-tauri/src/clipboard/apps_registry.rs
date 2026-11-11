@@ -1,6 +1,7 @@
-//! 应用注册表：把「运行中应用」「监听过程中捕获的前台应用」「用户手动添加的应用」
-//! 统一物化为可展示的应用记录，并维护一份 id → 应用的内存缓存。
-//! 运行中应用只进缓存；复制捕获、手动添加和默认忽略物化的应用才写入 `clipboard_apps` 表。
+//! App registry: turns "running apps", "foreground apps captured while watching" and "apps the
+//! user added by hand" into displayable app records, and keeps an id → app cache in memory.
+//! Running apps only go into the cache; apps from captures, added by hand or excluded by default
+//! are written to the `clipboard_apps` table.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -24,7 +25,7 @@ pub struct AppsRegistry {
 }
 
 impl AppsRegistry {
-    /// 创建来源应用注册表，共享 App 句柄、图标仓库和内存缓存。
+    /// Creates the source-app registry, sharing the app handle, icon store and memory cache.
     pub fn new(app: AppHandle, icon_store: AppIconStore) -> Self {
         Self {
             app,
@@ -33,12 +34,12 @@ impl AppsRegistry {
         }
     }
 
-    /// 读取当前热替换后的数据库连接池。
+    /// The current database pool (it can be swapped at runtime).
     async fn pool(&self) -> SqlitePool {
         self.app.state::<crate::db::DatabaseState>().pool().await
     }
 
-    /// 把 DB 中已有的应用全部装进缓存。启动期调用一次，覆盖任何旧缓存内容。
+    /// Loads every app in the DB into the cache. Called once at startup; replaces any old content.
     pub async fn load_from_db(&self) -> Result<()> {
         let pool = self.pool().await;
         let all = apps::list_all_apps(&pool).await?;
@@ -50,7 +51,7 @@ impl AppsRegistry {
         Ok(())
     }
 
-    /// 按 id 从内存缓存读取来源应用记录。
+    /// Reads a source-app record from the memory cache by id.
     pub fn get(&self, id: &str) -> Option<ClipboardApp> {
         self.cache
             .read()
@@ -59,7 +60,7 @@ impl AppsRegistry {
             .cloned()
     }
 
-    /// 写入或替换内存缓存中的来源应用记录。
+    /// Inserts or replaces a source-app record in the memory cache.
     pub fn insert_into_cache(&self, app: ClipboardApp) {
         self.cache
             .write()
@@ -67,7 +68,7 @@ impl AppsRegistry {
             .insert(app.id.clone(), app);
     }
 
-    /// 从内存缓存移除来源应用记录。
+    /// Removes a source-app record from the memory cache.
     pub fn remove_from_cache(&self, id: &str) {
         self.cache
             .write()
@@ -76,7 +77,7 @@ impl AppsRegistry {
     }
 }
 
-/// 刷新当前运行中的用户应用，并返回本次枚举到的应用列表。
+/// Refreshes the running user apps and returns the apps found this time.
 pub async fn refresh_running_apps(registry: AppsRegistry) -> Result<Vec<ClipboardApp>> {
     let metas = tauri::async_runtime::spawn_blocking(running_app_metas)
         .await
@@ -85,7 +86,7 @@ pub async fn refresh_running_apps(registry: AppsRegistry) -> Result<Vec<Clipboar
     Ok(materialize_metas(&registry, metas))
 }
 
-/// 从用户选择的应用路径构建来源应用并写入注册表。
+/// Builds a source app from a path the user picked and writes it to the registry.
 pub async fn add_app_from_path(registry: AppsRegistry, path: String) -> Result<ClipboardApp> {
     let meta =
         tauri::async_runtime::spawn_blocking(move || app_meta_from_path(PathBuf::from(path)))
@@ -97,7 +98,7 @@ pub async fn add_app_from_path(registry: AppsRegistry, path: String) -> Result<C
         .ok_or_else(|| AppError::Clipboard("app metadata is empty".to_owned()))
 }
 
-/// 按应用 id 批量补全应用信息，返回成功物化的应用。
+/// Fills in app info for a batch of app ids; returns the apps that could be materialized.
 pub async fn add_apps_from_ids(
     registry: AppsRegistry,
     ids: Vec<String>,
@@ -113,7 +114,7 @@ pub async fn add_apps_from_ids(
     upsert_metas(&registry, metas).await
 }
 
-/// 删除未被历史记录引用的来源应用，并同步移除注册表缓存。
+/// Deletes source apps no history item refers to, and drops them from the registry cache.
 pub async fn delete_unreferenced_apps(
     registry: AppsRegistry,
     ids: Vec<String>,
@@ -128,7 +129,7 @@ pub async fn delete_unreferenced_apps(
     Ok(deleted)
 }
 
-/// 将元数据列表物化为应用记录，写入内存缓存并同步抽取图标。
+/// Turns metadata into app records, writes them to the memory cache and extracts their icons.
 fn materialize_metas(registry: &AppsRegistry, metas: Vec<ScannedAppMeta>) -> Vec<ClipboardApp> {
     let now = Utc::now();
     let mut apps_out = Vec::with_capacity(metas.len());
@@ -165,7 +166,7 @@ fn materialize_metas(registry: &AppsRegistry, metas: Vec<ScannedAppMeta>) -> Vec
     apps_out
 }
 
-/// 将元数据列表写入 DB 与缓存。
+/// Writes metadata to the DB and the cache.
 async fn upsert_metas(
     registry: &AppsRegistry,
     metas: Vec<ScannedAppMeta>,
@@ -345,7 +346,7 @@ mod macos {
         })
     }
 
-    /// 通过 NSRunningApplication.bundleURL 拿到 .app 路径。
+    /// Gets the .app path through NSRunningApplication.bundleURL.
     unsafe fn bundle_path(app: &NSRunningApplication) -> Option<PathBuf> {
         let url: Option<Retained<NSURL>> = msg_send![app, bundleURL];
         let url = url?;
@@ -353,7 +354,7 @@ mod macos {
         Some(PathBuf::from(path?.to_string()))
     }
 
-    /// 取 Finder 展示的本地化名称，拿不到时返回 None。
+    /// The localized name Finder shows, or None when it is not available.
     fn localized_bundle_name(path: &Path) -> Option<String> {
         let output = std::process::Command::new("/usr/bin/mdls")
             .args(["-name", "kMDItemDisplayName", "-raw"])

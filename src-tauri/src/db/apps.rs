@@ -1,6 +1,6 @@
-//! 来源应用仓储：以 macOS bundle id / Windows exe 路径作主键去重，
-//! 同 id 二次入库走「保留 created_at、刷新 name/icon_file/updated_at」语义——
-//! 应用改名或换图标时无需重建条目，引用方（`clipboard_items.source_app_id`）天然跟着更新。
+//! Source-app repository: deduplicated by macOS bundle id / Windows exe path as primary key.
+//! Writing the same id again keeps created_at and refreshes name / icon_file / updated_at,
+//! so a renamed app or a new icon needs no new row and `clipboard_items.source_app_id` follows.
 
 use anyhow::Context;
 use chrono::Utc;
@@ -12,7 +12,7 @@ use crate::db::models::ClipboardApp;
 const SELECT_APP: &str = "SELECT id, name, icon_file, platform, created_at, updated_at \
      FROM clipboard_apps";
 
-/// 按 id 查单条记录。
+/// Finds one record by id.
 #[allow(dead_code)]
 pub async fn find_app_by_id(pool: &SqlitePool, id: &str) -> Result<Option<ClipboardApp>> {
     let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(SELECT_APP);
@@ -25,8 +25,8 @@ pub async fn find_app_by_id(pool: &SqlitePool, id: &str) -> Result<Option<Clipbo
     Ok(row)
 }
 
-/// 按 id 列表批量取——给前端渲染卡片时一次性补齐 icon/name 用。
-/// 空列表直接返回空结果，避免拼出 `IN ()` 这种非法 SQL。
+/// Fetches a list of ids at once, so the frontend fills icons/names for its cards in one call.
+/// An empty list returns nothing, so no invalid `IN ()` SQL is built.
 pub async fn list_apps_by_ids(pool: &SqlitePool, ids: &[String]) -> Result<Vec<ClipboardApp>> {
     if ids.is_empty() {
         return Ok(Vec::new());
@@ -63,8 +63,8 @@ pub async fn list_apps_with_items(pool: &SqlitePool) -> Result<Vec<ClipboardApp>
     Ok(rows)
 }
 
-/// 列出全部已知应用（监听过程中捕获、手动添加或默认忽略物化的应用）。
-/// 名称按大小写不敏感升序，给前端过滤选择 UI 一个稳定顺序。
+/// Lists every known app (caught while watching, added by hand or excluded by default).
+/// Sorted by name, case-insensitive, so the frontend's filter picker has a stable order.
 pub async fn list_all_apps(pool: &SqlitePool) -> Result<Vec<ClipboardApp>> {
     let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(SELECT_APP);
     qb.push(" ORDER BY name COLLATE NOCASE ASC, id ASC");
@@ -76,7 +76,7 @@ pub async fn list_all_apps(pool: &SqlitePool) -> Result<Vec<ClipboardApp>> {
     Ok(rows)
 }
 
-/// 删除未被历史记录引用的来源应用，返回实际删除的应用 id。
+/// Deletes source apps no history item refers to and returns the deleted ids.
 pub async fn delete_unreferenced_apps(pool: &SqlitePool, ids: &[String]) -> Result<Vec<String>> {
     let mut deleted = Vec::new();
 
@@ -100,8 +100,9 @@ pub async fn delete_unreferenced_apps(pool: &SqlitePool, ids: &[String]) -> Resu
     Ok(deleted)
 }
 
-/// upsert：id 已存在则只刷新 name / icon_file / updated_at；不存在则全量插入。
-/// 显式分两路而非依赖 `INSERT OR REPLACE`：后者会重置 created_at 与（潜在的）外键级联。
+/// upsert: an existing id only refreshes name / icon_file / updated_at; a new one is inserted.
+/// Two explicit paths instead of `INSERT OR REPLACE`, which would reset created_at and could
+/// trigger foreign-key cascades.
 pub async fn upsert_app(pool: &SqlitePool, app: &ClipboardApp) -> Result<()> {
     let now = Utc::now();
     let updated = sqlx::query(
@@ -200,7 +201,7 @@ mod tests {
         upsert_app(&pool, &app).await.unwrap();
         let first = find_app_by_id(&pool, &app.id).await.unwrap().unwrap();
 
-        // 同 id 再写：改名、换图标。
+        // Same id again: renamed, new icon.
         app.name = "renamed".to_owned();
         app.icon_file = Some("other.png".to_owned());
         upsert_app(&pool, &app).await.unwrap();
@@ -208,7 +209,7 @@ mod tests {
         let after = find_app_by_id(&pool, &app.id).await.unwrap().unwrap();
         assert_eq!(after.name, "renamed");
         assert_eq!(after.icon_file.as_deref(), Some("other.png"));
-        // created_at 不变；updated_at 刷新（>= 原值，避免时间精度抖动）。
+        // created_at unchanged; updated_at refreshed (>= the old value, against clock jitter).
         assert_eq!(after.created_at, first.created_at);
         assert!(after.updated_at >= first.updated_at);
     }

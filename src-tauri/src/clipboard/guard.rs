@@ -1,19 +1,20 @@
-//! 写回回环抑制。
+//! Writeback loop suppression.
 //!
-//! 应用自身写回剪贴板会触发 OS 监听，进而被当成一次新的
-//! 复制再次入库，形成回环。写回前调用 [`WritebackGuard::suppress`] 登记将写入内容的
-//! `content_hash`；监听回调读到内容后调用 [`WritebackGuard::should_skip`]，命中则跳过本次入库。
+//! When the app writes to the clipboard, the OS watcher fires and the write would be stored as a
+//! new copy: a loop. Before writing, [`WritebackGuard::suppress`] records the `content_hash` of
+//! what is written; the watcher calls [`WritebackGuard::should_skip`] and skips a match.
 //!
-//! 用 `content_hash` 比对而非简单布尔标记：避免「写回事件尚未到达就来了一次真实复制」
-//! 误伤真实复制；同时带 TTL 兜底——若写回的内容与剪贴板现状完全相同（OS 可能不发变更事件），
-//! 登记的指纹不会永久滞留导致后续同内容复制被吞。HTML/RTF 写回会同时写入纯文本回退，
-//! 因此 guard 支持短期登记多个指纹。
+//! It compares `content_hash` instead of a plain flag, so a real copy that arrives before the
+//! writeback event is not swallowed. Entries also expire: if the written content equals what is
+//! already on the clipboard (the OS may send no change event), the fingerprint does not stay and
+//! swallow a later copy of the same content. HTML/RTF writebacks also write a plain-text fallback,
+//! so the guard can hold several fingerprints for a short time.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-/// 登记的写回指纹在多久内有效。写回后监听事件通常在毫秒级到达，
-/// 给足冗余但不至于长到误吞后续的真实复制。
+/// How long a recorded writeback fingerprint stays valid. The watcher event usually arrives
+/// within milliseconds; this leaves room without swallowing a later real copy.
 const SUPPRESS_TTL: Duration = Duration::from_secs(2);
 
 pub struct WritebackGuard {
@@ -38,7 +39,7 @@ impl WritebackGuard {
         Self::default()
     }
 
-    /// 写回剪贴板前登记将写入内容的 `content_hash`。
+    /// Records the `content_hash` of what is about to be written to the clipboard.
     pub fn suppress(&self, content_hash: String) {
         let mut pending = self.pending.lock().expect("writeback guard poisoned");
         pending.retain(|p| p.at.elapsed() <= SUPPRESS_TTL);
@@ -48,8 +49,8 @@ impl WritebackGuard {
         });
     }
 
-    /// 监听回调判断本次变更是否为自身写回所致：命中登记指纹（且未过期）则返回 `true`
-    /// 并消费掉登记；否则返回 `false`。过期的登记顺带清理。
+    /// Whether this clipboard change was our own writeback: on a matching, unexpired fingerprint
+    /// it returns `true` and consumes it; otherwise `false`. Expired entries are dropped.
     pub fn should_skip(&self, content_hash: &str) -> bool {
         let mut pending = self.pending.lock().expect("writeback guard poisoned");
         pending.retain(|p| p.at.elapsed() <= SUPPRESS_TTL);
@@ -62,7 +63,7 @@ impl WritebackGuard {
         true
     }
 
-    /// 单测用：直接塞一条已过期登记。
+    /// Test helper: inserts an already expired entry.
     #[cfg(test)]
     fn suppress_expired_for_test(&self, content_hash: String) {
         let mut pending = self.pending.lock().expect("writeback guard poisoned");
@@ -72,7 +73,7 @@ impl WritebackGuard {
         });
     }
 
-    /// 单测用：返回当前登记数量。
+    /// Test helper: the number of recorded entries.
     #[cfg(test)]
     fn pending_len_for_test(&self) -> usize {
         let pending = self.pending.lock().expect("writeback guard poisoned");
@@ -91,7 +92,7 @@ mod tests {
         guard.suppress("hash-a".to_owned());
 
         assert!(guard.should_skip("hash-a"));
-        // 登记已消费，同内容的下一次（真实复制）不再被吞。
+        // The entry is consumed: the next (real) copy of the same content is not swallowed.
         assert!(!guard.should_skip("hash-a"));
     }
 
@@ -111,7 +112,7 @@ mod tests {
         let guard = WritebackGuard::new();
         guard.suppress("hash-a".to_owned());
 
-        // 写回事件未到，先来了一次别的真实复制 → 不该被吞，登记仍在。
+        // A different real copy arrives before the writeback event → not swallowed, entry stays.
         assert!(!guard.should_skip("hash-b"));
         assert!(guard.should_skip("hash-a"));
     }

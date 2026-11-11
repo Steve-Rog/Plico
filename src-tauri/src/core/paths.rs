@@ -1,16 +1,19 @@
-//! app data 目录解析的单一入口。
+//! The single place that resolves the app data folders.
 //!
-//! 所有持久化位置都从这里取根，集中三件本来散落各模块的事：
-//! - `app_local_data_dir().context(...)` 这段解析样板（原先在 settings/window/db/storage/app_store 各写一份）；
-//! - `db/`、`resources/`、`config/`、`state/` 这些语义目录名；
-//! - 开发 / 生产环境的数据隔离：dev 数据落 `dev/`、release 数据落 `prod/`，互不污染，
-//!   便于后续导入导出 / 备份 / 迁移按环境整目录操作。
-//! - 自定义数据目录：`<app_local_data>/<env>/storage.json` 始终作为启动锚点，
-//!   真实数据根由该 bootstrap manifest 指向。
+//! Every persistent location takes its root from here, which gathers three things once spread
+//! over the modules:
+//! - the `app_local_data_dir().context(...)` boilerplate (once repeated in settings / window /
+//!   db / storage / app_store);
+//! - the folder names `db/`, `resources/`, `config/`, `state/`;
+//! - dev / prod separation: dev data goes to `dev/`, release data to `prod/`, never mixed,
+//!   so export / backup / migration can work on one environment's folder at a time.
+//! - custom data folder: `<app_local_data>/<env>/storage.json` is always the startup anchor,
+//!   and this bootstrap manifest points at the real data root.
 //!
-//! 只解析路径、不建目录：创建行为是各调用方特化的（settings/window/db 建自己的目录、
-//! 图片/图标写时懒建），塞进这里会改掉懒建语义。叶子文件名（`clipboard.db` /
-//! `settings.json` 等）仍由各模块自己拥有——要统一的是「根在哪」。
+//! Only resolves paths, creates no folders: creation is up to each caller (settings / window / db
+//! create their own, images / icons lazily on write), and doing it here would break that. Leaf
+//! file names (`clipboard.db` /
+//! `settings.json`, ...) stay with their modules: what is shared is where the root is.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -22,32 +25,33 @@ use tauri::{AppHandle, Manager};
 
 use crate::core::Result;
 
-/// SQLite 主库与 WAL / SHM sidecar 所在目录名，挂在 [`app_data_dir`] 下。
+/// Folder of the SQLite main database and its WAL / SHM sidecars, under [`app_data_dir`].
 const DB_DIR: &str = "db";
-/// 资源文件（图片、应用图标）的公共父目录名，挂在 [`app_data_dir`] 下。
+/// Parent folder of resource files (images, app icons), under [`app_data_dir`].
 const RESOURCES_DIR: &str = "resources";
-/// 用户配置目录名，挂在 [`app_data_dir`] 下。
+/// User settings folder, under [`app_data_dir`].
 const CONFIG_DIR: &str = "config";
-/// 本机运行状态目录名，挂在 [`app_data_dir`] 下。
+/// Local runtime state folder, under [`app_data_dir`].
 const STATE_DIR: &str = "state";
-/// 固定留在 `<app_local_data>/<env>` 的 bootstrap manifest 文件名。
+/// File name of the bootstrap manifest that always stays in `<app_local_data>/<env>`.
 pub(crate) const STORAGE_MANIFEST_FILENAME: &str = "storage.json";
-/// 写入真实数据根的 identity manifest 文件名，用于识别 EcoPaste 数据目录。
+/// File name of the identity manifest written in the real data root. Inherited from EcoPaste and
+/// kept: existing data folders are recognized by it.
 const STORAGE_IDENTITY_FILENAME: &str = ".ecopaste-storage.json";
-/// 用户选择父目录后创建的数据子目录名。
+/// Data container created inside the parent folder the user picks.
 pub(crate) const CUSTOM_DATA_DIR_NAME: &str = "PlicoData";
 /// Container name custom data dirs got before the rename; such dirs keep working.
 pub(crate) const LEGACY_CUSTOM_DATA_DIR_NAME: &str = "EcoPasteData";
-/// 存储 manifest 格式版本。
+/// Storage manifest format version.
 const STORAGE_MANIFEST_VERSION: u16 = 1;
 
-/// 开发环境数据子目录名（`tauri dev`）。
+/// Data subfolder of the dev environment (`tauri dev`).
 const DEV_ENV_DIR: &str = "dev";
-/// 生产环境数据子目录名（`tauri build`）。
+/// Data subfolder of the prod environment (`tauri build`).
 const PROD_ENV_DIR: &str = "prod";
 
-/// 当前环境的数据子目录名：dev 构建走 `dev/`，release 构建走 `prod/`。
-/// `cfg!(dev)` 是 Tauri 在 `tauri dev` 时注入的 cfg，与各模块原先选文件名后缀用的判定同源。
+/// Data subfolder of the current environment: dev builds use `dev/`, release builds `prod/`.
+/// `cfg!(dev)` is set by Tauri during `tauri dev`.
 pub(crate) const fn env_dir() -> &'static str {
     if cfg!(dev) {
         DEV_ENV_DIR
@@ -81,8 +85,8 @@ struct StorageIdentity {
     created_at: DateTime<Utc>,
 }
 
-/// `<app_local_data>/<env>`：固定启动锚点。自定义数据目录启用后，这里仍保留
-/// `storage.json` 用于解析真实数据根。
+/// `<app_local_data>/<env>`: the fixed startup anchor. With a custom data folder it still holds
+/// `storage.json`, which says where the real data root is.
 pub fn bootstrap_dir(app: &AppHandle) -> Result<PathBuf> {
     let dir = app
         .path()
@@ -91,17 +95,17 @@ pub fn bootstrap_dir(app: &AppHandle) -> Result<PathBuf> {
     Ok(dir.join(env_dir()))
 }
 
-/// 默认数据根。未启用自定义数据目录时，真实数据仍落在 `<app_local_data>/<env>`。
+/// Default data root. Without a custom data folder the data stays in `<app_local_data>/<env>`.
 pub fn default_data_dir(app: &AppHandle) -> Result<PathBuf> {
     bootstrap_dir(app)
 }
 
-/// 用户选择父目录后创建 EcoPaste 自有数据子目录。
+/// Plico's own data folder inside the parent folder the user picked.
 pub fn custom_data_dir(parent: &Path) -> PathBuf {
     parent.join(CUSTOM_DATA_DIR_NAME).join(env_dir())
 }
 
-/// 返回当前真实数据根、默认数据根，以及是否处于自定义目录。
+/// The current data root, the default one, and whether a custom folder is in use.
 pub fn storage_location(app: &AppHandle) -> Result<StorageLocation> {
     let current = app_data_dir(app)?;
     let default = default_data_dir(app)?;
@@ -112,8 +116,9 @@ pub fn storage_location(app: &AppHandle) -> Result<StorageLocation> {
     })
 }
 
-/// `<data_root>`：当前环境所有持久化位置的根；其下按语义拆分为 db、resources、
-/// config 与 state。真实根由 bootstrap manifest 决定。
+/// `<data_root>`: root of every persistent location of the current environment; under it db,
+/// resources,
+/// config and state. The bootstrap manifest decides where it is.
 pub fn app_data_dir(app: &AppHandle) -> Result<PathBuf> {
     let bootstrap = bootstrap_dir(app)?;
     let default = default_data_dir(app)?;
@@ -181,7 +186,7 @@ pub fn app_data_dir(app: &AppHandle) -> Result<PathBuf> {
     Ok(manifest.data_dir)
 }
 
-/// 将当前真实数据根切换到指定目录。调用方负责在写入前完成数据迁移。
+/// Switches the current data root to `data_dir`. The caller moves the data before.
 pub fn set_app_data_dir(app: &AppHandle, data_dir: PathBuf) -> Result<()> {
     let bootstrap = bootstrap_dir(app)?;
     fs::create_dir_all(&bootstrap)
@@ -196,7 +201,7 @@ pub fn set_app_data_dir(app: &AppHandle, data_dir: PathBuf) -> Result<()> {
     allow_asset_scope(app)
 }
 
-/// 写入真实数据根 identity manifest，供迁移目标目录校验。
+/// Writes the identity manifest in the real data root, used to check move targets.
 pub fn write_storage_identity(data_dir: &Path) -> Result<()> {
     fs::create_dir_all(data_dir)
         .with_context(|| format!("failed to create storage dir at {data_dir:?}"))?;
@@ -213,7 +218,8 @@ pub fn write_storage_identity(data_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// 校验目标目录是否可作为 EcoPaste 数据根：空目录允许使用，已有 identity 时必须匹配。
+/// Whether a folder can be a Plico data root: an empty folder is fine; with an identity it must
+/// match.
 pub fn validate_storage_target(data_dir: &Path) -> Result<()> {
     let identity_path = data_dir.join(STORAGE_IDENTITY_FILENAME);
     if identity_path.exists() {
@@ -246,12 +252,12 @@ pub fn validate_storage_target(data_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// `<app_data_dir>/db`：SQLite 主库与 sidecar 的目录。
+/// `<app_data_dir>/db`: folder of the SQLite main database and its sidecars.
 pub fn db_dir(app: &AppHandle) -> Result<PathBuf> {
     Ok(app_data_dir(app)?.join(DB_DIR))
 }
 
-/// `<app_data_dir>/resources`：图片、应用图标等资源文件的公共父目录。
+/// `<app_data_dir>/resources`: parent folder of images, app icons and other resource files.
 pub fn resources_dir(app: &AppHandle) -> Result<PathBuf> {
     Ok(app_data_dir(app)?.join(RESOURCES_DIR))
 }
@@ -268,12 +274,12 @@ pub fn allow_asset_scope(app: &AppHandle) -> Result<()> {
     Ok(())
 }
 
-/// `<app_data_dir>/config`：用户偏好配置目录。
+/// `<app_data_dir>/config`: user settings folder.
 pub fn config_dir(app: &AppHandle) -> Result<PathBuf> {
     Ok(app_data_dir(app)?.join(CONFIG_DIR))
 }
 
-/// `<app_data_dir>/state`：窗口位置等本机运行状态目录。
+/// `<app_data_dir>/state`: local runtime state such as window positions.
 pub fn state_dir(app: &AppHandle) -> Result<PathBuf> {
     Ok(app_data_dir(app)?.join(STATE_DIR))
 }
@@ -369,8 +375,8 @@ mod tests {
 
     impl TempDir {
         fn new() -> Self {
-            let path = std::env::temp_dir()
-                .join(format!("ecopaste-storage-paths-{}", uuid::Uuid::new_v4()));
+            let path =
+                std::env::temp_dir().join(format!("plico-storage-paths-{}", uuid::Uuid::new_v4()));
             fs::create_dir_all(&path).unwrap();
 
             Self(path)
@@ -433,7 +439,7 @@ mod tests {
     #[test]
     fn non_empty_storage_target_without_identity_is_rejected() {
         let temp = TempDir::new();
-        fs::write(temp.path().join("random.txt"), "not EcoPaste").unwrap();
+        fs::write(temp.path().join("random.txt"), "not Plico").unwrap();
 
         assert!(validate_storage_target(temp.path()).is_err());
     }

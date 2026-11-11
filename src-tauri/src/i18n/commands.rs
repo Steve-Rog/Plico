@@ -2,7 +2,7 @@ pub use crate::i18n::keys::CommandKey as Key;
 
 use crate::settings::Language;
 
-/// 返回 Tauri 命令错误中会展示给用户的根因文案。
+/// User-facing causes of Tauri command errors.
 pub fn label(lang: Language, key: Key) -> &'static str {
     match lang {
         Language::ZhCN => crate::i18n::zh_cn::commands::label(key),
