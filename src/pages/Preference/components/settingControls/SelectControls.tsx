@@ -11,7 +11,7 @@ interface SegmentedSelectControlProps extends ControlProps {
 }
 
 /**
- * 即时保存短选项模式设置，视觉统一为 Select。
+ * Saves short choice settings at once, shown as a Select.
  */
 export const SegmentedSelectControl: FC<SegmentedSelectControlProps> = (
   props,
@@ -45,7 +45,7 @@ interface SelectControlProps extends ControlProps {
 }
 
 /**
- * 即时保存长选项或多选设置。
+ * Saves long choice or multi-choice settings at once.
  */
 export const SelectControl: FC<SelectControlProps> = (props) => {
   const { t } = useTranslation("preferences");

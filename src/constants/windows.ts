@@ -1,13 +1,13 @@
 /**
- * Tauri 窗口 label 常量。
+ * Tauri window label constants.
  */
 export const WINDOW_LABEL = {
   /**
-   * 剪贴板窗口（剪贴板历史列表）。
+   * The shelf (clipboard history).
    */
   CLIPBOARD: "clipboard",
   /**
-   * 自定义右键菜单窗口（仅 Windows，绕开 muda `TrackPopupMenu` 抢焦点的问题）。
+   * Custom context-menu window (Windows only, avoiding muda `TrackPopupMenu` stealing focus).
    */
   CONTEXT_MENU: "context-menu",
   /**
@@ -15,19 +15,19 @@ export const WINDOW_LABEL = {
    */
   CONTEXT_SUBMENU: "context-submenu",
   /**
-   * 首次启动引导窗口。
+   * First-launch onboarding window.
    */
   ONBOARDING: "onboarding",
   /**
-   * 偏好设置窗口。
+   * Preferences window.
    */
   PREFERENCE: "preference",
   /**
-   * 剪贴板系统级预览 overlay 窗口。
+   * System-level clipboard preview overlay window.
    */
   PREVIEW: "clipboard-preview",
   /**
-   * 软件更新窗口。
+   * Software update window.
    */
   UPDATE: "update",
 } as const;

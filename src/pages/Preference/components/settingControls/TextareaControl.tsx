@@ -12,7 +12,7 @@ interface TextareaControlProps extends ControlProps {
 }
 
 /**
- * 多行规则输入：一行一个值，失焦后整体替换数组。
+ * Multi-line rule input: one value per line, the whole array replaced on blur.
  */
 const TextareaControl: FC<TextareaControlProps> = (props) => {
   const { t } = useTranslation("preferences");

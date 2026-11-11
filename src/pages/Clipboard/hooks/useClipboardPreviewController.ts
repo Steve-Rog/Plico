@@ -41,7 +41,7 @@ interface KeyboardPreviewTarget {
 }
 
 /**
- * 管理剪贴板预览的 hover / keyboard 生命周期和窗口隐藏兜底。
+ * Manages the clipboard preview's hover / keyboard lifecycle and the window-hide fallback.
  */
 export function useClipboardPreviewController(
   options: UseClipboardPreviewControllerOptions,
@@ -141,7 +141,7 @@ export function useClipboardPreviewController(
   useEventListener("resize", handleWindowResize, { target: window });
 
   /**
-   * 关闭预览窗口并清理本地预览会话。
+   * Closes the preview window and clears the local preview session.
    */
   const closePreview = (reason: string) => {
     previewOpenRequestIdRef.current += 1;
@@ -154,7 +154,8 @@ export function useClipboardPreviewController(
   };
 
   /**
-   * 卡片指针进入：keyboard 预览直接复用键盘重定向；hover 预览按延迟打开或重定向。
+   * Pointer enters a card: a keyboard preview reuses the keyboard retarget; a hover preview opens
+   * after the delay or retargets.
    */
   const handleItemPointerEnter = (
     item: ClipboardItem,
@@ -205,7 +206,8 @@ export function useClipboardPreviewController(
   };
 
   /**
-   * Hover 预览打开后，同一卡片内移动鼠标会持续重定向锚点和预览卡片。
+   * Once a hover preview is open, moving the mouse inside the same card keeps retargeting the
+   * anchor and the preview card.
    */
   const handleItemPointerMove = (
     item: ClipboardItem,
@@ -242,21 +244,22 @@ export function useClipboardPreviewController(
   };
 
   /**
-   * Hover 离开单个卡片时进入准备隐藏状态；进入新卡片会取消隐藏。
+   * Leaving one card during hover starts the hide countdown; entering a new card cancels it.
    */
   const handleItemPointerLeave = () => {
     scheduleHoverHide("itemPointerLeave");
   };
 
   /**
-   * 指针离开列表区域时结束 hover preview，卡片间移动只做 retarget。
+   * Leaving the list area ends the hover preview; moving between cards only retargets.
    */
   const handlePreviewAreaPointerLeave = () => {
     scheduleHoverHide("hoverAreaLeave");
   };
 
   /**
-   * 指针离开当前 document/window 时兜底关闭，避免 webview 边界漏掉元素级 leave。
+   * Leaving the document/window closes it as a fallback, in case the webview edge swallows an
+   * element-level leave.
    */
   const handleDocumentPointerOut = (event: PointerEvent) => {
     if (event.relatedTarget !== null) return;
@@ -269,7 +272,8 @@ export function useClipboardPreviewController(
   });
 
   /**
-   * 浏览器取消后续指针事件时关闭 hover preview，避免预览残留。
+   * When the browser cancels the following pointer events, close the hover preview so it does
+   * not linger.
    */
   const handleDocumentPointerCancel = () => {
     scheduleHoverHide("documentPointerCancel");
@@ -280,7 +284,7 @@ export function useClipboardPreviewController(
   });
 
   /**
-   * Space 按下打开当前 active item；忽略重复 keydown，避免重复 IPC。
+   * Space down opens the active item; repeated keydowns are ignored, no repeated IPC.
    */
   const handlePreviewSpaceDown = (event: KeyboardEvent) => {
     event.preventDefault();
@@ -299,7 +303,7 @@ export function useClipboardPreviewController(
   };
 
   /**
-   * Space 松开关闭 keyboard preview。
+   * Space up closes the keyboard preview.
    */
   const handlePreviewSpaceUp = (event: KeyboardEvent) => {
     if (!isSpaceKey(event)) return;
@@ -314,7 +318,7 @@ export function useClipboardPreviewController(
   useKeyboardEvent("keyup", handlePreviewSpaceUp);
 
   /**
-   * 方向键移动到新 active item 时同步 keyboard preview。
+   * When an arrow key moves to a new active item, the keyboard preview follows.
    */
   const handleKeyboardPreviewMove = (item: ClipboardItem) => {
     if (previewSessionRef.current?.trigger !== "keyboard") return;
@@ -323,7 +327,7 @@ export function useClipboardPreviewController(
   };
 
   /**
-   * 取消等待中的 hover preview。
+   * Cancels a pending hover preview.
    */
   const cancelHoverPreview = () => {
     clearHoverTimer(hoverTimerRef);
@@ -331,7 +335,7 @@ export function useClipboardPreviewController(
   };
 
   /**
-   * 滚动列表时关闭 hover preview，保留 keyboard preview。
+   * Scrolling closes the hover preview and keeps the keyboard preview.
    */
   const closeHoverPreviewForScroll = () => {
     if (previewSession?.trigger === "hover") {
@@ -343,7 +347,7 @@ export function useClipboardPreviewController(
   };
 
   /**
-   * 打开或重定向指定条目的预览 overlay。
+   * Opens or retargets the preview overlay of an item.
    */
   const openPreviewForItem = async (
     item: ClipboardItem,
@@ -386,14 +390,14 @@ export function useClipboardPreviewController(
   };
 
   /**
-   * 取消等待中的 hover 隐藏缓冲。
+   * Cancels the pending hover hide buffer.
    */
   const cancelHoverHide = () => {
     clearHoverTimer(hoverHideTimerRef);
   };
 
   /**
-   * 结束 hover preview；keyboard preview 不受指针离开影响。
+   * Ends the hover preview; the keyboard preview is not affected by the pointer leaving.
    */
   const closeHoverPreview = (reason: string) => {
     cancelHoverPreview();
@@ -405,7 +409,7 @@ export function useClipboardPreviewController(
   };
 
   /**
-   * 鼠标离开剪贴板项后进入准备隐藏状态，短时间内进入新项会取消隐藏。
+   * Leaving an item starts the hide countdown; entering a new item soon after cancels it.
    */
   const scheduleHoverHide = (reason: string) => {
     cancelHoverPreview();
@@ -420,7 +424,7 @@ export function useClipboardPreviewController(
   };
 
   /**
-   * 取消等待中的 mousemove retarget 帧。
+   * Cancels the pending mousemove retarget frame.
    */
   function cancelPreviewMoveFrame() {
     if (previewMoveFrameRef.current === null) return;
@@ -432,7 +436,8 @@ export function useClipboardPreviewController(
   }
 
   /**
-   * 方向键会先触发虚拟列表滚动，等待目标卡片位置稳定后再重定向预览。
+   * An arrow key first scrolls the virtual list; wait for the target card's position to settle,
+   * then retarget the preview.
    */
   function scheduleKeyboardPreviewMove(item: ClipboardItem) {
     cancelKeyboardPreviewFrame();
@@ -446,7 +451,7 @@ export function useClipboardPreviewController(
   }
 
   /**
-   * 请求下一帧键盘预览位置采样。
+   * Asks for a keyboard preview position sample on the next frame.
    */
   function requestKeyboardPreviewFrame() {
     keyboardPreviewFrameRef.current = window.requestAnimationFrame(
@@ -455,7 +460,8 @@ export function useClipboardPreviewController(
   }
 
   /**
-   * 等待目标卡片 DOMRect 在滚动后稳定，再用最新位置打开预览。
+   * Waits until the target card's DOMRect is stable after the scroll, then opens the preview at
+   * the latest position.
    */
   function handleKeyboardPreviewFrame() {
     keyboardPreviewFrameRef.current = null;
@@ -502,7 +508,8 @@ export function useClipboardPreviewController(
   }
 
   /**
-   * 目标卡片尚未挂载或滚动仍在进行时继续等待，超过上限后放弃旧目标。
+   * Keeps waiting while the target card is not mounted or the scroll is running; gives up on the
+   * old target past the limit.
    */
   function retryKeyboardPreviewFrame(target: KeyboardPreviewTarget) {
     if (target.frames >= KEYBOARD_PREVIEW_MAX_FRAMES) {
@@ -514,7 +521,7 @@ export function useClipboardPreviewController(
   }
 
   /**
-   * 取消等待中的键盘预览位置采样。
+   * Cancels the pending keyboard preview position sample.
    */
   function cancelKeyboardPreviewFrame() {
     if (keyboardPreviewFrameRef.current !== null) {
@@ -526,7 +533,7 @@ export function useClipboardPreviewController(
   }
 
   /**
-   * 读取列表项当前 DOMRect，并转成可比较的普通对象。
+   * Reads the item's current DOMRect as a plain, comparable object.
    */
   function resolveItemRect(id: string): PreviewRectSnapshot | null {
     const element = itemElementMapRef.current.get(id);
@@ -543,7 +550,8 @@ export function useClipboardPreviewController(
   }
 
   /**
-   * 同步预览会话 state 与 ref，供 hover 定时器和快速切换时读取最新会话。
+   * Updates the preview session state and ref together, so hover timers and quick switches read
+   * the latest session.
    */
   function commitPreviewSession(session: PreviewSession | null) {
     previewSessionRef.current = session;
@@ -564,7 +572,7 @@ export function useClipboardPreviewController(
 }
 
 /**
- * 判断两帧 DOMRect 是否已经稳定，避免 smooth scroll 中途采样旧坐标。
+ * Whether two frames' DOMRects are the same, so a smooth scroll is not sampled midway.
  */
 function isPreviewRectStable(
   prev: PreviewRectSnapshot,
@@ -580,6 +588,6 @@ function isPreviewRectStable(
 }
 
 /**
- * 判断 Space 键。
+ * Whether this is the Space key.
  */
 export { isSpaceKey } from "./previewController";

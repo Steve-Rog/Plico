@@ -32,7 +32,8 @@ interface QuickActionButtonProps {
 }
 
 /**
- * 在卡片 meta 右侧展示时间，并在 hover 时替换为当前条目可执行的快捷动作。
+ * Shows the time on the right of the card meta, replaced on hover by the item's available quick
+ * actions.
  */
 const ClipboardQuickActions: FC<ClipboardQuickActionsProps> = (props) => {
   const { item, labels, onQuickAction, quickActions, visible } = props;
@@ -109,7 +110,8 @@ const ClipboardQuickActions: FC<ClipboardQuickActionsProps> = (props) => {
 export default ClipboardQuickActions;
 
 /**
- * 单个 hover 快捷动作按钮；按下时阻止事件冒泡，避免触发卡片点击或自动粘贴。
+ * One hover quick action button; a press stops propagation, so the card click / auto-paste does
+ * not fire.
  */
 const QuickActionButton: FC<QuickActionButtonProps> = (props) => {
   const {

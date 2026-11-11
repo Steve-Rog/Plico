@@ -87,7 +87,7 @@ const KEY_DISPLAY: Record<string, string> = {
 };
 
 /**
- * 把单个快捷键标识转成当前平台适合展示的文案或符号。
+ * Turns one shortcut key into the label or symbol the current platform shows.
  */
 export const getShortcutKeyDisplay = (key: string) => {
   const normalizedKey = key.trim();
@@ -111,7 +111,7 @@ export const getShortcutKeyDisplay = (key: string) => {
 };
 
 /**
- * 把快捷键组合拆成当前平台的按键展示数组，供 kbd 徽标逐个渲染。
+ * Splits a shortcut combo into the current platform's key labels, one kbd badge each.
  */
 export const getShortcutKeyDisplays = (shortcut: ShortcutPattern) => {
   const keys: readonly string[] =
@@ -123,7 +123,7 @@ export const getShortcutKeyDisplays = (shortcut: ShortcutPattern) => {
 };
 
 /**
- * 把快捷键组合格式化成当前平台的一行展示文案。
+ * Formats a shortcut combo as one line for the current platform.
  */
 export const formatShortcutDisplay = (
   shortcut: ShortcutPattern,
@@ -133,7 +133,7 @@ export const formatShortcutDisplay = (
 };
 
 /**
- * 归一化快捷键字面量，供冲突检测忽略大小写和多余空白。
+ * Normalizes a shortcut literal so conflict checks ignore case and extra spaces.
  */
 export const normalizeShortcutValue = (value: string) => {
   return value
@@ -148,7 +148,7 @@ export const normalizeShortcutValue = (value: string) => {
 };
 
 /**
- * 判断键盘事件是否来自单独按下的修饰键。
+ * Whether a keyboard event comes from a modifier pressed alone.
  */
 export const isShortcutModifierEventKey = (eventKey: string) => {
   return MODIFIER_EVENT_KEYS.some((modifierKey) => {
@@ -157,7 +157,7 @@ export const isShortcutModifierEventKey = (eventKey: string) => {
 };
 
 /**
- * 把 KeyboardEvent 映射为 Tauri global shortcut 能解析的按键片段。
+ * Maps a KeyboardEvent to a key part Tauri global shortcut can parse.
  */
 export const resolveShortcutEventKey = (
   event: KeyboardEvent | ReactKeyboardEvent,
@@ -202,7 +202,7 @@ export const resolveShortcutEventKey = (
 };
 
 /**
- * 生成当前键盘事件对应的完整快捷键组合，按平台习惯稳定修饰键顺序。
+ * The full shortcut combo of the current keyboard event, modifiers in the platform's usual order.
  */
 export const buildShortcutFromEvent = (
   event: KeyboardEvent | ReactKeyboardEvent,
@@ -228,7 +228,8 @@ export const buildShortcutFromEvent = (
 };
 
 /**
- * 生成录入态预览用的快捷键组合；允许仅包含修饰键，便于按下即显示。
+ * The shortcut combo for the recording preview; modifiers alone are allowed, so it shows as soon
+ * as they are pressed.
  */
 export const buildShortcutPreviewFromEvent = (
   event: KeyboardEvent | ReactKeyboardEvent,
@@ -247,7 +248,7 @@ export const buildShortcutPreviewFromEvent = (
 };
 
 /**
- * 按当前平台习惯格式化录入中的快捷键文案。
+ * Formats the shortcut being recorded as the current platform shows it.
  */
 export const formatRecordedShortcut = (value: string) => {
   if (!value) return "";
@@ -256,7 +257,7 @@ export const formatRecordedShortcut = (value: string) => {
 };
 
 /**
- * 判断录入结果是否满足全局快捷键的最低可用组合要求。
+ * Whether the recorded combo meets the minimum for a usable global shortcut.
  */
 export const isRecordableShortcut = (value: string) => {
   if (!value) return false;
@@ -274,7 +275,7 @@ export const isRecordableShortcut = (value: string) => {
 };
 
 /**
- * 根据按键状态生成修饰键数组，避免把主键重复当作修饰键写入。
+ * The modifier list from the key state, never repeating the main key as a modifier.
  */
 const resolvePressedShortcutModifiers = (
   event: KeyboardEvent | ReactKeyboardEvent,
@@ -291,7 +292,7 @@ const resolvePressedShortcutModifiers = (
 };
 
 /**
- * 在修饰键确实参与组合时写入，单独按修饰键不会形成快捷键。
+ * Adds a modifier only when it really is part of the combo; a modifier alone is no shortcut.
  */
 const pushShortcutModifier = (
   modifiers: string[],
@@ -306,7 +307,7 @@ const pushShortcutModifier = (
 };
 
 /**
- * 判断快捷键主键是否为可独立录入的功能键。
+ * Whether the main key is a function key that can be recorded on its own.
  */
 const isShortcutFunctionKey = (key: string) => {
   return /^F([1-9]|1[0-2])$/.test(key);

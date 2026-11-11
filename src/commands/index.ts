@@ -1,11 +1,15 @@
 /**
- * 前端唯一的 Tauri 命令调用入口（对应 Rust `src-tauri/src/commands/` 各模块）。
+ * The frontend's only entry point for Tauri commands (one per module in Rust
+ * `src-tauri/src/commands/`).
  *
- * 约定：
- * - 每个 `#[tauri::command]` 在此文件**只**有一个对应的 TS 包装函数，命名与 Rust 函数同名转 camelCase。
- * - 调用方一律 `import { foo } from "@/commands"`，**禁止**裸调 `invoke` 或引用 `TAURI_COMMAND` 常量。
- * - 错误处理在本文件统一收口：失败时 log + antd message error toast，
- *   然后再 rethrow。调用方按需用 `try/catch` 决定成功后做什么，**不要再写错误 toast**。
+ * Rules:
+ * - each `#[tauri::command]` has **exactly one** TS wrapper here, named like the Rust function in
+ *   camelCase.
+ * - callers always `import { foo } from "@/commands"`; **never** a bare `invoke` or the
+ *   `TAURI_COMMAND` constants.
+ * - errors are handled here in one place: on failure log + antd message error toast,
+ *   then rethrow. Callers use `try/catch` only to decide what to do on success; **no second
+ *   error toast**.
  */
 
 import { invoke } from "@tauri-apps/api/core";
@@ -30,7 +34,8 @@ import { log } from "@/utils/log";
 import { confirmClearClipboardItems } from "./confirmClearClipboardItems";
 
 /**
- * Rust 端 `AppError` 序列化后的形状：`kind` 用于按变体分流，`message` 给用户看。
+ * Shape of the serialized Rust `AppError`: `kind` to branch on the variant, `message` for the
+ * user.
  */
 interface AppError {
   kind: string;
@@ -291,7 +296,7 @@ export interface OnboardingLegacyImportResult {
 }
 
 /**
- * 把任意 invoke reject 的值归一化成前端可展示的 `AppError`。
+ * Normalizes whatever an invoke rejects with into an `AppError` the frontend can show.
  */
 const toAppError = (error: unknown): AppError => {
   if (
@@ -307,8 +312,8 @@ const toAppError = (error: unknown): AppError => {
 };
 
 /**
- * invoke 的通用包装：失败 → log + toast + rethrow。
- * `label` 用于 toast 文案（"xxx 失败：message"）。
+ * Common invoke wrapper: on failure → log + toast + rethrow.
+ * `label` is used in the toast ("xxx failed: message").
  */
 const call = async <T>(
   command: string,
@@ -333,7 +338,7 @@ const call = async <T>(
 };
 
 /**
- * 拉取设置首屏快照；后续刷新走 `settings://updated` 事件。
+ * Fetches the first settings snapshot; later updates come with the `settings://updated` event.
  */
 export const getSettings = () => {
   return call<Settings>(
@@ -343,7 +348,8 @@ export const getSettings = () => {
 };
 
 /**
- * 读取 Windows 管理员启动状态：配置、当前进程权限和计划任务准备状态。
+ * Windows "run as administrator" state: the setting, the current process rights and the
+ * scheduled task.
  */
 export const getRunAsAdminStatus = () => {
   return call<AdminLaunchStatus>(
@@ -353,7 +359,7 @@ export const getRunAsAdminStatus = () => {
 };
 
 /**
- * 保存是否以管理员权限启动的持久意图。
+ * Saves whether the app should start with administrator rights.
  */
 export const setRunAsAdmin = (enabled: boolean) => {
   return call<Settings>(
@@ -364,7 +370,7 @@ export const setRunAsAdmin = (enabled: boolean) => {
 };
 
 /**
- * 拉起一个已提权的新进程；成功后 Rust 会退出当前进程。
+ * Starts a new elevated process; on success Rust exits the current one.
  */
 export const restartAsAdmin = () => {
   return call<void>(
@@ -374,7 +380,7 @@ export const restartAsAdmin = () => {
 };
 
 /**
- * 创建并显示首次启动引导窗口。
+ * Creates and shows the first-launch onboarding window.
  */
 export const openOnboarding = () => {
   return call<void>(
@@ -384,7 +390,7 @@ export const openOnboarding = () => {
 };
 
 /**
- * 保存引导当前步骤，供中途关闭后恢复。
+ * Saves the current onboarding step, to resume after closing midway.
  */
 export const setOnboardingStep = (step: number) => {
   return call<Settings>(
@@ -395,7 +401,7 @@ export const setOnboardingStep = (step: number) => {
 };
 
 /**
- * 标记引导完成并打开剪贴板窗口。
+ * Marks onboarding done and opens the shelf.
  */
 export const finishOnboarding = () => {
   return call<Settings>(
@@ -405,7 +411,7 @@ export const finishOnboarding = () => {
 };
 
 /**
- * 只读检测旧版 EcoPaste 数据目录，不执行导入。
+ * Looks for old EcoPaste data folders, read-only, without importing.
  */
 export const detectLegacyData = () => {
   return call<OnboardingLegacyDataDetection>(
@@ -415,7 +421,7 @@ export const detectLegacyData = () => {
 };
 
 /**
- * 按用户选择导入旧版普通条目和/或收藏条目。
+ * Imports old ordinary and/or favorite items as the user chose.
  */
 export const importLegacyData = async (types: LegacyImportSelection[]) => {
   const result = await call<OnboardingLegacyImportResult>(
@@ -435,7 +441,7 @@ export const importLegacyData = async (types: LegacyImportSelection[]) => {
 };
 
 /**
- * 暂停全局快捷键注册；录入快捷键期间避免旧绑定被直接触发。
+ * Pauses the global shortcuts while a shortcut is recorded, so old bindings do not fire.
  */
 export const suspendGlobalShortcuts = () => {
   return call<void>(
@@ -445,7 +451,8 @@ export const suspendGlobalShortcuts = () => {
 };
 
 /**
- * 按 Rust 当前设置恢复全局快捷键注册；录入完成、取消或失焦后调用。
+ * Registers the global shortcuts again from Rust's current settings; after recording ends, is
+ * cancelled or loses focus.
  */
 export const resumeGlobalShortcuts = () => {
   return call<void>(
@@ -455,7 +462,8 @@ export const resumeGlobalShortcuts = () => {
 };
 
 /**
- * 提交设置补丁；Rust 落盘后广播 `settings://updated` 由各窗口回灌镜像。
+ * Sends a settings patch; after saving, Rust broadcasts `settings://updated` and every window
+ * refreshes its mirror.
  */
 export const updateSettings = (patch: SettingsPatch) => {
   return call<Settings>(
@@ -466,7 +474,7 @@ export const updateSettings = (patch: SettingsPatch) => {
 };
 
 /**
- * 恢复所有偏好默认值；历史记录和资源文件不受影响。
+ * Resets every preference to its default; history and resource files are untouched.
  */
 export const resetSettings = async () => {
   const settings = await call<Settings>(
@@ -480,7 +488,7 @@ export const resetSettings = async () => {
 };
 
 /**
- * 打开独立软件更新窗口。
+ * Opens the software update window.
  */
 export const openUpdateWindow = () => {
   return call<void>(
@@ -490,7 +498,7 @@ export const openUpdateWindow = () => {
 };
 
 /**
- * 读取当前更新状态；不触发网络请求。
+ * Reads the current update state; no network request.
  */
 export const getUpdateStatus = () => {
   return call<AppUpdateStatus>(
@@ -500,7 +508,7 @@ export const getUpdateStatus = () => {
 };
 
 /**
- * 手动检查更新。
+ * Checks for updates by hand.
  */
 export const checkForUpdates = () => {
   return call<AppUpdateStatus>(
@@ -510,7 +518,7 @@ export const checkForUpdates = () => {
 };
 
 /**
- * 下载并校验当前更新包，进度通过 `update://progress` 推送。
+ * Downloads and verifies the update package; progress comes through `update://progress`.
  */
 export const downloadUpdate = (version: string) => {
   return call<UpdateMetadata>(
@@ -521,7 +529,8 @@ export const downloadUpdate = (version: string) => {
 };
 
 /**
- * 安装已下载更新。Tauri updater 会按平台重启/退出当前应用。
+ * Installs the downloaded update. The Tauri updater restarts / quits the app as the platform
+ * needs.
  */
 export const installUpdate = (version: string) => {
   return call<void>(
@@ -532,7 +541,7 @@ export const installUpdate = (version: string) => {
 };
 
 /**
- * 跳过当前发现的版本。
+ * Skips the version found.
  */
 export const skipUpdateVersion = (version: string) => {
   return call<AppUpdateStatus>(
@@ -543,7 +552,7 @@ export const skipUpdateVersion = (version: string) => {
 };
 
 /**
- * 统计本地数据库、资源缓存与设置文件的占用。
+ * Sizes of the local database, resource cache and settings file.
  */
 export const getStorageUsage = () => {
   return call<StorageUsage>(
@@ -553,7 +562,7 @@ export const getStorageUsage = () => {
 };
 
 /**
- * 读取当前真实数据目录位置。
+ * The current data folder.
  */
 export const getStorageLocation = () => {
   return call<StorageLocation>(
@@ -563,7 +572,7 @@ export const getStorageLocation = () => {
 };
 
 /**
- * 将数据迁移到用户选择的父目录下，并热切换运行时数据根。
+ * Moves the data under the parent folder the user picked and switches the running app to it.
  */
 export const changeStorageLocation = async (targetParentDir: string) => {
   const result = await call<ChangeStorageLocationResult>(
@@ -578,7 +587,7 @@ export const changeStorageLocation = async (targetParentDir: string) => {
 };
 
 /**
- * 将数据迁回默认目录，并热切换运行时数据根。
+ * Moves the data back to the default folder and switches the running app to it.
  */
 export const resetStorageLocation = async () => {
   const result = await call<ChangeStorageLocationResult>(
@@ -592,7 +601,7 @@ export const resetStorageLocation = async () => {
 };
 
 /**
- * 清理不再被历史记录或资源索引引用的本地资源缓存。
+ * Cleans resource cache files no history item or resource index refers to.
  */
 export const cleanResourceCache = async () => {
   const result = await call<CleanCacheResult>(
@@ -616,7 +625,7 @@ export const cleanResourceCache = async () => {
 };
 
 /**
- * 打开偏好页固定本地目录：数据目录或日志目录。
+ * Opens a fixed local folder from Preferences: the data folder or the log folder.
  */
 export const openPreferenceDirectory = (target: PreferenceDirectoryTarget) => {
   return call<void>(
@@ -629,7 +638,7 @@ export const openPreferenceDirectory = (target: PreferenceDirectoryTarget) => {
 };
 
 /**
- * 导出历史数据库、资源和设置为 `.plicobak` 备份包。
+ * Exports the history database, resources and settings as a `.plicobak` backup.
  */
 export const exportHistoryBackup = async (
   targetPath: string,
@@ -655,7 +664,7 @@ export const exportHistoryBackup = async (
 };
 
 /**
- * 识别 `.plicobak` 文件并广播给偏好页导入接收壳。
+ * Recognizes a `.plicobak` file and hands it to the Preferences import dialog.
  */
 export const inspectHistoryBackup = (input: InspectHistoryBackupInput) => {
   return call<BackupContainerMode>(
@@ -666,9 +675,11 @@ export const inspectHistoryBackup = (input: InspectHistoryBackupInput) => {
 };
 
 /**
- * 取走偏好窗口重建前 Rust 暂存的备份接收事件，供重建后首屏补发。
- * 偏好窗口空闲销毁后再触发备份打开时，事件无法 push 给尚未挂载的前端，改由此主动拉取。
- * 失败不弹 toast：属内部补发信号，失败只记日志。
+ * Takes the backup-received event Rust kept while Preferences was being rebuilt, for the first
+ * render after the rebuild.
+ * When a backup is opened after Preferences was released for being idle, the event cannot reach
+ * a frontend not mounted yet, so it is pulled here.
+ * No toast on failure: an internal catch-up signal, only logged.
  */
 export const takePendingBackup = async () => {
   try {
@@ -683,8 +694,9 @@ export const takePendingBackup = async () => {
 };
 
 /**
- * 打开偏好窗口并定位到指定设置项。偏好窗口空闲销毁后也能在重建后正确跳转，
- * 替代前端 `showWindow` 后直接 `emitTo`（重建异步会丢事件）。
+ * Opens Preferences on a given setting. Works also after Preferences was released for being idle
+ * (it is rebuilt, then scrolls),
+ * instead of the frontend's `showWindow` + `emitTo` (the rebuild is async and loses the event).
  */
 export const openPreferenceWithHighlight = (settingId: string) => {
   return call<void>(
@@ -695,8 +707,9 @@ export const openPreferenceWithHighlight = (settingId: string) => {
 };
 
 /**
- * 取走偏好窗口重建前 Rust 暂存的高亮目标设置项，供重建后首屏补发跳转。
- * 失败不弹 toast：属内部补发信号，失败只记日志。
+ * Takes the highlight target Rust kept while Preferences was being rebuilt, to scroll after the
+ * rebuild.
+ * No toast on failure: an internal catch-up signal, only logged.
  */
 export const takePendingPreferenceHighlight = async () => {
   try {
@@ -711,7 +724,7 @@ export const takePendingPreferenceHighlight = async () => {
 };
 
 /**
- * 从 `.plicobak` 备份包导入历史和/或设置。
+ * Imports history and/or settings from a `.plicobak` backup.
  */
 export const importHistoryBackup = async (
   input: ImportHistoryBackupInput,
@@ -742,7 +755,8 @@ export const importHistoryBackup = async (
 };
 
 /**
- * 命令层 toast 使用的轻量字节格式化，避免偏好页工具反向依赖命令入口。
+ * Light byte formatting for command toasts, so the Preferences utilities do not depend on this
+ * module.
  */
 const formatCommandBytes = (bytes: number) => {
   if (bytes < 1024) return `${bytes} B`;
@@ -760,7 +774,7 @@ const formatCommandBytes = (bytes: number) => {
 };
 
 /**
- * 使用系统默认浏览器打开经过 Rust 侧校验的外部网页。
+ * Opens an external web page, checked by Rust, in the default browser.
  */
 export const openExternalUrl = (url: string) => {
   return call<void>(
@@ -771,7 +785,7 @@ export const openExternalUrl = (url: string) => {
 };
 
 /**
- * 查询系统自启动真实状态（auto-launch 后端）。
+ * Reads the real launch-at-login state (auto-launch backend).
  */
 export const getAutostart = () => {
   return call<boolean>(
@@ -781,7 +795,7 @@ export const getAutostart = () => {
 };
 
 /**
- * 设置系统自启动真实状态；偏好页需与 `general.autoStart` 一起更新。
+ * Sets the real launch-at-login state; Preferences updates it together with `general.autoStart`.
  */
 export const setAutostart = (enabled: boolean) => {
   return call<void>(
@@ -804,7 +818,7 @@ export const listHistoryApps = () => {
 };
 
 /**
- * 列出可过滤应用：DB 已知应用加上当前运行中应用。
+ * Apps that can be filtered: the ones known to the DB plus the running apps.
  */
 export const listAllApps = () => {
   return call<ClipboardApp[]>(
@@ -814,7 +828,7 @@ export const listAllApps = () => {
 };
 
 /**
- * 手动添加一个来源应用，并返回写入后的应用信息。
+ * Adds a source app by hand and returns the stored app.
  */
 export const addClipboardAppFromPath = (path: string) => {
   return call<ClipboardApp>(
@@ -825,7 +839,7 @@ export const addClipboardAppFromPath = (path: string) => {
 };
 
 /**
- * 删除没有被历史记录引用的来源应用，并返回实际删除的应用 id。
+ * Deletes source apps no history item refers to and returns the deleted ids.
  */
 export const deleteUnreferencedClipboardApps = (ids: string[]) => {
   return call<string[]>(
@@ -836,7 +850,7 @@ export const deleteUnreferencedClipboardApps = (ids: string[]) => {
 };
 
 /**
- * 列表查询；返回顶页项 + 总数 + `hasMore`，供列表分页与 Footer 共用。
+ * List query; returns the page + total + `hasMore`, shared by list paging and the footer.
  */
 export const listClipboardItems = (query: ClipboardItemQuery) => {
   return call<ClipboardItemPage>(
@@ -847,7 +861,7 @@ export const listClipboardItems = (query: ClipboardItemQuery) => {
 };
 
 /**
- * 列出自定义剪贴板分组；隐藏态由调用方按场景决定是否过滤。
+ * Lists the custom pinboards; callers decide whether to filter hidden ones.
  */
 export const listClipboardGroups = () => {
   return call<ClipboardGroupRecord[]>(
@@ -857,7 +871,7 @@ export const listClipboardGroups = () => {
 };
 
 /**
- * 新建自定义剪贴板分组。
+ * Creates a custom pinboard.
  */
 export const createClipboardGroup = async (input: ClipboardGroupInput) => {
   const group = await call<ClipboardGroupRecord>(
@@ -872,7 +886,7 @@ export const createClipboardGroup = async (input: ClipboardGroupInput) => {
 };
 
 /**
- * 更新自定义剪贴板分组。
+ * Updates a custom pinboard.
  */
 export const updateClipboardGroup = async (
   id: string,
@@ -888,7 +902,7 @@ export const updateClipboardGroup = async (
 };
 
 /**
- * 保存自定义剪贴板分组的排序和主界面显隐状态。
+ * Saves the order of the custom pinboards and which ones the shelf shows.
  */
 export const updateClipboardGroupsLayout = async (
   order: string[],
@@ -906,7 +920,7 @@ export const updateClipboardGroupsLayout = async (
 };
 
 /**
- * 删除自定义剪贴板分组。
+ * Deletes a custom pinboard.
  */
 export const deleteClipboardGroup = async (id: string) => {
   await call<void>(
@@ -952,7 +966,7 @@ export const toggleClipboardItemGroup = async (
 };
 
 /**
- * 读取 Tauri dialog 选中的 SVG 文件内容。
+ * Reads the SVG file picked in the Tauri dialog.
  */
 export const importClipboardGroupSvg = (path: string) => {
   return call<string>(
@@ -963,8 +977,8 @@ export const importClipboardGroupSvg = (path: string) => {
 };
 
 /**
- * 打开条目 URL：`mailto = true` 时 Rust 侧自动裹 `mailto:`。
- * 用于右键菜单「打开链接 / 发送邮件」。
+ * Opens an item's URL: with `mailto = true` Rust adds `mailto:`.
+ * For the context menu's "open link / send email".
  */
 export const openClipboardItemLink = (id: string, mailto: boolean) => {
   return call<void>(
@@ -978,7 +992,8 @@ export const openClipboardItemLink = (id: string, mailto: boolean) => {
 };
 
 /**
- * 在系统文件管理器中定位条目对应文件；Rust 侧自动按 kind 提路径（files 取首个，text 取 content）。
+ * Shows the item's file in the system file manager; Rust picks the path by kind (files: the
+ * first, text: the content).
  */
 export const revealClipboardItem = (id: string) => {
   return call<void>(
@@ -989,7 +1004,8 @@ export const revealClipboardItem = (id: string) => {
 };
 
 /**
- * 将图片历史记录另存为本地 PNG 文件；用户取消保存时返回 `null` 且不提示成功。
+ * Saves an image history item as a PNG file; returns `null` without a success toast when the
+ * user cancels.
  */
 export const saveClipboardImageToFile = async (id: string) => {
   const path = await call<string | null>(
@@ -1006,9 +1022,10 @@ export const saveClipboardImageToFile = async (id: string) => {
 };
 
 /**
- * 写回剪贴板（不模拟粘贴）：右键菜单「复制」走此命令。
- * `plain` 为显式纯文本动作；默认复制格式由 Rust 按设置与记录类型决定。
- * 成功后统一 toast「已复制」，调用方无需再处理。
+ * Writes back to the clipboard (no simulated paste): the context menu's "copy".
+ * `plain` is an explicit plain-text action; the default copy format is decided by Rust from the
+ * settings and item kind.
+ * On success it shows the "copied" toast; callers need nothing else.
  */
 export const writeToClipboard = async (id: string, plain: boolean) => {
   await call<void>(TAURI_COMMAND.WRITE_TO_CLIPBOARD, "commands:labels.copy", {
@@ -1020,9 +1037,10 @@ export const writeToClipboard = async (id: string, plain: boolean) => {
 };
 
 /**
- * 「写回剪贴板 + 隐藏剪贴板窗口 + 模拟系统粘贴」的组合命令。
- * `plain` 为显式纯文本 / 路径粘贴动作；默认粘贴格式由 Rust 按设置与记录类型决定。
- * 回车 / 数字快捷键 / 右键菜单全部走这里。
+ * "Write back + hide the shelf + simulate the system paste" in one command.
+ * `plain` is an explicit plain-text / path paste; the default paste format is decided by Rust
+ * from the settings and item kind.
+ * Enter, number shortcuts and the context menu all use it.
  */
 export const pasteClipboardItem = (id: string, plain: boolean) => {
   return call<void>(
@@ -1045,14 +1063,14 @@ export const pasteClipboardItems = (ids: string[], plain: boolean) => {
 };
 
 /**
- * 启动一次 OS 级 drag-out：把条目拖出剪贴板窗口到外部应用。
+ * Starts an OS-level drag-out: drags an item out of the shelf into other apps.
  *
- * - Files / Image：拖出为文件，预览用 OS 原生图标。
- * - Text（含 HTML / RTF 富格式）：接收方按偏好选格式；Rust 端用文本首几行
- *   现场渲染的 PNG 作预览，缺失则退回来源 app 图标。
+ * - Files / Image: dragged as files, with the native OS icon as preview.
+ * - Text (HTML / RTF too): the receiver picks its format; Rust draws a card from the first lines
+ *   of text as preview (Windows; on macOS a PNG of the text, or the source app icon).
  *
- * macOS 立即返回（drop 由 OS 异步处理）；Windows 会 await 至 drop 完成。
- * 失败已在 `call` 内统一 toast，调用方一般不需要再处理。
+ * macOS returns at once (the OS handles the drop async); Windows awaits until the drop.
+ * Failures already got a toast in `call`; callers usually need nothing else.
  */
 export const startDragClipboardItem = (id: string) => {
   return call<void>(
@@ -1063,9 +1081,10 @@ export const startDragClipboardItem = (id: string) => {
 };
 
 /**
- * 翻转收藏态；`favorite` 表示本次期望的新状态（用于 toast 文案）。
- * Rust 返回翻转后的真实状态，调用方据此同步 UI。
- * 成功后统一 toast「已收藏 / 已取消收藏」，失败也按意图分开「收藏失败 / 取消收藏失败」。
+ * Toggles favorite; `favorite` is the intended new state (for the toast text).
+ * Rust returns the real state after the toggle, which callers use to update the UI.
+ * On success a "favorited / unfavorited" toast; failures also say which ("favorite failed /
+ * unfavorite failed").
  */
 export const toggleClipboardItemFavorite = async (
   id: string,
@@ -1094,8 +1113,8 @@ export const toggleClipboardItemFavorite = async (
 };
 
 /**
- * 翻转置顶态；`pinned` 表示本次期望的新状态，用于失败 toast 文案。
- * Rust 返回翻转后的真实状态，调用方据此同步 UI 和列表排序。
+ * Toggles pinned; `pinned` is the intended new state, for the failure toast text.
+ * Rust returns the real state after the toggle, which callers use for the UI and list order.
  */
 export const toggleClipboardItemPinned = async (
   id: string,
@@ -1117,9 +1136,10 @@ export const toggleClipboardItemPinned = async (
 };
 
 /**
- * 删除条目；命令**不**广播 `clipboard://updated`，调用方需根据返回值本地移除该项。
- * 普通条目、收藏条目与置顶条目分别读取对应保护 / 确认开关。
- * 成功后统一 toast「已删除」。
+ * Deletes an item; the command does **not** broadcast `clipboard://updated`, so callers remove
+ * it locally from the result.
+ * Ordinary, favorite and pinned items each read their own protection / confirmation switch.
+ * On success a "deleted" toast.
  */
 export const deleteClipboardItem = async (
   id: string,
@@ -1186,7 +1206,8 @@ export const restoreDeletedClipboardItem = async () => {
 };
 
 /**
- * 清空剪贴板历史；默认保留收藏和置顶，确认选项决定是否连带删除受保护记录。
+ * Clears the history; favorites and pinned items stay by default, the confirmation decides
+ * whether protected items go too.
  */
 export const clearClipboardItems = async (): Promise<boolean> => {
   const options = await confirmClearClipboardItems();
@@ -1210,9 +1231,11 @@ export const clearClipboardItems = async (): Promise<boolean> => {
 };
 
 /**
- * 更新备注；Rust 统一 trim + 空串归一为 `null`，返回归一化后的 `note` 与 `autoFavorited`。
- * 调用方用返回的 `note` 回填本地镜像，避免「输入纯空白时镜像非空但 DB 为 NULL」的漂移。
- * 成功后统一 toast：触发 auto-favorite 时「已保存并收藏」，否则「已保存」。
+ * Updates the note; Rust trims it and turns an empty one into `null`, returning the normalized
+ * `note` and `autoFavorited`.
+ * Callers copy the returned `note` into their mirror, so typing only spaces cannot leave a
+ * non-empty mirror over a NULL in the DB.
+ * On success a toast: "saved and favorited" when auto-favorite fired, else "saved".
  */
 /**
  * Full plain text of a text item for the editor (the list only has the summary).
@@ -1262,7 +1285,7 @@ export const updateClipboardItemNote = async (
 };
 
 /**
- * 按窗口 label 显示窗口（偏好窗口、剪贴板窗口等）。
+ * Shows a window by label (Preferences, the shelf, ...).
  */
 export const showWindow = (label: string) => {
   return call<void>(TAURI_COMMAND.SHOW_WINDOW, "commands:labels.openWindow", {
@@ -1271,7 +1294,7 @@ export const showWindow = (label: string) => {
 };
 
 /**
- * 按窗口 label 隐藏窗口（偏好窗口、剪贴板窗口等）。
+ * Hides a window by label (Preferences, the shelf, ...).
  */
 export const hideWindow = (label: string) => {
   return call<void>(TAURI_COMMAND.HIDE_WINDOW, "commands:labels.closeWindow", {
@@ -1280,8 +1303,9 @@ export const hideWindow = (label: string) => {
 };
 
 /**
- * 上报当前 WebView 已完成基础初始化，由 Rust 生命周期管理器把窗口推进到 ready 阶段。
- * 失败不弹 toast：ready handshake 属内部信号，失败只记日志，不打扰用户。
+ * Reports that this WebView finished its basic setup; Rust's lifecycle manager moves the window
+ * to ready.
+ * No toast on failure: the ready handshake is an internal signal, only logged.
  */
 export const notifyWindowReady = async (label: string) => {
   try {
@@ -1292,7 +1316,8 @@ export const notifyWindowReady = async (label: string) => {
 };
 
 /**
- * 标记窗口是否存在未保存草稿；任一 owner 未清除时 Rust 会延后 idle destroy。
+ * Marks whether the window has an unsaved draft; while any owner is set Rust delays the idle
+ * destroy.
  */
 export const setWindowDirty = async (
   label: string,
@@ -1311,7 +1336,8 @@ export const setWindowDirty = async (
 };
 
 /**
- * 申请窗口短期保活租约；用于原生对话框或长任务进行中避免被 idle destroy。
+ * Takes a short keep-alive lease on the window, so a native dialog or long task is not cut by the
+ * idle destroy.
  */
 export const acquireWindowKeepalive = async (
   label: string,
@@ -1332,7 +1358,7 @@ export const acquireWindowKeepalive = async (
 };
 
 /**
- * 释放窗口保活租约。
+ * Releases a keep-alive lease.
  */
 export const releaseWindowKeepalive = async (label: string, owner: string) => {
   try {
@@ -1346,7 +1372,7 @@ export const releaseWindowKeepalive = async (label: string, owner: string) => {
 };
 
 /**
- * 读取窗口生命周期调试快照。
+ * Reads the window lifecycle debug snapshot.
  */
 export const getWindowLifecycleSnapshot = async () => {
   try {
@@ -1361,7 +1387,7 @@ export const getWindowLifecycleSnapshot = async () => {
 };
 
 /**
- * 显示或隐藏 macOS Dock / Windows 任务栏图标。
+ * Shows or hides the macOS Dock / Windows taskbar icon.
  */
 export const showTaskbarIcon = (visible: boolean) => {
   return call<void>(
@@ -1374,7 +1400,7 @@ export const showTaskbarIcon = (visible: boolean) => {
 };
 
 /**
- * 设置剪贴板窗口固定态：Rust 侧立即生效（影响 resign_key / 外部点击自动隐藏逻辑）。
+ * Sets the shelf's pinned state: applies in Rust at once (resign_key / outside-click auto-hide).
  */
 export const setClipboardWindowPinned = (pinned: boolean) => {
   return call<void>(
@@ -1387,7 +1413,8 @@ export const setClipboardWindowPinned = (pinned: boolean) => {
 };
 
 /**
- * 临时暂停剪贴板窗口自动隐藏，供系统文件选择等原生交互保持剪贴板窗口可见。
+ * Pauses the shelf's auto-hide for a while, so it stays visible during native dialogs such as a
+ * file picker.
  */
 export const setClipboardWindowAutoHideSuspended = (suspended: boolean) => {
   return call<void>(
@@ -1400,7 +1427,8 @@ export const setClipboardWindowAutoHideSuspended = (suspended: boolean) => {
 };
 
 /**
- * Windows 剪贴板窗口输入编辑模式：输入控件激活期间临时可聚焦，编辑结束后恢复不可聚焦。
+ * Windows shelf edit mode: focusable while an input is active, not focusable again when editing
+ * ends.
  */
 export const setClipboardWindowEditing = async (editing: boolean) => {
   try {
@@ -1413,8 +1441,8 @@ export const setClipboardWindowEditing = async (editing: boolean) => {
 };
 
 /**
- * 打开或重定向剪贴板系统级预览 overlay。
- * `anchor` 是剪贴板窗口 webview client 坐标中的列表项矩形。
+ * Opens or moves the system-level clipboard preview overlay.
+ * `anchor` is the list item's rectangle in the shelf webview's client coordinates.
  */
 export const showClipboardPreview = (
   itemId: string,
@@ -1428,7 +1456,7 @@ export const showClipboardPreview = (
 };
 
 /**
- * 关闭剪贴板系统级预览 overlay。
+ * Closes the system-level clipboard preview overlay.
  */
 export const closeClipboardPreview = () => {
   return call<void>(
@@ -1438,7 +1466,7 @@ export const closeClipboardPreview = () => {
 };
 
 /**
- * 预览窗口首屏补拉最近一次状态。
+ * The latest state, for the preview window's first render.
  */
 export const getClipboardPreviewState = () => {
   return call<ClipboardPreviewState | null>(
@@ -1448,7 +1476,7 @@ export const getClipboardPreviewState = () => {
 };
 
 /**
- * 读取预览窗口 Content Viewer 所需的归一化 payload。
+ * Reads the normalized payload the preview window's Content Viewer needs.
  */
 export const getClipboardPreviewPayload = (itemId: string) => {
   return call<ClipboardPreviewPayload | null>(
@@ -1459,7 +1487,7 @@ export const getClipboardPreviewPayload = (itemId: string) => {
 };
 
 /**
- * 播放一次复制成功提示音，供偏好设置页试听。
+ * Plays the copy sound once, for the preview button in Preferences.
  */
 export const playCopySound = () => {
   return call<void>(
@@ -1469,13 +1497,14 @@ export const playCopySound = () => {
 };
 
 /**
- * 在剪贴板窗口当前光标处弹出列表项右键菜单（菜单实例由 Rust 持有）。
+ * Shows the item context menu at the cursor in the shelf (Rust owns the menu instance).
  *
- * 点击菜单项后 Rust 会 emit `clipboard://menu-action` 携带 `{action, itemId}`，
- * 由 `List.tsx` 单点订阅后派发到既有处理逻辑（toast / 确认 modal / 本地镜像同步）。
+ * After a click Rust emits `clipboard://menu-action` with `{action, itemId}`,
+ * which `List.tsx` listens to once and dispatches to the existing handlers (toast / confirm
+ * modal / local mirror sync).
  *
- * 把菜单生命周期搬到 Rust 是为了规避 tauri-apps/tauri#9470：前端 `Menu.new` 在
- * `popup` 后立即被 GC 会导致 Windows muda 点击崩溃/卡顿。
+ * The menu lifecycle lives in Rust to avoid tauri-apps/tauri#9470: a frontend `Menu.new` that is
+ * garbage-collected right after `popup` makes clicks crash / hang through muda on Windows.
  */
 export const popupClipboardItemMenu = (
   itemId: string,
@@ -1502,8 +1531,8 @@ export const popupClipboardItemMenu = (
 };
 
 /**
- * 读取 Windows 自定义右键菜单一级窗口的待渲染 payload。
- * 窗口被自动销毁后重建时用于首屏补拉，失败只记录日志。
+ * Reads the payload to render in the Windows custom context menu window.
+ * Used for the first render after the window was destroyed and rebuilt; failures are only logged.
  */
 export const getContextMenuPayload = async () => {
   try {
@@ -1518,8 +1547,8 @@ export const getContextMenuPayload = async () => {
 };
 
 /**
- * 读取 Windows 自定义右键菜单二级窗口的待渲染 payload。
- * 窗口被自动销毁后重建时用于首屏补拉，失败只记录日志。
+ * Reads the payload to render in the Windows custom submenu window.
+ * Used for the first render after the window was destroyed and rebuilt; failures are only logged.
  */
 export const getContextSubmenuPayload = async () => {
   try {
@@ -1534,8 +1563,8 @@ export const getContextSubmenuPayload = async () => {
 };
 
 /**
- * 显示 Windows 自定义右键菜单的二级窗口。
- * 内部菜单生命周期命令失败只记日志，避免 hover 过程中打扰用户。
+ * Shows the Windows custom submenu window.
+ * Internal menu lifecycle commands only log failures, so hovering never bothers the user.
  */
 export const showContextSubmenu = async (input: ShowContextSubmenuInput) => {
   try {
@@ -1546,7 +1575,7 @@ export const showContextSubmenu = async (input: ShowContextSubmenuInput) => {
 };
 
 /**
- * 隐藏 Windows 自定义右键菜单的二级窗口。
+ * Hides the Windows custom submenu window.
  */
 export const hideContextSubmenu = async () => {
   try {
@@ -1557,7 +1586,7 @@ export const hideContextSubmenu = async () => {
 };
 
 /**
- * 隐藏 Windows 自定义右键菜单的一级和二级窗口。
+ * Hides the Windows custom main menu and submenu windows.
  */
 export const hideContextMenus = async () => {
   try {

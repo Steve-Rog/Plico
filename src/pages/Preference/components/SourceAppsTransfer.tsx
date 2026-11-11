@@ -43,7 +43,7 @@ interface SourceAppTransferItem {
 }
 
 /**
- * 来源应用复合设置：左侧展示可忽略应用，右侧维护已忽略应用。
+ * Source-app setting: apps that can be ignored on the left, ignored apps on the right.
  */
 const SourceAppsTransfer: FC<SourceAppsTransferProps> = (props) => {
   const { t } = useTranslation("preferences");
@@ -69,7 +69,7 @@ const SourceAppsTransfer: FC<SourceAppsTransferProps> = (props) => {
   }, [dataSource, excludedAppIds]);
 
   /**
-   * 手动添加一个来源应用，成功后直接加入已忽略列表。
+   * Adds a source app by hand; on success it goes straight into the ignored list.
    */
   const handleAddApp = async () => {
     setAdding(true);
@@ -102,14 +102,14 @@ const SourceAppsTransfer: FC<SourceAppsTransferProps> = (props) => {
   };
 
   /**
-   * 手动触发可忽略应用刷新，完成后刷新穿梭框数据。
+   * Refreshes the apps that can be ignored, then the transfer data.
    */
   const handleRefreshApps = async () => {
     await refreshSourceApps(excludedAppIds);
   };
 
   /**
-   * 根据穿梭框右侧 key 列表保存忽略应用。
+   * Saves the ignored apps from the transfer's right-hand keys.
    */
   const handleTransferChange = async (nextKeys: TransferKey[]) => {
     const nextExcludedAppIds = nextKeys.map((key) => {
@@ -209,7 +209,7 @@ const SourceAppsTransfer: FC<SourceAppsTransferProps> = (props) => {
 export default SourceAppsTransfer;
 
 /**
- * 把 Rust 返回的应用列表转换成 Transfer 数据。
+ * Turns the app list from Rust into Transfer data.
  */
 function buildTransferItems(
   apps: ReadonlyArray<ClipboardApp>,
@@ -236,7 +236,7 @@ function buildTransferItems(
 }
 
 /**
- * 把手动添加的应用 id 追加到忽略列表，已存在时保持原列表不变。
+ * Adds a hand-added app id to the ignored list; an existing one leaves the list unchanged.
  */
 function mergeExcludedAppIds(excludedAppIds: string[], appId: string) {
   if (excludedAppIds.includes(appId)) return excludedAppIds;
@@ -245,7 +245,7 @@ function mergeExcludedAppIds(excludedAppIds: string[], appId: string) {
 }
 
 /**
- * 计算这次从已忽略列表移除的应用 id。
+ * The app ids removed from the ignored list this time.
  */
 function diffRemovedIds(previousIds: string[], nextIds: string[]) {
   const next = new Set(nextIds);
@@ -256,7 +256,7 @@ function diffRemovedIds(previousIds: string[], nextIds: string[]) {
 }
 
 /**
- * 搜索应用名和 bundle id / 可执行路径。
+ * Searches app names and bundle ids / executable paths.
  */
 function filterTransferItem(inputValue: string, item: SourceAppTransferItem) {
   const query = inputValue.trim().toLocaleLowerCase();
@@ -268,7 +268,7 @@ function filterTransferItem(inputValue: string, item: SourceAppTransferItem) {
 }
 
 /**
- * 渲染应用条目，只展示对用户可识别的应用名。
+ * Renders an app entry with only the name the user recognizes.
  */
 function renderTransferItem(item: SourceAppTransferItem) {
   return {
@@ -297,7 +297,7 @@ function renderTransferItem(item: SourceAppTransferItem) {
 }
 
 /**
- * 格式化标题里的数量标签。
+ * Formats the count tag in the title.
  */
 function formatCountLabel(t: TFunction<"preferences">, count: number) {
   const unitKey =

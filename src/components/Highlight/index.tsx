@@ -2,16 +2,16 @@ import type { FC, ReactNode } from "react";
 
 interface HighlightProps {
   /**
-   * 待渲染的纯文本。
+   * The plain text to render.
    */
   text: string;
   /**
-   * 搜索关键词，空串 / 仅空白时直接渲染原文。
-   * 匹配规则与 Rust 后端一致：大小写不敏感子串匹配，不做正则 / 分词。
+   * Search keyword; empty / only spaces renders the text as is.
+   * Same matching as the Rust backend: case-insensitive substring, no regex / tokens.
    */
   keyword?: string;
   /**
-   * 透传到外层 `<span>` 的类名（外层不影响布局，仅作为可选样式容器）。
+   * Class name for the outer `<span>` (it does not affect layout, only an optional style wrapper).
    */
   className?: string;
 }
@@ -19,11 +19,12 @@ interface HighlightProps {
 const APP_FILTER_TOKEN = /(^|\s)app:("[^"]*"|\S*)/gi;
 
 /**
- * 在 `text` 中把 `keyword` 命中的子串包成 `<mark>`，命中规则与后端 SQL
- * `LIKE '%kw%'` / FTS5 trigram 等价（大小写不敏感、按 Unicode 码元切分）。
+ * Wraps the substrings of `text` that match `keyword` in `<mark>`, matching like the backend SQL
+ * `LIKE '%kw%'` / FTS5 trigram (case-insensitive, split by Unicode code units).
  *
- * 设计为纯展示组件：不读取任何 store，keyword 由调用方注入，便于在非剪贴板
- * 场景复用。空 keyword 走快路径直接返回原文，零分配。
+ * A pure display component: it reads no store, the caller passes keyword, so it can be reused
+ * outside the shelf. An empty keyword takes the fast path and returns the text as is, no
+ * allocation.
  */
 const Highlight: FC<HighlightProps> = (props) => {
   const { text, keyword, className } = props;

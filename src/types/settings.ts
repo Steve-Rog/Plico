@@ -5,19 +5,20 @@ import type {
 } from "./clipboard";
 
 /**
- * 设置数据契约，镜像 `src-tauri/src/settings/model.rs::Settings`。
+ * Settings data contract, mirroring `src-tauri/src/settings/model.rs::Settings`.
  *
- * 字段命名、枚举字面量必须与 Rust 的 `serde` 序列化输出严格一致：
- * - struct 默认走 `rename_all = "camelCase"`；
- * - enum 默认走 `rename_all = "camelCase"`，特例已在每个类型上方注明。
+ * Field names and enum literals must match Rust's `serde` output exactly:
+ * - structs use `rename_all = "camelCase"`;
+ * - enums use `rename_all = "camelCase"`; exceptions are noted above each type.
  *
- * Rust 端新增/重命名字段时，**本文件必须同步修改**，否则前端读到的是空字段，组件渲染会失真而无报错。
+ * When Rust adds / renames a field, **this file must change too**, or the frontend reads empty
+ * fields and renders wrong without any error.
  */
 
-/** Rust enum `Theme`（`rename_all = "lowercase"`）。 */
+/** Rust enum `Theme` (`rename_all = "lowercase"`). */
 export type Theme = "auto" | "light" | "dark";
 
-/** Rust enum `Language`（手动 `serde(rename)`）。 */
+/** Rust enum `Language` (manual `serde(rename)`). */
 export type Language = "zh-CN" | "en-US" | "it-IT";
 
 export type AutoPaste =
@@ -221,8 +222,9 @@ export interface Settings {
 }
 
 /**
- * 任意层级可选的设置补丁，与 Rust 端 `update_settings` 的 `serde_json::Value` 深度合并语义对齐。
- * 数组字段按整体替换处理（与 Rust 的 deep_merge 行为一致），调用方需要传完整数组。
+ * A settings patch optional at every level, matching the deep-merge meaning of Rust
+ * `update_settings`' `serde_json::Value`.
+ * Arrays are replaced whole (like Rust's deep_merge); callers pass the full array.
  */
 export type SettingsPatch = DeepPartial<Settings>;
 

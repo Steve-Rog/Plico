@@ -10,7 +10,8 @@ interface StatusControlProps {
 }
 
 /**
- * 展示不可配置的能力状态；默认能力用只读开关表达，未来能力用标签表达。
+ * Shows a capability state that cannot be configured: built-in ones as a read-only switch,
+ * future ones as a tag.
  */
 const StatusControl: FC<StatusControlProps> = (props) => {
   const { t } = useTranslation("preferences");

@@ -5,7 +5,7 @@ interface ControlFrameProps {
 }
 
 /**
- * 透传右侧控制内容，控件自身使用 antd 默认样式。
+ * Passes the right-hand control through; controls keep antd's default style.
  */
 const ControlFrame: FC<ControlFrameProps> = (props) => {
   const { children } = props;

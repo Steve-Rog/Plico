@@ -968,7 +968,7 @@ export const preferenceTabs: PreferenceTab[] = PREFERENCE_TABS.map((tab) => {
 });
 
 /**
- * 按稳定 setting id 查找偏好设置项，供其它窗口复用偏好 schema。
+ * Finds a preference setting by its stable id, so other windows can reuse the schema.
  */
 export function findPreferenceSetting(
   settingId: string,
@@ -987,7 +987,7 @@ export function findPreferenceSetting(
 }
 
 /**
- * 按稳定 section id 取偏好设置项；平台条件已由 schema 自身处理。
+ * The settings of a section by its stable id; platform conditions are handled by the schema.
  */
 export function findPreferenceSectionSettings(
   sectionId: string,
@@ -1004,7 +1004,7 @@ export function findPreferenceSectionSettings(
 }
 
 /**
- * 必需设置缺失属于 schema 维护错误，调用方无需静默降级。
+ * A missing required setting is a schema mistake; callers need no silent fallback.
  */
 export function requirePreferenceSetting(settingId: string): PreferenceSetting {
   const setting = findPreferenceSetting(settingId);

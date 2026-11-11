@@ -8,9 +8,9 @@ import { cn } from "@/utils/cn";
 import ImageCard from "./ImageCard";
 
 /**
- * 文件类卡片：`fileEntries` 与 `filesPreviewKind` 均由 Rust 命令层预处理，
- * 前端只按 kind 分支渲染：`imagePreview` 走单图预览，`list` 走文件列表；
- * 路径已删除（`exists = false`）的条目一律走 list 并对文件名划删除线。
+ * Files card: `fileEntries` and `filesPreviewKind` are prepared by the Rust commands,
+ * the frontend only branches on the kind: `imagePreview` shows one image, `list` the file list;
+ * entries whose path is gone (`exists = false`) always use list, with the name struck out.
  */
 const FilesCard: FC<ClipboardItem> = (props) => {
   const entries = props.fileEntries ?? [];

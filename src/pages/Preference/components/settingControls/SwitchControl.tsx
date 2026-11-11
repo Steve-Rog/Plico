@@ -16,7 +16,7 @@ interface SwitchControlProps extends ControlProps {
 }
 
 /**
- * 即时保存二元设置。
+ * Saves an on/off setting at once.
  */
 const SwitchControl: FC<SwitchControlProps> = (props) => {
   const { t } = useTranslation("preferences");

@@ -11,7 +11,8 @@ interface PreviewPanelRect {
 }
 
 /**
- * 将最新 layout 写入 Motion Value；首次布局直接跳到目标，后续 retarget 走 spring。
+ * Writes the latest layout into Motion Values; the first layout jumps to the target, later
+ * retargets use a spring.
  */
 export function usePreviewMotion(
   active: boolean,
@@ -211,7 +212,8 @@ export function usePreviewMotion(
 }
 
 /**
- * Motion 的多输入 transform 回调类型为 unknown，这里收窄为数值坐标。
+ * Motion's multi-input transform callback is typed unknown; narrowed here to number
+ * coordinates.
  */
 function toMotionNumber(value: unknown) {
   return typeof value === "number" ? value : 0;

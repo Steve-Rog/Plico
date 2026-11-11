@@ -27,7 +27,7 @@ interface CaptureOrderControlProps extends ControlProps {
 }
 
 /**
- * 通过可拖拽 Tree 弹框调整剪贴板多表示内容的采集优先级。
+ * Sets the capture priority of multi-format clipboard content in a draggable Tree dialog.
  */
 const CaptureOrderControl: FC<CaptureOrderControlProps> = (props) => {
   const { t } = useTranslation("preferences");
@@ -79,7 +79,7 @@ const CaptureOrderControl: FC<CaptureOrderControlProps> = (props) => {
 export default CaptureOrderControl;
 
 /**
- * 解析采集顺序设置值，并补齐缺失项、过滤未知项。
+ * Parses the capture order value, adding missing kinds and dropping unknown ones.
  */
 function resolveCaptureOrder(value?: SettingValue): CaptureKind[] {
   const input = Array.isArray(value) ? value : [];
@@ -101,7 +101,7 @@ function resolveCaptureOrder(value?: SettingValue): CaptureKind[] {
 }
 
 /**
- * 生成按钮 Tooltip 中展示的当前采集优先级摘要。
+ * Summary of the current capture priority for the button's Tooltip.
  */
 function resolveCaptureOrderLabels(
   t: TFunction<"preferences">,
@@ -115,7 +115,7 @@ function resolveCaptureOrderLabels(
 }
 
 /**
- * 根据当前顺序生成单列 Tree 节点。
+ * Single-column Tree nodes in the current order.
  */
 function buildTreeData(
   t: TFunction<"preferences">,
@@ -142,7 +142,7 @@ function buildTreeData(
 }
 
 /**
- * 渲染采集类型项标题；图标放在文案前，便于拖拽列表快速扫描。
+ * Renders a capture kind title; the icon comes before the text, easy to scan while dragging.
  */
 function renderCaptureTitle(kind: CaptureKind, label: string) {
   return (

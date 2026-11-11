@@ -8,7 +8,7 @@ interface PreviewContentTransitionProps {
 }
 
 /**
- * 内容切换时做轻量淡出 / 淡入位移，避免 payload 更换出现硬切。
+ * A light fade / slide when the content changes, so swapping payloads is not a hard cut.
  */
 const PreviewContentTransition: FC<PreviewContentTransitionProps> = (props) => {
   const { children, contentKey } = props;

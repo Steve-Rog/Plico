@@ -8,7 +8,7 @@ import type {
 } from "../types/preferences";
 
 /**
- * 提交单个设置变更，同时处理与该设置绑定的系统副作用。
+ * Submits one setting change and runs the system side effects bound to that setting.
  */
 export async function commitSettingChange(
   setting: PreferenceSetting,
@@ -21,7 +21,7 @@ export async function commitSettingChange(
 }
 
 /**
- * 比较设置值是否真正发生变化，避免无意义保存。
+ * Whether a setting value really changed, so nothing is saved for nothing.
  */
 export function settingValuesEqual(left: SettingValue, right: SettingValue) {
   if (Array.isArray(left) || Array.isArray(right)) {
@@ -44,7 +44,7 @@ export function settingValuesEqual(left: SettingValue, right: SettingValue) {
 }
 
 /**
- * 把 schema path 和控件值转换成 Rust `update_settings` 可接收的深层补丁。
+ * Turns a schema path and a control value into a deep patch Rust `update_settings` accepts.
  */
 function buildPatch(
   path: readonly string[],
@@ -59,7 +59,8 @@ function buildPatch(
 }
 
 /**
- * 按控件契约构造设置补丁；排序勾选树需要同时保存选择态与完整顺序。
+ * Builds the settings patch by the control's contract; a sortable checkbox tree saves both the
+ * selection and the full order.
  */
 function buildSettingPatch(
   setting: PreferenceSetting,
@@ -81,7 +82,7 @@ function buildSettingPatch(
 }
 
 /**
- * 判断控件提交值是否包含选择态和完整排序。
+ * Whether a control value carries both the selection and the full order.
  */
 function isSortableCheckboxTreeValue(
   value: SettingValue,
@@ -93,7 +94,8 @@ function isSortableCheckboxTreeValue(
 }
 
 /**
- * 深度合并两个设置补丁，避免同一父路径下的字段互相覆盖。
+ * Deep-merges two settings patches, so fields under the same parent path do not overwrite each
+ * other.
  */
 function mergeSettingsPatch(
   left: SettingsPatch,
@@ -103,7 +105,7 @@ function mergeSettingsPatch(
 }
 
 /**
- * 递归合并普通对象；数组按设置语义整体替换。
+ * Merges plain objects recursively; arrays are replaced whole, as settings mean.
  */
 function mergePatchValue(left: unknown, right: unknown): unknown {
   if (!isPlainObject(left) || !isPlainObject(right)) return right;
@@ -118,14 +120,14 @@ function mergePatchValue(left: unknown, right: unknown): unknown {
 }
 
 /**
- * 判断值是否为可递归合并的普通对象。
+ * Whether a value is a plain object that can be merged recursively.
  */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**
- * 递归构造嵌套补丁，数组字段保持整体替换语义。
+ * Builds a nested patch recursively; array fields are replaced whole.
  */
 function buildNestedPatch(
   path: readonly string[],
@@ -140,7 +142,7 @@ function buildNestedPatch(
 }
 
 /**
- * 对需要立即触达系统层的设置执行配套副作用。
+ * Runs the side effects of settings that must reach the system at once.
  */
 async function applySideEffects(
   setting: PreferenceSetting,

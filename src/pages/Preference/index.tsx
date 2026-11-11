@@ -65,7 +65,7 @@ interface AppMetadata {
 }
 
 /**
- * EcoPaste 偏好设置：以用户心智组织设置，而非代码模块。
+ * Plico Preferences: settings grouped by how users think about them, not by code module.
  */
 const Preference: FC = () => {
   const { t } = useTranslation("preferences");
@@ -135,7 +135,7 @@ const Preference: FC = () => {
   };
 
   /**
-   * 切换到指定设置项所属分类，并触发滚动高亮。
+   * Switches to the tab of a setting and scrolls to it with a highlight.
    */
   const highlightSetting = (settingId: string) => {
     const target = findPreferenceSetting(settingId);
@@ -165,7 +165,8 @@ const Preference: FC = () => {
     try {
       await commitSettingChange(setting, value);
     } catch {
-      // 错误 toast 已由 commands 层统一处理；设置镜像等待 Rust 事件回灌。
+      // The commands layer already showed the error toast; the settings mirror waits for the
+      // Rust event.
     }
   };
 
@@ -186,14 +187,14 @@ const Preference: FC = () => {
   };
 
   /**
-   * 关闭备份导入弹窗并丢弃当前接收的文件路径。
+   * Closes the backup import dialog and drops the received file path.
    */
   const closeBackupImportModal = () => {
     setBackupImportTarget(null);
   };
 
   /**
-   * 导入完成后刷新存储占用。
+   * Refreshes the storage usage after an import.
    */
   const handleBackupImported = (_result: ImportHistoryBackupResult) => {
     closeBackupImportModal();
@@ -229,7 +230,8 @@ const Preference: FC = () => {
   };
 
   /**
-   * 加载当前环境数据目录的递归占用，用于侧栏低频状态展示。
+   * Loads the recursive size of the current environment's data folder, for the sidebar's rarely
+   * changing status.
    */
   const initializeStorageUsage = async () => {
     setStorageState("loading");
@@ -250,7 +252,8 @@ const Preference: FC = () => {
   };
 
   /**
-   * 从 Tauri 应用元信息读取展示名称和版本，避免前端手写包信息。
+   * Reads the display name and version from the Tauri app metadata, instead of writing package
+   * info in the frontend.
    */
   const initializeAppMetadata = async () => {
     try {
@@ -267,7 +270,8 @@ const Preference: FC = () => {
     void initializeAppMetadata();
     void preloadSourceApps();
 
-    // 窗口空闲销毁后重建时，备份接收 / 定位高亮事件已无法 push 给刚挂载的前端，改为主动拉取暂存值。
+    // When the window is rebuilt after an idle release, backup-received / highlight events can no
+    // longer be pushed to the fresh frontend, so the kept values are pulled.
     const pendingBackup = await takePendingBackup();
 
     if (pendingBackup) {
@@ -417,7 +421,7 @@ const Preference: FC = () => {
 };
 
 /**
- * 从完整偏好设置 schema 中找到指定设置项及其所属层级。
+ * Finds a setting and where it sits in the full Preferences schema.
  */
 function findPreferenceSetting(settingId: string) {
   for (const tab of preferenceTabs) {

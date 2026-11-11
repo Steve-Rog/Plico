@@ -1,6 +1,7 @@
 /**
- * 与 Rust `db::models::ClipboardItem` 对应（`serde(rename_all = "camelCase")`）。
- * 列表视图下 text 类型条目的 `content` / `searchText` 由 Rust 端置空，渲染走 `summary`。
+ * Matches Rust `db::models::ClipboardItem` (`serde(rename_all = "camelCase")`).
+ * In the list view Rust empties `content` / `searchText` of text items; rendering uses
+ * `summary`.
  */
 
 export type ClipboardKind = "text" | "image" | "files";
@@ -16,8 +17,9 @@ export type ClipboardSubKind =
 export type ClipboardPlatform = "macos" | "windows";
 
 /**
- * 右键菜单可用动作。与 Rust `ClipboardAction` 对应（`serde(rename_all = "camelCase")`）。
- * 顺序由后端给出，前端按此顺序渲染。
+ * Available context-menu actions. Matches Rust `ClipboardAction` (`serde(rename_all =
+ * "camelCase")`).
+ * The backend gives the order; the frontend renders in that order.
  */
 export type ClipboardAction =
   | "paste"
@@ -68,25 +70,29 @@ export interface ClipboardItem {
   createdAt: string;
   updatedAt: string;
   /**
-   * 后端 LEFT JOIN `clipboard_apps` 顺带返回的来源应用元信息。
-   * `sourceAppIconPath` 已由 Rust 命令层用 `AppIconStore` 解析为绝对路径，
-   * 前端直接 `convertFileSrc(sourceAppIconPath)` 渲染。
-   * `sourceAppIconFile` 是 Rust 内部解析用的原始文件名，前端通常不需要。
+   * Source-app metadata returned with the backend's LEFT JOIN on `clipboard_apps`.
+   * `sourceAppIconPath` is already an absolute path, resolved by the Rust commands with
+   * `AppIconStore`;
+   * the frontend renders `convertFileSrc(sourceAppIconPath)` directly.
+   * `sourceAppIconFile` is the raw file name Rust uses internally; the frontend rarely needs it.
    */
   sourceAppName?: string;
   sourceAppIconFile?: string;
   sourceAppIconPath?: string;
-  /** image 条目的缩略图绝对路径（后端预处理返回）。 */
+  /** Thumbnail absolute path of an image item (prepared by the backend). */
   imageThumbnailPath?: string;
-  /** files 条目的预处理条目（与 content 中路径顺序一致，数量由 Rust 按设置截断）。 */
+  /** Prepared entries of a files item (same order as the paths in content, cut by Rust to the
+   * configured count). */
   fileEntries?: FileEntry[];
-  /** 右键菜单可用动作；顺序由 Rust 给出，前端按序渲染并按 action 查文案/快捷键。 */
+  /** Available context-menu actions; Rust gives the order, the frontend renders it and looks up
+   * labels / shortcuts by action. */
   availableActions?: ClipboardAction[];
-  /** sub_kind = color 时由 Rust 校验过的 CSS 颜色串（合法才存在）。 */
+  /** For sub_kind = color, the CSS color checked by Rust (only present when valid). */
   colorPreview?: string;
-  /** Files 卡片渲染模式，由 Rust 命令层根据 `fileEntries` 计算。 */
+  /** How a files card renders, computed by the Rust commands from `fileEntries`. */
   filesPreviewKind?: "imagePreview" | "list";
-  /** Rust 按本地时区做三档格式化的 createdAt：HH:mm / MM-DD HH:mm / YYYY-MM-DD HH:mm。 */
+  /** createdAt formatted by Rust in the local time zone, three ways: HH:mm / MM-DD HH:mm /
+   * YYYY-MM-DD HH:mm. */
   displayCreatedAt?: string;
   /** Preview of a copied link, when one was fetched (Rust `LinkPreviewView`). */
   linkPreview?: LinkPreview;
@@ -154,7 +160,7 @@ export interface ClipboardItemQuery {
   groupId?: string;
   favorite?: boolean;
   pinned?: boolean;
-  /** 列表顶部 Tab；Rust 侧翻译成 kind / favorite，前端不再手动映射。 */
+  /** Top list tab; Rust turns it into kind / favorite, the frontend maps nothing. */
   group?: ClipboardGroup;
   /** Content type chip; wins over `kind` on the Rust side. */
   typeFilter?: ClipboardTypeFilter;
@@ -165,8 +171,8 @@ export interface ClipboardItemQuery {
 }
 
 /**
- * 列表查询的一页结果，Rust 直接给出 `total` 与 `hasMore`，
- * 前端无需再用 `length === pageSize` 近似。
+ * One page of a list query; Rust gives `total` and `hasMore` directly,
+ * so the frontend needs no `length === pageSize` guess.
  */
 export interface ClipboardItemPage {
   list: ClipboardItem[];
@@ -175,7 +181,7 @@ export interface ClipboardItemPage {
 }
 
 /**
- * 备注更新结果：Rust 归一化后的 note + 是否触发 auto-favorite。
+ * Note update result: the note normalized by Rust + whether auto-favorite fired.
  */
 export interface UpdateNoteResult {
   note: string | null;

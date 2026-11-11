@@ -12,7 +12,7 @@ interface TextControlProps extends ControlProps {
 }
 
 /**
- * 短文本输入失焦保存，主要用于快捷键字面量。
+ * Short text input saved on blur, mainly for shortcut literals.
  */
 const TextControl: FC<TextControlProps> = (props) => {
   const { t } = useTranslation("preferences");

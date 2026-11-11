@@ -7,7 +7,7 @@ export type OverlayTooltipConfig =
   | Omit<TooltipProps, "children">;
 
 /**
- * 判断浮层封装收到的是 Tooltip 配置对象，还是直接作为 title 使用的内容。
+ * Whether the overlay wrapper got a Tooltip config object or content to use as title directly.
  */
 export const isOverlayTooltipProps = (
   tooltip: OverlayTooltipConfig,
@@ -20,7 +20,7 @@ export const isOverlayTooltipProps = (
 };
 
 /**
- * 将浮层封装的 tooltip 简写统一转换为 antd Tooltip props。
+ * Turns the overlay wrapper's tooltip shorthand into antd Tooltip props.
  */
 export const resolveOverlayTooltipProps = (
   tooltip: OverlayTooltipConfig,
@@ -31,9 +31,10 @@ export const resolveOverlayTooltipProps = (
 };
 
 /**
- * antd Tooltip 的统一封装：默认开启 `align.overflow.shiftX/Y`，
- * 让浮层贴边时沿轴向平移避开窗口边界（箭头位置不动，仍指向 trigger 中心）。
- * 调用方与原生 Tooltip 完全兼容，传入的 `align` 会整体覆盖默认值。
+ * Shared wrapper of antd Tooltip: turns on `align.overflow.shiftX/Y` by default,
+ * so near an edge the overlay slides along the axis to stay inside the window (the arrow stays
+ * on the trigger center).
+ * Fully compatible with the native Tooltip; a passed `align` replaces the default entirely.
  */
 const Tooltip: FC<TooltipProps> = (props) => {
   const { align, ...rest } = props;

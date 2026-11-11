@@ -79,7 +79,7 @@ import ShelfCard from "./cards/ShelfCard";
 import NoteModal from "./NoteModal";
 import TextEditModal, { type TextEditTarget } from "./TextEditModal";
 
-/** 前 10 项的快捷键：index 0-8 对应 1-9，index 9 对应 0 */
+/** Shortcut keys of the first 10 items: index 0-8 → 1-9, index 9 → 0 */
 const KEY_HINTS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 
 interface ClipboardUpdatedPayload {
@@ -99,8 +99,8 @@ interface ClipboardMenuActionPayload {
 }
 
 /**
- * 剪贴板历史列表：虚拟滚动 + 分类型卡片 + 可视范围分页加载，
- * 跟随关键词（Header 已防抖）检索。
+ * Clipboard history list: virtual scrolling + cards per type + paged loading of the visible range,
+ * searching by the keyword (already debounced by Header).
  */
 const List: FC = () => {
   const { t } = useTranslation("clipboard");
@@ -124,8 +124,10 @@ const List: FC = () => {
   const keywordRef = useRef("");
   const reloadCurrentRangeRef = useRef<() => void>(() => {});
   const deferredReloadRef = useRef(false);
-  // 剪贴板窗口启动即隐藏，初值取 false；首个 `window://visibility` show 事件会翻正。
-  // dormant（隐藏）期间到达的剪贴板更新一律延后，不 reload 隐藏窗口。
+  // The shelf starts hidden, so the initial value is false; the first `window://visibility` show
+  // event flips it.
+  // Clipboard updates arriving while dormant (hidden) are deferred: a hidden window is never
+  // reloaded.
   const clipboardWindowVisibleRef = useRef(false);
 
   const snapshot = useSnapshot(clipboardViewState);
@@ -186,12 +188,13 @@ const List: FC = () => {
   closePreviewRef.current = closePreview;
   reloadCurrentRangeRef.current = reloadCurrentRange;
 
-  // 把 Rust 返回的同过滤下总数同步给 Footer（共享 store），避免 Footer 单独 IPC 计数。
+  // Hand the total under the same filter, returned by Rust, to the footer (shared store), so the
+  // footer needs no count IPC.
   useEffect(() => {
     if (loadedInitial) clipboardStatsState.total = total;
   }, [loadedInitial, total]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: snapshot 作触发器，不需在回调内读取
+  // biome-ignore lint/correctness/useExhaustiveDependencies: snapshot is the trigger, not read inside
   useEffect(() => {
     setSelectedId(null);
     // Cards selected under the old filter may now be hidden: Enter must not paste them.
@@ -201,7 +204,7 @@ const List: FC = () => {
     closePreview("filterChange");
   }, [snapshot]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: 仅按影响列表 payload 的展示设置触发重拉，函数引用用 ref 读取最新值
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reload only on display settings that change the list payload; functions are read through refs
   useEffect(() => {
     if (!displaySettingsMountedRef.current) {
       displaySettingsMountedRef.current = true;
@@ -213,7 +216,7 @@ const List: FC = () => {
   }, [fileMaxCount, redactSecrets]);
 
   /**
-   * 从 Rust 拉取自定义分组，用于空状态展示当前分组名称。
+   * Fetches the custom pinboards from Rust, for the empty state's pinboard name.
    */
   const loadGroups = async () => {
     const groups = await listClipboardGroups();
@@ -222,14 +225,14 @@ const List: FC = () => {
   };
 
   /**
-   * 首次挂载时拉取分组名称。
+   * Fetches the pinboard names on first mount.
    */
   useMount(() => {
     void loadGroups();
   });
 
   /**
-   * 自定义分组变化后同步刷新空状态文案可用的分组名。
+   * Refreshes the pinboard names for the empty state after pinboards change.
    */
   const handleGroupsUpdated = () => {
     void loadGroups();
@@ -238,12 +241,15 @@ const List: FC = () => {
   useTauriListen(TAURI_EVENT.CLIPBOARD_GROUPS_UPDATED, handleGroupsUpdated);
 
   /**
-   * 收到剪贴板更新：仅在列表位于顶部时刷新；否则延后到用户回到顶部后再刷新，
-   * 避免打断当前浏览位置。
-   * 用 ref 读取最新滚动位置，规避闭包陷旧值（事件订阅只挂载一次）。
+   * On a clipboard update: refresh only when the list is at the start; otherwise wait until the
+   * user scrolls back to it,
+   * so the current position is not disturbed.
+   * The latest scroll position comes from a ref, so the closure never reads a stale value (the
+   * subscription is set up once).
    */
   const handleClipboardUpdated = (payload: ClipboardUpdatedPayload) => {
-    // 剪贴板窗口隐藏（冻结态）期间不立即 reload：只记 pending，避免隐藏期间频繁复制触发反复 IPC + 重渲染。
+    // While the shelf is hidden (frozen) do not reload: only mark pending, so frequent copies
+    // while hidden cause no repeated IPC + renders.
     if (!clipboardWindowVisibleRef.current) {
       deferredReloadRef.current = true;
       return;
@@ -315,8 +321,10 @@ const List: FC = () => {
   );
 
   /**
-   * 剪贴板窗口显隐变化：更新可见性镜像；显示时按偏好重置分组与滚动位置。
-   * 可见性 ref 供 `handleClipboardUpdated` 判断是否处于冻结态——隐藏期间只记 pending，不立即 reload。
+   * Shelf visibility change: updates the visibility mirror; on show resets the pinboard and
+   * scroll position as configured.
+   * The visibility ref lets `handleClipboardUpdated` know it is frozen: while hidden it only
+   * marks pending, no reload.
    */
   const handleWindowVisibility = (event: {
     payload: WindowVisibilityPayload;
@@ -380,8 +388,9 @@ const List: FC = () => {
   );
 
   /**
-   * 删除 / 收藏 / 备注命令均不广播 clipboard://updated，故就地改本地镜像，
-   * 避免整页 reload 打断滚动与选中态。
+   * Delete / favorite / note commands do not broadcast clipboard://updated, so the local mirror
+   * is changed in place,
+   * without a page reload that would lose scroll and selection.
    */
   const removeItem = (id: string) => {
     removeItemById(id);
@@ -399,7 +408,8 @@ const List: FC = () => {
   };
 
   /**
-   * 收藏切换后：favorite 分组下取消收藏的条目应即时移出列表，其余分组仅更新标记。
+   * After a favorite toggle: in the favorites view an unfavorited item leaves the list at once;
+   * elsewhere only the flag changes.
    */
   const handleFavoriteToggled = (id: string, isFavorite: boolean) => {
     if (range === "favorite" && !isFavorite) {
@@ -411,7 +421,8 @@ const List: FC = () => {
   };
 
   /**
-   * 备注保存后同步本地镜像；后端可能因 autoFavorite 设置联动收藏，故一并回填。
+   * Syncs the local mirror after a note is saved; the backend may also favorite it (autoFavorite),
+   * so that is copied too.
    */
   const handleNoteSaved = (
     id: string,
@@ -426,7 +437,8 @@ const List: FC = () => {
   };
 
   /**
-   * 打开条目备注编辑框；若该条正在预览，先关闭预览避免窗口层级互相遮挡。
+   * Opens the item's note editor; if the item is being previewed, the preview closes first so
+   * the windows do not cover each other.
    */
   const handleOpenNote = (item: ClipboardItem, reason: string) => {
     if (previewSession?.itemId === item.id) closePreview(reason);
@@ -460,7 +472,8 @@ const List: FC = () => {
   };
 
   /**
-   * 右键菜单移动分组后同步本地镜像；当前分组视图下移出其它分组时直接移除。
+   * Syncs the local mirror after the context menu moved an item to a pinboard; in a pinboard view
+   * an item moved elsewhere is removed.
    */
   const handleMoveToGroup = async (
     item: ClipboardItem,
@@ -558,7 +571,7 @@ const List: FC = () => {
   });
 
   /**
-   * 读取当前选中项。无显式选中时，优先取当前可视范围第一项。
+   * The selected item. Without an explicit selection, the first item of the visible range.
    */
   function getActiveItem() {
     if (total === 0) return null;
@@ -571,7 +584,7 @@ const List: FC = () => {
   }
 
   /**
-   * 注册虚拟列表项对应的 DOM 节点，预览打开时用它采集 anchor rect。
+   * Registers the DOM node of a virtual list item; the preview uses it to read the anchor rect.
    */
   const registerItemElement = (id: string) => {
     return (node: HTMLDivElement | null) => {
@@ -585,8 +598,8 @@ const List: FC = () => {
   };
 
   /**
-   * 快捷键触发的删除：复用 `deleteClipboardItem` 内置的二次确认弹窗，
-   * 仅当用户确认且 Rust 删除成功时才同步本地镜像。
+   * Delete from a shortcut: reuses the confirmation built into `deleteClipboardItem`,
+   * and syncs the local mirror only when the user confirmed and Rust deleted it.
    */
   const handleShortcutDelete = async (id: string) => {
     const target = findItemById(id);
@@ -616,8 +629,9 @@ const List: FC = () => {
   };
 
   /**
-   * 快捷键触发的收藏切换：读当前项的 isFavorite 计算下一态，
-   * Rust 返回真实状态后走统一的 `handleFavoriteToggled`（favorite 分组内取消会移除）。
+   * Favorite toggle from a shortcut: the next state comes from the item's isFavorite,
+   * and with the real state from Rust it goes through `handleFavoriteToggled` (removed in the
+   * favorites view when unfavorited).
    */
   const handleShortcutToggleFavorite = async (id: string) => {
     const current = findItemById(id);
@@ -630,7 +644,8 @@ const List: FC = () => {
   };
 
   /**
-   * 切换条目置顶态；置顶影响排序，成功后刷新当前范围以继续信任后端顺序。
+   * Toggles pinned; pinning changes the order, so the current range is reloaded to keep trusting
+   * the backend order.
    */
   const handleTogglePinned = async (id: string) => {
     const current = findItemById(id);
@@ -644,7 +659,8 @@ const List: FC = () => {
   };
 
   /**
-   * 按当前条目后端声明的可用动作执行“打开”：链接 / 邮箱 / 定位文件共用 Cmd/Ctrl+O。
+   * Runs "open" from the actions the backend declares for the item: link / email / reveal file
+   * share Cmd/Ctrl+O.
    */
   const handleShortcutOpen = async (
     item: ClipboardItem,
@@ -669,9 +685,10 @@ const List: FC = () => {
   };
 
   /**
-   * Rust 右键菜单点击事件：携带 `{action, itemId}`。
-   * 用 ref 持续指向「当前 render 的派发函数」，规避 `useTauriListen` 只在挂载时
-   * 抓一次闭包导致的状态过期（同款做法见 `handleClipboardUpdated`）。
+   * Rust context-menu click event: carries `{action, itemId}`.
+   * A ref always points at the current render's dispatcher, because `useTauriListen` captures
+   * the closure only once on mount
+   * and would see stale state (same approach as `handleClipboardUpdated`).
    */
   const handleMenuActionRef = useRef<
     (payload: ClipboardMenuActionPayload) => void
@@ -978,7 +995,8 @@ const List: FC = () => {
   };
 
   /**
-   * 自动刷新请求只在顶部执行；离开顶部时保留 pending，等待回顶后消费。
+   * Auto-refresh requests run only at the start of the list; elsewhere they stay pending until
+   * the user is back there.
    */
   function requestReloadAtTop() {
     if (!isAtTopRef.current) {
@@ -991,7 +1009,8 @@ const List: FC = () => {
   }
 
   /**
-   * 消费已有 pending；用于窗口回顶偏好或用户手动回到顶部后的补刷。
+   * Consumes a pending refresh; after the scroll-to-start preference or when the user scrolls
+   * back by hand.
    */
   function consumeDeferredReloadAtTop() {
     if (!deferredReloadRef.current) return;
@@ -1440,7 +1459,7 @@ const List: FC = () => {
   }
 
   /**
-   * 根据方向键计算下一项。
+   * The next item for an arrow key.
    */
   function getNextKeyboardTarget(event: KeyboardEvent) {
     const nextIndex = getNextKeyboardIndex(
@@ -1460,7 +1479,7 @@ const List: FC = () => {
   }
 
   /**
-   * 判断当前条目是否允许删除：收藏 / 置顶条目分别受各自保护开关约束。
+   * Whether the item may be deleted: favorites / pinned items follow their own protection switch.
    */
   function canDeleteItem(item: ClipboardItem) {
     if (item.isPinned && !deletePinnedItems) return false;
@@ -1552,7 +1571,7 @@ const List: FC = () => {
   }
 
   /**
-   * ESC 按预览、分组、分类、窗口的顺序逐层退出。
+   * ESC closes one layer at a time: preview, then pinboard, then category, then the window.
    */
   function closeTopEscapeLayer() {
     if (previewSession !== null) {
@@ -1585,7 +1604,7 @@ const List: FC = () => {
 };
 
 /**
- * 生成空列表文案，按搜索词、范围、分类和自定义分组组合出具体提示。
+ * Builds the empty-list text from the search keyword, range, category and custom pinboard.
  */
 function getEmptyDescription(
   t: TFunction<"clipboard">,
@@ -1646,7 +1665,7 @@ function getEmptyDescription(
 }
 
 /**
- * 生成搜索空状态文案，覆盖范围 / 分类 / 分组三种过滤维度。
+ * Builds the empty-search text, covering the range / category / pinboard filters.
  */
 function getSearchingEmptyDescription(
   t: TFunction<"clipboard">,
@@ -1704,7 +1723,8 @@ function getSearchingEmptyDescription(
 }
 
 /**
- * 从当前已加载分组列表中取出选中分组名称；找不到时交给文案层兜底。
+ * The selected pinboard's name from the loaded pinboards; when missing the text layer falls
+ * back.
  */
 function getCurrentGroupName(
   groups: ClipboardGroupRecord[],
@@ -1720,7 +1740,7 @@ function getCurrentGroupName(
 }
 
 /**
- * 根据方向键和当前选中 id 计算下一项索引。
+ * The next item index from the arrow key and the selected id.
  */
 function getNextKeyboardIndex(
   getItemIndexById: (id: string) => number | null,
@@ -1752,7 +1772,7 @@ function getItemPinboards(item: ClipboardItem, groups: ClipboardGroupRecord[]) {
 }
 
 /**
- * 按条目保护规则过滤右键菜单动作，避免受保护项出现删除入口。
+ * Filters the context-menu actions by the protection rules, so protected items show no delete.
  */
 function getAllowedClipboardActions(
   actions: ClipboardAction[] | undefined,
@@ -1767,7 +1787,7 @@ function getAllowedClipboardActions(
 }
 
 /**
- * 从后端声明的右键动作中取出可由 Cmd/Ctrl+O 触发的“打开”动作。
+ * Takes the "open" action Cmd/Ctrl+O can run from the context actions the backend declared.
  */
 function getOpenClipboardAction(actions: ClipboardAction[] | undefined) {
   const openActions: ClipboardAction[] = [
@@ -1783,7 +1803,8 @@ function getOpenClipboardAction(actions: ClipboardAction[] | undefined) {
 }
 
 /**
- * 按条目保护规则过滤悬停快捷动作，避免受保护项出现删除按钮。
+ * Filters the hover quick actions by the protection rules, so protected items show no delete
+ * button.
  */
 function getAllowedItemActions(
   actions: readonly ItemAction[],
@@ -1798,8 +1819,8 @@ function getAllowedItemActions(
 }
 
 /**
- * 删除当前 active 项后优先选后一项；删除末尾时回退到前一项。
- * 右键删除非 active 项时保留当前显式选中，避免意外跳选。
+ * After deleting the active item, select the next one; at the end, the previous one.
+ * A context-menu delete of a non-active item keeps the current selection, no unexpected jump.
  */
 function getSelectedIdAfterDelete(
   getItem: (index: number) => ClipboardItem | null,
@@ -1822,7 +1843,7 @@ function getSelectedIdAfterDelete(
 }
 
 /**
- * 判断 Cmd/Ctrl+C 是否应交给浏览器原生复制，避免覆盖输入框或文本选区复制。
+ * Whether Cmd/Ctrl+C should be left to the browser's own copy (inputs or a text selection).
  */
 function shouldUseNativeCopy(event: KeyboardEvent) {
   const target = event.target;
@@ -1842,7 +1863,8 @@ const computeItemKey = (index: number, item?: ClipboardItem) => {
 };
 
 /**
- * Virtuoso 的置顶项会 sticky 覆盖滚动内容；这里补实底色避免下方条目透出。
+ * Virtuoso's pinned (sticky) items cover the scrolling content; a solid background stops items
+ * below from showing through.
  */
 const TopItemList: FC<TopItemListProps> = (props) => {
   const { children, style } = props;
@@ -1866,7 +1888,8 @@ const LIST_COMPONENTS = { TopItemList };
 const SHELF_COMPONENTS = {};
 
 /**
- * 统计当前已加载页开头连续置顶条目数，供 Virtuoso sticky top items 使用。
+ * Counts the pinned items in a row at the start of the loaded page, for Virtuoso's sticky top
+ * items.
  */
 function countLeadingPinnedItems(
   getItem: (index: number) => ClipboardItem | null,
@@ -1884,7 +1907,7 @@ function countLeadingPinnedItems(
 }
 
 /**
- * 判断普通剪贴板更新是否会出现在当前分组列表中。
+ * Whether an ordinary clipboard update would appear in the current pinboard list.
  */
 function shouldRefreshCurrentGroup(
   range: ClipboardRange,

@@ -25,7 +25,7 @@ interface PreferenceHeaderProps {
 }
 
 /**
- * 偏好窗口主区域头部：标题、全局搜索和二级分组导航。
+ * Header of the Preferences main area: title, global search and section navigation.
  */
 const PreferenceHeader: FC<PreferenceHeaderProps> = (props) => {
   const { t } = useTranslation(["preferences", "common"]);
@@ -112,7 +112,7 @@ interface SectionTabsProps {
 }
 
 /**
- * 偏好页二级分组导航，紧贴标题栏用于快速切换当前分类。
+ * Section navigation of Preferences, right under the title bar, to switch sections quickly.
  */
 const SectionTabs: FC<SectionTabsProps> = (props) => {
   const { t } = useTranslation(["preferences", "common"]);

@@ -112,14 +112,14 @@ export const ITEM_ACTION_OPTIONS = ITEM_ACTION_ORDER.map((action) => {
 const ITEM_ACTION_KEYS = new Set<ItemAction>(ITEM_ACTION_ORDER);
 
 /**
- * 判断未知字符串是否为剪贴板条目快捷动作。
+ * Whether an unknown string is a clipboard item quick action.
  */
 export function isItemAction(value: string): value is ItemAction {
   return ITEM_ACTION_KEYS.has(value as ItemAction);
 }
 
 /**
- * 从 clipboard 命名空间翻译快捷动作文案。
+ * Translates a quick action label from the clipboard namespace.
  */
 export function translateItemActionLabel(
   t: ClipboardTranslator,
@@ -140,7 +140,7 @@ export function translateItemActionLabel(
 }
 
 /**
- * 生成剪贴板卡片 hover 快捷动作使用的完整文案表。
+ * Builds the full label table for the cards' hover quick actions.
  */
 export function buildItemActionLabels(t: ClipboardTranslator) {
   const labels = ITEM_ACTION_ORDER.reduce(
@@ -163,7 +163,7 @@ export function buildItemActionLabels(t: ClipboardTranslator) {
 }
 
 /**
- * 解析快捷动作按钮当前状态下的展示信息。
+ * Resolves how a quick action button looks in its current state.
  */
 export function resolveItemActionPresentation(
   action: ItemAction,
@@ -178,7 +178,7 @@ export function resolveItemActionPresentation(
 }
 
 /**
- * 根据动作当前状态解析展示文案。
+ * The action label for its current state.
  */
 export function resolveItemActionLabel(
   action: ItemAction,
@@ -195,7 +195,7 @@ export function resolveItemActionLabel(
 }
 
 /**
- * 根据动作当前状态解析图标。
+ * The action icon for its current state.
  */
 export function resolveItemActionIcon(
   action: ItemAction,
@@ -209,21 +209,21 @@ export function resolveItemActionIcon(
 }
 
 /**
- * 判断动作是否需要 danger 视觉样式。
+ * Whether the action needs the danger style.
  */
 export function isDangerItemAction(action: ItemAction) {
   return Boolean(ITEM_ACTION_META[action].danger);
 }
 
 /**
- * 判断动作是否为写回剪贴板动作，可展示复制成功临时反馈。
+ * Whether the action writes back to the clipboard and may show a short "copied" feedback.
  */
 export function isCopyItemAction(action: ItemAction) {
   return action === "copy" || action === "copyPlain";
 }
 
 /**
- * 按当前条目的可用右键菜单动作过滤 hover 快捷动作。
+ * Filters the hover quick actions by the item's available context-menu actions.
  */
 export function filterAvailableItemActions(
   actions: readonly ItemAction[],
@@ -235,7 +235,7 @@ export function filterAvailableItemActions(
 }
 
 /**
- * 判断某个快捷动作在当前条目上是否有意义。
+ * Whether a quick action makes sense for the current item.
  */
 export function isItemActionAvailable(action: ItemAction, item: ClipboardItem) {
   switch (action) {
@@ -270,7 +270,7 @@ export function isItemActionAvailable(action: ItemAction, item: ClipboardItem) {
 }
 
 /**
- * 判断 Rust 返回的右键菜单动作列表是否包含目标动作。
+ * Whether the context-menu actions Rust returned include the target action.
  */
 function hasClipboardAction(item: ClipboardItem, action: ClipboardAction) {
   return item.availableActions?.includes(action) ?? false;

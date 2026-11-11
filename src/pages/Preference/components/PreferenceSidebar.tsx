@@ -22,7 +22,7 @@ interface PreferenceSidebarProps {
 }
 
 /**
- * 偏好窗口左侧导航栏：展示应用身份、一级分类和本地存储概览。
+ * Left sidebar of Preferences: app identity, top-level tabs and local storage overview.
  */
 const PreferenceSidebar: FC<PreferenceSidebarProps> = (props) => {
   const { t } = useTranslation("preferences");

@@ -18,7 +18,7 @@ interface OnboardingPreferenceCardProps {
 }
 
 /**
- * 在引导页卡片样式内复用偏好设置项的文案、图标和控件行为。
+ * Reuses a preference setting's text, icon and control inside the onboarding card style.
  */
 const OnboardingPreferenceCard: FC<OnboardingPreferenceCardProps> = (props) => {
   const { compact = false, setting, settings, onChange } = props;

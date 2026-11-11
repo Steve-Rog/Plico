@@ -9,7 +9,8 @@ interface ShortcutTagsControlProps {
 }
 
 /**
- * 展示只读快捷键组合；剪贴板窗口内快捷键由代码固定，不在偏好页修改。
+ * Shows a read-only shortcut combo; shortcuts inside the shelf are fixed in code and not changed
+ * in Preferences.
  */
 const ShortcutTagsControl: FC<ShortcutTagsControlProps> = (props) => {
   const { setting } = props;

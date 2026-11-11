@@ -25,7 +25,8 @@ import {
 import type { PreviewMeasuredSize } from "./measurement";
 
 /**
- * 图片 payload 已有 DB 尺寸时，直接按比例估算面板尺寸，避免等图片加载后才撑开。
+ * When an image payload has DB dimensions, the panel size is estimated from the ratio, without
+ * waiting for the image to load.
  */
 export function resolveEffectivePanelSize(
   layout: ClipboardPreviewState["layout"],
@@ -59,7 +60,8 @@ export function resolveEffectivePanelSize(
 }
 
 /**
- * 根据内容自然尺寸生成实际面板 rect，保留 Rust 给出的 placement 和可用最大区域。
+ * Builds the real panel rect from the content's natural size, keeping the placement and maximum
+ * area Rust gave.
  */
 export function resolveDynamicPanelRect(
   layout: ClipboardPreviewState["layout"],
@@ -81,7 +83,8 @@ export function resolveDynamicPanelRect(
 }
 
 /**
- * 让隐藏测量层使用和真实面板一致的宽度上限，避免文本换行数被低估。
+ * Gives the hidden measuring layer the same width cap as the real panel, so text wrapping is not
+ * underestimated.
  */
 export function resolveMeasurePanelStyle(
   layout: ClipboardPreviewState["layout"],
@@ -96,7 +99,7 @@ export function resolveMeasurePanelStyle(
 }
 
 /**
- * 把跨端 rect 转成 React absolute positioning style。
+ * Turns a cross-layer rect into a React absolute positioning style.
  */
 export function rectStyle(rect: ClipboardPreviewRect) {
   return {
@@ -108,7 +111,8 @@ export function rectStyle(rect: ClipboardPreviewRect) {
 }
 
 /**
- * 按 placement 把动态面板仍放在列表项对应侧，并围绕 source 中线对齐。
+ * Keeps the dynamic panel on the item's side given by placement, centered on the source's
+ * midline.
  */
 function rawDynamicPanelRect(
   layout: ClipboardPreviewState["layout"],
@@ -152,7 +156,8 @@ function rawDynamicPanelRect(
 }
 
 /**
- * 按图片原始宽高、面板上限和固定内边距计算等比例展示尺寸。
+ * The proportional display size from the image's original size, the panel cap and the fixed
+ * padding.
  */
 function resolveImagePanelSize(
   layout: ClipboardPreviewState["layout"],
@@ -204,7 +209,8 @@ function resolveImagePanelSize(
 }
 
 /**
- * 文本 viewer 使用虚拟行渲染，测量层不再渲染整段内容；这里按同款软切行估算面板尺寸。
+ * The text viewer renders virtual rows and the measuring layer no longer renders the whole text;
+ * the panel size is estimated with the same soft line cuts.
  */
 function resolveTextPanelSize(
   layout: ClipboardPreviewState["layout"],
@@ -235,7 +241,8 @@ function resolveTextPanelSize(
 }
 
 /**
- * 文件 viewer 也走虚拟列表；尺寸只按已返回的行数和截断提示估算。
+ * The files viewer is a virtual list too; the size is estimated from the returned rows and the
+ * truncation hint only.
  */
 function resolveFilesPanelSize(
   layout: ClipboardPreviewState["layout"],
@@ -268,7 +275,7 @@ function resolveFilesPanelSize(
 }
 
 /**
- * 统计虚拟文本行数，和 `TextViewer` 的软切块规则保持一致。
+ * Counts the virtual text rows, with the same soft-cut rule as `TextViewer`.
  */
 function countTextPreviewRows(text: string) {
   if (text.length === 0) return 0;
@@ -285,7 +292,7 @@ function countTextPreviewRows(text: string) {
 }
 
 /**
- * 把 rect 限制在 bounds 内。
+ * Clamps a rect inside bounds.
  */
 function clampRect(rect: ClipboardPreviewRect, bounds: ClipboardPreviewRect) {
   const maxLeft = Math.max(bounds.left, rectRight(bounds) - rect.width);
@@ -300,7 +307,7 @@ function clampRect(rect: ClipboardPreviewRect, bounds: ClipboardPreviewRect) {
 }
 
 /**
- * 生成带安全边距的内部边界。
+ * Inner bounds with a safety margin.
  */
 function insetRect(rect: ClipboardPreviewRect, amount: number) {
   return {
@@ -312,21 +319,21 @@ function insetRect(rect: ClipboardPreviewRect, amount: number) {
 }
 
 /**
- * 限制数值范围。
+ * Clamps a number.
  */
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
 /**
- * 返回 rect 右边界。
+ * Right edge of a rect.
  */
 function rectRight(rect: { left: number; width: number }) {
   return rect.left + rect.width;
 }
 
 /**
- * 返回 rect 下边界。
+ * Bottom edge of a rect.
  */
 function rectBottom(rect: { top: number; height: number }) {
   return rect.top + rect.height;

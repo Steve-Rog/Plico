@@ -16,7 +16,8 @@ interface PreferenceStorageUsagePanelProps {
 }
 
 /**
- * 侧栏里的本地存储摘要，展示当前环境数据目录的递归占用。
+ * Local storage summary in the sidebar: the recursive size of the current environment's data
+ * folder.
  */
 const PreferenceStorageUsagePanel: FC<PreferenceStorageUsagePanelProps> = (
   props,

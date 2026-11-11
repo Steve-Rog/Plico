@@ -56,8 +56,9 @@ interface BeforeDestroyPayload {
 }
 
 /**
- * 系统级剪贴板预览窗口。
- * 预览窗口自身常驻透明 overlay，按 `itemId + updatedAt` 缓存最近内容并渲染基础 Content Viewer。
+ * System-level clipboard preview window.
+ * A permanent transparent overlay that caches recent content by `itemId + updatedAt` and renders
+ * the basic Content Viewer.
  */
 const Preview: FC = () => {
   const [previewState, setPreviewState] =

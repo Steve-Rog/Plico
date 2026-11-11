@@ -30,7 +30,7 @@ interface SortableCheckboxTreeControlProps extends ControlProps {
 }
 
 /**
- * 用一个按钮打开可拖拽 Tree 弹框，勾选项按当前树顺序保存。
+ * A button opening a draggable Tree dialog; checked items are saved in the tree's current order.
  */
 const SortableCheckboxTreeControl: FC<SortableCheckboxTreeControlProps> = (
   props,
@@ -103,7 +103,7 @@ const SortableCheckboxTreeControl: FC<SortableCheckboxTreeControlProps> = (
 export default SortableCheckboxTreeControl;
 
 /**
- * 解析排序勾选树控件值；数组输入视为同时包含选择态和排序。
+ * Parses the sortable checkbox tree value; an array means both the selection and the order.
  */
 function resolveTreeValue(value?: SettingValue) {
   if (Array.isArray(value)) {
@@ -128,7 +128,7 @@ function resolveTreeValue(value?: SettingValue) {
 }
 
 /**
- * 从未知值中提取字符串数组。
+ * Extracts a string array from an unknown value.
  */
 function resolveStringArray(value: unknown) {
   if (!Array.isArray(value)) return [];
@@ -139,7 +139,7 @@ function resolveStringArray(value: unknown) {
 }
 
 /**
- * 生成 Tooltip 里展示的已选动作摘要。
+ * Summary of the selected actions for the Tooltip.
  */
 function resolveSelectedLabels(
   t: TFunction<"preferences">,
@@ -165,7 +165,7 @@ function resolveSelectedLabels(
 }
 
 /**
- * 根据保存的完整顺序与 schema 默认顺序生成单列 Tree 数据。
+ * Single-column Tree data from the saved full order and the schema's default order.
  */
 function buildTreeData(
   t: TFunction<"preferences">,
@@ -205,7 +205,7 @@ function buildTreeData(
 }
 
 /**
- * 渲染动作项标题；图标放在 checkbox 后、文案前。
+ * Renders an action title; the icon sits after the checkbox, before the text.
  */
 function renderActionTitle(value: string, label: string) {
   const iconClass = isItemAction(value)
@@ -224,7 +224,7 @@ function renderActionTitle(value: string, label: string) {
 }
 
 /**
- * 解析树节点选项文案；快捷动作复用剪贴板窗口同一组文案。
+ * The label of a tree option; quick actions reuse the shelf's own labels.
  */
 function resolveOptionLabel(
   t: TFunction<"preferences">,

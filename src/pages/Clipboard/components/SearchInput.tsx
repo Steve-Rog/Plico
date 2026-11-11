@@ -26,9 +26,10 @@ interface SearchInputProps extends Omit<InputProps, "prefix"> {
 }
 
 /**
- * 带快捷键提示的搜索输入框，支持 ⌘F / Ctrl+F 聚焦。
- * IME 拼音/日文组合输入期间抑制 onChange，待 compositionend 再补发一次，
- * 避免上层防抖/受控逻辑被中间态拼字串污染。
+ * Search input with a shortcut hint, focused with ⌘F / Ctrl+F.
+ * During IME composition (pinyin / Japanese) onChange is held back and sent once on
+ * compositionend,
+ * so the debounce / controlled logic above never sees half-composed text.
  */
 const SearchInput: FC<SearchInputProps> = (props) => {
   const {
@@ -49,7 +50,7 @@ const SearchInput: FC<SearchInputProps> = (props) => {
   const composingRef = useRef(false);
 
   /**
-   * 聚焦搜索框并选中已有内容，便于直接覆盖输入。
+   * Focuses the search box and selects its text, so typing replaces it.
    */
   const focusSearch = useCallback(async () => {
     if (!inputRef.current) return;
@@ -108,7 +109,8 @@ const SearchInput: FC<SearchInputProps> = (props) => {
     composingRef.current = false;
 
     onCompositionEnd?.(event);
-    // composition 结束时浏览器已派发最后一次 input，但被上面挡掉了，这里补一次。
+    // When composition ends the browser already sent the last input, which was blocked above:
+    // send it once here.
     onChange?.(event as unknown as ChangeEvent<HTMLInputElement>);
   };
 

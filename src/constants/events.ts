@@ -1,6 +1,6 @@
 /**
- * 与 Rust `app.emit` 事件名一一对应的常量表。
- * 命名采用 `domain://action` 形式（见 AGENTS.md）。
+ * Constants matching the Rust `app.emit` event names one to one.
+ * Names have the form `domain://action` (see AGENTS.md).
  */
 export const TAURI_EVENT = {
   BACKUP_RECEIVED: "backup://received",

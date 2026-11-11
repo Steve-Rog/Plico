@@ -30,7 +30,7 @@ export interface UseClipboardPreviewControllerOptions {
 }
 
 /**
- * 判断 Space 键，兼容旧版 WebKit 的 Spacebar 命名。
+ * Whether this is the Space key, including old WebKit's "Spacebar" name.
  */
 export function isSpaceKey(event: KeyboardEvent) {
   return (
@@ -42,7 +42,7 @@ export function isSpaceKey(event: KeyboardEvent) {
 }
 
 /**
- * 清理 hover 延迟任务。
+ * Clears the pending hover delay.
  */
 export function clearHoverTimer(timerRef: { current: number | null }) {
   if (timerRef.current === null) return;
@@ -52,7 +52,7 @@ export function clearHoverTimer(timerRef: { current: number | null }) {
 }
 
 /**
- * 非关键路径关闭预览，失败只写日志。
+ * Closes the preview off the critical path; failures are only logged.
  */
 export async function closeClipboardPreviewSilently(reason: string) {
   try {

@@ -20,20 +20,20 @@ interface ClipboardCardProps {
   item: ClipboardItem;
   isSelected?: boolean;
   /**
-   * 快捷键提示字符（"1"–"9" / "0"），存在时在 app 图标上叠加 KeyHint；
-   * 按下修饰键（macOS ⌘ / Windows Ctrl）+ 该数字键触发快速粘贴。
+   * Shortcut hint character ("1"–"9" / "0"); when set a KeyHint is laid over the app icon;
+   * the modifier (macOS ⌘ / Windows Ctrl) + that digit quick-pastes.
    */
   hintKey?: string;
   /**
-   * 快捷键触发时执行的粘贴操作，由父级列表注入。
+   * The paste run by the shortcut, passed in by the parent list.
    */
   onQuickPaste?: () => void;
   /**
-   * MOD 键按下时，URL / Email 文本以链接态展示。
+   * While the MOD key is down, URL / Email text shows as a link.
    */
   isLinkActive?: boolean;
   /**
-   * 点击 URL / Email 文本时打开外部链接。
+   * Opens the external link when URL / Email text is clicked.
    */
   onOpenLink?: () => void;
   onPointerEnter?: (event: PointerEvent<HTMLDivElement>) => void;
@@ -51,10 +51,13 @@ interface ClipboardCardProps {
 }
 
 /**
- * 按 `kind` 分发到具体卡片组件，统一外层 padding / 时间戳 / 来源应用图标。
- * `isSelected` 为 true 时高亮背景与边框；指针事件由列表注入用于 hover preview；
- * 右键根节点弹出 Rust 端原生菜单（避免 tauri-apps/tauri#9470 的 muda use-after-free），
- * 点击菜单项后由列表层订阅 `clipboard://menu-action` 派发到实际处理逻辑。
+ * Dispatches to the card component of the `kind`, with the common outer padding / timestamp /
+ * source app icon.
+ * `isSelected` highlights background and border; pointer events come from the list for hover
+ * preview;
+ * a right click on the root opens Rust's native menu (avoiding the muda use-after-free of
+ * tauri-apps/tauri#9470),
+ * and after a menu click the list, subscribed to `clipboard://menu-action`, runs the action.
  */
 const ClipboardCard: FC<ClipboardCardProps> = (props) => {
   const {
@@ -196,7 +199,7 @@ const ClipboardCard: FC<ClipboardCardProps> = (props) => {
 };
 
 /**
- * 渲染卡片右下角的状态水印；仅表达状态，不参与交互。
+ * Renders the state watermark in the card's bottom-right corner; display only, no interaction.
  */
 function renderStatusIndicators(isPinned: boolean, isSensitive: boolean) {
   return (

@@ -18,7 +18,7 @@ interface LanguageSwitcherProps {
 }
 
 /**
- * 语言切换控件，复用偏好设置的语言文案与 antd Select 形态。
+ * Language switcher, with the Preferences language labels and an antd Select.
  */
 const LanguageSwitcher: FC<LanguageSwitcherProps> = (props) => {
   const { value } = props;

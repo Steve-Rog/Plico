@@ -14,7 +14,7 @@ interface NumberControlProps extends ControlProps {
 }
 
 /**
- * 数字输入失焦保存，避免连续输入时频繁落盘。
+ * Number input saved on blur, so typing does not save again and again.
  */
 const NumberControl: FC<NumberControlProps> = (props) => {
   const { t } = useTranslation("preferences");

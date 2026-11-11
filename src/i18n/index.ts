@@ -35,7 +35,7 @@ export const I18N_NAMESPACES = [
 ] as const;
 
 /**
- * react-i18next 初始化入口；资源来自 JSON，key 使用稳定语义路径。
+ * react-i18next setup; resources come from JSON, keys are stable semantic paths.
  */
 void i18n.use(initReactI18next).init({
   defaultNS: "common",

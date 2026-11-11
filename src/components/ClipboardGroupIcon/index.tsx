@@ -18,14 +18,15 @@ interface ClipboardGroupIconProps {
 }
 
 /**
- * 判断图标值是否为自定义 SVG 字符串。
+ * Whether an icon value is a custom SVG string.
  */
 const isCustomSvgIcon = (icon: ClipboardGroupIconValue) => {
   return icon.trimStart().startsWith("<svg");
 };
 
 /**
- * 清洗用户上传的 SVG，避免脚本、外部对象和行内样式进入 DOM。
+ * Sanitizes an SVG the user uploaded, so scripts, external objects and inline styles never reach
+ * the DOM.
  */
 const sanitizeGroupSvg = (icon: ClipboardGroupIconValue) => {
   return DOMPurify.sanitize(icon, {
@@ -36,7 +37,7 @@ const sanitizeGroupSvg = (icon: ClipboardGroupIconValue) => {
 };
 
 /**
- * 生成 SVG mask 的动态样式，内部颜色由 `bg-current` 接管。
+ * Builds the SVG mask style; the color comes from `bg-current`.
  */
 const buildGroupSvgMaskStyle = (
   icon: ClipboardGroupIconValue,
@@ -48,7 +49,7 @@ const buildGroupSvgMaskStyle = (
 };
 
 /**
- * 统一渲染自定义分组图标，兼容 lets-icons 预设图标和自定义 SVG。
+ * Renders a pinboard icon, either a lets-icons preset or a custom SVG.
  */
 const ClipboardGroupIcon: FC<ClipboardGroupIconProps> = (props) => {
   const {

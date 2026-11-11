@@ -18,7 +18,8 @@ let sourceAppsLoaded = false;
 let sourceAppsRequestToken = 0;
 
 /**
- * 预热应用过滤数据，供偏好窗口后台创建完成后先行填充列表。
+ * Warms up the app filter data, so the Preferences list is filled as soon as the window is
+ * created in the background.
  */
 export function preloadSourceApps() {
   if (sourceAppsLoaded) return Promise.resolve();
@@ -30,7 +31,8 @@ export function preloadSourceApps() {
 }
 
 /**
- * 后台刷新完整可过滤应用，并保留右侧已忽略应用的真实元数据。
+ * Refreshes the full filterable app list in the background, keeping the real metadata of the
+ * ignored apps on the right.
  */
 export async function refreshSourceApps(preservedIds: string[]) {
   await replaceSourceApps(listAllApps(), "refresh source apps failed", {
@@ -39,14 +41,14 @@ export async function refreshSourceApps(preservedIds: string[]) {
 }
 
 /**
- * 重新拉取完整可过滤应用列表，包含当前运行中与已落库来源应用。
+ * Fetches the full filterable app list again, running apps and stored source apps.
  */
 export async function reloadSourceApps() {
   await loadSourceApps();
 }
 
 /**
- * 合并单个新应用，保持手动添加后左右列表立即可见。
+ * Merges one new app, so an app added by hand shows in both lists at once.
  */
 export function mergeSourceApp(app: ClipboardApp) {
   const merged = new Map(
@@ -60,7 +62,7 @@ export function mergeSourceApp(app: ClipboardApp) {
 }
 
 /**
- * 从偏好页全局镜像移除已删除的来源应用。
+ * Removes deleted source apps from the Preferences global mirror.
  */
 export function removeSourceApps(ids: string[]) {
   if (ids.length === 0) return;
@@ -72,14 +74,14 @@ export function removeSourceApps(ids: string[]) {
 }
 
 /**
- * 拉取全部已知来源应用并写入偏好页全局镜像。
+ * Fetches every known source app into the Preferences global mirror.
  */
 async function loadSourceApps() {
   await replaceSourceApps(listAllApps(), "load source apps failed");
 }
 
 /**
- * 执行一次共享预热请求，完成后释放复用中的 Promise。
+ * Runs one shared warm-up request and releases the reused Promise when done.
  */
 async function runSourceAppsPreload() {
   try {
@@ -90,7 +92,8 @@ async function runSourceAppsPreload() {
 }
 
 /**
- * 写入最新一次来源应用请求的结果，避免较慢的旧请求覆盖新刷新。
+ * Writes the result of the latest source-app request, so a slower old request cannot overwrite a
+ * newer refresh.
  */
 async function replaceSourceApps(
   request: Promise<ClipboardApp[]>,
@@ -119,7 +122,8 @@ async function replaceSourceApps(
 }
 
 /**
- * 用最新可过滤应用替换左侧列表，同时保留已忽略应用已有的完整行数据。
+ * Replaces the left list with the latest filterable apps, keeping the full rows of the ignored
+ * apps.
  */
 function mergePreservedApps(apps: ClipboardApp[], preservedIds: string[]) {
   if (preservedIds.length === 0) return apps;

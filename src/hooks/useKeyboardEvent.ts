@@ -27,10 +27,12 @@ interface NavEventPayload {
 }
 
 /**
- * 跨平台键盘事件监听 hook。
+ * Cross-platform keyboard event hook.
  *
- * macOS 与可聚焦窗口直接监听浏览器键盘事件；Windows 剪贴板窗口默认不可聚焦，
- * 导航键通常来自 Rust 低级钩子，但输入控件仍保留浏览器原生输入行为。
+ * macOS and focusable windows listen to browser keyboard events; the Windows shelf is not
+ * focusable by default,
+ * so its navigation keys usually come from the Rust low-level hook, while inputs keep native
+ * browser input.
  */
 export const useKeyboardEvent = (
   type: KeyboardEventType,

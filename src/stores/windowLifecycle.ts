@@ -6,7 +6,7 @@ import { TAURI_EVENT } from "@/constants/events";
 import { log } from "@/utils/log";
 
 /**
- * 窗口生命周期阶段，与 Rust `LifecyclePhase` 一一对应（camelCase）。
+ * Window lifecycle phase, matching Rust `LifecyclePhase` one to one (camelCase).
  */
 export type LifecyclePhase =
   | "notCreated"
@@ -19,7 +19,7 @@ export type LifecyclePhase =
   | "destroyed";
 
 /**
- * Rust `window://lifecycle` 事件 payload。
+ * Payload of the Rust `window://lifecycle` event.
  */
 interface LifecyclePayload {
   label: string;
@@ -30,10 +30,12 @@ interface LifecyclePayload {
 }
 
 /**
- * 当前 WebView 的生命周期镜像。真相源在 Rust（`WindowLifecycleManager`）。
+ * Lifecycle mirror of the current WebView. The source of truth is in Rust
+ * (`WindowLifecycleManager`).
  *
- * 每个 WebView 只关心自身窗口的阶段，故事件订阅按 `label` 过滤；跨窗口的阶段不进本镜像。
- * 初值 `created` 仅占位，Rust 在 show / hide / ready 时通过事件推进。
+ * Each WebView only cares about its own window, so the subscription filters by `label`; other
+ * windows' phases are not mirrored.
+ * The initial `created` is a placeholder; Rust moves it forward on show / hide / ready events.
  */
 export const windowLifecycleState = proxy<{
   phase: LifecyclePhase;
@@ -48,8 +50,8 @@ export const windowLifecycleState = proxy<{
 const currentLabel = getCurrentWebviewWindow().label;
 
 /**
- * 启动期一次性订阅 `window://lifecycle`，只接收当前窗口的阶段更新。
- * 模块导入即开跑，单 WebView 内天然单例。
+ * One-time startup subscription to `window://lifecycle`, only for the current window's phase.
+ * Runs on module import; a singleton within one WebView by nature.
  */
 export const windowLifecycleReady: Promise<void> = (async () => {
   try {

@@ -11,7 +11,7 @@ const CUSTOM_ICON_CLASS_NAME =
   "inline-flex shrink-0 items-center justify-center leading-none";
 
 /**
- * 封装 Ant Design Button 的自定义图标槽位，避免非 svg 图标丢失居中与尺寸。
+ * Wraps Ant Design Button's custom icon slot, so non-svg icons keep their centering and size.
  */
 const CustomIconButton: FC<CustomIconButtonProps> = (props) => {
   const { classNames, iconClassName, ...rest } = props;

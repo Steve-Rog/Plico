@@ -37,7 +37,7 @@ interface PreferenceSettingRowProps {
 }
 
 /**
- * 单个设置项行：左侧说明结果，右侧渲染对应控件。
+ * One setting row: the explanation on the left, its control on the right.
  */
 const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
   const { t } = useTranslation("preferences");
@@ -162,7 +162,7 @@ const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
 export default PreferenceSettingRow;
 
 /**
- * 数据目录行展示当前真实路径，其它设置沿用 schema 文案。
+ * The data folder row shows the real current path; other settings use the schema text.
  */
 function resolveSettingDescription(
   t: TFunction<"preferences">,

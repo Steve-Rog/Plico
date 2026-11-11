@@ -43,7 +43,7 @@ const FILES_VIRTUOSO_COMPONENTS = {
 };
 
 /**
- * Content Viewer 顶部元信息区。
+ * Metadata area at the top of the Content Viewer.
  */
 export const PreviewHeader: FC<PreviewHeaderProps> = (props) => {
   const { payload } = props;
@@ -77,7 +77,7 @@ export const PreviewHeader: FC<PreviewHeaderProps> = (props) => {
 };
 
 /**
- * 按 payload kind 分发到基础 viewer。
+ * Dispatches to the basic viewer of the payload kind.
  */
 export const PreviewContent: FC<PreviewContentProps> = (props) => {
   const { payload } = props;
@@ -102,7 +102,8 @@ export const PreviewContent: FC<PreviewContentProps> = (props) => {
 };
 
 /**
- * 文本预览：所有文本族内容都按纯文本虚拟行展示，避免长 HTML / RTF 构造大 DOM。
+ * Text preview: all text content shows as plain-text virtual rows, so long HTML / RTF never
+ * builds a big DOM.
  */
 const TextViewer: FC<PayloadViewerProps> = (props) => {
   const { payload } = props;
@@ -155,7 +156,7 @@ const TextViewer: FC<PayloadViewerProps> = (props) => {
 };
 
 /**
- * 图片预览：使用原图路径渲染，缺失时降级为空状态。
+ * Image preview: renders the original path, an empty state when missing.
  */
 const ImageViewer: FC<PayloadViewerProps> = (props) => {
   const { payload } = props;
@@ -189,7 +190,7 @@ const ImageViewer: FC<PayloadViewerProps> = (props) => {
 };
 
 /**
- * 文件预览：虚拟列表展示路径、文件名、存在状态与基础大小。
+ * Files preview: a virtual list of paths, names, existence and basic size.
  */
 const FilesViewer: FC<PayloadViewerProps> = (props) => {
   const { payload } = props;
@@ -257,21 +258,21 @@ const FilesViewer: FC<PayloadViewerProps> = (props) => {
 };
 
 /**
- * 虚拟文本列表上下留白。
+ * Top and bottom padding of the virtual text list.
  */
 function PreviewTextPadding() {
   return <div className="h-4" />;
 }
 
 /**
- * 虚拟文件列表顶部留白。
+ * Top padding of the virtual file list.
  */
 function PreviewFilesPadding() {
   return <div className="h-2" />;
 }
 
 /**
- * 文件 viewer 的单行展示。
+ * One row of the files viewer.
  */
 const FilePreviewRow: FC<FilePreviewRowProps> = (props) => {
   const { file } = props;
@@ -315,7 +316,8 @@ const FilePreviewRow: FC<FilePreviewRowProps> = (props) => {
 };
 
 /**
- * 将长文本拆成虚拟行，超长单行按固定字符数软切块。
+ * Splits long text into virtual rows; very long lines are soft-cut every fixed number of
+ * characters.
  */
 function buildTextPreviewRows(text: string) {
   const rows: string[] = [];
@@ -339,7 +341,7 @@ function buildTextPreviewRows(text: string) {
 }
 
 /**
- * 生成 Content Viewer 标题。
+ * Builds the Content Viewer title.
  */
 function previewTitle(
   t: TFunction<"preview">,
@@ -357,7 +359,7 @@ function previewTitle(
 }
 
 /**
- * 生成 Content Viewer 元信息。
+ * Builds the Content Viewer metadata.
  */
 function previewMeta(
   t: TFunction<"preview">,
@@ -383,7 +385,7 @@ function previewMeta(
 }
 
 /**
- * 格式化字节大小为紧凑文本。
+ * Formats a byte size as compact text.
  */
 function formatBytes(value: number) {
   const units = ["B", "KB", "MB", "GB", "TB"];

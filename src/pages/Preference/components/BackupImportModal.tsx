@@ -26,7 +26,7 @@ interface BackupImportForm {
 }
 
 /**
- * 采集备份导入策略和必要密码，并调用 Rust 执行导入。
+ * Collects the backup import strategy and the password if needed, and calls Rust to import.
  */
 const BackupImportModal: FC<BackupImportModalProps> = (props) => {
   const { t } = useTranslation(["preferences", "common"]);
@@ -53,7 +53,7 @@ const BackupImportModal: FC<BackupImportModalProps> = (props) => {
   const backupName = targetPath.split(/[/\\]/).pop() ?? "";
 
   /**
-   * 根据覆盖导入确认状态返回确认按钮文案。
+   * The OK button label, from the overwrite-import confirmation state.
    */
   const getOkText = () => {
     if (!isOverwriteStrategy) {
@@ -110,7 +110,7 @@ const BackupImportModal: FC<BackupImportModalProps> = (props) => {
   }, [isOverwriteStrategy, open, overwriteReadSecondsLeft]);
 
   /**
-   * 取消导入并重置表单。
+   * Cancels the import and resets the form.
    */
   const resetAndCancel = () => {
     if (loading) return;
@@ -120,7 +120,7 @@ const BackupImportModal: FC<BackupImportModalProps> = (props) => {
   };
 
   /**
-   * 调用 Rust 导入备份，成功后交给父组件刷新偏好页状态。
+   * Calls Rust to import the backup; on success the parent refreshes the Preferences state.
    */
   const importBackup = async () => {
     if (!target) return;

@@ -3,7 +3,7 @@ import { listClipboardItems } from "@/commands";
 import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
 
 /**
- * 后端分页大小。保持略大于一屏的原有取值，range cache 以此对齐请求边界。
+ * Backend page size. Slightly more than one screen; the range cache aligns requests on it.
  */
 const PAGE_SIZE = 30;
 const PRELOAD_ROWS = 30;
@@ -22,8 +22,10 @@ interface FetchRangeOptions {
 }
 
 /**
- * 剪贴板列表 range cache：Rust 仍是查询、排序、搜索和 payload 裁剪的唯一真相；
- * 前端只按 Virtuoso 的可视范围缓存少量已加载行，避免无限滚动后持有完整列表。
+ * Clipboard list range cache: Rust stays the only truth for querying, sorting, searching and
+ * cutting payloads;
+ * the frontend only caches the few loaded rows around Virtuoso's visible range, so infinite
+ * scrolling never holds the whole list.
  */
 export const useClipboardItems = (query: ClipboardItemQuery) => {
   const queryRef = useRef(query);
@@ -121,7 +123,8 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
         commitTotal(nextTotal);
         commitLoadedInitial(true);
       } catch {
-        // 命令包装层已统一 log + toast；这里只避免初始请求失败后卡在 loading。
+        // The command wrapper already logged + toasted; this only avoids staying in loading after
+        // a failed first request.
         if (
           options.token === requestTokenRef.current &&
           !loadedInitialRef.current

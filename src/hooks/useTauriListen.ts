@@ -8,8 +8,8 @@ import { useRef } from "react";
 import { log } from "@/utils/log";
 
 /**
- * 订阅 Tauri 事件，组件卸载时自动取消监听。
- * 等价于 `listen(event, handler)` + cleanup，消除样板代码。
+ * Subscribes to a Tauri event and unsubscribes when the component unmounts.
+ * The same as `listen(event, handler)` + cleanup, without the boilerplate.
  */
 export const useTauriListen = <T>(
   event: EventName,

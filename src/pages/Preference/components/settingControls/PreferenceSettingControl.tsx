@@ -44,7 +44,8 @@ interface PreferenceSettingControlProps {
 }
 
 /**
- * 根据 schema 声明的控件类型渲染设置控件，供偏好页和引导页共享。
+ * Renders a setting control from the control type the schema declares; shared by Preferences
+ * and onboarding.
  */
 const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
   const {

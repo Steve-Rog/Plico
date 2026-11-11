@@ -18,7 +18,8 @@ interface RetentionControlProps extends ControlProps {
 }
 
 /**
- * 将未知设置值归一成保留周期对象，避免空快照或 schema 误配导致控件崩溃。
+ * Normalizes an unknown value to a retention object, so an empty snapshot or a schema mistake
+ * cannot crash the control.
  */
 export function resolveRetentionValue(
   value?: SettingValue,
@@ -37,7 +38,7 @@ export function resolveRetentionValue(
 }
 
 /**
- * 历史保留周期控件：单位固定为天，0 表示不按时间清理。
+ * History retention control: the unit is days, 0 means no cleanup by age.
  */
 const RetentionControl: FC<RetentionControlProps> = (props) => {
   const { t } = useTranslation("preferences");

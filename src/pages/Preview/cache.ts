@@ -2,7 +2,7 @@ import type { ClipboardPreviewPayload } from "@/commands";
 import { PREVIEW_CACHE_LIMIT } from "./constants";
 
 /**
- * 从 LRU cache 读取同 item 的最新 payload，命中后刷新插入顺序。
+ * Reads the latest payload of an item from the LRU cache; a hit refreshes its insertion order.
  */
 export function readCachedPayload(
   cache: Map<string, ClipboardPreviewPayload>,
@@ -27,7 +27,7 @@ export function readCachedPayload(
 }
 
 /**
- * 写入最近预览 payload，key 绑定 updatedAt 避免内容复用过期。
+ * Stores the latest preview payload; the key includes updatedAt so stale content is never reused.
  */
 export function writeCachedPayload(
   cache: Map<string, ClipboardPreviewPayload>,
@@ -45,7 +45,7 @@ export function writeCachedPayload(
 }
 
 /**
- * 生成预览 payload 的缓存 key。
+ * Builds the cache key of a preview payload.
  */
 export function cacheKey(
   payload: ClipboardPreviewPayload,

@@ -43,7 +43,8 @@ const GROUP_TREE_ACTION = {
 } as const satisfies Record<string, GroupTreeAction>;
 
 /**
- * 偏好设置里的自定义分组管理弹框，复用排序 Tree 与分组新增 / 编辑弹框。
+ * Pinboard management dialog in Preferences, reusing the sortable Tree and the pinboard create /
+ * edit dialog.
  */
 const ClipboardGroupManagerModal: FC<ClipboardGroupManagerModalProps> = (
   props,
@@ -233,7 +234,8 @@ const ClipboardGroupManagerModal: FC<ClipboardGroupManagerModalProps> = (
 export default ClipboardGroupManagerModal;
 
 /**
- * 分组管理 Tree 的行内容：左侧图标和名称，右侧提供编辑 / 删除快捷动作。
+ * A row of the pinboard Tree: icon and name on the left, edit / delete quick actions on the
+ * right.
  */
 const ClipboardGroupTreeTitle: FC<ClipboardGroupTreeTitleProps> = (props) => {
   const { record, onDelete, onEdit } = props;
@@ -296,7 +298,7 @@ const ClipboardGroupTreeTitle: FC<ClipboardGroupTreeTitleProps> = (props) => {
 };
 
 /**
- * 初始化 Tree 顺序，优先沿用数据库排序。
+ * Initial Tree order, the database order first.
  */
 function resolveInitialOrder(groups: ClipboardGroupRecord[]) {
   return groups.map((record) => {
@@ -305,7 +307,7 @@ function resolveInitialOrder(groups: ClipboardGroupRecord[]) {
 }
 
 /**
- * 初始化 Tree 勾选状态：勾选表示显示在剪贴板窗口分组栏。
+ * Initial Tree checks: checked means shown in the shelf's pinboard bar.
  */
 function resolveVisibleGroupIds(groups: ClipboardGroupRecord[]) {
   return groups
@@ -318,7 +320,7 @@ function resolveVisibleGroupIds(groups: ClipboardGroupRecord[]) {
 }
 
 /**
- * 根据当前排序生成单列 Tree 数据，缺失排序的新分组自动补到末尾。
+ * Single-column Tree data in the current order; new pinboards without a position go to the end.
  */
 function buildTreeData(
   groups: ClipboardGroupRecord[],
@@ -360,7 +362,7 @@ function buildTreeData(
 }
 
 /**
- * 构建分组 Tree 行内更多菜单。
+ * Builds the more-menu of a pinboard Tree row.
  */
 function buildGroupTreeMenuItems(
   t: TFunction<["clipboard"]>,
@@ -381,7 +383,7 @@ function buildGroupTreeMenuItems(
 }
 
 /**
- * 解析分组 Tree 行内菜单动作。
+ * Parses a pinboard Tree row menu action.
  */
 function parseGroupTreeAction(key: string): GroupTreeAction | null {
   const actions = Object.values(GROUP_TREE_ACTION);
@@ -391,7 +393,7 @@ function parseGroupTreeAction(key: string): GroupTreeAction | null {
 }
 
 /**
- * 收窄根据 id 查找分组后的可选值。
+ * Narrows the optional value of a pinboard looked up by id.
  */
 function isClipboardGroupRecord(
   record: ClipboardGroupRecord | undefined,

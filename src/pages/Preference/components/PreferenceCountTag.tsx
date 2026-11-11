@@ -7,7 +7,7 @@ interface PreferenceCountTagProps {
 }
 
 /**
- * 偏好页统一数量标签：用于设置数量、应用数量等轻量状态胶囊。
+ * Shared count tag of Preferences: a light status pill for setting counts, app counts, ...
  */
 const PreferenceCountTag: FC<PreferenceCountTagProps> = (props) => {
   const { children, className } = props;

@@ -45,7 +45,7 @@ const MORE_ACTION_TRIGGER: AppDropdownProps["trigger"] = ["click"];
 const PREFERENCE_SHORTCUT = formatShortcutDisplay("CmdOrCtrl+,", " ");
 
 /**
- * 剪贴板窗口顶部条：logo、搜索框（⌘F / Ctrl+F 聚焦）、固定窗口与更多操作入口。
+ * Top bar of the shelf: logo, search box (⌘F / Ctrl+F to focus), pin window and "more" actions.
  */
 const Header: FC = () => {
   const { t } = useTranslation("clipboard");
@@ -61,21 +61,21 @@ const Header: FC = () => {
   const typedQueryRef = useRef("");
 
   /**
-   * 统一处理偏好设置入口（按钮点击/快捷键）。
+   * Single handler for opening Preferences (button click / shortcut).
    */
   const handleOpenPreference = () => {
     return showWindow(WINDOW_LABEL.PREFERENCE);
   };
 
   /**
-   * 清空剪贴板历史；确认、toast 与后端调用统一收口在命令包装内。
+   * Clears the history; confirmation, toast and backend call all live in the command wrapper.
    */
   const handleClearClipboardItems = async () => {
     await clearClipboardItems();
   };
 
   /**
-   * 更多操作菜单分发：危险操作走确认弹窗，偏好设置打开独立窗口。
+   * "More" menu dispatch: dangerous actions confirm first, Preferences opens its own window.
    */
   const handleMoreMenuClick: MenuProps["onClick"] = async (info) => {
     const key = info.key as HeaderMoreMenuKey;
@@ -90,7 +90,8 @@ const Header: FC = () => {
   };
 
   /**
-   * 切换剪贴板窗口固定态：Rust 侧立即生效（resign_key / 外部点击钩子读取），本地态仅用于按钮渲染。
+   * Toggles the shelf's pinned state: applied in Rust at once (read by resign_key / the
+   * outside-click hook), the local state only renders the button.
    */
   const handleTogglePinned = async () => {
     const next = !pinned;
@@ -100,8 +101,10 @@ const Header: FC = () => {
   };
 
   /**
-   * 防抖写入共享 store：连续打字时仅保留最后一次值，下游 List 直接消费 store 触发查询。
-   * 搜索框自身不受 store 控制（非受控），避免 IME composition 期回灌导致重复字符。
+   * Debounced write to the shared store: while typing only the last value is kept; List reads
+   * the store and queries.
+   * The search box itself is not controlled by the store (uncontrolled), so IME composition is
+   * never written back into it (no doubled characters).
    */
   const { cancel: cancelKeywordChange, run: handleKeywordChange } =
     useDebounceFn(
@@ -112,7 +115,7 @@ const Header: FC = () => {
     );
 
   /**
-   * 递增 token 触发搜索框清空，同时同步查询状态回到完整列表。
+   * Bumps a token to clear the search box, and resets the query to the full list.
    */
   const clearSearch = () => {
     cancelKeywordChange();
@@ -127,7 +130,8 @@ const Header: FC = () => {
   };
 
   /**
-   * 递增 token 让搜索框失焦，避免窗口重新打开时保留上一次 activeElement。
+   * Bumps a token to blur the search box, so reopening the window does not keep the last
+   * activeElement.
    */
   const blurSearch = () => {
     setSearchBlurToken((current) => {
@@ -136,7 +140,7 @@ const Header: FC = () => {
   };
 
   /**
-   * 递增 token 触发搜索框在窗口完成显示后的下一帧聚焦。
+   * Bumps a token to focus the search box on the frame after the window has shown.
    */
   const focusSearch = () => {
     setSearchFocusToken((current) => {
@@ -145,7 +149,8 @@ const Header: FC = () => {
   };
 
   /**
-   * 剪贴板窗口显隐变化时执行搜索框偏好：下次显示时清空关键词，显示后按设置自动聚焦。
+   * Applies the search preferences when the shelf shows / hides: clear the keyword for the next
+   * show, focus after showing when set.
    */
   const handleWindowVisibility = (event: {
     payload: WindowVisibilityPayload;

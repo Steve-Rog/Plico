@@ -48,7 +48,7 @@ const buildPlicoTheme = (
 };
 
 /**
- * 根据用户设置与系统偏好解析当前实际主题。
+ * Resolves the actual theme from the user setting and the system preference.
  */
 const resolveTheme = (mode: SettingsTheme, systemTheme: ResolvedTheme) => {
   if (mode === "dark") return "dark";
@@ -58,7 +58,7 @@ const resolveTheme = (mode: SettingsTheme, systemTheme: ResolvedTheme) => {
 };
 
 /**
- * 把应用主题设置转换成 Tauri 原生窗口主题；null 表示跟随系统。
+ * Turns the app theme setting into a Tauri native window theme; null means follow the system.
  */
 const resolveNativeTheme = (mode: SettingsTheme): NativeTheme => {
   if (mode === "auto") return null;
@@ -67,7 +67,7 @@ const resolveNativeTheme = (mode: SettingsTheme): NativeTheme => {
 };
 
 /**
- * 把 Tauri 返回的窗口主题归一到前端可用的 light / dark。
+ * Normalizes the window theme Tauri returns to the frontend's light / dark.
  */
 const normalizeTauriTheme = (value: ResolvedTheme | null): ResolvedTheme => {
   if (value === "dark") return "dark";
@@ -76,7 +76,8 @@ const normalizeTauriTheme = (value: ResolvedTheme | null): ResolvedTheme => {
 };
 
 /**
- * 同步当前 webview window 的原生主题，并在 auto 模式下回读实际系统主题。
+ * Syncs the native theme of the current webview window, and in auto mode reads the real system
+ * theme back.
  */
 const syncTauriWindowTheme = async (
   mode: SettingsTheme,
@@ -92,7 +93,8 @@ const syncTauriWindowTheme = async (
 };
 
 /**
- * 解析应用主题并同步系统主题变化、html class 与 Ant Design token 算法。
+ * Resolves the app theme and keeps system theme changes, the html class and the Ant Design token
+ * algorithm in sync.
  */
 export const useAppTheme = (mode: SettingsTheme): ThemeConfig => {
   const themeUnlistenRef = useRef<UnlistenFn | null>(null);
@@ -106,14 +108,14 @@ export const useAppTheme = (mode: SettingsTheme): ThemeConfig => {
   }, [algorithm, resolvedTheme]);
 
   /**
-   * 接收 Tauri 系统主题变化事件，驱动 `auto` 模式的实际主题。
+   * Receives Tauri system theme changes, which drive the actual theme in `auto` mode.
    */
   const handleTauriThemeChanged = (event: Event<ResolvedTheme>) => {
     setSystemTheme(event.payload);
   };
 
   /**
-   * 初始化 Tauri 主题快照与系统主题变化监听。
+   * Sets up the Tauri theme snapshot and the system theme change listener.
    */
   const initializeTauriThemeListener = async () => {
     try {
@@ -137,7 +139,7 @@ export const useAppTheme = (mode: SettingsTheme): ThemeConfig => {
   };
 
   /**
-   * 移除 Tauri 系统主题变化监听。
+   * Removes the Tauri system theme change listener.
    */
   const cleanupTauriThemeListener = () => {
     themeMountedRef.current = false;
@@ -165,7 +167,8 @@ export const useAppTheme = (mode: SettingsTheme): ThemeConfig => {
     let stale = false;
 
     /**
-     * 将设置里的主题模式同步给 Tauri 原生窗口，覆盖标题栏等非 Web 区域。
+     * Passes the theme mode from the settings to the Tauri native window, covering non-web parts
+     * such as the title bar.
      */
     const syncNativeTheme = async () => {
       try {

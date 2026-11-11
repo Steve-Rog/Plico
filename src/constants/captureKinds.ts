@@ -47,21 +47,21 @@ export const CAPTURE_KIND_OPTIONS = CAPTURE_KIND_ORDER.map((kind) => {
 const CAPTURE_KIND_KEYS = new Set<CaptureKind>(CAPTURE_KIND_ORDER);
 
 /**
- * 判断未知字符串是否为剪贴板采集类型。
+ * Whether an unknown string is a clipboard capture kind.
  */
 export function isCaptureKind(value: string): value is CaptureKind {
   return CAPTURE_KIND_KEYS.has(value as CaptureKind);
 }
 
 /**
- * 返回采集类型在偏好设置树中的图标类名。
+ * Icon class of a capture kind in the Preferences tree.
  */
 export function resolveCaptureKindIcon(kind: CaptureKind) {
   return CAPTURE_KIND_META[kind].icon;
 }
 
 /**
- * 翻译采集类型展示文案。
+ * Translates a capture kind label.
  */
 export function translateCaptureKindLabel(
   t: PreferenceTranslator,

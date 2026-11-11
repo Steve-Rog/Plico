@@ -11,11 +11,14 @@ interface ClipboardViewState {
 }
 
 /**
- * 剪贴板窗口的 UI 临时状态（非持久化）。
- * 跨组件共享：Header 搜索框写入 `keyword`，Group 写入范围/分类/分组，List 监听后驱动查询。
- * 注意：这里的字段会被 List 用 `...rest` 透传成查询参数，**不要**塞进与 `ClipboardItemQuery` 同名
- * 但语义不同的字段（例如「窗口是否固定」要另起 store，否则会被当成 `pinned`(条目置顶) 过滤）。
- * `limit` / `offset` 不在这里——分页由 `useClipboardItems` 内部 `useInfiniteScroll` 管理。
+ * Temporary UI state of the shelf (not persisted).
+ * Shared across components: the Header search box writes `keyword`, Group writes range /
+ * category / pinboard, List reacts and queries.
+ * Note: List passes these fields through with `...rest` as query arguments, so **never** add a
+ * field named like one in `ClipboardItemQuery`
+ * with another meaning (e.g. "is the window pinned" needs its own store, or it would filter by
+ * `pinned`, i.e. items pinned to the top).
+ * `limit` / `offset` are not here: paging is managed inside `useClipboardItems`.
  */
 export const clipboardViewState = proxy<ClipboardViewState>({
   appFilter: null,

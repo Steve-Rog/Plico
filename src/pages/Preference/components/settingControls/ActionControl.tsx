@@ -95,7 +95,7 @@ interface ActionControlProps {
 }
 
 /**
- * 展示右侧操作按钮，所有 action 控件保持同一尺寸。
+ * Shows the action button on the right; every action control has the same size.
  */
 const ActionControl: FC<ActionControlProps> = (props) => {
   const { t } = useTranslation(["preferences", "common"]);
@@ -115,7 +115,8 @@ const ActionControl: FC<ActionControlProps> = (props) => {
   if (setting.control.type !== "action") return null;
 
   /**
-   * 操作进行中保活当前窗口；隐藏后 idle destroy 会等租约释放或超时兜底。
+   * Keeps the window alive while an action runs; after hiding, the idle destroy waits for the
+   * lease to be released or to time out.
    */
   async function runWithKeepalive<T>(reason: string, task: () => Promise<T>) {
     const owner = `action:${setting.id}`;
@@ -265,7 +266,8 @@ const ActionControl: FC<ActionControlProps> = (props) => {
   };
 
   /**
-   * 选择 `.plicobak`（或旧版 `.ecopastebak`）文件并交给 Rust 识别，识别事件会打开统一导入弹窗。
+   * Picks a `.plicobak` (or old `.ecopastebak`) file and lets Rust recognize it; that event opens
+   * the import dialog.
    */
   const pickImportBackup = async () => {
     setLoading(true);
@@ -490,7 +492,7 @@ interface WindowLifecycleSnapshotTableProps {
 }
 
 /**
- * 渲染窗口生命周期调试快照。
+ * Renders the window lifecycle debug snapshot.
  */
 const WindowLifecycleSnapshotTable: FC<WindowLifecycleSnapshotTableProps> = (
   props,
@@ -585,7 +587,8 @@ const WindowLifecycleSnapshotTable: FC<WindowLifecycleSnapshotTableProps> = (
 };
 
 /**
- * 把内部窗口 label 转换为当前语言的诊断显示名；未知 label 保留原值便于排查。
+ * Turns an internal window label into a diagnostics name in the current language; unknown
+ * labels stay as they are, for debugging.
  */
 function formatLifecycleWindowLabel(
   t: TFunction<"preferences">,
@@ -598,7 +601,7 @@ function formatLifecycleWindowLabel(
 }
 
 /**
- * 把 Rust 生命周期阶段枚举转换为当前语言的诊断显示文案。
+ * Turns a Rust lifecycle phase into diagnostics text in the current language.
  */
 function formatLifecyclePhase(
   t: TFunction<"preferences">,
@@ -608,7 +611,7 @@ function formatLifecyclePhase(
 }
 
 /**
- * 把毫秒时长压缩为最多两个单位的本地化短文本。
+ * Shortens a duration in milliseconds to localized text with at most two units.
  */
 function formatLifecycleDuration(
   t: TFunction<"preferences">,
@@ -641,7 +644,7 @@ function formatLifecycleDuration(
 }
 
 /**
- * 格式化生命周期调试时间信息。
+ * Formats the lifecycle debug timing info.
  */
 function formatLifecycleTiming(
   t: TFunction<"preferences">,

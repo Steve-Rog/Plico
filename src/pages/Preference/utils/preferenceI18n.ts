@@ -11,7 +11,7 @@ import type {
 type PreferenceTranslator = TFunction<"preferences">;
 
 /**
- * 翻译偏好一级分类标题；key 由稳定 tab id 推导。
+ * Translates a top-level tab title; the key comes from the stable tab id.
  */
 export function translatePreferenceTab(
   t: PreferenceTranslator,
@@ -21,7 +21,7 @@ export function translatePreferenceTab(
 }
 
 /**
- * 翻译偏好二级分组字段；key 由稳定 section id 推导。
+ * Translates a section field; the key comes from the stable section id.
  */
 export function translatePreferenceSection(
   t: PreferenceTranslator,
@@ -32,7 +32,7 @@ export function translatePreferenceSection(
 }
 
 /**
- * 翻译偏好设置项字段；key 由稳定 setting id 推导。
+ * Translates a setting field; the key comes from the stable setting id.
  */
 export function translatePreferenceSetting(
   t: PreferenceTranslator,
@@ -52,7 +52,8 @@ export function translatePreferenceSetting(
 }
 
 /**
- * 返回平台特化设置文案 key；仅处理确实有平台差异的设置项。
+ * The platform-specific text key of a setting; only for settings that really differ per
+ * platform.
  */
 function resolvePlatformPreferenceField(
   setting: PreferenceSetting,
@@ -73,7 +74,8 @@ function resolvePlatformPreferenceField(
 }
 
 /**
- * 翻译设置项控件里展示的选项；key 由 setting id + option value 推导。
+ * Translates the options shown in a setting control; the key comes from setting id + option
+ * value.
  */
 export function translatePreferenceOption(
   t: PreferenceTranslator,
@@ -87,7 +89,7 @@ export function translatePreferenceOption(
 }
 
 /**
- * 翻译带按钮/状态文案的控件标签；key 由 setting id 推导。
+ * Translates the label of a control with button / status text; the key comes from the setting id.
  */
 export function translatePreferenceControlLabel(
   t: PreferenceTranslator,
@@ -106,7 +108,7 @@ export function translatePreferenceControlLabel(
 }
 
 /**
- * 翻译文本控件 placeholder；key 由 setting id 推导。
+ * Translates a text control placeholder; the key comes from the setting id.
  */
 export function translatePreferencePlaceholder(
   t: PreferenceTranslator,
@@ -124,7 +126,8 @@ export function translatePreferencePlaceholder(
 }
 
 /**
- * 翻译数字控件后缀；有显式 suffixKey 时走公共单位表，否则回退到设置项本地默认值。
+ * Translates a number control suffix; an explicit suffixKey uses the shared unit table, otherwise
+ * the setting's own default.
  */
 export function translatePreferenceNumberSuffix(
   t: PreferenceTranslator,
@@ -140,7 +143,7 @@ export function translatePreferenceNumberSuffix(
 }
 
 /**
- * 翻译只读快捷键说明；key 由 setting id + 快捷键序号推导。
+ * Translates a read-only shortcut description; the key comes from setting id + shortcut index.
  */
 export function translatePreferenceShortcutLabel(
   t: PreferenceTranslator,

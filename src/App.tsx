@@ -25,7 +25,7 @@ const ANTD_MODAL_CONFIG = {
 } satisfies ConfigProviderProps["modal"];
 
 /**
- * 把设置语言映射到 Ant Design 内置 locale。
+ * Maps the settings language to an Ant Design built-in locale.
  */
 const resolveAntdLocale = (language: Language) => {
   if (language === "en-US") return enUS;
@@ -46,8 +46,9 @@ const AppContent: FC = () => {
 };
 
 /**
- * 等待 Rust 设置首屏快照灌入后再渲染，避免组件读到空对象闪烁默认值。
- * `use()` 在 promise pending 时抛出，由父级（`main.tsx`）的 Suspense 接住。
+ * Renders only once Rust's first settings snapshot is in, so components never flash defaults
+ * from an empty object.
+ * `use()` throws while the promise is pending; the Suspense in the parent (`main.tsx`) catches it.
  */
 const App: FC = () => {
   use(settingsReady);
@@ -71,13 +72,15 @@ const App: FC = () => {
     void i18n.changeLanguage(language);
   }, [i18n, language]);
 
-  // settingsReady 已由 use() gate，挂载即视为前端基础初始化完成；回报 Rust 推进窗口到 ready 阶段。
-  // notifyWindowReady 内部已吞掉并记录失败，这里无需再 try/catch。
+  // settingsReady is gated by use(), so mounting means the frontend's basic setup is done; tell
+  // Rust to move the window to ready.
+  // notifyWindowReady already swallows and logs failures, so no try/catch here.
   useMount(async () => {
     await notifyWindowReady(getCurrentWebviewWindow().label);
   });
 
-  // 兜底未捕获的 Promise rejection：统一进日志通道，避免只在 devtools 红字闪过、生产环境完全无痕。
+  // Catch-all for unhandled Promise rejections: into the log, so they do not only flash red in
+  // devtools and vanish in production.
   useEventListener("unhandledrejection", (event) => {
     const { reason } = event;
 
@@ -87,7 +90,8 @@ const App: FC = () => {
     );
   });
 
-  // 兜底未捕获的同步异常（含资源加载错误）。React 渲染错误由 ErrorBoundary 接，不会走到这里。
+  // Catch-all for uncaught synchronous errors (resource load errors too). React render errors go
+  // to the ErrorBoundary, not here.
   useEventListener("error", (event) => {
     const { error, ...rest } = event;
 

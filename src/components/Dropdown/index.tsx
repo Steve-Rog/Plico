@@ -28,7 +28,7 @@ export interface AppDropdownProps extends Omit<DropdownProps, "menu"> {
 }
 
 /**
- * 统一渲染菜单图标尺寸；字符串图标按 UnoCSS 图标类名处理。
+ * Renders menu icons at one size; a string icon is a UnoCSS icon class.
  */
 const renderMenuIcon = (icon: ReactNode): ReactNode => {
   if (!icon) return icon;
@@ -53,7 +53,7 @@ const renderMenuIcon = (icon: ReactNode): ReactNode => {
 };
 
 /**
- * 递归规范化 antd Menu items，并补齐图标默认样式。
+ * Normalizes antd Menu items recursively and gives icons their default style.
  */
 const normalizeMenuItems = (
   items: DropdownMenuItems | undefined,
@@ -74,7 +74,7 @@ const normalizeMenuItems = (
 };
 
 /**
- * 包装触发节点 Tooltip，并在 Dropdown 打开时强制收起 Tooltip。
+ * Wraps the trigger in a Tooltip and closes the Tooltip while the Dropdown is open.
  */
 const renderDropdownTrigger = (
   children: DropdownProps["children"],
@@ -95,7 +95,7 @@ const renderDropdownTrigger = (
 };
 
 /**
- * antd Dropdown 的统一封装：保留原生能力，并收口菜单项图标默认尺寸。
+ * Shared wrapper of antd Dropdown: keeps the native features and sets the default icon size.
  */
 const Dropdown: FC<AppDropdownProps> = (props) => {
   const { children, menu, onOpenChange, open, tooltip, ...rest } = props;

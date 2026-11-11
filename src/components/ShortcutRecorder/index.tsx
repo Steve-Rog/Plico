@@ -37,8 +37,9 @@ interface ShortcutRecorderProps {
 }
 
 /**
- * 复用 Ant Design 只读 Input 视觉样式的通用快捷键录入器；
- * 外层容器捕获键盘事件，Input 只负责展示录入结果和聚焦态。
+ * Generic shortcut recorder that looks like a read-only Ant Design Input;
+ * the outer container catches keyboard events, the Input only shows the result and the focus
+ * state.
  */
 const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   const {
@@ -90,7 +91,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   const fieldText = displayValue || inputPlaceholder;
 
   /**
-   * 提交录入结果，并用 ref 去重避免按键完成和 blur 各保存一次。
+   * Submits the recorded value; a ref makes sure finishing the keys and blur do not both save.
    */
   const commit = async (nextValue: string) => {
     if (nextValue === committedValueRef.current) return;
@@ -100,7 +101,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * 同步更新草稿 ref 和 state，避免键盘事件与 React 渲染节奏错位。
+   * Updates the draft ref and state together, so keyboard events and React renders stay in step.
    */
   const setDraftValue = (nextValue: string) => {
     draftValueRef.current = nextValue;
@@ -108,7 +109,8 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * 同步更新录制态 ref 和 React state，避免最后一次 keyup 清掉已提交结果。
+   * Updates the recording ref and React state together, so the last keyup cannot clear a
+   * submitted result.
    */
   const setRecordingState = (nextRecording: boolean) => {
     recordingRef.current = nextRecording;
@@ -116,7 +118,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * 判断当前录入值是否和调用方传入的其它快捷键冲突。
+   * Whether the recorded value clashes with the other shortcuts the caller passed.
    */
   const findShortcutConflict = (nextValue: string) => {
     const normalizedNextValue = normalizeShortcutValue(nextValue);
@@ -130,7 +132,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * 冲突时提示占用来源并清空草稿，保持录入态等待用户重新按键。
+   * On a clash, says who uses it and clears the draft, staying in recording mode for a new combo.
    */
   const resetConflictedDraft = (
     conflict: ShortcutRecorderConflict,
@@ -146,7 +148,8 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * 执行一次全局快捷键注销并记录结果；供 fire-and-forget 入口复用。
+   * Unregisters the global shortcuts once and records the result; shared by fire-and-forget
+   * entry points.
    */
   const runSuspendShortcuts = async () => {
     try {
@@ -165,7 +168,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * 离开录入态后恢复全局快捷键，恢复时以 Rust 当前设置快照为准。
+   * Registers the global shortcuts again after recording, from Rust's current settings snapshot.
    */
   const resumeShortcuts = async () => {
     if (suspendPromiseRef.current) {
@@ -178,7 +181,8 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * 进入录入态时立即触发注销；不阻塞 focus，但按键处理前会等待它完成。
+   * Starts unregistering when recording begins; focus is not blocked, but key handling waits for
+   * it.
    */
   const suspendShortcuts = () => {
     if (shortcutsSuspendedRef.current) return;
@@ -188,7 +192,8 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * 清除当前快捷键并退出录入态，让 placeholder 回到「点击录制快捷键」。
+   * Clears the current shortcut and leaves recording, so the placeholder shows "click to record"
+   * again.
    */
   const clearShortcut = async () => {
     setDraftValue("");
@@ -199,7 +204,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * 聚焦后进入录制态，先清空展示等待用户按下新组合键。
+   * On focus, start recording: clear the display and wait for a new combo.
    */
   const handleFocus = () => {
     if (disabled) return;
@@ -211,7 +216,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * 失焦时校验草稿；无效录入回滚为外部当前值。
+   * On blur, check the draft; an invalid one rolls back to the current outside value.
    */
   const handleBlur = async () => {
     if (!recordingRef.current) return;
@@ -235,7 +240,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * 捕获冒泡上来的键盘事件，生成可交给 Tauri 注册的快捷键字面量。
+   * Catches the bubbling keyboard events and builds a shortcut literal Tauri can register.
    */
   const handleKeyDown = async (event: KeyboardEvent<HTMLFieldSetElement>) => {
     if (disabled) return;
@@ -282,7 +287,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * 阻止录制中的按键继续冒泡到页面级快捷键处理器。
+   * Stops keys pressed while recording from bubbling to page-level shortcut handlers.
    */
   const handleKeyUp = (event: KeyboardEvent<HTMLFieldSetElement>) => {
     if (disabled) return;
@@ -304,7 +309,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * 鼠标点击清除图标时清空快捷键。
+   * Clears the shortcut when the clear icon is clicked.
    */
   const handleClearClick = async () => {
     await clearShortcut();
@@ -371,7 +376,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
 export default ShortcutRecorder;
 
 /**
- * 只有单独按删除键才视为清空；带修饰键时仍允许录入 Ctrl+Delete 等组合。
+ * Only a lone delete key clears; with modifiers, combos such as Ctrl+Delete can still be recorded.
  */
 function isClearKey(event: KeyboardEvent<HTMLFieldSetElement>) {
   if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
@@ -382,7 +387,7 @@ function isClearKey(event: KeyboardEvent<HTMLFieldSetElement>) {
 }
 
 /**
- * 清除按钮只处理清除，不让外层 mousedown 重新触发录入态。
+ * The clear button only clears; its mousedown must not start recording again.
  */
 function preventClearMouseDown(event: MouseEvent<HTMLButtonElement>) {
   event.preventDefault();
@@ -390,7 +395,8 @@ function preventClearMouseDown(event: MouseEvent<HTMLButtonElement>) {
 }
 
 /**
- * 组件卸载时释放可能仍在路上的暂停请求，避免后端暂停计数泄漏。
+ * On unmount, releases a pause request that may still be in flight, so the backend pause count
+ * does not leak.
  */
 async function resumeShortcutsAfterUnmount(
   suspendPromise: Promise<boolean> | null,
@@ -406,7 +412,7 @@ async function resumeShortcutsAfterUnmount(
 }
 
 /**
- * 从录入草稿里移除已经弹起的按键；录制态预览只展示仍按住的组合。
+ * Removes released keys from the draft; while recording only the keys still held are shown.
  */
 function removeShortcutKey(value: string, shortcutKey: string) {
   return value

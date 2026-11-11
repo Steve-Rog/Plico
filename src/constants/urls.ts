@@ -1,5 +1,5 @@
 /**
- * 项目相关的外部链接，统一在此维护，避免散落在各组件里。
+ * External links of the project, kept here instead of spread over components.
  */
 export const GITHUB_URL = "https://github.com/Steve-Rog/ClipboardSuper";
 

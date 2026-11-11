@@ -65,14 +65,14 @@ interface ClipboardGroupModalProps {
 }
 
 /**
- * 判断图标值是否为自定义 SVG。
+ * Whether an icon value is a custom SVG.
  */
 const isCustomSvgIcon = (icon: ClipboardGroupIconValue) => {
   return icon.trimStart().startsWith("<svg");
 };
 
 /**
- * 生成分组弹框的初始表单值。
+ * Initial form values of the pinboard dialog.
  */
 const buildInitialValues = (
   group: ClipboardGroupRecord | null,
@@ -85,7 +85,7 @@ const buildInitialValues = (
 };
 
 /**
- * 自定义分组新增 / 编辑共享弹框。
+ * Shared create / edit dialog for custom pinboards.
  */
 const ClipboardGroupModal: FC<ClipboardGroupModalProps> = (props) => {
   const { group, mode, onCancel, onSubmit, open } = props;
@@ -104,7 +104,7 @@ const ClipboardGroupModal: FC<ClipboardGroupModalProps> = (props) => {
   }, [form, group, open]);
 
   /**
-   * 弹框打开后聚焦名称输入框。
+   * Focuses the name input once the dialog is open.
    */
   const handleAfterOpenChange = (nextOpen: boolean) => {
     if (!nextOpen) return;
@@ -115,7 +115,7 @@ const ClipboardGroupModal: FC<ClipboardGroupModalProps> = (props) => {
   };
 
   /**
-   * 提交表单，交由调用方决定是新增还是更新。
+   * Submits the form; the caller decides whether it creates or updates.
    */
   const handleSubmit = async () => {
     const values = await form.validateFields();
@@ -142,7 +142,7 @@ const ClipboardGroupModal: FC<ClipboardGroupModalProps> = (props) => {
   };
 
   /**
-   * 选择一个预设图标。
+   * Picks a preset icon.
    */
   const handlePresetIconClick = (event: MouseEvent<HTMLButtonElement>) => {
     const nextIcon = event.currentTarget.dataset.icon;
@@ -152,7 +152,7 @@ const ClipboardGroupModal: FC<ClipboardGroupModalProps> = (props) => {
   };
 
   /**
-   * 使用 Tauri dialog 选择 SVG 文件，并交给 Rust 读取和校验。
+   * Picks an SVG file with the Tauri dialog and lets Rust read and check it.
    */
   const importSvg = async () => {
     await setClipboardWindowAutoHideSuspended(true);
@@ -172,7 +172,7 @@ const ClipboardGroupModal: FC<ClipboardGroupModalProps> = (props) => {
   };
 
   /**
-   * 删除当前自定义 SVG，回退到默认预设图标。
+   * Removes the current custom SVG and falls back to the default preset icon.
    */
   const removeCustomIcon = () => {
     form.setFieldValue("icon", DEFAULT_GROUP_ICON);

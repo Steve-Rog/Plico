@@ -8,14 +8,15 @@ import { clipboardStatsState } from "@/stores/clipboardStats";
 import ShortcutList from "./ShortcutList";
 
 /**
- * 剪贴板窗口底部条：左侧统计当前过滤下的总条数（由 List 写入共享 store，
- * Rust 列表查询附带返回），右侧展示窗口快捷键提示。
+ * Bottom bar of the shelf: on the left the total under the current filter (written to a shared
+ * store by List,
+ * returned with the Rust list query), on the right the window shortcut hints.
  */
 const Footer = () => {
   const { t } = useTranslation("clipboard");
   const { total } = useSnapshot(clipboardStatsState);
 
-  // Popover 打开时强制收起 Tooltip，避免两层浮层叠加遮挡。
+  // Close the Tooltip while the Popover is open, so two overlays never stack.
   const [popoverOpen, setPopoverOpen] = useState(false);
 
   const handleShortcutKeyPress = () => {

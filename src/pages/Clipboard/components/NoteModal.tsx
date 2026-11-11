@@ -7,17 +7,19 @@ import type { ClipboardItem } from "@/types/clipboard";
 
 interface NoteModalProps {
   /**
-   * 当前编辑目标；为 null 时关闭。由列表层持有的单例状态注入，引用稳定，
-   * 仅在打开新目标时变化（据此重置输入框）。
+   * The current edit target; null closes it. Injected from the list's single state, with a
+   * stable reference
+   * that changes only when a new target opens (which resets the input).
    */
   item: ClipboardItem | null;
   /**
-   * 关闭弹窗（取消或保存成功后调用）。
+   * Closes the dialog (after cancel or a successful save).
    */
   onClose: () => void;
   /**
-   * 保存成功回调：归一化后的备注（空串视为清空，传 null）与后端是否触发了
-   * auto-favorite，供列表层同步本地镜像的 `note` / `isFavorite`。
+   * Called after a save: the normalized note (empty means cleared, passed as null) and whether
+   * the backend fired
+   * auto-favorite, so the list syncs `note` / `isFavorite` in its local mirror.
    */
   onSaved: (id: string, note: string | null, autoFavorited: boolean) => void;
 }
@@ -25,8 +27,8 @@ interface NoteModalProps {
 type TextAreaRef = GetRef<typeof Input.TextArea>;
 
 /**
- * 备注编辑弹窗（列表层单例）。确定时调用 `update_clipboard_item_note`，
- * 后端把空串归一化为 NULL，并按 `autoFavorite` 设置联动收藏状态。
+ * Note editor dialog (one per list). OK calls `update_clipboard_item_note`;
+ * the backend turns an empty string into NULL and applies the `autoFavorite` setting.
  */
 const NoteModal: FC<NoteModalProps> = (props) => {
   const { item, onClose, onSaved } = props;
@@ -36,7 +38,8 @@ const NoteModal: FC<NoteModalProps> = (props) => {
   const [saving, setSaving] = useState(false);
   const textAreaRef = useRef<TextAreaRef>(null);
 
-  // item 引用稳定，仅在打开新目标时变化：据此把输入框重置为该条已有备注。
+  // The item reference is stable and changes only for a new target: then reset the input to that
+  // item's note.
   useEffect(() => {
     if (!item) return;
 
@@ -66,7 +69,8 @@ const NoteModal: FC<NoteModalProps> = (props) => {
   };
 
   /**
-   * 弹窗完全打开后聚焦输入框；Windows 下 `autoFocus` 容易早于 Modal 内容稳定挂载。
+   * Focuses the input once the dialog is fully open; on Windows `autoFocus` often runs before
+   * the Modal content is mounted.
    */
   const handleAfterOpenChange = (open: boolean) => {
     if (!open) return;

@@ -16,7 +16,8 @@ interface ShortcutRecorderControlProps extends ControlProps {
 }
 
 /**
- * 偏好设置里的全局快捷键录入控件，复用通用 ShortcutRecorder 并在录入完成后持久化设置。
+ * Global shortcut recorder in Preferences: reuses ShortcutRecorder and saves the setting when
+ * recording ends.
  */
 const ShortcutRecorderControl: FC<ShortcutRecorderControlProps> = (props) => {
   const { t } = useTranslation("preferences");
@@ -27,7 +28,7 @@ const ShortcutRecorderControl: FC<ShortcutRecorderControlProps> = (props) => {
   const conflicts = resolveGlobalShortcutConflicts(t, setting, settings);
 
   /**
-   * 录入完成后把快捷键字面量交给偏好设置统一持久化流程。
+   * After recording, hands the shortcut literal to the common Preferences save flow.
    */
   const handleChange = async (nextValue: string) => {
     await onChange(setting, nextValue);
@@ -47,7 +48,7 @@ const ShortcutRecorderControl: FC<ShortcutRecorderControlProps> = (props) => {
 export default ShortcutRecorderControl;
 
 /**
- * 偏好设置里两个全局快捷键必须互斥，避免同一个组合键触发多个动作。
+ * The two global shortcuts in Preferences must differ, so one combo never triggers two actions.
  */
 function resolveGlobalShortcutConflicts(
   t: TFunction<"preferences">,
@@ -74,7 +75,7 @@ function resolveGlobalShortcutConflicts(
 }
 
 /**
- * 用稳定设置 id 取快捷键设置标题，作为冲突 toast 的占用方名称。
+ * The shortcut setting title by its stable id, named in the conflict toast as the one using it.
  */
 function translateShortcutSettingTitle(
   t: TFunction<"preferences">,

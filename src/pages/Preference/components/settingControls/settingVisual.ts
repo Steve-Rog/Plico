@@ -82,14 +82,14 @@ const SETTING_ICON_MAP: Record<string, string> = {
 };
 
 /**
- * 根据设置 id 选择图标与色调，保持 schema 只描述信息架构。
+ * Picks the icon and tone from the setting id, so the schema only describes the structure.
  */
 export function resolveSettingVisual(id: string): SettingVisual {
   return settingVisual(SETTING_ICON_MAP[id] ?? "i-lucide:circle");
 }
 
 /**
- * 统一设置行图标质感，避免行内语义色造成视觉噪音。
+ * One look for setting row icons, so semantic colors in the rows do not add visual noise.
  */
 function settingVisual(icon: string): SettingVisual {
   return {

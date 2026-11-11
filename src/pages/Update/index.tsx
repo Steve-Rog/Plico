@@ -39,7 +39,8 @@ interface WindowVisibilityPayload {
 const PROGRESS_INDETERMINATE_PERCENT = 82;
 
 /**
- * 独立软件更新窗口。Rust updater 负责检查、签名校验和安装，React 只渲染状态。
+ * Software update window. The Rust updater checks, verifies signatures and installs; React only
+ * renders the state.
  */
 const Update: FC = () => {
   const { t } = useTranslation(["update", "common"]);

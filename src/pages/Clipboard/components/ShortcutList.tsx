@@ -5,12 +5,12 @@ import { getShortcutKeyDisplays, type ShortcutPattern } from "@/utils/shortcut";
 
 interface Shortcut {
   labelKey: string;
-  /** 按下顺序排列的按键，每个元素渲染为一个 kbd 徽标。 */
+  /** The keys in press order; each one renders as a kbd badge. */
   keys: ShortcutPattern;
 }
 
 /**
- * 单个按键徽标：灰底圆角小方块，配合 monospace 显示符号或字母。
+ * One key badge: a small gray rounded square, monospace for symbols or letters.
  */
 const Kbd: FC<{ children: ReactNode }> = (props) => {
   const { children } = props;
@@ -54,12 +54,12 @@ const SHORTCUTS: Shortcut[] = [
   { keys: "Escape", labelKey: "shortcuts.closePreviewFilterWindow" },
 ];
 
-// 暂未实现但占位，方便后续补齐（注释提示，不渲染）：
-// SHIFT 触发的组合：⇧⌘1 粘贴第一行为纯文本等。
+// Not implemented yet, kept as a reminder (comment only, not rendered):
+// SHIFT combos: ⇧⌘1 pastes the first row as plain text, ...
 
 /**
- * 快捷键速查面板：列出当前剪贴板窗口已支持的所有键盘操作；
- * 仅渲染纯文本与按键徽标，不绑定真实事件。
+ * Shortcut cheat sheet: every keyboard action the shelf supports;
+ * only text and key badges, no real event bindings.
  */
 const ShortcutList: FC = () => {
   const { t } = useTranslation("clipboard");
@@ -78,7 +78,7 @@ const ShortcutList: FC = () => {
 
           <div className="flex items-center gap-1">
             {getShortcutKeyDisplays(item.keys).map((key, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: 静态序列且不会重排
+              // biome-ignore lint/suspicious/noArrayIndexKey: a static sequence that never reorders
               <Kbd key={index}>{key}</Kbd>
             ))}
           </div>

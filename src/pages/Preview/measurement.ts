@@ -8,7 +8,8 @@ export interface PreviewMeasuredSize {
 }
 
 /**
- * 监听隐藏测量层尺寸，并把内容自然尺寸同步给动态面板布局。
+ * Watches the hidden measuring layer's size and hands the content's natural size to the dynamic
+ * panel layout.
  */
 export function useMeasuredPanelSize(
   ref: RefObject<HTMLDivElement | null>,
@@ -44,7 +45,7 @@ export function useMeasuredPanelSize(
 }
 
 /**
- * 判断隐藏测量层是否已经给出当前内容的真实尺寸。
+ * Whether the hidden measuring layer already gave the real size of the current content.
  */
 export function hasMeasuredPanelSize(size: PreviewMeasuredSize) {
   return (
@@ -54,7 +55,7 @@ export function hasMeasuredPanelSize(size: PreviewMeasuredSize) {
 }
 
 /**
- * 从测量节点读取自然尺寸，相同尺寸不触发 state 更新。
+ * Reads the natural size from the measuring node; the same size does not update state.
  */
 function syncMeasuredPanelSize(
   node: HTMLDivElement,

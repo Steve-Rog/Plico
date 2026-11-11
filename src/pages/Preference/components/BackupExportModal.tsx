@@ -27,7 +27,8 @@ interface BackupExportForm {
 }
 
 /**
- * 采集备份导出模式和密码，并把保存路径交给 Rust 生成 `.plicobak`。
+ * Collects the backup export mode and password, and lets Rust write the `.plicobak` at the
+ * chosen path.
  */
 const BackupExportModal: FC<BackupExportModalProps> = (props) => {
   const { t } = useTranslation(["preferences", "common"]);
@@ -55,7 +56,7 @@ const BackupExportModal: FC<BackupExportModalProps> = (props) => {
     loading || encryptedSubmitDisabled || plainSubmitDisabled;
 
   /**
-   * 根据明文备份阅读确认状态返回确认按钮文案。
+   * The OK button label, from the unencrypted-backup confirmation state.
    */
   const getOkText = () => {
     if (!isPlainMode) {
@@ -101,7 +102,7 @@ const BackupExportModal: FC<BackupExportModalProps> = (props) => {
   }, [isPlainMode, open, plainReadSecondsLeft]);
 
   /**
-   * 取消导出并重置表单。
+   * Cancels the export and resets the form.
    */
   const resetAndCancel = () => {
     if (loading) return;
@@ -111,7 +112,7 @@ const BackupExportModal: FC<BackupExportModalProps> = (props) => {
   };
 
   /**
-   * 打开保存对话框并生成带秒级时间戳的默认备份名。
+   * Opens the save dialog with a default backup name stamped to the second.
    */
   const pickTargetPath = async () => {
     const now = new Date();
@@ -137,7 +138,7 @@ const BackupExportModal: FC<BackupExportModalProps> = (props) => {
   };
 
   /**
-   * 校验导出表单，选择目标路径后调用 Rust 写入备份包。
+   * Validates the export form, picks the target path and calls Rust to write the backup.
    */
   const exportBackup = async () => {
     const values = await form.validateFields();

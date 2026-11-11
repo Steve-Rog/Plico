@@ -10,7 +10,8 @@ export interface ClearClipboardItemsOptions {
 }
 
 /**
- * 弹出清空记录确认框，并返回是否连带删除收藏 / 置顶记录；取消时返回 null。
+ * Shows the clear-history confirmation and returns whether favorites / pinned items go too;
+ * null when cancelled.
  */
 export const confirmClearClipboardItems =
   async (): Promise<ClearClipboardItemsOptions | null> => {

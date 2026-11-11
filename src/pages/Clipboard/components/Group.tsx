@@ -120,7 +120,7 @@ const GROUP_BUTTON_GAP = 4;
 const GROUP_SEPARATOR_MARGIN = 4;
 
 /**
- * Header 下方的分组筛选栏：内置类型分组 + 自定义分组入口。
+ * Filter bar below the header: built-in type groups + custom pinboards.
  */
 const Group: FC = () => {
   const { t } = useTranslation(["clipboard", "common"]);
@@ -162,7 +162,7 @@ const Group: FC = () => {
   );
 
   /**
-   * 从 Rust 拉取自定义分组。
+   * Fetches the custom pinboards from Rust.
    */
   const loadGroups = async () => {
     const groups = await listClipboardGroups();
@@ -180,14 +180,14 @@ const Group: FC = () => {
   };
 
   /**
-   * 首次挂载时拉取分组。
+   * Fetches the pinboards on first mount.
    */
   useMount(() => {
     void loadGroups();
   });
 
   /**
-   * 其他窗口或命令修改分组后刷新本地列表。
+   * Refreshes the local list after another window or a command changed the pinboards.
    */
   const handleGroupsUpdated = () => {
     void loadGroups();
@@ -196,7 +196,7 @@ const Group: FC = () => {
   useTauriListen(TAURI_EVENT.CLIPBOARD_GROUPS_UPDATED, handleGroupsUpdated);
 
   /**
-   * 容器尺寸变化时重新测量溢出状态。
+   * Measures the overflow again when the container size changes.
    */
   useEffect(() => {
     const toolbar = toolbarRef.current;
@@ -317,7 +317,7 @@ const Group: FC = () => {
   };
 
   /**
-   * 切换范围；范围必须始终保留一个选中项。
+   * Switches the range; exactly one range is always selected.
    */
   const selectRange = (value: ClipboardRange) => {
     clipboardViewState.range = value;
@@ -332,14 +332,14 @@ const Group: FC = () => {
   };
 
   /**
-   * 切换到自定义分组；再次点击当前分组时取消。
+   * Switches to a custom pinboard; clicking the current one again deselects it.
    */
   const toggleCustomGroup = (id: string) => {
     clipboardViewState.groupId = clipboardViewState.groupId === id ? null : id;
   };
 
   /**
-   * 点击分组按钮时根据 data 属性切换筛选。
+   * A pinboard button click switches the filter from its data attributes.
    */
   const handleGroupClick = (event: MouseEvent<HTMLButtonElement>) => {
     const type = event.currentTarget.dataset.type;
@@ -362,7 +362,7 @@ const Group: FC = () => {
   };
 
   /**
-   * 记录右键菜单所属分组。
+   * Remembers which pinboard the context menu is for.
    */
   const handleCustomGroupContextMenu = (
     event: MouseEvent<HTMLButtonElement>,
@@ -377,7 +377,8 @@ const Group: FC = () => {
   };
 
   /**
-   * 处理分组栏快捷键：Cmd/Ctrl+Q 切换范围，左右键切分类，Tab / Shift+Tab 仅在可见自定义分组间循环。
+   * Filter bar shortcuts: Cmd/Ctrl+Q switches the range, left/right the category, Tab / Shift+Tab
+   * cycles through the visible pinboards only.
    */
   const handleKeyDown = (event: KeyboardEvent) => {
     // Typing in a text field (search, note or text editor) never switches range, type or pinboard.
@@ -428,7 +429,7 @@ const Group: FC = () => {
   useKeyboardEvent("keydown", handleKeyDown);
 
   /**
-   * 在全部 / 收藏范围之间循环切换，不影响分类与自定义分组筛选。
+   * Cycles between all / favorites without touching the category and pinboard filters.
    */
   const toggleRange = () => {
     clipboardViewState.range =
@@ -436,7 +437,8 @@ const Group: FC = () => {
   };
 
   /**
-   * 按方向键在固定分类序列内循环；未选分类时从方向对应的端点进入。
+   * Arrow keys cycle through the fixed categories; with none selected, starts from the end the
+   * arrow points to.
    */
   const selectAdjacentCategory = (direction: -1 | 1) => {
     const options = TYPE_FILTER_OPTIONS.map((option) => {
@@ -454,7 +456,7 @@ const Group: FC = () => {
   };
 
   /**
-   * 打开新增分组弹框。
+   * Opens the new-pinboard dialog.
    */
   const openCreateModal = () => {
     setModalMode("create");
@@ -463,7 +465,7 @@ const Group: FC = () => {
   };
 
   /**
-   * 打开编辑分组弹框。
+   * Opens the edit-pinboard dialog.
    */
   const openEditModal = (record: ClipboardGroupRecord) => {
     setModalMode("edit");
@@ -472,7 +474,7 @@ const Group: FC = () => {
   };
 
   /**
-   * 关闭新增 / 编辑分组弹框。
+   * Closes the new / edit pinboard dialog.
    */
   const closeModal = () => {
     setModalOpen(false);
@@ -480,7 +482,7 @@ const Group: FC = () => {
   };
 
   /**
-   * 保存分组弹框内容。
+   * Saves the pinboard dialog.
    */
   const handleModalSubmit = async (input: ClipboardGroupInput) => {
     if (modalMode === "create") {
@@ -496,7 +498,7 @@ const Group: FC = () => {
   };
 
   /**
-   * 执行自定义分组右键菜单动作。
+   * Runs a custom pinboard context-menu action.
    */
   const handleGroupMenuClick = (info: { key: string }) => {
     const record = contextGroupRef.current;
@@ -526,21 +528,21 @@ const Group: FC = () => {
   };
 
   /**
-   * 执行新增分组动作。
+   * Runs "new pinboard".
    */
   const handleCreateGroupAction = () => {
     openCreateModal();
   };
 
   /**
-   * 打开偏好设置并定位到自定义分组管理项。
+   * Opens Preferences on the pinboard management setting.
    */
   const openGroupPreference = async () => {
     await openPreferenceWithHighlight(CUSTOM_GROUPS_SETTING_ID);
   };
 
   /**
-   * 执行更多菜单动作：新增 / 管理分组，或切换到溢出的自定义分组。
+   * Runs a "more" menu action: new / manage pinboards, or switch to an overflowing pinboard.
    */
   const handleMoreMenuClick = async (info: { key: string }) => {
     const action = parseMoreMenuAction(info.key);
@@ -561,7 +563,7 @@ const Group: FC = () => {
   };
 
   /**
-   * 弹出删除确认框。
+   * Shows the delete confirmation.
    */
   const requestDeleteGroup = (record: ClipboardGroupRecord) => {
     deleteGroupRef.current = record;
@@ -583,7 +585,7 @@ const Group: FC = () => {
   };
 
   /**
-   * 确认删除当前待删除分组。
+   * Confirms deleting the pending pinboard.
    */
   const confirmDeleteGroup = async () => {
     const record = deleteGroupRef.current;
@@ -602,7 +604,7 @@ const Group: FC = () => {
   const createMenuItems = buildCreateMenuItems(t);
 
   /**
-   * 记录溢出菜单中右键菜单所属分组。
+   * Remembers which pinboard the overflow menu's context menu is for.
    */
   const handleOverflowGroupContext = (record: ClipboardGroupRecord) => {
     contextGroupRef.current = record;
@@ -621,7 +623,7 @@ const Group: FC = () => {
   });
 
   /**
-   * 渲染溢出分组菜单按钮。
+   * Renders the overflow pinboard menu button.
    */
   const renderMoreButton = () => {
     if (overflowCustomGroups.length === 0) return null;
@@ -653,7 +655,8 @@ const Group: FC = () => {
   };
 
   /**
-   * 渲染独立新增按钮；存在溢出菜单时由菜单内新增入口承接。
+   * Renders the separate "new" button; with an overflow menu the menu's own "new" entry takes
+   * over.
    */
   const renderCreateButton = () => {
     if (overflowCustomGroups.length > 0) return null;
@@ -684,7 +687,7 @@ const Group: FC = () => {
   };
 
   /**
-   * 渲染范围按钮。
+   * Renders a range button.
    */
   const renderRangeButton = ({ labelKey, value, icon }: RangeGroupOption) => {
     const selected = range === value;
@@ -716,7 +719,7 @@ const Group: FC = () => {
   };
 
   /**
-   * 渲染单个筛选按钮。
+   * Renders one filter button.
    */
   const renderFilterButton = (options: {
     icon: ClipboardGroupIconValue;
@@ -866,7 +869,7 @@ const Group: FC = () => {
 };
 
 /**
- * 分隔范围、分类、自定义分组三段。
+ * Separates the range, category and custom pinboard sections.
  */
 const GroupSeparator: FC<GroupSeparatorProps> = (props) => {
   const { separatorRef } = props;
@@ -881,7 +884,8 @@ const GroupSeparator: FC<GroupSeparatorProps> = (props) => {
 };
 
 /**
- * 溢出菜单里的分组行：左键选择分组，右键打开同一套分组管理菜单。
+ * A pinboard row in the overflow menu: left click selects it, right click opens the same
+ * pinboard menu.
  */
 const OverflowGroupMenuLabel: FC<OverflowGroupMenuLabelProps> = (props) => {
   const { menuItems, onContext, onMenuClick, record } = props;
@@ -912,7 +916,8 @@ const OverflowGroupMenuLabel: FC<OverflowGroupMenuLabelProps> = (props) => {
 };
 
 /**
- * 下一帧提交可见自定义分组数量；分组数据更新后等待 DOM 渲染完成再测量。
+ * Commits the visible pinboard count on the next frame; after pinboard data changes, waits for
+ * the DOM before measuring.
  */
 function scheduleVisibleCustomGroupCountUpdate(
   toolbarRef: RefObject<HTMLDivElement | null>,
@@ -931,7 +936,7 @@ function scheduleVisibleCustomGroupCountUpdate(
 }
 
 /**
- * 根据自定义分组栏可用宽度写入可见分组数量。
+ * Writes the visible pinboard count from the width available to the pinboard bar.
  */
 function commitVisibleCustomGroupCount(
   toolbar: HTMLDivElement | null,
@@ -953,7 +958,7 @@ function commitVisibleCustomGroupCount(
 }
 
 /**
- * 按整条分组栏剩余宽度计算自定义分组可显示数量。
+ * How many custom pinboards fit in the bar's remaining width.
  */
 function computeCustomGroupCapacity(
   toolbar: HTMLDivElement,
@@ -982,7 +987,7 @@ function computeCustomGroupCapacity(
 }
 
 /**
- * 构建自定义分组右键菜单；内联分组和溢出菜单分组共用这一份定义。
+ * Builds the custom pinboard context menu; inline pinboards and overflow-menu pinboards share it.
  */
 function buildGroupActionMenuItems(
   t: TFunction<["clipboard", "common"]>,
@@ -1009,7 +1014,7 @@ function buildGroupActionMenuItems(
 }
 
 /**
- * 构建新增按钮右键菜单；左键继续新增，右键提供管理入口。
+ * Builds the "new" button context menu; left click still creates, right click offers management.
  */
 function buildCreateMenuItems(
   t: TFunction<["clipboard", "common"]>,
@@ -1024,7 +1029,7 @@ function buildCreateMenuItems(
 }
 
 /**
- * 构建更多菜单项：新增 / 管理入口 + 溢出分组快速入口。
+ * Builds the "more" menu items: new / manage entries + quick entries for overflowing pinboards.
  */
 function buildMoreMenuItems(
   groups: ClipboardGroupRecord[],
@@ -1079,7 +1084,7 @@ function buildMoreMenuItems(
 }
 
 /**
- * 解析自定义分组右键菜单动作。
+ * Parses a custom pinboard context-menu action.
  */
 function parseGroupMenuAction(key: string): GroupMenuAction | null {
   const actions = Object.values(GROUP_MENU_ACTION);
@@ -1089,7 +1094,7 @@ function parseGroupMenuAction(key: string): GroupMenuAction | null {
 }
 
 /**
- * 解析更多菜单动作。
+ * Parses a "more" menu action.
  */
 function parseMoreMenuAction(key: string): MoreMenuAction | null {
   const actions = Object.values(MORE_MENU_ACTION);
@@ -1099,14 +1104,14 @@ function parseMoreMenuAction(key: string): MoreMenuAction | null {
 }
 
 /**
- * 生成更多菜单中的分组 key。
+ * Builds a pinboard key in the "more" menu.
  */
 function buildMoreMenuGroupKey(id: string): MoreMenuGroupKey {
   return `group:${id}`;
 }
 
 /**
- * 从更多菜单 key 中解析自定义分组 id。
+ * Parses the custom pinboard id from a "more" menu key.
  */
 function parseMoreMenuGroupId(key: string) {
   if (!key.startsWith("group:")) return null;
@@ -1115,7 +1120,7 @@ function parseMoreMenuGroupId(key: string) {
 }
 
 /**
- * 判断字符串是否为范围分组值。
+ * Whether a string is a range value.
  */
 function isRangeGroup(value: unknown): value is ClipboardRange {
   return RANGE_GROUP_OPTIONS.some((option) => {
@@ -1124,7 +1129,8 @@ function isRangeGroup(value: unknown): value is ClipboardRange {
 }
 
 /**
- * 在可见自定义分组间前后循环；当前未选中分组时，正向取第一个，反向取最后一个。
+ * Cycles through the visible pinboards; with none selected, forward takes the first, backward
+ * the last.
  */
 function selectAdjacentCustomGroup(
   groups: ClipboardGroupRecord[],
@@ -1153,7 +1159,7 @@ function selectAdjacentCustomGroup(
 }
 
 /**
- * 判断左右键是否应交给输入控件原生光标导航。
+ * Whether left/right should be left to an input's native caret movement.
  */
 function shouldUseNativeHorizontalNavigation(event: KeyboardEvent) {
   const target = event.target;
@@ -1166,7 +1172,7 @@ function shouldUseNativeHorizontalNavigation(event: KeyboardEvent) {
 }
 
 /**
- * 当前选中分组被删除或不再存在时，回到全部分组。
+ * When the selected pinboard is deleted or gone, go back to all.
  */
 function ensureSelectedGroupStillExists(groups: ClipboardGroupRecord[]) {
   const selectedGroupId = clipboardViewState.groupId;

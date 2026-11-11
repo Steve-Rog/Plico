@@ -11,7 +11,8 @@ export const prepareClipboardWindowEditableFocus = async () => {
 };
 
 /**
- * Windows 剪贴板窗口输入控件激活期间临时允许窗口聚焦，编辑结束后恢复不可聚焦。
+ * Lets the Windows shelf take focus while an input is active, and makes it not focusable again
+ * when editing ends.
  */
 export const useClipboardWindowEditableFocus = () => {
   useEffect(() => {

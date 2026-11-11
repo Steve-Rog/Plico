@@ -29,7 +29,7 @@ const MIN_CONTROL_DISTANCE = 20;
 const MAX_CONTROL_DISTANCE = 64;
 
 /**
- * 根据列表项矩形和预览面板矩形生成 cubic Bezier 连接线。
+ * Builds the cubic Bezier connecting line from the list item rect and the preview panel rect.
  */
 export function resolveConnector(
   sourceRect: ClipboardPreviewRect,
@@ -71,7 +71,8 @@ export function resolveConnector(
 }
 
 /**
- * 用固定 `M C` 结构生成 SVG path，便于 Motion Value 持续更新同一条曲线。
+ * Builds the SVG path with a fixed `M C` structure, so a Motion Value can keep updating the same
+ * curve.
  */
 export function buildConnectorPath(
   source: Point,
@@ -86,7 +87,7 @@ export function buildConnectorPath(
 }
 
 /**
- * 把 rect 转成四边中点候选锚点。
+ * The midpoints of a rect's four sides, as candidate anchors.
  */
 function buildAnchorCandidates(rect: ClipboardPreviewRect): AnchorCandidate[] {
   const centerX = rect.left + rect.width / 2;
@@ -103,7 +104,7 @@ function buildAnchorCandidates(rect: ClipboardPreviewRect): AnchorCandidate[] {
 }
 
 /**
- * 给一组 source/target 锚点打分，优先短距离和外法线方向一致的连接。
+ * Scores a source/target anchor pair, preferring short distances along the outward normals.
  */
 function scoreCandidate(source: AnchorCandidate, target: AnchorCandidate) {
   const direction = {
@@ -123,7 +124,7 @@ function scoreCandidate(source: AnchorCandidate, target: AnchorCandidate) {
 }
 
 /**
- * 返回矩形边的外法线方向。
+ * The outward normal of a rect side.
  */
 function normalForSide(side: ConnectorSide): Point {
   switch (side) {
@@ -139,7 +140,7 @@ function normalForSide(side: ConnectorSide): Point {
 }
 
 /**
- * 沿 direction 投射 point。
+ * Projects point along direction.
  */
 function project(point: Point, direction: Point, distance: number): Point {
   return {
@@ -149,35 +150,35 @@ function project(point: Point, direction: Point, distance: number): Point {
 }
 
 /**
- * 计算两个点之间的欧氏距离。
+ * Euclidean distance between two points.
  */
 function pointDistance(a: Point, b: Point) {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
 /**
- * 点积。
+ * Dot product.
  */
 function dot(a: Point, b: Point) {
   return a.x * b.x + a.y * b.y;
 }
 
 /**
- * 限制数值范围。
+ * Clamps a number.
  */
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
 /**
- * SVG path 中的点格式化，减少无意义的小数抖动。
+ * Formats a point for the SVG path, without pointless decimal jitter.
  */
 function formatPoint(point: Point) {
   return `${formatNumber(point.x)} ${formatNumber(point.y)}`;
 }
 
 /**
- * 将坐标压到 2 位小数。
+ * Rounds a coordinate to 2 decimals.
  */
 function formatNumber(value: number) {
   return Number(value.toFixed(2));
