@@ -1,5 +1,5 @@
 # Measures shortcut -> overlay visible, and checks Enter pastes the newest item into a target window.
-# usage: overlay-paste.ps1 -AppPid <pid> -Hotkey 'alt+c' | 'ctrl+shift+v' -Runs 5
+# usage: overlay-paste.ps1 -AppPid <pid> -Hotkey 'alt+shift+v' | 'ctrl+shift+v' -Runs 5
 param([int]$AppPid, [string]$Hotkey, [int]$Runs = 5)
 . "$PSScriptRoot\tree.ps1"
 Add-Type -TypeDefinition @'

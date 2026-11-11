@@ -1,5 +1,5 @@
 # Spike test for the bottom shelf: geometry, type-to-search, arrow navigation, paste.
-param([int]$AppPid, [string]$Hotkey = 'alt+c')
+param([int]$AppPid, [string]$Hotkey = 'alt+shift+v')
 . "$PSScriptRoot\tree.ps1"
 $src = Get-Content "$PSScriptRoot\overlay-paste.ps1" -Raw
 Add-Type -TypeDefinition ([regex]::Match($src, "(?s)@'\r?\n(.*?)\r?\n'@").Groups[1].Value)

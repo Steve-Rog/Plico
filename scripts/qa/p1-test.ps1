@@ -29,7 +29,7 @@ $h = Start-Process pwsh -ArgumentList '-NoProfile','-File',"$PSScriptRoot\target
 while (-not (Test-Path "$out\target-hwnd.txt")) { Start-Sleep -Milliseconds 100 }
 $target = [IntPtr][long](Get-Content "$out\target-hwnd.txt")
 function ReadTarget { for ($i = 0; $i -lt 15; $i++) { $t = Get-Content "$out\target-text.txt" -Raw -ErrorAction SilentlyContinue; if ($t) { return $t }; Start-Sleep -Milliseconds 100 }; '' }
-function OpenShelf { [void][B]::Front($target); Start-Sleep -Milliseconds 250; if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x43)) }; Start-Sleep -Milliseconds 900 }
+function OpenShelf { [void][B]::Front($target); Start-Sleep -Milliseconds 250; if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x10, 0x56)) }; Start-Sleep -Milliseconds 900 }
 function CloseShelf { if ([B]::VisibleOf($pidSet).Count -gt 0) { [B]::Keys([uint16[]]@(0x1B)); Start-Sleep -Milliseconds 400 } }
 
 # 1. app: filter. Newest item comes from another app; the filtered Enter must paste the newest $AppTerm item.

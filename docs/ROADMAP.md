@@ -148,8 +148,10 @@ Mac. **None of the Windows-only code has been compiled yet.**
 
 ### 3. Where things are on Windows
 - Data `%LOCALAPPDATA%\app.plico\prod`; log `%LOCALAPPDATA%\app.plico\logs\Plico.log` (UTC).
-- `scripts/qa/*.ps1`: the process is now `Plico` (`Get-Process Plico`); `multi-test.ps1` still looks
-  for EcoPaste and needs that rename before use.
+- `scripts/qa/*.ps1`: the process is `Plico` (`Get-Process Plico`) and the scripts open the shelf
+  with Alt+Shift+V. Simulated keys from Claude's sandboxed shell do not reach the desktop; run them
+  outside the sandbox. Launch a test build with `--plico-admin-restarted` to skip the UAC prompt
+  ("run as administrator" on), so injected mouse input works too.
 - Gates: `pnpm exec biome check src`, `pnpm tsc`, `node scripts/qa/check-i18n.mjs`; in `src-tauri`:
   `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --lib` (222 tests, 8
   ignored; one ignored test needs the network: `cargo test --lib link_preview_network -- --ignored`).

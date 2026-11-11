@@ -34,7 +34,7 @@ while (-not (Test-Path "$out\target-hwnd.txt")) { Start-Sleep -Milliseconds 100 
 $target = [IntPtr][long](Get-Content "$out\target-hwnd.txt")
 $pidSet = [System.Collections.Generic.HashSet[uint32]]::new(); foreach ($p in (Get-TreePids $AppPid)) { [void]$pidSet.Add([uint32]$p) }
 [void][B]::Front($target); Start-Sleep -Milliseconds 250
-if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x43)) }
+if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x10, 0x56)) }
 Start-Sleep -Milliseconds 1200
 [B]::Keys([uint16[]]@(0x27)); Start-Sleep -Milliseconds 500   # select 2nd card
 $win = [B]::VisibleOf($pidSet)[0]; $r = New-Object B+RECT; [void][B]::GetWindowRect($win, [ref]$r)

@@ -1,45 +1,50 @@
 <div align="center">
-  <img src="./public/logo.png" alt="EcoPaste" width="96" height="96" />
+  <img src="./public/logo.png" alt="Plico" width="96" height="96" />
 
-# EcoPaste
+# Plico
 
-**A local-first clipboard manager for macOS and Windows.**
-
-English | [简体中文](./README.zh-CN.md)
+**A Paste-style clipboard manager for Windows and macOS. Local, offline, no account.**
 
   <br />
 
   <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square" />
   <img alt="Rust first" src="https://img.shields.io/badge/Rust-first-b7410e?style=flat-square" />
   <img alt="React 19" src="https://img.shields.io/badge/React-19-61dafb?style=flat-square" />
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-11-0078d4?style=flat-square&logo=windows&logoColor=white" />
   <img alt="macOS" src="https://img.shields.io/badge/macOS-supported-000000?style=flat-square&logo=apple&logoColor=white" />
-  <img alt="Windows" src="https://img.shields.io/badge/Windows-supported-0078d4?style=flat-square&logo=windows&logoColor=white" />
 </div>
 
 ## About
 
-EcoPaste is an open-source desktop clipboard manager built with a Rust-first Tauri architecture: durable behavior lives in Rust, while the React frontend focuses on rendering and interaction.
+Plico brings the feel of Paste for macOS to Windows 11 (and keeps working on macOS): a shelf of
+cards slides up from the bottom of the screen, you type to search, and Enter pastes into the app
+you were using, which keeps the focus.
 
-The app is designed to be fast, lightweight, and maintainable, with local storage, SQLite search, native shortcuts, tray integration, backup support, and a focused cross-platform surface for macOS and Windows.
+Everything stays on your machine: history, images, settings and backups are stored locally, and
+the only network access is the optional link preview.
 
 ## Features
 
-- Capture clipboard history for plain text, HTML, RTF, images, files, and folders.
-- Search clipboard content and notes with SQLite FTS5.
-- Filter history by source application and content type.
-- Protect sensitive content by skipping high-confidence secrets such as private keys, service tokens, AWS keys, and JWTs.
-- Preview text, images, and files in a dedicated preview window.
-- Paste, copy, copy as plain text, reveal files, open links, add notes, pin, favorite, delete, and drag items out to other apps.
-- Organize history with favorites, pinned items, notes, custom groups, and configurable item actions.
-- Tune capture order, size limits, retention, display density, list sorting, and window behavior.
-- Export and import `.ecopastebak` backups, including encrypted backup containers.
-- Keep clipboard data, resources, and settings local to your machine.
+- History of text, rich text (HTML / RTF), images, files and folders, with the source app.
+- Bottom shelf with square cards tinted by content type; type-to-search with SQLite FTS5; type
+  and app filter chips.
+- Pinboards (an item can be in several), favorites, items pinned to the top, titles and notes.
+- Paste, paste as plain text, Ctrl+1…9 quick paste, multi-select paste, drag out to other apps,
+  drag a card onto a pinboard, edit text, undo delete (Ctrl+Z).
+- Space preview, rich link previews (never for sensitive items, local addresses or links that
+  carry tokens).
+- Privacy: password managers and concealed copies are ignored; keys and tokens are detected and
+  masked.
+- Encrypted `.plicobak` backups; `.ecopastebak` backups and EcoPaste data are imported.
+- Interface in Italian, English and Simplified Chinese.
 
-## Contributing
+## Development
 
-Development setup, architecture notes, quality checks, and contribution
-expectations live in the [contribution guide](./CONTRIBUTING.md).
+See the [contribution guide](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md). Project status and
+next steps: [docs/ROADMAP.md](./docs/ROADMAP.md).
 
-## License
+## Credits and license
 
-EcoPaste is licensed under the [Apache License 2.0](./LICENSE).
+Plico is a fork of [EcoPaste](https://github.com/EcoPasteHub/EcoPaste) by ayangweb, licensed
+under the [Apache License 2.0](./LICENSE); Plico keeps that license. The interface is inspired by
+Paste for macOS; Plico is not affiliated with Paste or its makers.

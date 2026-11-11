@@ -14,7 +14,7 @@ function ReadTarget { for ($i = 0; $i -lt 10; $i++) { $t = Get-Content "$out\tar
 $tag = Get-Random -Maximum 99999
 foreach ($t in "one-$tag", "two-$tag", "three-$tag") { Set-Clipboard -Value $t; Start-Sleep -Milliseconds 700 }
 [void][B]::Front($target); Start-Sleep -Milliseconds 250
-if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x43)) }
+if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x10, 0x56)) }
 Start-Sleep -Milliseconds 900
 [B]::Keys([uint16[]]@(0x27)); Start-Sleep -Milliseconds 400   # Right
 $win = [B]::VisibleOf($pidSet)[0]; $r = New-Object B+RECT; [void][B]::GetWindowRect($win, [ref]$r)

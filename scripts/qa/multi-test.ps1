@@ -17,7 +17,7 @@ $h = Start-Process pwsh -ArgumentList '-NoProfile','-File',"$PSScriptRoot\target
 while (-not (Test-Path "$out\target-hwnd.txt")) { Start-Sleep -Milliseconds 100 }
 $target = [IntPtr][long](Get-Content "$out\target-hwnd.txt")
 function ReadTarget { Start-Sleep -Milliseconds 1500; ((Get-Content "$out\target-text.txt" -Raw -ErrorAction SilentlyContinue) -replace "`r`n", "`n") }
-function OpenShelf { [void][B]::Front($target); Start-Sleep -Milliseconds 300; if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x43)) }; Start-Sleep -Milliseconds 1200 }
+function OpenShelf { [void][B]::Front($target); Start-Sleep -Milliseconds 300; if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x10, 0x56)) }; Start-Sleep -Milliseconds 1200 }
 function Run([int]$extra, [string]$name) {
   OpenShelf
   if ([B]::VisibleOf($pidSet).Count -eq 0) { "$name ABORT: shelf not visible, no keys sent"; return }

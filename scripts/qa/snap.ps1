@@ -13,7 +13,7 @@ $target = [IntPtr][long](Get-Content "$out\target-hwnd.txt")
 $pidSet = [System.Collections.Generic.HashSet[uint32]]::new(); foreach ($p in (Get-TreePids $AppPid)) { [void]$pidSet.Add([uint32]$p) }
 "visible before open: $([B]::VisibleOf($pidSet).Count)"
 [void][B]::Front($target); Start-Sleep -Milliseconds 250
-if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x43)) }; Start-Sleep -Milliseconds 800
+if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x10, 0x56)) }; Start-Sleep -Milliseconds 800
 foreach ($ch in $Word.ToUpper().ToCharArray()) { [B]::Keys([uint16[]]@([int][char]$ch)); Start-Sleep -Milliseconds 60 }
 Start-Sleep -Milliseconds 900
 "visible at snap: $([B]::VisibleOf($pidSet).Count)"

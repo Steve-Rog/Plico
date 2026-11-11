@@ -1,17 +1,13 @@
 {
-  "name": "eco-paste",
+  "name": "plico",
   "private": true,
   "version": "1.1.0",
-  "description": "A local-first clipboard manager for macOS and Windows.",
-  "author": "ayangweb",
+  "description": "A Paste-style clipboard manager for Windows and macOS, local and offline.",
+  "author": "Plico contributors",
   "license": "Apache-2.0",
-  "homepage": "https://github.com/EcoPasteHub/EcoPaste#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/EcoPasteHub/EcoPaste.git"
-  },
-  "bugs": {
-    "url": "https://github.com/EcoPasteHub/EcoPaste/issues"
+    "url": "git+https://github.com/Steve-Rog/ClipboardSuper.git"
   },
   "type": "module",
   "packageManager": "pnpm@10.33.1",
@@ -28,9 +24,6 @@
     "build:vite": "vite build",
     "preview": "vite preview",
     "tauri": "tauri",
-    "release": "release-it --verbose",
-    "release-beta": "release-it --verbose --preRelease=beta --preReleaseBase=1",
-    "release-rc": "release-it --verbose --preRelease=rc --preReleaseBase=1",
     "lint": "biome check",
     "format": "biome check --write",
     "prepare": "simple-git-hooks",
@@ -65,8 +58,6 @@
     "@iconify-json/lets-icons": "^1.2.2",
     "@iconify-json/lucide": "^1.2.123",
     "@iconify-json/ph": "^1.2.2",
-    "@release-it/bumper": "^7.0.6",
-    "@release-it/conventional-changelog": "^11.0.1",
     "@tauri-apps/cli": "^2.11.4",
     "@types/node": "^25.9.5",
     "@types/react": "^19.2.18",
@@ -74,7 +65,6 @@
     "@vitejs/plugin-react": "^4.7.0",
     "lint-staged": "^17.3.0",
     "npm-run-all": "^4.1.5",
-    "release-it": "^20.2.1",
     "sass": "^1.102.0",
     "simple-git-hooks": "^2.13.1",
     "tsx": "^4.23.12",

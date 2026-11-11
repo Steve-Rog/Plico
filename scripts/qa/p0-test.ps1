@@ -39,7 +39,7 @@ $host_ = Start-Process pwsh -ArgumentList '-NoProfile','-File',"$PSScriptRoot\ta
 while (-not (Test-Path "$out\target-hwnd.txt")) { Start-Sleep -Milliseconds 100 }
 $target = [IntPtr][long](Get-Content "$out\target-hwnd.txt")
 [void][B]::Front($target); Start-Sleep -Milliseconds 250
-if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x43)) }; Start-Sleep -Milliseconds 900
+if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x10, 0x56)) }; Start-Sleep -Milliseconds 900
 [B]::Keys([uint16[]]@(0x27)); Start-Sleep -Milliseconds 300       # Right -> rich item
 [K]::Key(0x10, $false); [K]::Key(0x0D, $false); [K]::Key(0x0D, $true); [K]::Key(0x10, $true)
 Start-Sleep -Milliseconds 1000
@@ -49,7 +49,7 @@ $txt = ''; for ($i = 0; $i -lt 15 -and -not $txt; $i++) { $txt = Get-Content "$o
 
 # C + D. Open shelf, screenshot tabs; then hold Space for the preview and screenshot again.
 [void][B]::Front($target); Start-Sleep -Milliseconds 250
-if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x43)) }; Start-Sleep -Milliseconds 1000
+if ([B]::VisibleOf($pidSet).Count -eq 0) { [B]::Keys([uint16[]]@(0x12, 0x10, 0x56)) }; Start-Sleep -Milliseconds 1000
 Snap $Png1
 [B]::Keys([uint16[]]@(0x27)); Start-Sleep -Milliseconds 300
 [K]::Key(0x20, $false); Start-Sleep -Milliseconds 1200
