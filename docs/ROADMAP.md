@@ -3,9 +3,11 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-10.
+Last updated: 2026-11-11.
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
+
+> **Next session on the Windows PC: start at [Resume here — Windows day](#resume-here--windows-day-handover-2026-11-11-from-the-mac).**
 
 ## Current position
 
@@ -16,7 +18,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 - P1 batch 1: app filter `a094cd1`, undo delete `1548303`, number badges `da2b72e`, updater off `0be8878`, item in several pinboards `61d06a4` — ✅ committed, gates green (clippy, 185 Rust tests, tsc, biome, i18n), **not yet verified in the running app**.
 
 - Review fixes `6825078` `909ad03`, CSP + `asset:` scope `5f39756`, multi-select `5c0b108` — ✅ pushed (multi-select mouse clicks still to check by hand)
-- 2026-11-10 on the Mac: macOS build + signed local builds, Plico rebrand with data migration, type/app filter chips + quick type icons + starter pinboard, edit text, drag a card onto a pinboard, review cleanups, copied-image previews, reopen → Preferences. All checked by hand on macOS; Windows not built yet.
+- 2026-11-10/11 on the Mac: macOS build + signed local builds, Plico rebrand with data migration, type/app filter chips + quick type icons + starter pinboard, edit text, drag a card onto a pinboard, review cleanups, copied-image previews, reopen → Preferences, Paste-feel defaults (Alt+V, copy sound), link previews, Plico design (tinted glass, type colors, square cards). All checked by hand on macOS; **Windows not built yet** (see "Resume here").
 
 We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 not started.
 
@@ -92,27 +94,60 @@ We are between M4/M5 (UI and Paste features) with M1/M2 partly done; M6 and M7 n
 - Permission: on macOS 27 it is Privacy e sicurezza → "Controllo del dispositivo e accesso ai dati". Ad-hoc builds are matched by cdhash, which changes on every rebuild: remove the entry with − and add the `.app` again (toggling keeps the old cdhash). Without it the ⌘V is dropped; the log now says `paste keystroke will be dropped` (`keystroke/macos.rs`). A stable signing identity would avoid this. Data dir `~/Library/Application Support/com.ayangweb.eco-paste/prod`, log `~/Library/Logs/com.ayangweb.eco-paste/EcoPaste.log`.
 - Not checked on macOS: images and files, Space preview, multi-select, drag out, tray, Preferences, onboarding flow.
 
-## Resume here (handover — 2026-11-10, end of day)
+## Resume here — Windows day (handover 2026-11-11, from the Mac)
 
-State: branch `main` = `origin/main` at `5c0b108`, working tree clean. Everything below is pushed.
+State: `main` = `origin/main` at `eb3545d`, working tree clean. Everything is pushed.
+Since the last Windows session (`5c0b108`) about 40 commits landed, all written and checked on the
+Mac. **None of the Windows-only code has been compiled yet.**
 
-**Landed since P1 batch 1**
-- `6825078` pending deletions committed on exit; Ctrl+Z keeps native undo in text fields.
-- `909ad03` review fixes: `app:` filter whitespace and case, restore merges pinboards / favorite / pin / note, atomic pinboard toggle, backup import by `content_hash`, updater `download` / `install` gated, ShelfCard aria and dot cap.
-- `5f39756` CSP set (`devCsp: null`), `asset:` scope limited to the resources dir (`core::paths::allow_asset_scope`), checked on the release build.
-- `5c0b108` multi-select: `paste_clipboard_items`, Shift+Arrow, Ctrl/Shift+click, Enter pastes all, Esc cancels; the keyboard hook now forwards Shift.
+### 1. Build on the PC
+1. Quit the running EcoPaste from the tray (it runs elevated). Do not uninstall it yet: Plico copies
+   its data on first launch.
+2. `git pull`, `pnpm install` (new direct deps: `reqwest`, `rustls`; tokio gained `net`, `sync`).
+3. `cargo clippy --all-targets -- -D warnings` in `src-tauri`, then `pnpm tauri build`.
+   Expect small compile fixes in code never built on Windows:
+   - `admin.rs` — `remove_legacy_scheduled_task`, `PlicoAdmin`, `APP_IDENTIFIER` in the early path;
+   - `autostart/mod.rs` — `remove_entry_named`;
+   - `keyboard/windows.rs` — Ctrl+E (0x45) in `ctrl_shortcut_key`;
+   - `drag_out/tracker.rs` — `GetCursorPos` (`windows::Win32::UI::WindowsAndMessaging`), and the
+     `on_end` calls in `drag_out/mod.rs` / `commands/drag.rs`;
+   - `clipboard/link_preview/fetch.rs` — reqwest + rustls/ring on Windows (the updater already builds
+     the same stack there).
+   Fix, `cargo test --lib`, commit as `fix: …` before checking features.
 
-**Do next on the other PC**
-1. `pnpm install`, then `pnpm tauri build --no-bundle`. Quit EcoPaste first: it runs elevated, so quit it from the tray.
-2. Check by hand (cannot be automated, the elevated app drops injected mouse clicks): Ctrl+click and Shift+click multi-select; right-click menu "Raccolte" with checkmarks and dots; tray and Preferences without updater entries; delete an image and quit within 10 s (its file must disappear from `resources/clipboard-images`).
-3. P1 left: type filter chips, drag a card onto a pinboard tab, light theme tuning, edit text item, acrylic stays blurred while inactive.
-4. Open review items: dead keys on non-Italian layouts. Done 2026-11-10: legacy `group_id` kept in step, startup sweep of orphan images, updater endpoints removed (config and code defaults; `/update` page kept for a future own channel).
-5. Needs the user: see the table above (signing certificate, Mac / CI, Actions, product name, updater, network policy).
+### 2. Check, in this order
+| # | What | How / expected |
+|---|---|---|
+| 1 | Data migration | First launch of Plico: history, favorites, pinboards, settings and images from EcoPaste are there. `%LOCALAPPDATA%\com.ayangweb.eco-paste` unchanged; new data in `%LOCALAPPDATA%\app.plico\prod`. |
+| 2 | Old launchers gone | Task Manager → Startup: no "EcoPaste". `schtasks /Query /TN EcoPasteAdmin` → not found. Then uninstall EcoPaste. |
+| 3 | Names and icons | Installer, `Plico.exe`, Start menu, tray tooltip "Plico", taskbar and Alt+Tab icons. Tray glyph is white: check it on a light taskbar too. |
+| 4 | Shortcut | Your migrated settings keep Alt+C; new installs get Alt+V (watch for Explorer's Alt+V "View" menu). |
+| 5 | Design | Tinted glass cards and pills over the Windows acrylic, square cards, light and dark theme. Acrylic may look different from macOS vibrancy. |
+| 6 | Filter chips | Filter button: type and app chips; quick type icons; Backspace removes chips (keys come through the hook). |
+| 7 | Edit text | Ctrl+E on a text card, menu "Modifica testo", Ctrl+Enter saves; Enter in the editor must not paste. |
+| 8 | Drag onto pinboard | Drag a card onto "Appunti utili": outline while hovering, "Aggiunto a …" on drop. If no outline (DoDragDrop blocks the main thread), the drop must still work. Drag out to Notepad still works. |
+| 9 | Link previews | Copy a public link: image, title, icon within seconds. `http://192.168.1.1` gets none. |
+| 10 | Copied image files | Copy an image file in Explorer: its card shows the picture. |
+| 11 | Copy sound | Preferences → Azioni → Dopo la copia → Suono di copia (off in migrated settings). |
+| 12 | Still open from before | Ctrl/Shift+click multi-select; right-click "Raccolte" menu; delete an image and quit within 10 s. |
 
-**QA notes**
-- `scripts/qa/*.ps1` simulate keys and mouse: run them with the PC idle. Get the real PID with `Get-Process EcoPaste` (Start-Process returns a launcher PID). `p1-test.ps1` needs `clipboard.content.deleteConfirm = false` (restore it afterwards). `multi-test.ps1` checks Shift+Arrow multi-select.
-- Gates: `pnpm exec biome check src`, `pnpm tsc`, `node scripts/qa/check-i18n.mjs`; in `src-tauri`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --lib` (188 tests).
-- Data dir: `%LOCALAPPDATA%/com.ayangweb.eco-paste/prod`; log in `logs/EcoPaste.log` (UTC).
+### 3. Where things are on Windows
+- Data `%LOCALAPPDATA%\app.plico\prod`; log `%LOCALAPPDATA%\app.plico\logs\Plico.log` (UTC).
+- `scripts/qa/*.ps1`: the process is now `Plico` (`Get-Process Plico`); `multi-test.ps1` still looks
+  for EcoPaste and needs that rename before use.
+- Gates: `pnpm exec biome check src`, `pnpm tsc`, `node scripts/qa/check-i18n.mjs`; in `src-tauri`:
+  `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --lib` (222 tests, 8
+  ignored; one ignored test needs the network: `cargo test --lib link_preview_network -- --ignored`).
+
+### 4. Open Trellis tasks (close each after its Windows check)
+`11-10-plico-rebrand`, `11-10-type-filter-chips`, `11-10-edit-text-item`,
+`11-10-drag-card-to-pinboard`, `11-10-link-preview`, `11-10-paste-feel-defaults`,
+`11-11-design-polish`. `11-10-review-cleanups` is done and archived.
+
+### 5. On the Mac (for later sessions)
+Build with `scripts/build-mac-app.sh` (signed with the local "Plico Dev" certificate, so the
+accessibility permission survives rebuilds). Data `~/Library/Application Support/app.plico/prod`,
+log `~/Library/Logs/app.plico/Plico.log`.
 
 ### Verification run 2026-11-11 (release build of `9bebe3e`)
 - ✅ gates (biome, tsc, i18n, fmt, clippy, 185 tests); migration 0003 applied on the real DB.

@@ -2,7 +2,7 @@
 
 Goal: on Windows 11, the closest possible equivalent of Paste for macOS, in looks and behavior.
 Sources: Paste features as publicly documented; OpenPaste (`openwarelabs/open-paste` @ `164115e`) and
-EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-11-11 (P1 batch 1).
+EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-11-11 (Mac session: rebrand, chips, edit text, drag to pinboard, link previews, design).
 
 Legend: ✅ done in the shelf · 🟡 exists (backend or old vertical UI) but not yet in the shelf / partial · ❌ missing.
 Priority: **P0** first iteration · **P1** next · **P2** later.
@@ -16,7 +16,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Large previews: text, image, color swatch, link, files | ✅ | `ShelfCard.tsx` (link = domain + URL, no web preview yet) | — |
 | Translucent panel (acrylic) + rounded corners + slide-up entrance | ✅ | `apply_shelf_backdrop`, `.shelf-panel`; verify acrylic stays blurred while the window is inactive | P1 |
 | Pinboards as named tabs with color dots in the top bar | ✅ | `Group.tsx` shelf tabs + `clipboard_groups.color` (migration 0002); empty starter pinboard "Appunti utili" created once | — |
-| Light / dark theme | 🟡 | theme exists; shelf light-mode colors to tune | P1 |
+| Light / dark theme | ✅ | Plico identity: coral / deep-coral accent on ink / paper, tinted glass cards per type, glass pills; both themes checked on macOS 2026-11-11; Windows acrylic pending | — |
 | Card hover actions hidden, context menu on right click | ✅ | native menu from EcoPaste | — |
 | Number badges 1–9 while holding Ctrl | ✅ | large badge over the app icon (`ShelfCard.tsx`) — not yet checked in the running app | — |
 
