@@ -88,39 +88,39 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 ## Shelf open / close motion (2026-11-11, night, Mac, branch `claude/nice-tesla-xn339j`)
 
 - macOS build of the branch: clippy failed on `GhostSource` fields read only by the Windows drag
-  image (dead code on macOS); fixed with a `cfg_attr`. Then clippy, 233 Rust tests, signed build ok.
-- **Open:** the page rises in 340 ms on `cubic-bezier(0.4, 0.14, 0.1, 1)` (like an Apple spring
-  starting at rest: 95% after ~235 ms, soft landing, no overshoot; `src/utils/spring.ts` removed),
-  transform only. It starts on the second drawn frame: WKWebView draws its first frames 40–90 ms
-  after the panel is ordered in. The first version (260 ms, `cubic-bezier(0.32, 0.72, 0, 1)`, with
-  a fade) started at full speed and caught up the late frames at once: 161 px in one frame,
-  reported by the user as a jerk. Measured after the change (rAF samples, 4 opens): first steps
-  5–28 px, peak ~58 px per frame mid-way, no frame over 22 ms. No opacity on the panel: below 1
-  it changes how WebKit composites the cards' backdrop blur.
-- **Close:** `window://visibility` false is emitted at once, the page slides down in 180 ms
-  (ease-in) and stays in its hidden frame (`fill: forwards`), the NSPanel orders out 220 ms later
-  (`CLIPBOARD_PANEL_HIDE_DELAY`). The panel resigns key at once, so a paste's ⌘V (50 ms after the
-  hide) reaches the target app: checked, Enter pasted into TextEdit during the slide. A show in
-  the meantime bumps a generation counter and cancels the order-out; the page turns around from
-  the frame on screen. A second hide while sliding (resign-key, Esc) is ignored; the shortcut
-  reopens a sliding shelf. Non-bottom positions hide at once as before.
+  image (dead code on macOS); fixed with a `cfg_attr`. Then clippy, 241 Rust tests (8 ignored), signed build ok.
+- **Open (final, approved by the user):** AppKit moves the NSPanel itself
+  (`window/macos_slide.rs`): parked below the screen's bottom edge, ordered in, then
+  `NSAnimationContext` + the window `animator` slide it up in 320 ms on `cubic-bezier(0.2, 0.8,
+  0.2, 1)`; the page stays still. The first open after launch waits 150 ms below the screen while
+  WebKit draws the page for the first time. Another screen below or Reduce motion: alpha fade.
+  The card cascade is off on macOS (the rising window shows its last frame first; cards vanishing
+  to enter again would flicker).
+- **Why not the page:** two page-slide versions jerked for the user. WKWebView delivers its first
+  frames late and unevenly right after the window appears (40–90 ms, then catch-up jumps of up to
+  161 px in one frame), and the page slide was clipped at the window edge 8 px above the Dock.
+  Measuring the page with rAF samples looked smooth while the screen did not: judge motion on
+  screen, not from page timings.
+- **Close:** `window://visibility` false is emitted at once; the panel resigns key at once (a
+  paste's ⌘V 50 ms later reaches the target app: checked with Enter into TextEdit), slides below
+  the screen in 180 ms (ease-in), orders out at 200 ms and is put back on its resting frame,
+  hidden. A show in the meantime cancels the order-out and the window goes back up from where it
+  is. A second hide while sliding is ignored; the shortcut reopens a sliding shelf. Non-bottom
+  positions hide at once as before.
 - Show / hide bookkeeping lives in `window/slide.rs` (`SlideState`, 6 unit tests): one generation
   counter plus the pending hide's generation, so "hiding" can never stick when a show and a hide
   race on two threads; the delayed show checks its generation too. A paste resigns key again if
-  the shelf was already sliding (`hide_window_for_paste`); the page ignores the pointer while it
-  slides away. Review fixes after `cs-rust-reviewer` / `cs-react-reviewer`: also the vertical list
+  the shelf was already sliding (`hide_window_for_paste`). Review fixes after `cs-rust-reviewer` / `cs-react-reviewer`: also the vertical list
   no longer reuses the hidden panel node after a position switch (separate React keys).
-- **Reopen:** the first frame is the hidden one (no flash of the last close frame, no jump).
-  Safety net: if the open event is lost, focus / pointer / key / `visibilitychange` reveal it.
-- Cards cascade: 240 ms, 18 ms per card for the first 8, 6 px; selection ring after 440 ms.
-- `prefers-reduced-motion`: a 120 ms fade, no movement (the only place the panel fades). Search `clearOnHide` waits for the close.
-- Checked on macOS (dark + light theme): open, Esc, click outside, Enter paste into TextEdit,
-  reopen after close; frame timings logged during the test, then the logging removed. Not checked
-  by hand: two shortcut presses within 220 ms (automation cannot send the global shortcut while
-  the shelf holds focus), reduced motion.
+- Cards cascade (Windows only now): 240 ms, 18 ms per card for the first 8, 6 px.
+- Search `clearOnHide` waits until the shelf has slid away.
+- Checked on macOS: open, Esc, click outside, Enter paste into TextEdit, reopen after close,
+  first open after launch; the user approved the native slide by eye. Not checked by hand: two
+  shortcut presses within 200 ms (automation cannot send the global shortcut while the shelf holds
+  focus), Reduce motion fade, a monitor below the shelf.
 - **Windows: TODO, not done.** The acrylic belongs to the window (DWM), so sliding the page shows
   a still blurred rectangle; the page no longer slides there (cards still cascade) and hide is
-  immediate as before. To do on the PC: move the window itself, `SetWindowPos(SWP_NOSIZE |
+  immediate as before. To do on the PC, the same idea as the macOS slide: move the window itself, `SetWindowPos(SWP_NOSIZE |
   SWP_NOZORDER | SWP_NOACTIVATE)` one step per `DwmFlush`, from the monitor's bottom edge, 260 ms
   open / 180 ms close before the hide (cancelled by a new show, same generation idea as macOS),
   no slide when another monitor lies below. Not written on the Mac because Windows code cannot be
