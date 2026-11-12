@@ -73,7 +73,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | Install the new Plico build on Windows (installer from `--bundles nsis`) and look at names / icons / tray on a light taskbar | the agent cannot see the screen | M1 |
 | Code-signing certificate (OV/EV or Azure Trusted Signing) | Defender false positives on unsigned builds (upstream #1380) | M7 signed installer |
 | A macOS CI runner | macOS builds are checked by hand | M7 macOS |
-| Re-enable GitHub Actions on `Steve-Rog/ClipboardSuper` + secrets, with new workflows | upstream's were removed 2026-11-11 | M6/M7 automation |
+| Re-enable GitHub Actions on `Steve-Rog/ClipboardSuper` (Settings → Actions → Allow), then run `CI` once by hand (Actions → CI → Run workflow) | `.github/workflows/ci.yml` (2026-11-12) checks macOS + Windows on every PR / push to `main`, but Actions are disabled, so it has never run | Windows compile check of Mac work; M6/M7 automation |
 | Updater decision: off for good, or own endpoint + signing key | the inherited key is upstream's | M7 |
 | Network policy for sync (link previews decided 2026-11-11: on by default, never for sensitive items, local addresses or links with tokens / one-time links) | privacy | sync |
 
