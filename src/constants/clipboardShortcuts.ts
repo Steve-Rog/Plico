@@ -19,6 +19,9 @@ const BOTH: readonly ClipboardLayout[] = ["shelf", "list"];
  * the bindings live in `List.tsx`, `Group.tsx`, `Header.tsx` and the `KeyHint`s, and on Windows
  * each key must also be forwarded by the keyboard hook (`keyboard/windows.rs`).
  */
+/** Undoes the last delete in the clipboard window; also named in the delete toast. */
+export const UNDO_DELETE_KEYS = "CmdOrCtrl+Z";
+
 export const CLIPBOARD_SHORTCUTS: readonly ClipboardShortcut[] = [
   { id: "pasteSelected", keys: "Enter", layouts: BOTH },
   { id: "pasteSelectedPlain", keys: "Shift+Enter", layouts: BOTH },
@@ -42,7 +45,7 @@ export const CLIPBOARD_SHORTCUTS: readonly ClipboardShortcut[] = [
   { id: "favoriteSelected", keys: "CmdOrCtrl+D", layouts: BOTH },
   { id: "pinSelected", keys: "CmdOrCtrl+T", layouts: BOTH },
   { id: "deleteSelected", keys: ["CmdOrCtrl", "Backspace"], layouts: BOTH },
-  { id: "undoDelete", keys: "CmdOrCtrl+Z", layouts: BOTH },
+  { id: "undoDelete", keys: UNDO_DELETE_KEYS, layouts: BOTH },
   { id: "focusSearch", keys: "CmdOrCtrl+F", layouts: BOTH },
   { id: "toggleRange", keys: "CmdOrCtrl+Q", layouts: BOTH },
   {

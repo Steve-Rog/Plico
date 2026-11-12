@@ -93,7 +93,7 @@
     "clipboardItemsCleared": "已清空 {{count}} 条记录",
     "copied": "已复制",
     "deleted": "已删除",
-    "deletedUndo": "已删除 · Ctrl+Z 撤销",
+    "deletedUndo": "已删除 · {{shortcut}} 撤销",
     "favoriteAdded": "已收藏",
     "favoriteRemoved": "已取消收藏",
     "imageSaved": "图片已保存",

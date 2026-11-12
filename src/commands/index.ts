@@ -13,6 +13,7 @@
  */
 
 import { invoke } from "@tauri-apps/api/core";
+import { UNDO_DELETE_KEYS } from "@/constants/clipboardShortcuts";
 import { TAURI_COMMAND } from "@/constants/commands";
 import i18n from "@/i18n";
 import { settingsState } from "@/stores/settings";
@@ -31,6 +32,7 @@ import type {
 import type { Settings, SettingsPatch } from "@/types/settings";
 import { getMessageApi, getModalApi } from "@/utils/feedback";
 import { log } from "@/utils/log";
+import { formatRecordedShortcut } from "@/utils/shortcut";
 import { confirmClearClipboardItems } from "./confirmClearClipboardItems";
 
 /**
@@ -1184,7 +1186,11 @@ export const deleteClipboardItem = async (
     { id },
   );
 
-  getMessageApi().success(i18n.t("commands:messages.deletedUndo"));
+  getMessageApi().success(
+    i18n.t("commands:messages.deletedUndo", {
+      shortcut: formatRecordedShortcut(UNDO_DELETE_KEYS),
+    }),
+  );
 
   return true;
 };

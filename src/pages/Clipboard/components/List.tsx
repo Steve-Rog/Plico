@@ -782,7 +782,7 @@ const List: FC = () => {
       return;
     }
 
-    // Ctrl+Z: undo the last delete (works even when the list is now empty). Inside a text field it
+    // ⌘Z / Ctrl+Z: undo the last delete (works even when the list is now empty). Inside a text field it
     // stays the native text undo, so a deleted item is never resurrected by accident.
     if (eventModifierPressed && event.key.toLowerCase() === "z") {
       const target = event.target;

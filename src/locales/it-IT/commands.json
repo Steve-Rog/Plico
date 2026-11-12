@@ -93,7 +93,7 @@
     "clipboardItemsCleared": "Eliminati {{count}} elementi",
     "copied": "Copiato",
     "deleted": "Eliminato",
-    "deletedUndo": "Eliminato · Ctrl+Z per annullare",
+    "deletedUndo": "Eliminato · {{shortcut}} per annullare",
     "favoriteAdded": "Aggiunto ai preferiti",
     "favoriteRemoved": "Rimosso dai preferiti",
     "imageSaved": "Immagine salvata",
