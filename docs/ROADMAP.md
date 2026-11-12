@@ -136,12 +136,21 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
   onboarding 6 steps in Italian. Not testable by automation: ⌘+click / Shift+click (modifier clicks
   are refused while the shelf holds focus), a real trackpad swipe. Test items were deleted after.
 - **Found on macOS (2026-11-12), not fixed yet:**
-  - P1: the card context menu (native NSMenu) opens at the click point near the screen bottom and
-    is cut, with scroll arrows; it should open upwards.
-  - P1: native UI is in English: menu bar (File, Edit, View, Window, Help), the open panel
-    ("Scegli il backup": Recents, Cancel, Open). The bundle likely lacks `CFBundleLocalizations` /
-    `it.lproj`.
-  - P1: delete toast says "Ctrl+Z per annullare" on macOS (should be ⌘Z).
+  - P1 ✅ fixed 2026-11-12: the card context menu (muda NSMenu, positioning item nil) opened at
+    the cursor near the screen bottom and was cut, with scroll arrows. `menu/macos_placement.rs`
+    measures the menu with a throwaway NSMenu of the same shape and opens it upwards (bottom edge
+    on the cursor) when it does not fit. Checked: full menu above the cursor, no scroll arrows.
+  - P1 ✅ fixed 2026-11-12: native UI in English. The menu bar is now Plico's own (`menu/app_menu.rs`:
+    Plico / Modifica / Finestra, texts in `i18n/<lang>/app_menu.rs`, rebuilt on a language change;
+    Finestra is AppKit's Windows menu, so its tiling items and window list appear), and
+    `src-tauri/Info.plist` declares `CFBundleLocalizations` (it, en, zh-Hans). Checked: menu bar,
+    AppKit's own items ("Riempi", "Al centro", "Strumenti di scrittura") and the open panel
+    ("Recenti", "Annulla", "Apri") in Italian. Left open: AppKit's own text follows the system
+    language, not Plico's language setting (an English Plico on an Italian Mac mixes them); the
+    menu bar has no About / Services items; a backup import that changes the language does not
+    rebuild the tray or the menu bar until the next language change.
+  - P1 ✅ fixed 2026-11-12: the delete toast shows the platform key ("⌘Z" on macOS, "Ctrl+Z" on
+    Windows). Checked on macOS.
   - P2: delete confirmation says the item "non potrà essere recuperato" although undo exists; Paste
     deletes without asking (setting "Conferma eliminazione").
   - P2: file card shows no file name (Paste shows names).
@@ -149,7 +158,9 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
     goes blank for a moment instead of cross-fading; it has no close button.
   - P2: Preferences → Interfaccia: the tab row overflows on the right (last tab cut).
   - Security: onboarding asks for Full Disk Access; check whether anything needs it (`cs-security`).
-  - Investigate (`cs-debug`): a second "Plico Preference" window listed on another Space.
+  - Investigate (`cs-debug`): a closed Preferences window stays listed by the system as hidden;
+    once two were listed (an old hidden one + the open one). Maybe a window kept after the idle
+    release; check memory over time.
   - Check by hand: typing fast in the Preferences search kept only "conf" of "configurazione
     iniziale" (may be the automation).
   - i18n: "Analizza backup non riuscito" → "Analisi del backup non riuscita"; "Aggiunto a Appunti
