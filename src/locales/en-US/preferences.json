@@ -83,7 +83,7 @@
         "title": "Content Types"
       },
       "control": {
-        "title": "System Entry"
+        "title": "System"
       },
       "copy": {
         "title": "Copy Feedback"
@@ -110,7 +110,7 @@
         "title": "Paste Behavior"
       },
       "permissions": {
-        "title": "System Permissions"
+        "title": "Permissions"
       },
       "preview": {
         "title": "Content Preview"

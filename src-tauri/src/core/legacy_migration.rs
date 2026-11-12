@@ -241,13 +241,16 @@ async fn snapshot_database(source: &Path, target: &Path) -> Result<()> {
         .await
         .with_context(|| format!("failed to open {source:?}"))?;
 
-    sqlx::query("VACUUM INTO ?")
+    let copied = sqlx::query("VACUUM INTO ?")
         .bind(target.to_string_lossy().into_owned())
         .execute(&mut conn)
-        .await
-        .with_context(|| format!("failed to copy database {source:?}"))?;
+        .await;
 
-    conn.close().await.context("failed to close database")?;
+    // Closed on the error path too: a dropped connection is closed later by its worker, and
+    // until then Windows keeps the source file locked, so a retry could not replace it.
+    let closed = conn.close().await;
+    copied.with_context(|| format!("failed to copy database {source:?}"))?;
+    closed.context("failed to close database")?;
     Ok(())
 }
 

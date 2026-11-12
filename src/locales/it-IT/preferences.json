@@ -83,7 +83,7 @@
         "title": "Tipi di contenuto"
       },
       "control": {
-        "title": "Integrazione con il sistema"
+        "title": "Sistema"
       },
       "copy": {
         "title": "Dopo la copia"
@@ -98,7 +98,7 @@
         "title": "Gestione raccolte"
       },
       "history": {
-        "title": "Conservazione e pulizia"
+        "title": "Conservazione"
       },
       "localData": {
         "title": "Archiviazione"
@@ -110,13 +110,13 @@
         "title": "Comportamento dell'incolla"
       },
       "permissions": {
-        "title": "Permessi di sistema"
+        "title": "Permessi"
       },
       "preview": {
         "title": "Anteprima"
       },
       "search": {
-        "title": "Ricerca e ordinamento"
+        "title": "Ricerca e ordine"
       },
       "sensitive": {
         "title": "Privacy"

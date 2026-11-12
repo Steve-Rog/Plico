@@ -1,4 +1,4 @@
-import { Input } from "antd";
+import { Input, Tabs } from "antd";
 import type { ChangeEvent, FC } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/utils/cn";
@@ -118,41 +118,32 @@ const SectionTabs: FC<SectionTabsProps> = (props) => {
   const { t } = useTranslation(["preferences", "common"]);
   const { activeSectionId, sections, totalSettings, onSectionSelect } = props;
 
+  const items = sections.map((section) => {
+    return {
+      key: section.id,
+      label: translatePreferenceSection(t, section, "title"),
+    };
+  });
+
+  // antd Tabs moves the sections that do not fit into its "…" menu instead of cutting them off.
   return (
-    <div className="mt-3 flex items-center gap-3" data-tauri-drag-region>
-      {sections.map((section) => {
-        const selected = section.id === activeSectionId;
-        const handleClick = () => {
-          onSectionSelect(section.id);
-        };
-
-        return (
-          <button
-            className={cn(
-              "relative h-7.5 cursor-pointer whitespace-nowrap border-0 bg-transparent px-0.5 font-medium text-sm transition-colors focus-visible:ring-1 focus-visible:ring-ant-primary motion-reduce:transition-none",
-              selected
-                ? "text-ant-text"
-                : "text-ant-secondary hover:text-ant-text",
-            )}
-            key={section.id}
-            onClick={handleClick}
-            type="button"
-          >
-            {translatePreferenceSection(t, section, "title")}
-            <span
-              className={cn(
-                "absolute right-0 bottom-0 left-0 h-0.5 rounded-full transition-colors motion-reduce:transition-none",
-                selected ? "bg-ant-primary" : "bg-transparent",
-              )}
-            />
-          </button>
-        );
-      })}
-
-      <PreferenceCountTag className="ml-auto">
-        {t("common:units.settings", { count: totalSettings })}
-      </PreferenceCountTag>
-    </div>
+    <Tabs
+      activeKey={activeSectionId}
+      className="mt-1"
+      classNames={{ header: "before:!border-b-0", item: "font-medium" }}
+      items={items}
+      onChange={onSectionSelect}
+      size="small"
+      styles={{ header: { marginBottom: 0 } }}
+      tabBarExtraContent={{
+        right: (
+          <PreferenceCountTag className="ml-3">
+            {t("common:units.settings", { count: totalSettings })}
+          </PreferenceCountTag>
+        ),
+      }}
+      tabBarGutter={20}
+    />
   );
 };
 

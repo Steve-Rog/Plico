@@ -250,6 +250,21 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
       );
     }
 
+    const [single] = entries;
+    if (entries.length === 1 && single) {
+      return (
+        <div
+          className="flex size-full items-center justify-center p-3"
+          title={single.path}
+        >
+          <AssetImage
+            className={cn("size-20", { "opacity-50": !single.exists })}
+            src={single.iconPath}
+          />
+        </div>
+      );
+    }
+
     return (
       <div className="flex flex-col gap-1.5 p-3 text-sm">
         {entries.slice(0, 6).map((entry) => {
@@ -393,7 +408,10 @@ function footerText(
   }
 
   if (item.kind === "files") {
-    return t("shelf.files", { count: item.fileEntries?.length ?? 0 });
+    const entries = item.fileEntries ?? [];
+    if (entries.length === 1 && entries[0]) return entries[0].name;
+
+    return t("shelf.files", { count: entries.length });
   }
 
   const count = item.size ?? item.summary?.length ?? 0;

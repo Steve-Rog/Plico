@@ -99,7 +99,7 @@
   "shelf": {
     "characters_one": "{{count}} carattere",
     "characters_other": "{{count}} caratteri",
-    "dropAddedToPinboard": "Aggiunto a {{name}}",
+    "dropAddedToPinboard": "Aggiunto alla raccolta {{name}}",
     "dropAlreadyFavorite": "È già tra i preferiti",
     "dropAlreadyInPinboard": "È già in {{name}}",
     "dropFavorited": "Aggiunto ai preferiti",

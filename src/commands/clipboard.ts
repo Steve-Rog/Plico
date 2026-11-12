@@ -372,14 +372,16 @@ export const deleteClipboardItem = async (
   const needConfirm =
     (isFavorite && (contentSettings?.deleteFavoriteConfirm ?? true)) ||
     (isPinned && (contentSettings?.deletePinnedConfirm ?? true)) ||
-    (!isFavorite && !isPinned && (contentSettings?.deleteConfirm ?? true));
+    (!isFavorite && !isPinned && (contentSettings?.deleteConfirm ?? false));
 
   if (needConfirm) {
     const ok = await new Promise<boolean>((resolve) => {
       getModalApi().confirm({
         cancelText: i18n.t("common:actions.cancel"),
         centered: true,
-        content: i18n.t("commands:deleteConfirm.content"),
+        content: i18n.t("commands:deleteConfirm.content", {
+          shortcut: formatRecordedShortcut(UNDO_DELETE_KEYS),
+        }),
         okButtonProps: { danger: true },
         okText: i18n.t("common:actions.delete"),
         onCancel: () => {

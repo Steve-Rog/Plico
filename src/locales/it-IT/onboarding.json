@@ -1,5 +1,6 @@
 {
   "actions": {
+    "close": "Chiudi la configurazione",
     "finish": "Inizia",
     "next": "Avanti",
     "previous": "Indietro",
