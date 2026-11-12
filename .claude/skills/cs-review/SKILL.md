@@ -1,9 +1,9 @@
 ---
 name: cs-review
-description: Multi-axis code review for ClipboardSuper (Tauri 2 + Rust + React). Use before every commit or push, after finishing a feature or fix, when reviewing code written by another agent, or when the user asks for a review / "controlla" / "rivedi". Runs the quality gates, then checks correctness, project invariants (non-activating shelf, cross-platform, migrations, i18n), security and performance, and reports findings by severity.
+description: Multi-axis code review for Plico (Tauri 2 + Rust + React). Use before every commit or push, after finishing a feature or fix, when reviewing code written by another agent, or when the user asks for a review / "controlla" / "rivedi". Runs the quality gates, then checks correctness, project invariants (non-activating shelf, cross-platform, migrations, i18n), security and performance, and reports findings by severity.
 ---
 
-# ClipboardSuper code review
+# Plico code review
 
 Adapted from addyosmani/agent-skills `code-review-and-quality` and affaan-m/ecc `rust-reviewer` / `react-reviewer` (MIT, see `../THIRD_PARTY.md`), specialised for this repo.
 

@@ -1,6 +1,6 @@
 ---
 name: cs-paste-parity
-description: Plans and delivers the next Paste-parity feature for ClipboardSuper. Use when the user asks "what's next", "fai i P1/P2", to add a Paste feature (multi-pinboard items, rename/edit, undo delete, app filter, multi-select, paste stack, link preview, OCR, sync), or to update the feature checklist.
+description: Plans and delivers the next Paste-parity feature for Plico. Use when the user asks "what's next", "fai i P1/P2", to add a Paste feature (multi-pinboard items, rename/edit, undo delete, app filter, multi-select, paste stack, link preview, OCR, sync), or to update the feature checklist.
 ---
 
 # Paste parity workflow

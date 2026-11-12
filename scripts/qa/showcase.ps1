@@ -8,7 +8,7 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing; Add-Type -Path "$PS
 if (-not $NoSeed) {
   $items = @(
     "Riunione di allineamento spostata a giovedì alle 15:00.`nPortare la demo della shelf e i numeri di performance.",
-    "https://github.com/Steve-Rog/ClipboardSuper",
+    "https://github.com/Steve-Rog/Plico",
     "#2F7BF6",
     "function debounce(fn, ms) {`n  let t;`n  return (...args) => {`n    clearTimeout(t);`n    t = setTimeout(() => fn(...args), ms);`n  };`n}",
     "#FF6B35"

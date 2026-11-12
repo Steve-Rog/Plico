@@ -1,6 +1,6 @@
 # Third-party sources for the `cs-*` skills and agents
 
-The ClipboardSuper skills (`.claude/skills/cs-*`) and agents (`.claude/agents/cs-*`) were written for this
+The Plico skills (`.claude/skills/cs-*`) and agents (`.claude/agents/cs-*`) were written for this
 repository, adapting ideas, structure and checklists from the following MIT-licensed projects:
 
 - **addyosmani/agent-skills** — Copyright (c) 2025 Addy Osmani — MIT License.

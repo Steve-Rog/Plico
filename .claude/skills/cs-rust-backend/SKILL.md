@@ -1,9 +1,9 @@
 ---
 name: cs-rust-backend
-description: Implements and changes ClipboardSuper's Rust / Tauri 2 backend — clipboard watcher and capture, SQLite (sqlx) storage and migrations, Tauri commands and events, windows/positioning, Windows keyboard hook, paste keystrokes, settings, i18n on the Rust side. Use for any work under src-tauri/, for new commands or settings, schema changes, or platform (Windows/macOS) integration.
+description: Implements and changes Plico's Rust / Tauri 2 backend — clipboard watcher and capture, SQLite (sqlx) storage and migrations, Tauri commands and events, windows/positioning, Windows keyboard hook, paste keystrokes, settings, i18n on the Rust side. Use for any work under src-tauri/, for new commands or settings, schema changes, or platform (Windows/macOS) integration.
 ---
 
-# ClipboardSuper Rust / Tauri backend
+# Plico Rust / Tauri backend
 
 Adapted from affaan-m/ecc `rust-patterns` / `rust-reviewer` (MIT, see `../THIRD_PARTY.md`), specialised for this repo.
 

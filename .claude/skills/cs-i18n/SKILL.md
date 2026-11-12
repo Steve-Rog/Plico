@@ -1,6 +1,6 @@
 ---
 name: cs-i18n
-description: Keeps ClipboardSuper translations complete and consistent in Italian (default), English and Simplified Chinese. Use whenever adding or changing user-visible text in src/ or src-tauri/src/i18n, adding a setting, or when the user reports untranslated or awkward Italian text.
+description: Keeps Plico translations complete and consistent in Italian (default), English and Simplified Chinese. Use whenever adding or changing user-visible text in src/ or src-tauri/src/i18n, adding a setting, or when the user reports untranslated or awkward Italian text.
 ---
 
 # Translations (it-IT · en-US · zh-CN)

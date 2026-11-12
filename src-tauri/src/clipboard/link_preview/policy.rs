@@ -264,9 +264,7 @@ mod tests {
         assert!(allowed("https://www.amazon.it/dp/B0C1234?ref=nav&th=1"));
         assert!(allowed("https://www.google.com/search?q=plico+clipboard"));
         assert!(allowed("https://example.com/article#section-2"));
-        assert!(allowed(
-            "https://github.com/Steve-Rog/ClipboardSuper/pull/12"
-        ));
+        assert!(allowed("https://github.com/Steve-Rog/Plico/pull/12"));
         assert!(allowed("https://example.com/blog/how-to-confirmation-bias"));
     }
 

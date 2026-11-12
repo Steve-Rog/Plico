@@ -153,7 +153,7 @@ pub async fn status(app: &AppHandle) -> AppUpdateStatus {
         .snapshot(app.package_info().version.to_string())
 }
 
-/// ClipboardSuper has no signed release channel yet: the inherited endpoint is an expired upstream
+/// Plico has no signed release channel yet: the inherited endpoint is an expired upstream
 /// domain. While false, no update check ever touches the network and the UI entries are hidden.
 pub const UPDATES_ENABLED: bool = false;
 

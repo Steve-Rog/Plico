@@ -5,7 +5,7 @@ description = "A Paste-style clipboard manager for Windows and macOS, local and 
 # Fork of EcoPaste by ayangweb (Apache-2.0).
 authors = ["Plico contributors", "ayangweb"]
 license = "Apache-2.0"
-repository = "https://github.com/Steve-Rog/ClipboardSuper"
+repository = "https://github.com/Steve-Rog/Plico"
 readme = "../README.md"
 publish = false
 edition = "2021"
