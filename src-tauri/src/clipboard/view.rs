@@ -255,7 +255,7 @@ pub fn preview_text(item: &ClipboardItem, redact_sensitive: bool) -> String {
 }
 
 /// Formats `created_at` (UTC) in the local time zone, three ways:
-/// today → `HH:mm:ss`, this year → `MM-DD HH:mm`, earlier → `YYYY-MM-DD HH:mm`.
+/// today → `HH:mm`, this year → `MM-DD HH:mm`, earlier → `YYYY-MM-DD HH:mm`.
 /// The caller takes `now` once per batch, not one syscall per item.
 fn attach_display_created_at(item: &mut ClipboardItem, now: &chrono::DateTime<Local>) {
     let local = item.created_at.with_timezone(&Local);

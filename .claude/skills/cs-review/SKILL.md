@@ -29,7 +29,7 @@ Approve when the change clearly improves code health and follows the conventions
 - The clipboard window stays **non-activating** on Windows (`focusable: false` + keyboard hook) and an `NSPanel` on macOS. Anything that calls `set_focus()` on the shelf, or makes the paste target lose focus, is a bug.
 - Typing in the shelf must never leak keys into the app behind it (hook returns `1` for consumed keys, keyup paired).
 - **Cross-platform**: new Windows code under `#[cfg(target_os = "windows")]` has a macOS path or an explicit TODO; frontend platform checks only via `@/utils/is`.
-- **Schema**: every schema change is a new file in `src-tauri/migrations/` (never edit a shipped one); all `SELECT`/`INSERT`/`UPDATE`/`bind`/test literals updated; backup import (`backup/mod.rs`) handles old backups without the new column.
+- **Schema**: every schema change is a new file in `src-tauri/migrations/` (never edit a shipped one); all `SELECT`/`INSERT`/`UPDATE`/`bind`/test literals updated; backup import (`backup/merge.rs`) handles old backups without the new column.
 - **Settings**: new fields have a `Default` and `#[serde(default)]`, are mirrored in `src/types/settings.ts`, and exposed in `preferenceSchema.ts` when user-facing.
 - **i18n**: every new key exists in `it-IT`, `en-US`, `zh-CN` (run the `cs-i18n` check); Rust-side user text goes through `src-tauri/src/i18n/`.
 - **Commands/events**: literals centralised (Rust constant + `src/constants/`); `commands/` stays a thin validation layer.

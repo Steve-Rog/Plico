@@ -177,7 +177,7 @@ pub struct LinkPreviewRow {
 }
 
 /// Kinds of context-menu actions.
-/// The order is defined in [`crate::commands::clipboard::compute_available_actions`].
+/// The order is defined by `compute_available_actions` in `clipboard/view.rs`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ClipboardAction {

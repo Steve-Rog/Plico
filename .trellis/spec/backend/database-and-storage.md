@@ -11,7 +11,7 @@ Reference files:
 - `src-tauri/src/db/init.rs`
 - `src-tauri/src/db/state.rs`
 - `src-tauri/src/commands/storage.rs`
-- `src-tauri/src/backup/mod.rs`
+- `src-tauri/src/backup/` (`mod.rs` entry points, `container.rs` file format, `merge.rs` import)
 
 Do not create a fresh pool in normal commands. Repository functions accept
 `&SqlitePool` and return `crate::core::Result<T>`.
@@ -99,7 +99,7 @@ Examples:
 
 The `asset:` protocol only serves the resources dir (`core::paths::allow_asset_scope`). A file the
 user copied that a card shows as its image preview is allowed one file at a time, when the card is
-built (`commands::clipboard::allow_file_image_preview`). Never widen the scope to a whole directory
+built (`clipboard::view::allow_file_image_preview`). Never widen the scope to a whole directory
 outside the data root.
 
 Do not resolve `app_local_data_dir` independently in feature modules. Leaf file
@@ -113,7 +113,7 @@ the clipboard watcher, copies known content directories, replaces the database
 pool through `DatabaseState::close_and_replace`, rebases settings and resource
 stores, emits `settings://updated`, and emits a clipboard import refresh.
 
-`backup/mod.rs` exports `.plicobak` packages (and still imports `.ecopastebak`) in two modes:
+`backup/` exports `.plicobak` packages (and still imports `.ecopastebak`) in two modes:
 
 - Plain mode: ZIP payload.
 - Encrypted mode: the `ECOPASTEBAK1` container inherited from EcoPaste, with Argon2id and

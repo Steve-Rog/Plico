@@ -1,5 +1,5 @@
 //! Applying an imported backup to the live data: merge into the current history, or replace it
-//! (overwrite), with the watcher paused and the frontend notified.
+//! (overwrite, with the watcher paused); the frontend is notified either way.
 
 use super::*;
 

@@ -168,7 +168,7 @@ fn record_legacy_scan_warn(scan_messages: &mut Vec<String>, message: impl Into<S
 }
 
 /// Looks inside one candidate folder for an EcoPaste history database and counts what it can
-/// import; `None` when the folder is missing or holds no usable database.
+/// import; `None` when the folder is missing or holds no EcoPaste database file.
 async fn inspect_legacy_dir(
     dir: &Path,
     scan_messages: &mut Vec<String>,
@@ -375,7 +375,7 @@ async fn open_legacy_pool(path: &Path) -> Result<SqlitePool> {
         .map_err(AppError::from)
 }
 
-/// Whether a file name is an EcoPaste history database of this build's environment (release
+/// Whether a file name is a candidate EcoPaste database of this build's environment (release
 /// builds never pick up a dev database and the other way round).
 fn is_legacy_database_file(path: &Path) -> bool {
     let Some(file_name) = path.file_name().and_then(|value| value.to_str()) else {
@@ -587,7 +587,7 @@ fn normalize_import_types(types: Vec<LegacyImportSelection>) -> Vec<LegacyImport
 
 /// Turns one EcoPaste `history` row into a Plico item through the capture pipeline (same capture
 /// limits and sensitive-content rules); `None` for rows with nothing usable (empty text, missing
-/// image file, unknown type).
+/// image file, unknown type, and anything the capture rules drop).
 fn map_legacy_row_to_item(
     row: &LegacyHistoryRow,
     legacy_images_dir: Option<&Path>,
