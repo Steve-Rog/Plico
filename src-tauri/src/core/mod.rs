@@ -1,4 +1,5 @@
 pub mod error;
+pub mod legacy_import;
 pub mod legacy_migration;
 pub mod paths;
 pub mod prevent_default;
