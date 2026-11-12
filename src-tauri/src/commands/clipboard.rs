@@ -15,9 +15,7 @@ use crate::clipboard::{
     AppIconStore, AppsRegistry, FileIconStore, ImageStore, WritebackGuard, CLIPBOARD_UPDATED_EVENT,
 };
 use crate::core::{AppError, Result};
-use crate::db::items::{
-    clear_items, find_item_by_id, find_item_for_list_by_id, increment_item_use_count,
-};
+use crate::db::items::{clear_items, find_item_by_id, find_item_for_list_by_id};
 use crate::db::models::{
     ClipboardAction, ClipboardApp, ClipboardItem, ClipboardItemPage, ClipboardItemQuery,
     ClipboardKind, ClipboardSubKind, FileEntry, Platform,
@@ -211,7 +209,7 @@ pub async fn write_to_clipboard(
     let hide_after_copy = settings.clipboard.content.copy_then_hide_window;
 
     crate::clipboard::write_to_clipboard(&store, guard.inner().as_ref(), &item, write_plain)?;
-    mark_item_reused_if_enabled(&app, &pool, &id, item.kind).await?;
+    crate::clipboard::paste::mark_reused_if_enabled(&app, &pool, &id, item.kind).await?;
 
     if hide_after_copy {
         hide_clipboard_window_after_copy(&app);
@@ -220,16 +218,7 @@ pub async fn write_to_clipboard(
     Ok(())
 }
 
-/// "Click an item → paste it": write back to the clipboard + hide the shelf + system paste.
-///
-/// The window is a non-activating panel (macOS NSPanel `nonactivating_panel` / Windows
-/// `focusable=false`),
-/// so showing it never pushes the frontmost app away: focus stays on the user's window.
-/// On macOS the panel becomes key window and would swallow a CGEvent ⌘V unless hidden first;
-/// after hiding, 50 ms let the panel really order out (hide_window is dispatched async through
-/// run_on_main_thread,
-/// and from the context menu the main thread is still closing the menu: without the wait ⌘V can
-/// land before the hide).
+/// "Click an item → paste it": write back to the clipboard, hide the shelf, system paste.
 #[tauri::command]
 pub async fn paste_clipboard_item(
     app: AppHandle,
@@ -240,62 +229,10 @@ pub async fn paste_clipboard_item(
     plain: bool,
 ) -> Result<()> {
     let pool = db.pool().await;
-    let item = find_item_by_id(&pool, &id)
-        .await?
-        .ok_or_else(|| AppError::Clipboard(format!("clipboard item not found: {id}")))?;
-
-    let settings = app.state::<SettingsStore>().snapshot();
-    let write_plain = should_write_plain_for_paste(
-        plain,
-        item.kind,
-        settings.clipboard.content.paste_plain,
-        settings.clipboard.content.paste_files_as_path,
-    );
-
-    crate::clipboard::write_to_clipboard(&store, guard.inner().as_ref(), &item, write_plain)?;
-    mark_item_reused_if_enabled(&app, &pool, &id, item.kind).await?;
-
-    if window::is_clipboard_window_pinned() {
-        // A pinned window stays visible: on macOS the panel is still key window and would swallow
-        // ⌘V, so resign key first
-        // to give key focus back to the frontmost app's window; on Windows the shelf is
-        // focusable=false, nothing to do.
-        #[cfg(target_os = "macos")]
-        if let Err(err) = window::macos::resign_clipboard_panel_key(&app) {
-            log::warn!("resign clipboard panel key before paste failed: {err:?}");
-        }
-    } else if let Err(err) = window::hide_window_for_paste(&app) {
-        log::warn!("hide clipboard window before paste failed: {err:?}");
-    }
-
-    // hide / resign are dispatched async through run_on_main_thread; without one beat,
-    // simulate_paste's ⌘V
-    // would reach the panel itself (swallowed by the webview) before it orders out / gives up key.
-    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-
-    crate::keystroke::simulate_paste()?;
-
-    // With a pinned window, take key back after the paste so the user can keep using the keyboard;
-    // wait one more beat so the target app consumes ⌘V first, or make_key would pull it back.
-    if window::is_clipboard_window_pinned() {
-        #[cfg(target_os = "macos")]
-        {
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-            if let Err(err) = window::macos::make_clipboard_panel_key(&app) {
-                log::warn!("restore clipboard panel key after paste failed: {err:?}");
-            }
-        }
-    }
-
-    Ok(())
+    crate::clipboard::paste::paste_item(&app, &pool, store.inner(), guard.inner(), &id, plain).await
 }
 
-/// Pause between two pastes of a multi-item paste, so the target app consumes each Ctrl+V before
-/// the clipboard is overwritten by the next item.
-const MULTI_PASTE_GAP: std::time::Duration = std::time::Duration::from_millis(180);
-
-/// Pastes several items in the order given (multi-select). Text-only selections are joined with
-/// newlines and pasted once; anything else (images, files, mixed) is pasted one item after another.
+/// Pastes several items in the order given (multi-select); see [`crate::clipboard::paste`].
 #[tauri::command]
 pub async fn paste_clipboard_items(
     app: AppHandle,
@@ -306,138 +243,13 @@ pub async fn paste_clipboard_items(
     plain: bool,
 ) -> Result<()> {
     let pool = db.pool().await;
-    let mut items = Vec::with_capacity(ids.len());
-    for id in &ids {
-        if let Some(item) = find_item_by_id(&pool, id).await? {
-            items.push(item);
-        }
-    }
-    if items.is_empty() {
-        return Err(AppError::Clipboard(
-            "no clipboard items to paste".to_owned(),
-        ));
-    }
-
-    let settings = app.state::<SettingsStore>().snapshot();
-    for item in &items {
-        mark_item_reused_if_enabled(&app, &pool, &item.id, item.kind).await?;
-    }
-
-    // Text-only: one combined plain-text paste.
-    let all_text = items.iter().all(|item| item.kind == ClipboardKind::Text);
-    let batches: Vec<(ClipboardItem, bool)> = if all_text && items.len() > 1 {
-        vec![(combine_text_items(&items), true)]
-    } else {
-        items
-            .into_iter()
-            .map(|item| {
-                let write_plain = should_write_plain_for_paste(
-                    plain,
-                    item.kind,
-                    settings.clipboard.content.paste_plain,
-                    settings.clipboard.content.paste_files_as_path,
-                );
-                (item, write_plain)
-            })
-            .collect()
-    };
-
-    let pinned = window::is_clipboard_window_pinned();
-    for (index, (item, write_plain)) in batches.iter().enumerate() {
-        crate::clipboard::write_to_clipboard(&store, guard.inner().as_ref(), item, *write_plain)?;
-
-        if index == 0 {
-            if pinned {
-                #[cfg(target_os = "macos")]
-                if let Err(err) = window::macos::resign_clipboard_panel_key(&app) {
-                    log::warn!("resign clipboard panel key before paste failed: {err:?}");
-                }
-            } else if let Err(err) = window::hide_window_for_paste(&app) {
-                log::warn!("hide clipboard window before paste failed: {err:?}");
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
-
-        crate::keystroke::simulate_paste()?;
-
-        if index + 1 < batches.len() {
-            tokio::time::sleep(MULTI_PASTE_GAP).await;
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    if pinned {
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        if let Err(err) = window::macos::make_clipboard_panel_key(&app) {
-            log::warn!("restore clipboard panel key after paste failed: {err:?}");
-        }
-    }
-
-    Ok(())
-}
-
-/// Joins text items into one plain-text item (one line per item, plain text preferred over
-/// HTML / RTF source) for a single combined paste. `items` must be non-empty.
-fn combine_text_items(items: &[ClipboardItem]) -> ClipboardItem {
-    let mut combined = items[0].clone();
-    combined.sub_kind = None;
-    combined.content = items
-        .iter()
-        .map(|item| {
-            item.search_text
-                .clone()
-                .unwrap_or_else(|| item.content.clone())
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    combined.search_text = None;
-
-    combined
+    crate::clipboard::paste::paste_items(&app, &pool, store.inner(), guard.inner(), &ids, plain)
+        .await
 }
 
 /// Whether a copy writes plain text only; "copy as plain text" only applies to text items.
 fn should_write_plain_for_copy(force_plain: bool, kind: ClipboardKind, copy_plain: bool) -> bool {
     force_plain || kind == ClipboardKind::Text && copy_plain
-}
-
-/// Whether a paste writes plain text only; text formatting and file-path paste have their own
-/// settings.
-fn should_write_plain_for_paste(
-    force_plain: bool,
-    kind: ClipboardKind,
-    paste_plain: bool,
-    paste_files_as_path: bool,
-) -> bool {
-    force_plain
-        || kind == ClipboardKind::Text && paste_plain
-        || kind == ClipboardKind::Files && paste_files_as_path
-}
-
-/// Counts a copy / paste from history as a reuse when the setting says so.
-async fn mark_item_reused_if_enabled(
-    app: &AppHandle,
-    pool: &SqlitePool,
-    id: &str,
-    kind: ClipboardKind,
-) -> Result<()> {
-    let settings = app.state::<SettingsStore>().snapshot();
-    if !settings.clipboard.content.update_on_reuse {
-        return Ok(());
-    }
-
-    increment_item_use_count(pool, id).await?;
-    if let Err(err) = app.emit(
-        CLIPBOARD_UPDATED_EVENT,
-        serde_json::json!({
-            "id": id,
-            "kind": kind,
-            "deduplicated": true,
-        }),
-    ) {
-        log::warn!("emit {CLIPBOARD_UPDATED_EVENT} after item reuse failed: {err}");
-    }
-
-    Ok(())
 }
 
 /// Hides the shelf after a copy from history when set; a window the user pinned stays.
@@ -1527,59 +1339,6 @@ mod tests {
             true,
             ClipboardKind::Image,
             false
-        ));
-    }
-
-    #[test]
-    fn combine_text_items_joins_plain_text_in_order() {
-        let mut first = text_item(Some(ClipboardSubKind::Html), false);
-        first.content = "<b>one</b>".to_owned();
-        first.search_text = Some("one".to_owned());
-        let mut second = text_item(None, false);
-        second.content = "two".to_owned();
-
-        let combined = combine_text_items(&[first, second]);
-
-        assert_eq!(combined.content, "one\ntwo");
-        assert_eq!(combined.sub_kind, None);
-        assert_eq!(combined.search_text, None);
-    }
-
-    #[test]
-    fn paste_plain_defaults_follow_item_kind() {
-        assert!(should_write_plain_for_paste(
-            false,
-            ClipboardKind::Text,
-            true,
-            false,
-        ));
-        assert!(should_write_plain_for_paste(
-            false,
-            ClipboardKind::Files,
-            false,
-            true,
-        ));
-        assert!(!should_write_plain_for_paste(
-            false,
-            ClipboardKind::Files,
-            true,
-            false,
-        ));
-        assert!(!should_write_plain_for_paste(
-            false,
-            ClipboardKind::Image,
-            true,
-            true,
-        ));
-    }
-
-    #[test]
-    fn force_plain_paste_overrides_item_kind() {
-        assert!(should_write_plain_for_paste(
-            true,
-            ClipboardKind::Image,
-            false,
-            false,
         ));
     }
 

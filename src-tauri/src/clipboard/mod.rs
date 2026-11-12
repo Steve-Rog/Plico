@@ -8,6 +8,7 @@ mod guard;
 mod icon;
 pub(crate) mod ingest;
 pub(crate) mod link_preview;
+pub(crate) mod paste;
 mod payload;
 mod read;
 mod secrets;
