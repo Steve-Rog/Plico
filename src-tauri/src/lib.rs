@@ -256,6 +256,11 @@ pub fn run() {
                 log::error!("tray initialization failed: {err:?}");
             }
 
+            #[cfg(target_os = "macos")]
+            if let Err(err) = menu::app_menu::apply(&handle, settings.appearance.language) {
+                log::error!("app menu initialization failed: {err:?}");
+            }
+
             // Platform shelf window setup: an NSPanel on macOS
             #[cfg(target_os = "macos")]
             if let Err(err) = window::macos::setup_clipboard_panel(&handle) {

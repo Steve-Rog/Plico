@@ -70,3 +70,24 @@ pub enum TrayKey {
     Relaunch,
     Exit,
 }
+
+/// Items of the macOS menu bar.
+#[cfg(target_os = "macos")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppMenuKey {
+    Edit,
+    Window,
+    Hide,
+    HideOthers,
+    ShowAll,
+    Quit,
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+    Minimize,
+    Zoom,
+    CloseWindow,
+}

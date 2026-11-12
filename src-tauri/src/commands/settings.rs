@@ -67,6 +67,13 @@ pub async fn update_settings(app: AppHandle, patch: serde_json::Value) -> Result
         }
     }
 
+    #[cfg(target_os = "macos")]
+    if touches_tray {
+        if let Err(err) = crate::menu::app_menu::apply(&app, next.appearance.language) {
+            log::warn!("re-apply app menu after settings update failed: {err}");
+        }
+    }
+
     if touches_run_as_admin {
         admin::sync_scheduled_task(next.general.run_as_admin);
     }
@@ -100,6 +107,11 @@ fn apply_reset_side_effects(app: &AppHandle, settings: &Settings) {
 
     if let Err(err) = tray::apply(app, settings) {
         log::warn!("reset tray failed: {err}");
+    }
+
+    #[cfg(target_os = "macos")]
+    if let Err(err) = crate::menu::app_menu::apply(app, settings.appearance.language) {
+        log::warn!("reset app menu failed: {err}");
     }
 
     if let Err(err) = window::show_taskbar_icon(app, settings.general.dock_icon) {
