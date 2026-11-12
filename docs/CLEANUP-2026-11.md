@@ -116,7 +116,27 @@ npm: every dependency is imported or used by a script / UnoCSS preset (`@iconify
 | `src/pages/Preference/config/preferenceSchema.ts` | 1045 | one file per tab | fix |
 | `src-tauri/src/commands/onboarding.rs` | 1164 | legacy data detection / import logic → `core/legacy_import.rs` (thin commands) | follow-up |
 
-## 5. Not compiled on this Mac
+## 5. Bundle split (round 2)
+
+Every window loaded one 1.82 MB JS chunk (586 kB gzip), so the shelf parsed Preferences,
+Onboarding, Preview and Update too. `src/router/index.ts` now keeps the shelf route in the entry and
+loads every other page with the router's `lazy`.
+
+| | Before (`d6160d5`) | After |
+|---|---|---|
+| Entry chunk | 1,822.8 kB (586.5 kB gzip) | 1,331.4 kB (438.5 kB gzip) |
+| Page chunks | none | Preferences + Onboarding shared 377.8 kB, Preview 56.2 kB, Update 22.0 kB, others < 18 kB |
+| Plico RSS 15 s after launch | 106.1 / 106.8 MB | 104.4 / 104.8 MB |
+| Shelf WebContent RSS | 105.1 / 98.7 MB | 95.9 / 94.8 MB |
+| Shelf WebContent CPU to idle | 0.59 / 0.46 s | 0.45 / 0.40 s |
+
+Two launches each, signed release builds, `ps -o rss,time`. The shelf webview is created hidden at
+launch, so the bundle cost is paid at launch and the first ⌘⇧V shows an already-loaded page (no
+visible change). What is left in the entry is what the shelf itself uses: antd (~690 kB of
+source), react-dom, react-router, motion, @tauri-apps/api, DOMPurify (pinboard SVG icons),
+virtuoso. No `manualChunks`: in a local Tauri app vendor chunks only add requests.
+
+## 6. Not compiled on this Mac
 
 Windows-only code (`cfg(target_os = "windows")`) is not built here. Files touched only for
 renames / text: listed in the PR.
