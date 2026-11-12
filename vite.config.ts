@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { fileURLToPath, URL } from "node:url";
 import react from "@vitejs/plugin-react";
 import UnoCSS from "unocss/vite";
@@ -35,5 +36,10 @@ export default defineConfig(async () => ({
       // 3. tell Vite to ignore watching `src-tauri`
       ignored: ["**/src-tauri/**"],
     },
+  },
+
+  // Only this checkout's sources: the main checkout also holds `.claude/worktrees/*`.
+  test: {
+    include: ["src/**/*.test.{ts,tsx}"],
   },
 }));

@@ -14,6 +14,7 @@ Adapted from obra/superpowers' "verification before completion" idea and affaan-
 ```bash
 pnpm exec biome check src
 pnpm tsc
+pnpm test
 node scripts/qa/check-i18n.mjs
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --lib
 ```
