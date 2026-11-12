@@ -1,5 +1,5 @@
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
-import { useEventListener, useMount } from "ahooks";
+import { useEventListener } from "ahooks";
 import type { ConfigProviderProps } from "antd";
 import { App as AntdApp, ConfigProvider } from "antd";
 import enUS from "antd/locale/en_US";
@@ -10,7 +10,6 @@ import { use, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { RouterProvider } from "react-router";
 import { useSnapshot } from "valtio";
-import { notifyWindowReady } from "@/commands";
 import { WINDOW_LABEL } from "@/constants/windows";
 import { useAppTheme } from "@/hooks/useAppTheme";
 import { router } from "./router";
@@ -71,13 +70,6 @@ const App: FC = () => {
     void i18n.changeLanguage(language);
   }, [i18n, language]);
 
-  // settingsReady is gated by use(), so mounting means the frontend's basic setup is done; tell
-  // Rust to move the window to ready.
-  // notifyWindowReady already swallows and logs failures, so no try/catch here.
-  useMount(async () => {
-    await notifyWindowReady(getCurrentWebviewWindow().label);
-  });
-
   // Catch-all for unhandled Promise rejections: into the log, so they do not only flash red in
   // devtools and vanish in production.
   useEventListener("unhandledrejection", (event) => {
@@ -90,7 +82,7 @@ const App: FC = () => {
   });
 
   // Catch-all for uncaught synchronous errors (resource load errors too). React render errors go
-  // to the ErrorBoundary, not here.
+  // to the router's `RootErrorBoundary`, not here.
   useEventListener("error", (event) => {
     const { error, ...rest } = event;
 

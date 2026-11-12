@@ -412,6 +412,18 @@ after each (biome, tsc, i18n check, rustfmt, clippy `-D warnings`, 245 Rust test
   still emits `window://lifecycle` with no listener; `getUpdateStatus` / `/update` with the updater
   decision; reflow comments broken by the translation pass.
 
+### Bundle split (2026-11-12, Mac, branch `claude/bundle-split`)
+- Pages other than the shelf load on demand (`lazy` routes): entry chunk 1.82 MB → 1.33 MB, shelf
+  WebContent ~95 MB instead of ~99–105 MB and a little less CPU at launch (numbers in
+  `docs/CLEANUP-2026-11.md` §5). A pathless root route sends `notify_window_ready` once the page chunk
+  has rendered (it used to fire from `App` before the page), renders nothing while a chunk loads and
+  logs render / chunk errors instead of the router's default error screen (review fix).
+- Checked on the signed release build: shelf (⌘⇧V, Esc), Space preview, Preferences (Interfaccia →
+  Integrazione con il sistema), onboarding reopened and walked 1→6 and back with Avanti / Salta /
+  Indietro, closed with Inizia (restores `completed: true`, `lastStep: 0`). Nothing changed in the
+  settings; the saved Preferences window size was put back. Not checked: Windows context-menu
+  webviews (`/context-menu`, `/context-submenu`), `/update`.
+
 ### Repository cleanup (2026-11-11, user request)
 - AI tools: kept Claude Code (`.claude`) and Codex (`.codex`, `.agents`) with Trellis; removed the
   Cursor, Kiro, OpenCode, Gemini and Copilot copies (~220 files) and their Trellis template hashes.

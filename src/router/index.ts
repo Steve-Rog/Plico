@@ -1,38 +1,75 @@
 import { createHashRouter } from "react-router";
 import Clipboard from "@/pages/Clipboard";
-import ContextMenu, { ContextSubmenu } from "@/pages/ContextMenu";
-import Onboarding from "@/pages/Onboarding";
-import Preference from "@/pages/Preference";
-import Preview from "@/pages/Preview";
-import Update from "@/pages/Update";
+import {
+  RootErrorBoundary,
+  RootHydrateFallback,
+  RootLayout,
+} from "./RootRoute";
 
-export const router = createHashRouter([
+/**
+ * One route per window. The shelf (`/`) is bundled with the entry; every other page loads its
+ * chunk on demand, so the shelf webview parses no other window's code.
+ */
+const PAGE_ROUTES = [
   {
     Component: Clipboard,
     path: "/",
   },
   {
-    Component: Preference,
+    lazy: async () => {
+      const { default: Component } = await import("@/pages/Preference");
+
+      return { Component };
+    },
     path: "/preference",
   },
   {
-    Component: Onboarding,
+    lazy: async () => {
+      const { default: Component } = await import("@/pages/Onboarding");
+
+      return { Component };
+    },
     path: "/onboarding",
   },
   {
-    Component: ContextMenu,
+    lazy: async () => {
+      const { default: Component } = await import("@/pages/ContextMenu");
+
+      return { Component };
+    },
     path: "/context-menu",
   },
   {
-    Component: ContextSubmenu,
+    lazy: async () => {
+      const { ContextSubmenu } = await import("@/pages/ContextMenu");
+
+      return { Component: ContextSubmenu };
+    },
     path: "/context-submenu",
   },
   {
-    Component: Preview,
+    lazy: async () => {
+      const { default: Component } = await import("@/pages/Preview");
+
+      return { Component };
+    },
     path: "/preview",
   },
   {
-    Component: Update,
+    lazy: async () => {
+      const { default: Component } = await import("@/pages/Update");
+
+      return { Component };
+    },
     path: "/update",
+  },
+];
+
+export const router = createHashRouter([
+  {
+    Component: RootLayout,
+    children: PAGE_ROUTES,
+    ErrorBoundary: RootErrorBoundary,
+    HydrateFallback: RootHydrateFallback,
   },
 ]);
