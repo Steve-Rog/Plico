@@ -1,6 +1,6 @@
 /**
  * Constants matching the Rust `#[tauri::command]` function names one to one.
- * Used only inside `src/commands/index.ts`: app code imports the command wrappers,
+ * Used only inside `src/commands/`: app code imports the command wrappers,
  * never writes command name literals or uses this table.
  */
 export const TAURI_COMMAND = {

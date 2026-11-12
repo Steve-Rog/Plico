@@ -1,0 +1,266 @@
+/**
+ * Payload types of the Tauri commands, mirroring the Rust `serde` structs.
+ */
+
+import type {
+  ClipboardAction,
+  ClipboardKind,
+  ClipboardSubKind,
+} from "@/types/clipboard";
+
+export interface PreviewAnchorRect {
+  left: number;
+  pointerY?: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface ContextSubmenuAnchor {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface ContextSubmenuGroupInput {
+  checked: boolean;
+  id: string;
+  label: string;
+}
+
+export interface ContextMenuItemPayload {
+  action: ClipboardAction;
+  label: string;
+  accelerator: string | null;
+  groups?: ContextSubmenuGroupInput[];
+}
+
+export interface ContextMenuShowPayload {
+  itemId: string;
+  isFavorite: boolean;
+  isPinned: boolean;
+  groups: Array<Array<ContextMenuItemPayload>>;
+}
+
+export interface ShowContextSubmenuInput {
+  action: ClipboardAction;
+  anchor: ContextSubmenuAnchor;
+  groups: ContextSubmenuGroupInput[];
+  itemId: string;
+}
+
+export interface ClipboardPreviewState {
+  requestId: number;
+  sessionId: number;
+  itemId: string;
+  anchor: PreviewAnchorRect;
+  scaleFactor: number;
+  workArea: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  };
+  clipboardWindow: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null;
+  layout: ClipboardPreviewLayout;
+}
+
+export interface ClipboardPreviewRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export type ClipboardPreviewPlacement = "right" | "left" | "bottom" | "top";
+
+export interface ClipboardPreviewLayout {
+  overlayRect: ClipboardPreviewRect;
+  sourceRect: ClipboardPreviewRect;
+  panelRect: ClipboardPreviewRect;
+  placement: ClipboardPreviewPlacement;
+}
+
+export interface ClipboardPreviewFileEntry {
+  path: string;
+  name: string;
+  isDir: boolean;
+  isImage: boolean;
+  exists: boolean;
+  size: number | null;
+  iconPath?: string;
+}
+
+export interface ClipboardPreviewPayload {
+  id: string;
+  kind: ClipboardKind;
+  subKind: ClipboardSubKind | null;
+  updatedAt: string;
+  text: string | null;
+  imagePath: string | null;
+  imageWidth: number | null;
+  imageHeight: number | null;
+  size: number | null;
+  isSensitive: boolean;
+  imageExists: boolean;
+  files: ClipboardPreviewFileEntry[];
+  totalFiles: number;
+}
+
+export interface StorageUsage {
+  totalBytes: number;
+  databaseBytes: number;
+  resourcesBytes: number;
+  settingsBytes: number;
+}
+
+export interface CleanCacheResult {
+  removedFiles: number;
+  removedBytes: number;
+  storageUsage: StorageUsage;
+}
+
+export interface StorageLocation {
+  currentPath: string;
+  defaultPath: string;
+  isCustom: boolean;
+}
+
+export interface ChangeStorageLocationResult {
+  location: StorageLocation;
+  storageUsage: StorageUsage;
+}
+
+export type PreferenceDirectoryTarget = "data" | "logs";
+
+export type BackupExportMode = "encrypted" | "plain";
+
+export type BackupContainerMode = "encrypted" | "plain";
+
+export type BackupReceiveSource = "dragDrop" | "openFile";
+
+export type BackupImportStrategy = "merge" | "overwrite";
+
+export interface ExportHistoryBackupOptions {
+  mode: BackupExportMode;
+  password?: string;
+}
+
+export interface ExportHistoryBackupResult {
+  path: string;
+  totalBytes: number;
+  itemCount: number;
+  textCount: number;
+  imageCount: number;
+  filesCount: number;
+  resourceBytes: number;
+  exportedAt: string;
+  mode: BackupExportMode;
+}
+
+export interface InspectHistoryBackupInput {
+  path: string;
+  source?: BackupReceiveSource;
+}
+
+export interface ImportHistoryBackupInput {
+  path: string;
+  password?: string;
+}
+
+export interface ImportHistoryBackupOptions {
+  strategy: BackupImportStrategy;
+}
+
+export interface ImportHistoryBackupResult {
+  strategy: BackupImportStrategy;
+  importedItems: number;
+  skippedItems: number;
+  importedResources: number;
+  importedSettings: boolean;
+  requiresRestart: boolean;
+}
+
+export interface BackupReceivedPayload {
+  path: string;
+  source: BackupReceiveSource;
+  mode: BackupContainerMode;
+}
+
+export type WindowLifecyclePhase =
+  | "notCreated"
+  | "created"
+  | "ready"
+  | "visible"
+  | "hiddenWarm"
+  | "dormant"
+  | "destroyPending"
+  | "destroyed";
+
+export interface WindowLifecycleSnapshot {
+  label: string;
+  phase: WindowLifecyclePhase;
+  generation: number;
+  visible: boolean;
+  retainPolicy: "permanent" | "destroyWhenIdle";
+  dirtyOwnerCount: number;
+  keepaliveCount: number;
+  hiddenForMs: number | null;
+  lastActiveAgoMs: number;
+}
+
+export interface UpdateMetadata {
+  currentVersion: string;
+  version: string;
+  date: string | null;
+  body: string | null;
+  target: string;
+  downloadUrl: string;
+  downloaded: boolean;
+}
+
+export interface AppUpdateStatus {
+  currentVersion: string;
+  update: UpdateMetadata | null;
+}
+
+export interface AdminLaunchStatus {
+  configured: boolean;
+  runningAsAdmin: boolean;
+  taskReady: boolean;
+}
+
+export interface UpdateDownloadProgress {
+  downloaded: number;
+  total: number | null;
+  progress: number | null;
+}
+
+export interface OnboardingLegacyDataDetection {
+  found: boolean;
+  favoriteItemCount: number;
+  importableDatabase: string | null;
+  importableItemCount: number;
+  normalItemCount: number;
+  databaseFiles: string[];
+  checkedAt: string;
+  path: string | null;
+  scanMessages: string[];
+}
+
+export type LegacyImportSelection = "normal" | "favorite";
+
+export interface OnboardingLegacyImportResult {
+  importedAt: string;
+  importedFavorite: number;
+  importedNormal: number;
+  imported: number;
+  selectedTypes: LegacyImportSelection[];
+  skipped: number;
+}

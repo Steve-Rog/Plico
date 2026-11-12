@@ -1,0 +1,518 @@
+/**
+ * History items, source apps and pinboards: list, copy / paste, edit, delete, drag.
+ */
+
+import { UNDO_DELETE_KEYS } from "@/constants/clipboardShortcuts";
+import { TAURI_COMMAND } from "@/constants/commands";
+import i18n from "@/i18n";
+import { settingsState } from "@/stores/settings";
+import type {
+  ClipboardApp,
+  ClipboardGroupInput,
+  ClipboardGroupRecord,
+  ClipboardItem,
+  ClipboardItemPage,
+  ClipboardItemQuery,
+  UpdateNoteResult,
+} from "@/types/clipboard";
+import { getMessageApi, getModalApi } from "@/utils/feedback";
+import { formatRecordedShortcut } from "@/utils/shortcut";
+import { confirmClearClipboardItems } from "./confirmClearClipboardItems";
+import { call } from "./core";
+
+/**
+ * Apps that have items in the history, newest use first; feeds the app filter chip.
+ */
+export const listHistoryApps = () => {
+  return call<ClipboardApp[]>(
+    TAURI_COMMAND.LIST_HISTORY_APPS,
+    "commands:labels.loadApps",
+  );
+};
+
+/**
+ * Apps that can be filtered: the ones known to the DB plus the running apps.
+ */
+export const listAllApps = () => {
+  return call<ClipboardApp[]>(
+    TAURI_COMMAND.LIST_ALL_APPS,
+    "commands:labels.loadApps",
+  );
+};
+
+/**
+ * Adds a source app by hand and returns the stored app.
+ */
+export const addClipboardAppFromPath = (path: string) => {
+  return call<ClipboardApp>(
+    TAURI_COMMAND.ADD_CLIPBOARD_APP_FROM_PATH,
+    "commands:labels.addApp",
+    { path },
+  );
+};
+
+/**
+ * Deletes source apps no history item refers to and returns the deleted ids.
+ */
+export const deleteUnreferencedClipboardApps = (ids: string[]) => {
+  return call<string[]>(
+    TAURI_COMMAND.DELETE_UNREFERENCED_CLIPBOARD_APPS,
+    "commands:labels.deleteApps",
+    { ids },
+  );
+};
+
+/**
+ * List query; returns the page + total + `hasMore`, shared by list paging and the footer.
+ */
+export const listClipboardItems = (query: ClipboardItemQuery) => {
+  return call<ClipboardItemPage>(
+    TAURI_COMMAND.LIST_CLIPBOARD_ITEMS,
+    "commands:labels.loadClipboardList",
+    { query },
+  );
+};
+
+/**
+ * Lists the custom pinboards; callers decide whether to filter hidden ones.
+ */
+export const listClipboardGroups = () => {
+  return call<ClipboardGroupRecord[]>(
+    TAURI_COMMAND.LIST_CLIPBOARD_GROUPS,
+    "commands:labels.loadClipboardGroups",
+  );
+};
+
+/**
+ * Creates a custom pinboard.
+ */
+export const createClipboardGroup = async (input: ClipboardGroupInput) => {
+  const group = await call<ClipboardGroupRecord>(
+    TAURI_COMMAND.CREATE_CLIPBOARD_GROUP,
+    "commands:labels.saveClipboardGroup",
+    { input },
+  );
+
+  getMessageApi().success(i18n.t("commands:messages.clipboardGroupSaved"));
+
+  return group;
+};
+
+/**
+ * Updates a custom pinboard.
+ */
+export const updateClipboardGroup = async (
+  id: string,
+  input: ClipboardGroupInput,
+) => {
+  await call<void>(
+    TAURI_COMMAND.UPDATE_CLIPBOARD_GROUP,
+    "commands:labels.saveClipboardGroup",
+    { id, input },
+  );
+
+  getMessageApi().success(i18n.t("commands:messages.clipboardGroupSaved"));
+};
+
+/**
+ * Saves the order of the custom pinboards and which ones the shelf shows.
+ */
+export const updateClipboardGroupsLayout = async (
+  order: string[],
+  visibleIds: string[],
+) => {
+  await call<void>(
+    TAURI_COMMAND.UPDATE_CLIPBOARD_GROUPS_LAYOUT,
+    "commands:labels.saveClipboardGroupsLayout",
+    { input: { order, visibleIds } },
+  );
+
+  getMessageApi().success(
+    i18n.t("commands:messages.clipboardGroupsLayoutSaved"),
+  );
+};
+
+/**
+ * Deletes a custom pinboard.
+ */
+export const deleteClipboardGroup = async (id: string) => {
+  await call<void>(
+    TAURI_COMMAND.DELETE_CLIPBOARD_GROUP,
+    "commands:labels.deleteClipboardGroup",
+    { id },
+  );
+
+  getMessageApi().success(i18n.t("commands:messages.clipboardGroupDeleted"));
+};
+
+/** Set `quiet` when the caller shows its own confirmation message. */
+
+interface QuietOption {
+  quiet?: boolean;
+}
+
+/**
+ * Adds the item to a pinboard or removes it (an item can be in several pinboards).
+ * Returns whether the item is in the pinboard afterwards.
+ */
+export const toggleClipboardItemGroup = async (
+  id: string,
+  groupId: string,
+  options?: QuietOption,
+) => {
+  const member = await call<boolean>(
+    TAURI_COMMAND.TOGGLE_CLIPBOARD_ITEM_GROUP,
+    "commands:labels.toggleItemGroup",
+    { groupId, id },
+  );
+
+  if (!options?.quiet) {
+    getMessageApi().success(
+      i18n.t(
+        member
+          ? "commands:messages.itemAddedToGroup"
+          : "commands:messages.itemRemovedFromGroup",
+      ),
+    );
+  }
+
+  return member;
+};
+
+/**
+ * Reads the SVG file picked in the Tauri dialog.
+ */
+export const importClipboardGroupSvg = (path: string) => {
+  return call<string>(
+    TAURI_COMMAND.IMPORT_CLIPBOARD_GROUP_SVG,
+    "commands:labels.importClipboardGroupSvg",
+    { path },
+  );
+};
+
+/**
+ * Opens an item's URL: with `mailto = true` Rust adds `mailto:`.
+ * For the context menu's "open link / send email".
+ */
+export const openClipboardItemLink = (id: string, mailto: boolean) => {
+  return call<void>(
+    TAURI_COMMAND.OPEN_CLIPBOARD_ITEM_LINK,
+    "commands:labels.openLink",
+    {
+      id,
+      mailto,
+    },
+  );
+};
+
+/**
+ * Shows the item's file in the system file manager; Rust picks the path by kind (files: the
+ * first, text: the content).
+ */
+export const revealClipboardItem = (id: string) => {
+  return call<void>(
+    TAURI_COMMAND.REVEAL_CLIPBOARD_ITEM,
+    "commands:labels.reveal",
+    { id },
+  );
+};
+
+/**
+ * Saves an image history item as a PNG file; returns `null` without a success toast when the
+ * user cancels.
+ */
+export const saveClipboardImageToFile = async (id: string) => {
+  const path = await call<string | null>(
+    TAURI_COMMAND.SAVE_CLIPBOARD_IMAGE_TO_FILE,
+    "commands:labels.saveImage",
+    { id },
+  );
+
+  if (path !== null) {
+    getMessageApi().success(i18n.t("commands:messages.imageSaved"));
+  }
+
+  return path;
+};
+
+/**
+ * Writes back to the clipboard (no simulated paste): the context menu's "copy".
+ * `plain` is an explicit plain-text action; the default copy format is decided by Rust from the
+ * settings and item kind.
+ * On success it shows the "copied" toast; callers need nothing else.
+ */
+export const writeToClipboard = async (id: string, plain: boolean) => {
+  await call<void>(TAURI_COMMAND.WRITE_TO_CLIPBOARD, "commands:labels.copy", {
+    id,
+    plain,
+  });
+
+  getMessageApi().success(i18n.t("commands:messages.copied"));
+};
+
+/**
+ * "Write back + hide the shelf + simulate the system paste" in one command.
+ * `plain` is an explicit plain-text / path paste; the default paste format is decided by Rust
+ * from the settings and item kind.
+ * Enter, number shortcuts and the context menu all use it.
+ */
+export const pasteClipboardItem = (id: string, plain: boolean) => {
+  return call<void>(
+    TAURI_COMMAND.PASTE_CLIPBOARD_ITEM,
+    "commands:labels.paste",
+    { id, plain },
+  );
+};
+
+/**
+ * Multi-select paste: pastes the items in the given order (text-only selections are joined with
+ * newlines and pasted once).
+ */
+export const pasteClipboardItems = (ids: string[], plain: boolean) => {
+  return call<void>(
+    TAURI_COMMAND.PASTE_CLIPBOARD_ITEMS,
+    "commands:labels.paste",
+    { ids, plain },
+  );
+};
+
+/**
+ * Starts an OS-level drag-out: drags an item out of the shelf into other apps.
+ *
+ * - Files / Image: dragged as files, with the native OS icon as preview.
+ * - Text (HTML / RTF too): the receiver picks its format; Rust draws a card from the first lines
+ *   of text as preview (Windows; on macOS a PNG of the text, or the source app icon).
+ *
+ * macOS returns at once (the OS handles the drop async); Windows awaits until the drop.
+ * Failures already got a toast in `call`; callers usually need nothing else.
+ */
+export const startDragClipboardItem = (id: string) => {
+  return call<void>(
+    TAURI_COMMAND.START_DRAG_CLIPBOARD_ITEM,
+    "commands:labels.drag",
+    { id },
+  );
+};
+
+/**
+ * Toggles favorite; `favorite` is the intended new state (for the toast text).
+ * Rust returns the real state after the toggle, which callers use to update the UI.
+ * On success a "favorited / unfavorited" toast; failures also say which ("favorite failed /
+ * unfavorite failed").
+ */
+export const toggleClipboardItemFavorite = async (
+  id: string,
+  favorite: boolean,
+  options?: QuietOption,
+) => {
+  const next = await call<boolean>(
+    TAURI_COMMAND.TOGGLE_CLIPBOARD_ITEM_FAVORITE,
+    favorite
+      ? "commands:labels.toggleFavorite"
+      : "commands:labels.cancelFavorite",
+    { id },
+  );
+
+  if (!options?.quiet) {
+    getMessageApi().success(
+      i18n.t(
+        next
+          ? "commands:messages.favoriteAdded"
+          : "commands:messages.favoriteRemoved",
+      ),
+    );
+  }
+
+  return next;
+};
+
+/**
+ * Toggles pinned; `pinned` is the intended new state, for the failure toast text.
+ * Rust returns the real state after the toggle, which callers use for the UI and list order.
+ */
+export const toggleClipboardItemPinned = async (
+  id: string,
+  pinned: boolean,
+) => {
+  const next = await call<boolean>(
+    TAURI_COMMAND.TOGGLE_CLIPBOARD_ITEM_PINNED,
+    pinned ? "commands:labels.pinItem" : "commands:labels.unpinItem",
+    { id },
+  );
+
+  getMessageApi().success(
+    i18n.t(
+      next ? "commands:messages.itemPinned" : "commands:messages.itemUnpinned",
+    ),
+  );
+
+  return next;
+};
+
+/**
+ * Deletes an item; the command does **not** broadcast `clipboard://updated`, so callers remove
+ * it locally from the result.
+ * Ordinary, favorite and pinned items each read their own protection / confirmation switch.
+ * On success a "deleted" toast with the undo shortcut (`messages.deletedUndo`).
+ */
+export const deleteClipboardItem = async (
+  id: string,
+  isFavorite: boolean,
+  isPinned: boolean,
+): Promise<boolean> => {
+  const contentSettings = settingsState.clipboard?.content;
+
+  if (isFavorite && !(contentSettings?.deleteFavoriteItems ?? false)) {
+    return false;
+  }
+
+  if (isPinned && !(contentSettings?.deletePinnedItems ?? false)) {
+    return false;
+  }
+
+  const needConfirm =
+    (isFavorite && (contentSettings?.deleteFavoriteConfirm ?? true)) ||
+    (isPinned && (contentSettings?.deletePinnedConfirm ?? true)) ||
+    (!isFavorite && !isPinned && (contentSettings?.deleteConfirm ?? true));
+
+  if (needConfirm) {
+    const ok = await new Promise<boolean>((resolve) => {
+      getModalApi().confirm({
+        cancelText: i18n.t("common:actions.cancel"),
+        centered: true,
+        content: i18n.t("commands:deleteConfirm.content"),
+        okButtonProps: { danger: true },
+        okText: i18n.t("common:actions.delete"),
+        onCancel: () => {
+          resolve(false);
+        },
+        onOk: () => {
+          resolve(true);
+        },
+        title: i18n.t("commands:deleteConfirm.title"),
+      });
+    });
+
+    if (!ok) return false;
+  }
+
+  await call<void>(
+    TAURI_COMMAND.DELETE_CLIPBOARD_ITEM,
+    "commands:labels.delete",
+    { id },
+  );
+
+  getMessageApi().success(
+    i18n.t("commands:messages.deletedUndo", {
+      shortcut: formatRecordedShortcut(UNDO_DELETE_KEYS),
+    }),
+  );
+
+  return true;
+};
+
+/**
+ * Restores the most recently deleted item (undo window kept by Rust). Rust broadcasts
+ * `clipboard://updated` with `restored` so the list reloads and selects it.
+ */
+export const restoreDeletedClipboardItem = async () => {
+  const restoredId = await call<string | null>(
+    TAURI_COMMAND.RESTORE_DELETED_CLIPBOARD_ITEM,
+    "commands:labels.restoreDeleted",
+  );
+
+  if (restoredId)
+    getMessageApi().success(i18n.t("commands:messages.itemRestored"));
+
+  return restoredId;
+};
+
+/**
+ * Clears the history; favorites and pinned items stay by default, the confirmation decides
+ * whether protected items go too.
+ */
+export const clearClipboardItems = async (): Promise<boolean> => {
+  const options = await confirmClearClipboardItems();
+
+  if (!options) return false;
+
+  const removed = await call<number>(
+    TAURI_COMMAND.CLEAR_CLIPBOARD_ITEMS,
+    "commands:labels.clearClipboardItems",
+    {
+      deleteFavorites: options.deleteFavorites,
+      deletePinned: options.deletePinned,
+    },
+  );
+
+  getMessageApi().success(
+    i18n.t("commands:messages.clipboardItemsCleared", { count: removed }),
+  );
+
+  return true;
+};
+
+/**
+ * Updates the note; Rust trims it and turns an empty one into `null`, returning the normalized
+ * `note` and `autoFavorited`.
+ * Callers copy the returned `note` into their mirror, so typing only spaces cannot leave a
+ * non-empty mirror over a NULL in the DB.
+ * On success a toast: "saved and favorited" when auto-favorite fired, else "saved".
+ */
+
+/**
+ * Full plain text of a text item for the editor (the list only has the summary).
+ */
+export const getClipboardItemText = (id: string) => {
+  return call<string>(
+    TAURI_COMMAND.GET_CLIPBOARD_ITEM_TEXT,
+    "commands:labels.loadText",
+    { id },
+  );
+};
+
+/**
+ * Saves edited text and returns the refreshed item.
+ */
+export const updateClipboardItemText = async (id: string, text: string) => {
+  const item = await call<ClipboardItem | null>(
+    TAURI_COMMAND.UPDATE_CLIPBOARD_ITEM_TEXT,
+    "commands:labels.saveText",
+    { id, text },
+  );
+
+  getMessageApi().success(i18n.t("commands:messages.textSaved"));
+
+  return item;
+};
+
+export const updateClipboardItemNote = async (
+  id: string,
+  note: string | null,
+) => {
+  const result = await call<UpdateNoteResult>(
+    TAURI_COMMAND.UPDATE_CLIPBOARD_ITEM_NOTE,
+    "commands:labels.saveNote",
+    { id, note },
+  );
+
+  getMessageApi().success(
+    i18n.t(
+      result.autoFavorited
+        ? "commands:messages.noteSavedAndFavorited"
+        : "commands:messages.noteSaved",
+    ),
+  );
+
+  return result;
+};
+
+/**
+ * Plays the copy sound once, for the preview button in Preferences.
+ */
+export const playCopySound = () => {
+  return call<void>(
+    TAURI_COMMAND.PLAY_COPY_SOUND,
+    "commands:labels.playCopySound",
+  );
+};

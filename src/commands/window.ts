@@ -1,0 +1,363 @@
+/**
+ * Windows: show / hide, lifecycle, the shelf state, preview and context menus.
+ */
+
+import { invoke } from "@tauri-apps/api/core";
+import { TAURI_COMMAND } from "@/constants/commands";
+import type { ClipboardAction } from "@/types/clipboard";
+import { log } from "@/utils/log";
+import { call, toAppError } from "./core";
+import type {
+  ClipboardPreviewPayload,
+  ClipboardPreviewState,
+  ContextMenuShowPayload,
+  PreviewAnchorRect,
+  ShowContextSubmenuInput,
+  WindowLifecycleSnapshot,
+} from "./types";
+
+/**
+ * Opens Preferences on a given setting. Works also after Preferences was released for being idle
+ * (it is rebuilt, then scrolls),
+ * instead of the frontend's `showWindow` + `emitTo` (the rebuild is async and loses the event).
+ */
+export const openPreferenceWithHighlight = (settingId: string) => {
+  return call<void>(
+    TAURI_COMMAND.OPEN_PREFERENCE_WITH_HIGHLIGHT,
+    "commands:labels.openWindow",
+    { settingId },
+  );
+};
+
+/**
+ * Takes the highlight target Rust kept while Preferences was being rebuilt, to scroll after the
+ * rebuild.
+ * No toast on failure: an internal catch-up signal, only logged.
+ */
+export const takePendingPreferenceHighlight = async () => {
+  try {
+    return await invoke<string | null>(
+      TAURI_COMMAND.TAKE_PENDING_PREFERENCE_HIGHLIGHT,
+    );
+  } catch (error) {
+    log.error("take pending preference highlight failed", toAppError(error));
+
+    return null;
+  }
+};
+
+/**
+ * Shows a window by label (Preferences, the shelf, ...).
+ */
+export const showWindow = (label: string) => {
+  return call<void>(TAURI_COMMAND.SHOW_WINDOW, "commands:labels.openWindow", {
+    label,
+  });
+};
+
+/**
+ * Hides a window by label (Preferences, the shelf, ...).
+ */
+export const hideWindow = (label: string) => {
+  return call<void>(TAURI_COMMAND.HIDE_WINDOW, "commands:labels.closeWindow", {
+    label,
+  });
+};
+
+/**
+ * Reports that this WebView finished its basic setup; Rust's lifecycle manager moves the window
+ * to ready.
+ * No toast on failure: the ready handshake is an internal signal, only logged.
+ */
+export const notifyWindowReady = async (label: string) => {
+  try {
+    await invoke<void>(TAURI_COMMAND.NOTIFY_WINDOW_READY, { label });
+  } catch (error) {
+    log.error("notify window ready failed", toAppError(error));
+  }
+};
+
+/**
+ * Marks whether the window has an unsaved draft; while any owner is set Rust delays the idle
+ * destroy.
+ */
+export const setWindowDirty = async (
+  label: string,
+  owner: string,
+  dirty: boolean,
+) => {
+  try {
+    await invoke<void>(TAURI_COMMAND.SET_WINDOW_DIRTY, {
+      dirty,
+      label,
+      owner,
+    });
+  } catch (error) {
+    log.error("set window dirty failed", toAppError(error));
+  }
+};
+
+/**
+ * Takes a short keep-alive lease on the window, so a native dialog or long task is not cut by the
+ * idle destroy.
+ */
+export const acquireWindowKeepalive = async (
+  label: string,
+  owner: string,
+  reason: string,
+  timeoutMs?: number,
+) => {
+  try {
+    await invoke<void>(TAURI_COMMAND.ACQUIRE_WINDOW_KEEPALIVE, {
+      label,
+      owner,
+      reason,
+      timeoutMs,
+    });
+  } catch (error) {
+    log.error("acquire window keepalive failed", toAppError(error));
+  }
+};
+
+/**
+ * Releases a keep-alive lease.
+ */
+export const releaseWindowKeepalive = async (label: string, owner: string) => {
+  try {
+    await invoke<void>(TAURI_COMMAND.RELEASE_WINDOW_KEEPALIVE, {
+      label,
+      owner,
+    });
+  } catch (error) {
+    log.error("release window keepalive failed", toAppError(error));
+  }
+};
+
+/**
+ * Reads the window lifecycle debug snapshot.
+ */
+export const getWindowLifecycleSnapshot = async () => {
+  try {
+    return await invoke<WindowLifecycleSnapshot[]>(
+      TAURI_COMMAND.GET_WINDOW_LIFECYCLE_SNAPSHOT,
+    );
+  } catch (error) {
+    log.error("get window lifecycle snapshot failed", toAppError(error));
+
+    return [];
+  }
+};
+
+/**
+ * Shows or hides the macOS Dock / Windows taskbar icon.
+ */
+export const showTaskbarIcon = (visible: boolean) => {
+  return call<void>(
+    TAURI_COMMAND.SHOW_TASKBAR_ICON,
+    "commands:labels.setTaskbarIcon",
+    {
+      visible,
+    },
+  );
+};
+
+/**
+ * Sets the shelf's pinned state: applies in Rust at once (resign_key / outside-click auto-hide).
+ */
+export const setClipboardWindowPinned = (pinned: boolean) => {
+  return call<void>(
+    TAURI_COMMAND.SET_CLIPBOARD_WINDOW_PINNED,
+    "commands:labels.setClipboardWindowPinned",
+    {
+      pinned,
+    },
+  );
+};
+
+/**
+ * Pauses the shelf's auto-hide for a while, so it stays visible during native dialogs such as a
+ * file picker.
+ */
+export const setClipboardWindowAutoHideSuspended = (suspended: boolean) => {
+  return call<void>(
+    TAURI_COMMAND.SET_CLIPBOARD_WINDOW_AUTO_HIDE_SUSPENDED,
+    "commands:labels.setClipboardWindowAutoHideSuspended",
+    {
+      suspended,
+    },
+  );
+};
+
+/**
+ * Windows shelf edit mode: focusable while an input is active, not focusable again when editing
+ * ends.
+ */
+export const setClipboardWindowEditing = async (editing: boolean) => {
+  try {
+    await invoke<void>(TAURI_COMMAND.SET_CLIPBOARD_WINDOW_EDITING, {
+      editing,
+    });
+  } catch (error) {
+    log.error("set clipboard window editing failed", toAppError(error));
+  }
+};
+
+/**
+ * Opens or moves the system-level clipboard preview overlay.
+ * `anchor` is the list item's rectangle in the shelf webview's client coordinates.
+ */
+export const showClipboardPreview = (
+  itemId: string,
+  anchor: PreviewAnchorRect,
+) => {
+  return call<ClipboardPreviewState | null>(
+    TAURI_COMMAND.SHOW_CLIPBOARD_PREVIEW,
+    "commands:labels.openPreview",
+    { anchor, itemId },
+  );
+};
+
+/**
+ * Closes the system-level clipboard preview overlay.
+ */
+export const closeClipboardPreview = () => {
+  return call<void>(
+    TAURI_COMMAND.CLOSE_CLIPBOARD_PREVIEW,
+    "commands:labels.closePreview",
+  );
+};
+
+/**
+ * The latest state, for the preview window's first render.
+ */
+export const getClipboardPreviewState = () => {
+  return call<ClipboardPreviewState | null>(
+    TAURI_COMMAND.GET_CLIPBOARD_PREVIEW_STATE,
+    "commands:labels.loadPreviewState",
+  );
+};
+
+/**
+ * Reads the normalized payload the preview window's Content Viewer needs.
+ */
+export const getClipboardPreviewPayload = (itemId: string) => {
+  return call<ClipboardPreviewPayload | null>(
+    TAURI_COMMAND.GET_CLIPBOARD_PREVIEW_PAYLOAD,
+    "commands:labels.loadPreviewContent",
+    { itemId },
+  );
+};
+
+/**
+ * Shows the item context menu at the cursor in the shelf (Rust owns the menu instance).
+ *
+ * After a click Rust emits `clipboard://menu-action` with `{action, itemId}`,
+ * which `List.tsx` listens to once and dispatches to the existing handlers (toast / confirm
+ * modal / local mirror sync).
+ *
+ * The menu lifecycle lives in Rust to avoid tauri-apps/tauri#9470: a frontend `Menu.new` that is
+ * garbage-collected right after `popup` makes clicks crash / hang through muda on Windows.
+ */
+export const popupClipboardItemMenu = (
+  itemId: string,
+  availableActions: ClipboardAction[],
+  currentGroupIds: string[],
+  isFavorite: boolean,
+  isPinned: boolean,
+  hasNote: boolean,
+) => {
+  return call<void>(
+    TAURI_COMMAND.POPUP_CLIPBOARD_ITEM_MENU,
+    "commands:labels.openMenu",
+    {
+      input: {
+        availableActions,
+        currentGroupIds,
+        hasNote,
+        isFavorite,
+        isPinned,
+        itemId,
+      },
+    },
+  );
+};
+
+/**
+ * Reads the payload to render in the Windows custom context menu window.
+ * Used for the first render after the window was destroyed and rebuilt; failures are only logged.
+ */
+export const getContextMenuPayload = async () => {
+  try {
+    return await invoke<ContextMenuShowPayload | null>(
+      TAURI_COMMAND.GET_CONTEXT_MENU_PAYLOAD,
+    );
+  } catch (error) {
+    log.error("get context menu payload failed", toAppError(error));
+
+    return null;
+  }
+};
+
+/**
+ * Reads the payload to render in the Windows custom submenu window.
+ * Used for the first render after the window was destroyed and rebuilt; failures are only logged.
+ */
+export const getContextSubmenuPayload = async () => {
+  try {
+    return await invoke<ShowContextSubmenuInput | null>(
+      TAURI_COMMAND.GET_CONTEXT_SUBMENU_PAYLOAD,
+    );
+  } catch (error) {
+    log.error("get context submenu payload failed", toAppError(error));
+
+    return null;
+  }
+};
+
+/**
+ * Shows the Windows custom submenu window.
+ * Internal menu lifecycle commands only log failures, so hovering never bothers the user.
+ */
+export const showContextSubmenu = async (input: ShowContextSubmenuInput) => {
+  try {
+    await invoke<void>(TAURI_COMMAND.SHOW_CONTEXT_SUBMENU, { input });
+  } catch (error) {
+    log.error("show context submenu failed", toAppError(error));
+  }
+};
+
+/**
+ * Hides the Windows custom submenu window.
+ */
+export const hideContextSubmenu = async () => {
+  try {
+    await invoke<void>(TAURI_COMMAND.HIDE_CONTEXT_SUBMENU);
+  } catch (error) {
+    log.error("hide context submenu failed", toAppError(error));
+  }
+};
+
+/**
+ * Hides the Windows custom main menu and submenu windows.
+ */
+export const hideContextMenus = async () => {
+  try {
+    await invoke<void>(TAURI_COMMAND.HIDE_CONTEXT_MENUS);
+  } catch (error) {
+    log.error("hide context menus failed", toAppError(error));
+  }
+};
+
+/**
+ * Type-to-search (Windows shelf): tells the keyboard hook whether the search query is
+ * non-empty, so Space types a space instead of opening the preview.
+ */
+export const setClipboardSearchTyping = (active: boolean) => {
+  return call<void>(
+    TAURI_COMMAND.SET_CLIPBOARD_SEARCH_TYPING,
+    "commands:labels.setClipboardSearchTyping",
+    {
+      active,
+    },
+  );
+};
