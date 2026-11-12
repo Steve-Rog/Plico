@@ -28,21 +28,17 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::core::{AppError, Result};
 
+mod container;
+mod merge;
+
+use container::*;
+use merge::*;
+
 pub const BACKUP_EXTENSION: &str = "plicobak";
 /// Extension of backups made before the rename to Plico; same format, still importable.
 pub const LEGACY_BACKUP_EXTENSION: &str = "ecopastebak";
 pub const BACKUP_RECEIVED_EVENT: &str = "backup://received";
 
-const MAGIC: &[u8; 12] = b"ECOPASTEBAK1";
-const ZIP_MAGIC: &[u8; 2] = b"PK";
-const HEADER_LEN_BYTES: usize = 4;
-const FORMAT_VERSION: u16 = 1;
-const ARGON2_MEMORY_KIB: u32 = 64 * 1024;
-const ARGON2_TIME_COST: u32 = 3;
-const ARGON2_PARALLELISM: u32 = 1;
-const SALT_LEN: usize = 16;
-const NONCE_LEN: usize = 24;
-const KEY_LEN: usize = 32;
 const SETTINGS_FILENAME: &str = "settings.json";
 const DB_FILENAME: &str = "clipboard.db";
 const DB_ARCHIVE_DIR: &str = "db";
@@ -52,23 +48,20 @@ const MANIFEST_FILENAME: &str = "manifest.json";
 
 /// A backup-received event kept while the Preferences window does not exist.
 ///
-/// `emit_received_backup` cannot push the event when Preferences was released for being idle:
-/// the rebuild is async
-/// and the frontend listener is not mounted yet. It goes into this slot instead and the rebuilt
-/// frontend pulls it with `take_pending_backup`;
-/// the two paths (push while alive / pull after a rebuild) exclude each other, so nothing is lost.
+/// `emit_received_backup` cannot push the event when Preferences was released for being idle: the
+/// rebuild is async and the frontend listener is not mounted yet. It goes into this slot instead
+/// and the rebuilt frontend pulls it with `take_pending_backup`; the two paths (push while alive /
+/// pull after a rebuild) exclude each other, so nothing is lost.
 static PENDING_BACKUP: LazyLock<Mutex<Option<BackupReceivedPayload>>> =
     LazyLock::new(|| Mutex::new(None));
 
 /// Whether the app is ready to create windows safely (set on `RunEvent::Ready`).
 ///
 /// When a file association cold-starts the app on macOS, the system delivers `RunEvent::Opened`
-/// **synchronously** through ObjC `application:openURLs:`
-/// while the event loop is just starting and `setup` has not finished. Creating Preferences then
-/// would
-/// panic, and that callback cannot unwind across the `extern "C"` boundary: abort (crash).
-/// So before ready the path only goes into [`PENDING_OPEN_FILES`], and after `Ready`
-/// [`mark_app_ready`] delivers them all.
+/// **synchronously** through ObjC `application:openURLs:` while the event loop is just starting
+/// and `setup` has not finished. Creating Preferences then would panic, and that callback cannot
+/// unwind across the `extern "C"` boundary: abort (crash). So before ready the path only goes into
+/// [`PENDING_OPEN_FILES`], and after `Ready` [`mark_app_ready`] delivers them all.
 #[cfg(target_os = "macos")]
 static APP_READY: AtomicBool = AtomicBool::new(false);
 
@@ -155,32 +148,6 @@ pub enum BackupReceiveSource {
 pub enum BackupContainerMode {
     Encrypted,
     Plain,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct ContainerHeader {
-    format_version: u16,
-    mode: BackupContainerMode,
-    kdf: Option<KdfHeader>,
-    cipher: Option<CipherHeader>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct KdfHeader {
-    algorithm: String,
-    memory_kib: u32,
-    time_cost: u32,
-    parallelism: u32,
-    salt: Vec<u8>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct CipherHeader {
-    algorithm: String,
-    nonce: Vec<u8>,
 }
 
 #[derive(Debug, Serialize)]
@@ -352,9 +319,8 @@ pub fn take_pending_backup() -> Option<BackupReceivedPayload> {
 /// cannot cross tao's `extern "C"` callback boundary (`panic_cannot_unwind`) → abort.
 ///
 /// So before ready the path goes into [`PENDING_OPEN_FILES`] and [`mark_app_ready`] drains it on
-/// `RunEvent::Ready`;
-/// when ready it is handled at once. Callers still wrap it in `catch_unwind` so no leftover
-/// panic can escape.
+/// `RunEvent::Ready`; when ready it is handled at once. Callers still wrap it in `catch_unwind` so
+/// no leftover panic can escape.
 #[cfg(target_os = "macos")]
 pub fn handle_open_file(app: &AppHandle, path: PathBuf, source: BackupReceiveSource) {
     if !is_backup_path(&path) {
@@ -417,6 +383,8 @@ pub fn is_backup_path(path: &Path) -> bool {
         })
 }
 
+/// Checks the export password against the mode: encrypted needs one of at least 8 characters,
+/// plain must not get one. Returns the password wiped from memory on drop.
 fn validate_password_options(
     options: &ExportHistoryBackupOptions,
 ) -> Result<Option<Zeroizing<String>>> {
@@ -451,6 +419,8 @@ fn validate_password_options(
     }
 }
 
+/// Checks the import password against what the file is: an encrypted container needs one, a
+/// plain ZIP must not get one.
 fn validate_import_options(
     input: &ImportHistoryBackupInput,
     _options: &ImportHistoryBackupOptions,
@@ -480,6 +450,7 @@ fn validate_import_options(
     Ok(())
 }
 
+/// The export target: refuses an empty path or another extension, adds `.plicobak` when missing.
 fn normalize_backup_path(path: PathBuf) -> Result<PathBuf> {
     if path.as_os_str().is_empty() {
         return app_error(crate::i18n::text(
@@ -506,6 +477,7 @@ fn ensure_backup_extension(path: &Path) -> Result<()> {
     ))
 }
 
+/// Folds the WAL into the main database file so the copied `clipboard.db` is complete.
 async fn checkpoint_database(pool: &SqlitePool) -> Result<()> {
     sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
         .execute(pool)
@@ -587,147 +559,7 @@ fn backup_source_paths(app: &AppHandle) -> Result<BackupSourcePaths> {
     })
 }
 
-fn write_payload_zip(
-    source_paths: &BackupSourcePaths,
-    path: &Path,
-    manifest: &BackupManifest,
-    target_path: &Path,
-) -> Result<()> {
-    let file = File::create(path).with_context(|| format!("failed to create payload {path:?}"))?;
-    let mut zip = ZipWriter::new(BufWriter::new(file));
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-
-    zip.start_file("manifest.json", options)
-        .context("failed to write backup manifest entry")?;
-    let manifest_bytes =
-        serde_json::to_vec_pretty(manifest).context("failed to serialize backup manifest")?;
-    zip.write_all(&manifest_bytes)
-        .context("failed to write backup manifest")?;
-
-    add_optional_file(
-        &mut zip,
-        &source_paths.db_path,
-        &archive_path(DB_ARCHIVE_DIR, Path::new("clipboard.db"))?,
-        options,
-        target_path,
-    )?;
-    add_dir_contents(
-        &mut zip,
-        &source_paths.resources_dir,
-        RESOURCES_ARCHIVE_DIR,
-        options,
-        target_path,
-    )?;
-    add_optional_file(
-        &mut zip,
-        &source_paths.settings_path,
-        &archive_path(CONFIG_ARCHIVE_DIR, Path::new(SETTINGS_FILENAME))?,
-        options,
-        target_path,
-    )?;
-
-    zip.finish()
-        .context("failed to finish backup payload archive")?;
-
-    Ok(())
-}
-
-fn add_file<W: Write + Seek>(
-    zip: &mut ZipWriter<W>,
-    path: &Path,
-    archive_name: &str,
-    options: SimpleFileOptions,
-) -> Result<()> {
-    zip.start_file(archive_name, options)
-        .with_context(|| format!("failed to start archive file {archive_name}"))?;
-    let mut file = File::open(path).with_context(|| format!("failed to open {path:?}"))?;
-    std::io::copy(&mut file, zip).with_context(|| format!("failed to archive {path:?}"))?;
-
-    Ok(())
-}
-
-fn add_optional_file<W: Write + Seek>(
-    zip: &mut ZipWriter<W>,
-    path: &Path,
-    archive_name: &str,
-    options: SimpleFileOptions,
-    target_path: &Path,
-) -> Result<()> {
-    if !path.exists() || same_path(path, target_path) {
-        return Ok(());
-    }
-
-    add_file(zip, path, archive_name, options)
-}
-
-fn add_dir_contents<W: Write + Seek>(
-    zip: &mut ZipWriter<W>,
-    root: &Path,
-    archive_root: &str,
-    options: SimpleFileOptions,
-    target_path: &Path,
-) -> Result<()> {
-    if !root.exists() {
-        return Ok(());
-    }
-
-    for entry in WalkDir::new(root)
-        .into_iter()
-        .filter_map(std::result::Result::ok)
-    {
-        let path = entry.path();
-        let metadata = entry
-            .metadata()
-            .with_context(|| format!("failed to read metadata at {path:?}"))?;
-        if !metadata.is_file() {
-            continue;
-        }
-        let Some(file_name) = path.file_name().and_then(|value| value.to_str()) else {
-            continue;
-        };
-        if should_skip_backup_path(path, file_name, target_path) {
-            continue;
-        }
-
-        let relative = path
-            .strip_prefix(root)
-            .with_context(|| format!("failed to strip root {root:?} from {path:?}"))?;
-        let archive_name = archive_path(archive_root, relative)?;
-        add_file(zip, path, &archive_name, options)?;
-    }
-
-    Ok(())
-}
-
-fn archive_path(prefix: &str, relative: &Path) -> Result<String> {
-    let mut parts = Vec::new();
-    if !prefix.is_empty() {
-        parts.push(prefix.to_owned());
-    }
-    for part in relative.components() {
-        let std::path::Component::Normal(value) = part else {
-            return app_error("backup path contains unsupported component");
-        };
-        let value = value
-            .to_str()
-            .ok_or_else(|| anyhow!("backup path is not valid utf-8"))?;
-        parts.push(value.to_owned());
-    }
-
-    Ok(parts.join("/"))
-}
-
-fn should_skip_backup_path(path: &Path, file_name: &str, target_path: &Path) -> bool {
-    if same_path(path, target_path) {
-        return true;
-    }
-
-    file_name.ends_with(".tmp")
-        || file_name.ends_with(".temp")
-        || file_name.starts_with(".tmp")
-        || file_name == ".DS_Store"
-}
-
+/// Whether two paths are the same file, comparing canonical forms when they exist.
 fn same_path(left: &Path, right: &Path) -> bool {
     let left = fs::canonicalize(left).unwrap_or_else(|_| left.to_path_buf());
     let right = fs::canonicalize(right).unwrap_or_else(|_| right.to_path_buf());
@@ -735,216 +567,7 @@ fn same_path(left: &Path, right: &Path) -> bool {
     left == right
 }
 
-fn write_container(
-    target: &Path,
-    payload_path: &Path,
-    mode: BackupExportMode,
-    password: Option<Zeroizing<String>>,
-) -> Result<u64> {
-    let parent = target
-        .parent()
-        .filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    fs::create_dir_all(parent).with_context(|| format!("failed to create {parent:?}"))?;
-
-    let mut temp = NamedTempFile::new_in(parent)
-        .with_context(|| format!("failed to create temporary file under {parent:?}"))?;
-    match mode {
-        BackupExportMode::Plain => {
-            copy_file_into_writer(payload_path, &mut temp)?;
-        }
-        BackupExportMode::Encrypted => {
-            let password = password.ok_or_else(|| anyhow!("missing backup password"))?;
-            let mut payload = Vec::new();
-            File::open(payload_path)
-                .with_context(|| format!("failed to open payload {payload_path:?}"))?
-                .read_to_end(&mut payload)
-                .context("failed to read backup payload")?;
-
-            let encrypted = encrypt_payload(&payload, &password)?;
-            write_header(&mut temp, &encrypted.header)?;
-            temp.write_all(&encrypted.ciphertext)
-                .context("failed to write encrypted backup payload")?;
-        }
-    }
-
-    temp.flush().context("failed to flush backup file")?;
-    temp.as_file()
-        .sync_all()
-        .context("failed to sync backup file")?;
-    temp.persist(target)
-        .map_err(|err| anyhow!(err))
-        .with_context(|| format!("failed to persist backup to {target:?}"))?;
-
-    let total_bytes = fs::metadata(target)
-        .with_context(|| format!("failed to read backup metadata {target:?}"))?
-        .len();
-
-    Ok(total_bytes)
-}
-
-struct EncryptedPayload {
-    header: ContainerHeader,
-    ciphertext: Vec<u8>,
-}
-
-fn encrypt_payload(payload: &[u8], password: &str) -> Result<EncryptedPayload> {
-    let mut salt = [0u8; SALT_LEN];
-    let mut nonce = [0u8; NONCE_LEN];
-    rand::rngs::OsRng.fill_bytes(&mut salt);
-    rand::rngs::OsRng.fill_bytes(&mut nonce);
-
-    let mut key = Zeroizing::new([0u8; KEY_LEN]);
-    let params = Params::new(
-        ARGON2_MEMORY_KIB,
-        ARGON2_TIME_COST,
-        ARGON2_PARALLELISM,
-        Some(KEY_LEN),
-    )
-    .context("failed to build argon2 params")?;
-    let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
-    argon2
-        .hash_password_into(password.as_bytes(), &salt, key.as_mut())
-        .context("failed to derive backup key")?;
-
-    let cipher = XChaCha20Poly1305::new_from_slice(key.as_ref())
-        .context("failed to initialize backup cipher")?;
-    let nonce = XNonce::from(nonce);
-    let ciphertext = cipher
-        .encrypt(&nonce, payload)
-        .map_err(|_| anyhow!("failed to encrypt backup payload"))?;
-
-    Ok(EncryptedPayload {
-        header: ContainerHeader {
-            format_version: FORMAT_VERSION,
-            mode: BackupContainerMode::Encrypted,
-            kdf: Some(KdfHeader {
-                algorithm: "argon2id".to_owned(),
-                memory_kib: ARGON2_MEMORY_KIB,
-                time_cost: ARGON2_TIME_COST,
-                parallelism: ARGON2_PARALLELISM,
-                salt: salt.to_vec(),
-            }),
-            cipher: Some(CipherHeader {
-                algorithm: "xchacha20poly1305".to_owned(),
-                nonce: nonce.to_vec(),
-            }),
-        },
-        ciphertext,
-    })
-}
-
-fn write_header<W: Write>(writer: &mut W, header: &ContainerHeader) -> Result<()> {
-    let header_bytes = serde_json::to_vec(header).context("failed to serialize backup header")?;
-    let header_len: u32 = header_bytes
-        .len()
-        .try_into()
-        .context("backup header is too large")?;
-
-    writer
-        .write_all(MAGIC)
-        .context("failed to write backup magic")?;
-    writer
-        .write_all(&header_len.to_le_bytes())
-        .context("failed to write backup header length")?;
-    writer
-        .write_all(&header_bytes)
-        .context("failed to write backup header")?;
-
-    Ok(())
-}
-
-fn read_backup_payload(path: &Path, password: Option<&str>) -> Result<Vec<u8>> {
-    let mut file = File::open(path).with_context(|| format!("failed to open backup {path:?}"))?;
-    let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)
-        .with_context(|| format!("failed to read backup {path:?}"))?;
-
-    if bytes.starts_with(ZIP_MAGIC) {
-        return Ok(bytes);
-    }
-    if !bytes.starts_with(MAGIC) {
-        return app_error(crate::i18n::text(
-            crate::i18n::commands::Key::BackupNotValid,
-        ));
-    }
-
-    let mut cursor = Cursor::new(bytes.as_slice());
-    cursor.set_position(MAGIC.len() as u64);
-    let header = read_container_header_after_magic(&mut cursor)?;
-    let ciphertext_start = cursor.position() as usize;
-    let Some(kdf) = header.kdf else {
-        return app_error(crate::i18n::text(
-            crate::i18n::commands::Key::BackupHeaderInvalid,
-        ));
-    };
-    let Some(cipher) = header.cipher else {
-        return app_error(crate::i18n::text(
-            crate::i18n::commands::Key::BackupHeaderInvalid,
-        ));
-    };
-    let Some(password) = password else {
-        return app_error(crate::i18n::text(
-            crate::i18n::commands::Key::BackupPasswordRequired,
-        ));
-    };
-
-    decrypt_payload(&bytes[ciphertext_start..], password, &kdf, &cipher)
-}
-
-fn decrypt_payload(
-    ciphertext: &[u8],
-    password: &str,
-    kdf: &KdfHeader,
-    cipher_header: &CipherHeader,
-) -> Result<Vec<u8>> {
-    if kdf.algorithm != "argon2id" || cipher_header.algorithm != "xchacha20poly1305" {
-        return app_error(crate::i18n::text(
-            crate::i18n::commands::Key::BackupEncryptionUnsupported,
-        ));
-    }
-    if kdf.salt.len() != SALT_LEN || cipher_header.nonce.len() != NONCE_LEN {
-        return app_error(crate::i18n::text(
-            crate::i18n::commands::Key::BackupHeaderInvalid,
-        ));
-    }
-
-    let mut key = Zeroizing::new([0u8; KEY_LEN]);
-    let params = Params::new(
-        kdf.memory_kib,
-        kdf.time_cost,
-        kdf.parallelism,
-        Some(KEY_LEN),
-    )
-    .context("failed to build argon2 params")?;
-    let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
-    argon2
-        .hash_password_into(password.as_bytes(), &kdf.salt, key.as_mut())
-        .context("failed to derive backup key")?;
-
-    let cipher =
-        XChaCha20Poly1305::new_from_slice(key.as_ref()).context("failed to initialize cipher")?;
-    let mut nonce = [0u8; NONCE_LEN];
-    nonce.copy_from_slice(&cipher_header.nonce);
-    let nonce = XNonce::from(nonce);
-    cipher.decrypt(&nonce, ciphertext).map_err(|_| {
-        AppError::Other(anyhow!(crate::i18n::text(
-            crate::i18n::commands::Key::BackupWrongPassword
-        )))
-    })
-}
-
-fn extract_payload_zip(payload: &[u8]) -> Result<TempDir> {
-    let temp = tempfile::tempdir().context("failed to create temporary import directory")?;
-    let cursor = Cursor::new(payload);
-    let mut archive = ZipArchive::new(cursor).context("failed to read backup zip payload")?;
-    archive
-        .extract(temp.path())
-        .context("failed to extract backup payload")?;
-
-    Ok(temp)
-}
-
+/// Refuses an extracted backup without its manifest, database or settings file.
 fn validate_extracted_payload(root: &Path) -> Result<()> {
     if !root.join(MANIFEST_FILENAME).exists() {
         return app_error(crate::i18n::text(
@@ -969,584 +592,9 @@ fn validate_extracted_payload(root: &Path) -> Result<()> {
     Ok(())
 }
 
-fn inspect_backup_reader<R: Read>(reader: &mut R) -> Result<BackupContainerMode> {
-    let mut magic = [0u8; MAGIC.len()];
-    let read = reader
-        .read(&mut magic)
-        .context("failed to read backup magic")?;
-    if read >= MAGIC.len() && &magic == MAGIC {
-        let header = read_container_header_after_magic(reader)?;
-        return Ok(header.mode);
-    }
-    if read >= ZIP_MAGIC.len() && &magic[..ZIP_MAGIC.len()] == ZIP_MAGIC {
-        return Ok(BackupContainerMode::Plain);
-    }
-
-    app_error(crate::i18n::text(
-        crate::i18n::commands::Key::BackupNotValid,
-    ))
-}
-
-fn read_container_header_after_magic<R: Read>(reader: &mut R) -> Result<ContainerHeader> {
-    let mut len = [0u8; HEADER_LEN_BYTES];
-    reader
-        .read_exact(&mut len)
-        .context("failed to read backup header length")?;
-    let header_len = u32::from_le_bytes(len) as usize;
-    if header_len == 0 || header_len > 64 * 1024 {
-        return app_error(crate::i18n::text(
-            crate::i18n::commands::Key::BackupHeaderInvalid,
-        ));
-    }
-
-    let mut header = vec![0u8; header_len];
-    reader
-        .read_exact(&mut header)
-        .context("failed to read backup header")?;
-    let header: ContainerHeader =
-        serde_json::from_slice(&header).context("failed to parse backup header")?;
-    if header.format_version != FORMAT_VERSION {
-        return app_error(crate::i18n::text(
-            crate::i18n::commands::Key::BackupVersionUnsupported,
-        ));
-    }
-
-    Ok(header)
-}
-
-async fn merge_import(
-    app: &AppHandle,
-    pool: &SqlitePool,
-    root: &Path,
-    _options: &ImportHistoryBackupOptions,
-) -> Result<ImportHistoryBackupResult> {
-    let db_path = root.join(DB_ARCHIVE_DIR).join(DB_FILENAME);
-    let backup_pool = open_backup_db(&db_path).await?;
-    let outcome = merge_history(pool, &backup_pool).await?;
-    let resources = root.join(RESOURCES_ARCHIVE_DIR);
-    let imported_resources =
-        copy_dir_missing(&resources, &crate::core::paths::resources_dir(app)?)?;
-    emit_clipboard_imported(app);
-
-    let settings_path = root.join(CONFIG_ARCHIVE_DIR).join(SETTINGS_FILENAME);
-    let patch = read_json_file(&settings_path)?;
-    let next = app
-        .state::<crate::settings::SettingsStore>()
-        .update(patch)?;
-    crate::settings::emit_updated(app, &next);
-
-    Ok(ImportHistoryBackupResult {
-        strategy: BackupImportStrategy::Merge,
-        imported_items: outcome.imported_items,
-        skipped_items: outcome.skipped_items,
-        imported_resources,
-        imported_settings: true,
-        requires_restart: false,
-    })
-}
-
-async fn overwrite_import(
-    app: &AppHandle,
-    db: &crate::db::DatabaseState,
-    root: &Path,
-    _options: &ImportHistoryBackupOptions,
-) -> Result<ImportHistoryBackupResult> {
-    let _pause_guard = pause_watcher(app);
-
-    let db_src = root.join(DB_ARCHIVE_DIR).join(DB_FILENAME);
-    let app_for_db = app.clone();
-    db.close_and_replace(|| {
-        let app = app_for_db.clone();
-        let db_src = db_src.clone();
-        async move {
-            replace_live_database(&app, &db_src)?;
-            crate::db::init(&app).await
-        }
-    })
-    .await?;
-
-    let resources_src = root.join(RESOURCES_ARCHIVE_DIR);
-    if resources_src.exists() {
-        replace_dir(&resources_src, &crate::core::paths::resources_dir(app)?)?;
-    }
-
-    refresh_apps_registry(app).await;
-    emit_clipboard_imported(app);
-
-    let settings_path = root.join(CONFIG_ARCHIVE_DIR).join(SETTINGS_FILENAME);
-    let next = app
-        .state::<crate::settings::SettingsStore>()
-        .replace_from_file(&settings_path)?;
-    crate::settings::emit_updated(app, &next);
-
-    Ok(ImportHistoryBackupResult {
-        strategy: BackupImportStrategy::Overwrite,
-        imported_items: 0,
-        skipped_items: 0,
-        imported_resources: 0,
-        imported_settings: true,
-        requires_restart: false,
-    })
-}
-
-struct MergeOutcome {
-    imported_items: u64,
-    skipped_items: u64,
-}
-
-async fn open_backup_db(path: &Path) -> Result<SqlitePool> {
-    let options = SqliteConnectOptions::new()
-        .filename(path)
-        .read_only(true)
-        .journal_mode(SqliteJournalMode::Wal)
-        .foreign_keys(true);
-
-    Ok(SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect_with(options)
-        .await
-        .with_context(|| format!("failed to open backup database at {path:?}"))?)
-}
-
-async fn merge_history(current: &SqlitePool, backup: &SqlitePool) -> Result<MergeOutcome> {
-    let mut tx = current.begin().await.context("failed to begin import")?;
-    merge_groups(&mut tx, backup).await?;
-    merge_apps(&mut tx, backup).await?;
-    merge_file_type_icons(&mut tx, backup).await?;
-    let outcome = merge_items(&mut tx, backup).await?;
-    merge_item_groups(&mut tx, backup).await?;
-    tx.commit().await.context("failed to commit import")?;
-
-    Ok(outcome)
-}
-
-async fn merge_groups(tx: &mut sqlx::Transaction<'_, Sqlite>, backup: &SqlitePool) -> Result<()> {
-    // Backups made before pinboard colors existed have no `color` column.
-    let (has_color,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM pragma_table_info('clipboard_groups') WHERE name = 'color'",
-    )
-    .fetch_one(backup)
-    .await
-    .context("failed to inspect backup groups")?;
-    let select = if has_color > 0 {
-        "SELECT id, name, icon, color, is_hidden, sort_order, created_at, updated_at \
-         FROM clipboard_groups"
-    } else {
-        "SELECT id, name, icon, NULL, is_hidden, sort_order, created_at, updated_at \
-         FROM clipboard_groups"
-    };
-
-    let rows = sqlx::query_as::<
-        _,
-        (
-            String,
-            String,
-            String,
-            Option<String>,
-            bool,
-            i64,
-            DateTime<Utc>,
-            DateTime<Utc>,
-        ),
-    >(select)
-    .fetch_all(backup)
-    .await
-    .context("failed to read backup groups")?;
-
-    for row in rows {
-        sqlx::query(
-            "INSERT OR IGNORE INTO clipboard_groups \
-             (id, name, icon, color, is_hidden, sort_order, created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(row.0)
-        .bind(row.1)
-        .bind(row.2)
-        .bind(row.3)
-        .bind(row.4)
-        .bind(row.5)
-        .bind(row.6)
-        .bind(row.7)
-        .execute(&mut **tx)
-        .await
-        .context("failed to import group")?;
-    }
-
-    Ok(())
-}
-
-/// Pinboard memberships: from `clipboard_item_groups` when the backup has it, otherwise from the
-/// legacy single `group_id` column. Rows whose item or pinboard is not in the current DB are skipped.
-async fn merge_item_groups(
-    tx: &mut sqlx::Transaction<'_, Sqlite>,
-    backup: &SqlitePool,
-) -> Result<()> {
-    let (has_table,): (i64,) = sqlx::query_as(
-        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'clipboard_item_groups'",
-    )
-    .fetch_one(backup)
-    .await
-    .context("failed to inspect backup pinboard memberships")?;
-    // Items are matched by content hash: an item deduplicated against an existing one keeps the
-    // current DB's id, so the backup's own item id cannot be used to find it.
-    let select = if has_table > 0 {
-        "SELECT i.content_hash, g.group_id FROM clipboard_item_groups g \
-         JOIN clipboard_items i ON i.id = g.item_id"
-    } else {
-        "SELECT content_hash, group_id FROM clipboard_items WHERE group_id IS NOT NULL"
-    };
-    let rows: Vec<(String, String)> = sqlx::query_as(select)
-        .fetch_all(backup)
-        .await
-        .context("failed to read backup pinboard memberships")?;
-
-    let now = Utc::now();
-    let mut skipped = 0usize;
-    for (content_hash, group_id) in rows {
-        let inserted = sqlx::query(
-            "INSERT OR IGNORE INTO clipboard_item_groups (item_id, group_id, created_at, updated_at) \
-             SELECT i.id, g.id, ?, ? FROM clipboard_items i, clipboard_groups g \
-             WHERE i.content_hash = ? AND g.id = ?",
-        )
-        .bind(now)
-        .bind(now)
-        .bind(&content_hash)
-        .bind(&group_id)
-        .execute(&mut **tx)
-        .await
-        .context("failed to import pinboard membership")?
-        .rows_affected();
-        if inserted == 0 {
-            skipped += 1;
-        }
-    }
-    if skipped > 0 {
-        log::info!(
-            "backup import: {skipped} pinboard memberships skipped (already set or unknown)"
-        );
-    }
-
-    Ok(())
-}
-
-async fn merge_apps(tx: &mut sqlx::Transaction<'_, Sqlite>, backup: &SqlitePool) -> Result<()> {
-    let rows = sqlx::query_as::<
-        _,
-        (
-            String,
-            String,
-            Option<String>,
-            String,
-            DateTime<Utc>,
-            DateTime<Utc>,
-        ),
-    >(
-        "SELECT id, name, icon_file, platform, created_at, updated_at FROM clipboard_apps"
-    )
-    .fetch_all(backup)
-    .await
-    .context("failed to read backup apps")?;
-
-    for row in rows {
-        sqlx::query(
-            "INSERT OR IGNORE INTO clipboard_apps \
-             (id, name, icon_file, platform, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-        )
-        .bind(row.0)
-        .bind(row.1)
-        .bind(row.2)
-        .bind(row.3)
-        .bind(row.4)
-        .bind(row.5)
-        .execute(&mut **tx)
-        .await
-        .context("failed to import app")?;
-    }
-
-    Ok(())
-}
-
-async fn merge_file_type_icons(
-    tx: &mut sqlx::Transaction<'_, Sqlite>,
-    backup: &SqlitePool,
-) -> Result<()> {
-    let rows = sqlx::query_as::<_, (String, String, String, DateTime<Utc>, DateTime<Utc>)>(
-        "SELECT cache_key, platform, icon_file, created_at, updated_at FROM file_type_icons",
-    )
-    .fetch_all(backup)
-    .await
-    .context("failed to read backup file type icons")?;
-
-    for row in rows {
-        sqlx::query(
-            "INSERT OR IGNORE INTO file_type_icons \
-             (cache_key, platform, icon_file, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
-        )
-        .bind(row.0)
-        .bind(row.1)
-        .bind(row.2)
-        .bind(row.3)
-        .bind(row.4)
-        .execute(&mut **tx)
-        .await
-        .context("failed to import file type icon")?;
-    }
-
-    Ok(())
-}
-
-async fn merge_items(
-    tx: &mut sqlx::Transaction<'_, Sqlite>,
-    backup: &SqlitePool,
-) -> Result<MergeOutcome> {
-    let rows = sqlx::query_as::<_, BackupItemRow>(
-        "SELECT id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
-         summary, file_types, size, width, height, use_count, is_favorite, is_pinned, is_sensitive, platform, note, \
-         created_at, updated_at FROM clipboard_items ORDER BY created_at ASC",
-    )
-    .fetch_all(backup)
-    .await
-    .context("failed to read backup items")?;
-
-    let mut imported_items = 0;
-    let mut skipped_items = 0;
-    for row in rows {
-        let exists: Option<i64> = sqlx::query_scalar(
-            "SELECT 1 FROM clipboard_items WHERE kind = ? AND content_hash = ? LIMIT 1",
-        )
-        .bind(row.kind.as_str())
-        .bind(row.content_hash.as_str())
-        .fetch_optional(&mut **tx)
-        .await
-        .context("failed to check duplicate item")?;
-        if exists.is_some() {
-            skipped_items += 1;
-            continue;
-        }
-
-        sqlx::query(
-            "INSERT OR IGNORE INTO clipboard_items \
-             (id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
-              summary, file_types, size, width, height, use_count, is_favorite, is_pinned, is_sensitive, platform, note, \
-              created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        )
-        .bind(row.id)
-        .bind(row.kind)
-        .bind(row.sub_kind)
-        .bind(row.group_id)
-        .bind(row.source_app_id)
-        .bind(row.content)
-        .bind(row.content_hash)
-        .bind(row.search_text)
-        .bind(row.summary)
-        .bind(row.file_types)
-        .bind(row.size)
-        .bind(row.width)
-        .bind(row.height)
-        .bind(row.use_count)
-        .bind(row.is_favorite)
-        .bind(row.is_pinned)
-        .bind(row.is_sensitive)
-        .bind(row.platform)
-        .bind(row.note)
-        .bind(row.created_at)
-        .bind(row.updated_at)
-        .execute(&mut **tx)
-        .await
-        .context("failed to import item")?;
-        imported_items += 1;
-    }
-
-    Ok(MergeOutcome {
-        imported_items,
-        skipped_items,
-    })
-}
-
-#[derive(sqlx::FromRow)]
-struct BackupItemRow {
-    id: String,
-    kind: String,
-    sub_kind: Option<String>,
-    group_id: Option<String>,
-    source_app_id: Option<String>,
-    content: String,
-    content_hash: String,
-    search_text: Option<String>,
-    summary: Option<String>,
-    file_types: Option<String>,
-    size: Option<i64>,
-    width: Option<i64>,
-    height: Option<i64>,
-    use_count: i64,
-    is_favorite: bool,
-    is_pinned: bool,
-    is_sensitive: bool,
-    platform: String,
-    note: Option<String>,
-    created_at: DateTime<Utc>,
-    updated_at: DateTime<Utc>,
-}
-
-struct WatcherPauseRestore {
-    pause: Option<crate::clipboard::WatcherPause>,
-    previous: bool,
-}
-
-impl Drop for WatcherPauseRestore {
-    fn drop(&mut self) {
-        if let Some(pause) = &self.pause {
-            pause.set_paused(self.previous);
-        }
-    }
-}
-
-/// Pauses the clipboard watcher and restores the previous pause state when the guard drops.
-fn pause_watcher(app: &AppHandle) -> WatcherPauseRestore {
-    let pause = app.try_state::<crate::clipboard::WatcherPause>();
-    let previous = pause.as_ref().is_some_and(|state| state.is_paused());
-    if let Some(state) = pause.as_ref() {
-        state.set_paused(true);
-    }
-
-    WatcherPauseRestore {
-        pause: pause.map(|state| state.inner().clone()),
-        previous,
-    }
-}
-
-/// Replaces the current main database with the backup's and removes the old WAL / SHM sidecars.
-fn replace_live_database(app: &AppHandle, src: &Path) -> Result<()> {
-    let dst = crate::db::db_path(app)?;
-    copy_file_to(src, &dst)?;
-
-    for suffix in ["-wal", "-shm"] {
-        let sidecar = PathBuf::from(format!("{}{suffix}", dst.display()));
-        if sidecar.exists() {
-            fs::remove_file(&sidecar).with_context(|| format!("failed to remove {sidecar:?}"))?;
-        }
-    }
-
-    Ok(())
-}
-
-/// After an overwrite import, rebuilds the source-app memory cache from the new database.
-async fn refresh_apps_registry(app: &AppHandle) {
-    let Some(registry) = app.try_state::<crate::clipboard::AppsRegistry>() else {
-        return;
-    };
-
-    if let Err(err) = registry.load_from_db().await {
-        log::warn!("refresh apps registry after backup overwrite failed: {err}");
-    }
-}
-
 fn read_json_file(path: &Path) -> Result<serde_json::Value> {
     let content = fs::read_to_string(path).with_context(|| format!("failed to read {path:?}"))?;
     Ok(serde_json::from_str(&content).with_context(|| format!("failed to parse {path:?}"))?)
-}
-
-fn copy_file_to(src: &Path, dst: &Path) -> Result<()> {
-    let parent = dst
-        .parent()
-        .ok_or_else(|| anyhow!("target path has no parent"))?;
-    fs::create_dir_all(parent).with_context(|| format!("failed to create {parent:?}"))?;
-    fs::copy(src, dst).with_context(|| format!("failed to copy {src:?} to {dst:?}"))?;
-
-    Ok(())
-}
-
-fn copy_dir_all(src: &Path, dst: &Path) -> Result<u64> {
-    if !src.exists() {
-        return Ok(0);
-    }
-
-    let mut copied = 0;
-    for entry in WalkDir::new(src)
-        .into_iter()
-        .filter_map(std::result::Result::ok)
-    {
-        let path = entry.path();
-        let relative = path
-            .strip_prefix(src)
-            .with_context(|| format!("failed to strip {src:?} from {path:?}"))?;
-        if relative.as_os_str().is_empty() {
-            continue;
-        }
-
-        let target = dst.join(relative);
-        if entry.file_type().is_dir() {
-            fs::create_dir_all(&target)
-                .with_context(|| format!("failed to create directory {target:?}"))?;
-            continue;
-        }
-
-        copy_file_to(path, &target)?;
-        copied += 1;
-    }
-
-    Ok(copied)
-}
-
-fn copy_dir_missing(src: &Path, dst: &Path) -> Result<u64> {
-    if !src.exists() {
-        return Ok(0);
-    }
-
-    let mut copied = 0;
-    for entry in WalkDir::new(src)
-        .into_iter()
-        .filter_map(std::result::Result::ok)
-    {
-        let path = entry.path();
-        if !entry.file_type().is_file() {
-            continue;
-        }
-
-        let relative = path
-            .strip_prefix(src)
-            .with_context(|| format!("failed to strip {src:?} from {path:?}"))?;
-        let target = dst.join(relative);
-        if target.exists() {
-            continue;
-        }
-
-        copy_file_to(path, &target)?;
-        copied += 1;
-    }
-
-    Ok(copied)
-}
-
-fn replace_dir(src: &Path, dst: &Path) -> Result<()> {
-    if dst.exists() {
-        fs::remove_dir_all(dst).with_context(|| format!("failed to remove {dst:?}"))?;
-    }
-    copy_dir_all(src, dst)?;
-
-    Ok(())
-}
-
-fn emit_clipboard_imported(app: &AppHandle) {
-    if let Err(err) = app.emit(
-        crate::clipboard::CLIPBOARD_UPDATED_EVENT,
-        serde_json::json!({
-            "id": null,
-            "deduplicated": false,
-            "imported": true,
-        }),
-    ) {
-        log::warn!("emit clipboard import update failed: {err}");
-    }
-}
-
-fn copy_file_into_writer<W: Write>(path: &Path, writer: &mut W) -> Result<()> {
-    let file = File::open(path).with_context(|| format!("failed to open {path:?}"))?;
-    let mut reader = BufReader::new(file);
-    std::io::copy(&mut reader, writer).with_context(|| format!("failed to copy {path:?}"))?;
-
-    Ok(())
 }
 
 fn dir_size(path: &Path) -> Result<u64> {

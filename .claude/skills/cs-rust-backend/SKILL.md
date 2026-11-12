@@ -24,7 +24,7 @@ Read first: `AGENTS.md` (Rust rules), `.trellis/spec/backend/` — especially `c
 
 ## Rules
 
-- **Schema**: new migration file per change; update every SELECT/INSERT/UPDATE/bind and test struct literal; handle old backups in `backup/mod.rs`. sqlx 0.9 rejects dynamic SQL strings — choose between static `&'static str` queries instead of `format!`.
+- **Schema**: new migration file per change; update every SELECT/INSERT/UPDATE/bind and test struct literal; handle old backups in `backup/merge.rs`. sqlx 0.9 rejects dynamic SQL strings — choose between static `&'static str` queries instead of `format!`.
 - **Settings**: add field + `Default` (struct has `#[serde(default)]` so old files keep working) + TS type + preference schema + i18n.
 - **Commands**: validate input, call a lower module, return `Result<T, AppError>` with a user-readable message; emit `domain://action` events; keep literals in Rust constants + `src/constants/`.
 - **Hook code** (`WH_KEYBOARD_LL`): keep it fast and allocation-light, never block or touch the DB; pair consumed keydown/keyup; Windows silently removes slow hooks.

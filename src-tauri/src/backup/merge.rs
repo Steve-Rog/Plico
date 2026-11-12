@@ -1,0 +1,541 @@
+//! Applying an imported backup to the live data: merge into the current history, or replace it
+//! (overwrite, with the watcher paused); the frontend is notified either way.
+
+use super::*;
+
+/// Merge import: adds the backup's items, pinboards, apps and icons that are not already there,
+/// copies only missing resource files, then applies the backup's settings.
+pub(super) async fn merge_import(
+    app: &AppHandle,
+    pool: &SqlitePool,
+    root: &Path,
+    _options: &ImportHistoryBackupOptions,
+) -> Result<ImportHistoryBackupResult> {
+    let db_path = root.join(DB_ARCHIVE_DIR).join(DB_FILENAME);
+    let backup_pool = open_backup_db(&db_path).await?;
+    let outcome = merge_history(pool, &backup_pool).await?;
+    let resources = root.join(RESOURCES_ARCHIVE_DIR);
+    let imported_resources =
+        copy_dir_missing(&resources, &crate::core::paths::resources_dir(app)?)?;
+    emit_clipboard_imported(app);
+
+    let settings_path = root.join(CONFIG_ARCHIVE_DIR).join(SETTINGS_FILENAME);
+    let patch = read_json_file(&settings_path)?;
+    let next = app
+        .state::<crate::settings::SettingsStore>()
+        .update(patch)?;
+    crate::settings::emit_updated(app, &next);
+
+    Ok(ImportHistoryBackupResult {
+        strategy: BackupImportStrategy::Merge,
+        imported_items: outcome.imported_items,
+        skipped_items: outcome.skipped_items,
+        imported_resources,
+        imported_settings: true,
+        requires_restart: false,
+    })
+}
+
+/// Overwrite import: replaces the live database and resources with the backup's (watcher paused,
+/// database pool reopened), then applies its settings.
+pub(super) async fn overwrite_import(
+    app: &AppHandle,
+    db: &crate::db::DatabaseState,
+    root: &Path,
+    _options: &ImportHistoryBackupOptions,
+) -> Result<ImportHistoryBackupResult> {
+    let _pause_guard = pause_watcher(app);
+
+    let db_src = root.join(DB_ARCHIVE_DIR).join(DB_FILENAME);
+    let app_for_db = app.clone();
+    db.close_and_replace(|| {
+        let app = app_for_db.clone();
+        let db_src = db_src.clone();
+        async move {
+            replace_live_database(&app, &db_src)?;
+            crate::db::init(&app).await
+        }
+    })
+    .await?;
+
+    let resources_src = root.join(RESOURCES_ARCHIVE_DIR);
+    if resources_src.exists() {
+        replace_dir(&resources_src, &crate::core::paths::resources_dir(app)?)?;
+    }
+
+    refresh_apps_registry(app).await;
+    emit_clipboard_imported(app);
+
+    let settings_path = root.join(CONFIG_ARCHIVE_DIR).join(SETTINGS_FILENAME);
+    let next = app
+        .state::<crate::settings::SettingsStore>()
+        .replace_from_file(&settings_path)?;
+    crate::settings::emit_updated(app, &next);
+
+    Ok(ImportHistoryBackupResult {
+        strategy: BackupImportStrategy::Overwrite,
+        imported_items: 0,
+        skipped_items: 0,
+        imported_resources: 0,
+        imported_settings: true,
+        requires_restart: false,
+    })
+}
+
+pub(super) struct MergeOutcome {
+    pub(super) imported_items: u64,
+    pub(super) skipped_items: u64,
+}
+
+pub(super) async fn open_backup_db(path: &Path) -> Result<SqlitePool> {
+    let options = SqliteConnectOptions::new()
+        .filename(path)
+        .read_only(true)
+        .journal_mode(SqliteJournalMode::Wal)
+        .foreign_keys(true);
+
+    Ok(SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await
+        .with_context(|| format!("failed to open backup database at {path:?}"))?)
+}
+
+pub(super) async fn merge_history(
+    current: &SqlitePool,
+    backup: &SqlitePool,
+) -> Result<MergeOutcome> {
+    let mut tx = current.begin().await.context("failed to begin import")?;
+    merge_groups(&mut tx, backup).await?;
+    merge_apps(&mut tx, backup).await?;
+    merge_file_type_icons(&mut tx, backup).await?;
+    let outcome = merge_items(&mut tx, backup).await?;
+    merge_item_groups(&mut tx, backup).await?;
+    tx.commit().await.context("failed to commit import")?;
+
+    Ok(outcome)
+}
+
+pub(super) async fn merge_groups(
+    tx: &mut sqlx::Transaction<'_, Sqlite>,
+    backup: &SqlitePool,
+) -> Result<()> {
+    // Backups made before pinboard colors existed have no `color` column.
+    let (has_color,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM pragma_table_info('clipboard_groups') WHERE name = 'color'",
+    )
+    .fetch_one(backup)
+    .await
+    .context("failed to inspect backup groups")?;
+    let select = if has_color > 0 {
+        "SELECT id, name, icon, color, is_hidden, sort_order, created_at, updated_at \
+         FROM clipboard_groups"
+    } else {
+        "SELECT id, name, icon, NULL, is_hidden, sort_order, created_at, updated_at \
+         FROM clipboard_groups"
+    };
+
+    let rows = sqlx::query_as::<
+        _,
+        (
+            String,
+            String,
+            String,
+            Option<String>,
+            bool,
+            i64,
+            DateTime<Utc>,
+            DateTime<Utc>,
+        ),
+    >(select)
+    .fetch_all(backup)
+    .await
+    .context("failed to read backup groups")?;
+
+    for row in rows {
+        sqlx::query(
+            "INSERT OR IGNORE INTO clipboard_groups \
+             (id, name, icon, color, is_hidden, sort_order, created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(row.0)
+        .bind(row.1)
+        .bind(row.2)
+        .bind(row.3)
+        .bind(row.4)
+        .bind(row.5)
+        .bind(row.6)
+        .bind(row.7)
+        .execute(&mut **tx)
+        .await
+        .context("failed to import group")?;
+    }
+
+    Ok(())
+}
+
+/// Pinboard memberships: from `clipboard_item_groups` when the backup has it, otherwise from the
+/// legacy single `group_id` column. Rows whose item or pinboard is not in the current DB are skipped.
+pub(super) async fn merge_item_groups(
+    tx: &mut sqlx::Transaction<'_, Sqlite>,
+    backup: &SqlitePool,
+) -> Result<()> {
+    let (has_table,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'clipboard_item_groups'",
+    )
+    .fetch_one(backup)
+    .await
+    .context("failed to inspect backup pinboard memberships")?;
+    // Items are matched by content hash: an item deduplicated against an existing one keeps the
+    // current DB's id, so the backup's own item id cannot be used to find it.
+    let select = if has_table > 0 {
+        "SELECT i.content_hash, g.group_id FROM clipboard_item_groups g \
+         JOIN clipboard_items i ON i.id = g.item_id"
+    } else {
+        "SELECT content_hash, group_id FROM clipboard_items WHERE group_id IS NOT NULL"
+    };
+    let rows: Vec<(String, String)> = sqlx::query_as(select)
+        .fetch_all(backup)
+        .await
+        .context("failed to read backup pinboard memberships")?;
+
+    let now = Utc::now();
+    let mut skipped = 0usize;
+    for (content_hash, group_id) in rows {
+        let inserted = sqlx::query(
+            "INSERT OR IGNORE INTO clipboard_item_groups (item_id, group_id, created_at, updated_at) \
+             SELECT i.id, g.id, ?, ? FROM clipboard_items i, clipboard_groups g \
+             WHERE i.content_hash = ? AND g.id = ?",
+        )
+        .bind(now)
+        .bind(now)
+        .bind(&content_hash)
+        .bind(&group_id)
+        .execute(&mut **tx)
+        .await
+        .context("failed to import pinboard membership")?
+        .rows_affected();
+        if inserted == 0 {
+            skipped += 1;
+        }
+    }
+    if skipped > 0 {
+        log::info!(
+            "backup import: {skipped} pinboard memberships skipped (already set or unknown)"
+        );
+    }
+
+    Ok(())
+}
+
+pub(super) async fn merge_apps(
+    tx: &mut sqlx::Transaction<'_, Sqlite>,
+    backup: &SqlitePool,
+) -> Result<()> {
+    let rows = sqlx::query_as::<
+        _,
+        (
+            String,
+            String,
+            Option<String>,
+            String,
+            DateTime<Utc>,
+            DateTime<Utc>,
+        ),
+    >(
+        "SELECT id, name, icon_file, platform, created_at, updated_at FROM clipboard_apps"
+    )
+    .fetch_all(backup)
+    .await
+    .context("failed to read backup apps")?;
+
+    for row in rows {
+        sqlx::query(
+            "INSERT OR IGNORE INTO clipboard_apps \
+             (id, name, icon_file, platform, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        .bind(row.0)
+        .bind(row.1)
+        .bind(row.2)
+        .bind(row.3)
+        .bind(row.4)
+        .bind(row.5)
+        .execute(&mut **tx)
+        .await
+        .context("failed to import app")?;
+    }
+
+    Ok(())
+}
+
+pub(super) async fn merge_file_type_icons(
+    tx: &mut sqlx::Transaction<'_, Sqlite>,
+    backup: &SqlitePool,
+) -> Result<()> {
+    let rows = sqlx::query_as::<_, (String, String, String, DateTime<Utc>, DateTime<Utc>)>(
+        "SELECT cache_key, platform, icon_file, created_at, updated_at FROM file_type_icons",
+    )
+    .fetch_all(backup)
+    .await
+    .context("failed to read backup file type icons")?;
+
+    for row in rows {
+        sqlx::query(
+            "INSERT OR IGNORE INTO file_type_icons \
+             (cache_key, platform, icon_file, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+        )
+        .bind(row.0)
+        .bind(row.1)
+        .bind(row.2)
+        .bind(row.3)
+        .bind(row.4)
+        .execute(&mut **tx)
+        .await
+        .context("failed to import file type icon")?;
+    }
+
+    Ok(())
+}
+
+pub(super) async fn merge_items(
+    tx: &mut sqlx::Transaction<'_, Sqlite>,
+    backup: &SqlitePool,
+) -> Result<MergeOutcome> {
+    let rows = sqlx::query_as::<_, BackupItemRow>(
+        "SELECT id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
+         summary, file_types, size, width, height, use_count, is_favorite, is_pinned, is_sensitive, platform, note, \
+         created_at, updated_at FROM clipboard_items ORDER BY created_at ASC",
+    )
+    .fetch_all(backup)
+    .await
+    .context("failed to read backup items")?;
+
+    let mut imported_items = 0;
+    let mut skipped_items = 0;
+    for row in rows {
+        let exists: Option<i64> = sqlx::query_scalar(
+            "SELECT 1 FROM clipboard_items WHERE kind = ? AND content_hash = ? LIMIT 1",
+        )
+        .bind(row.kind.as_str())
+        .bind(row.content_hash.as_str())
+        .fetch_optional(&mut **tx)
+        .await
+        .context("failed to check duplicate item")?;
+        if exists.is_some() {
+            skipped_items += 1;
+            continue;
+        }
+
+        sqlx::query(
+            "INSERT OR IGNORE INTO clipboard_items \
+             (id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
+              summary, file_types, size, width, height, use_count, is_favorite, is_pinned, is_sensitive, platform, note, \
+              created_at, updated_at) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(row.id)
+        .bind(row.kind)
+        .bind(row.sub_kind)
+        .bind(row.group_id)
+        .bind(row.source_app_id)
+        .bind(row.content)
+        .bind(row.content_hash)
+        .bind(row.search_text)
+        .bind(row.summary)
+        .bind(row.file_types)
+        .bind(row.size)
+        .bind(row.width)
+        .bind(row.height)
+        .bind(row.use_count)
+        .bind(row.is_favorite)
+        .bind(row.is_pinned)
+        .bind(row.is_sensitive)
+        .bind(row.platform)
+        .bind(row.note)
+        .bind(row.created_at)
+        .bind(row.updated_at)
+        .execute(&mut **tx)
+        .await
+        .context("failed to import item")?;
+        imported_items += 1;
+    }
+
+    Ok(MergeOutcome {
+        imported_items,
+        skipped_items,
+    })
+}
+
+#[derive(sqlx::FromRow)]
+pub(super) struct BackupItemRow {
+    id: String,
+    kind: String,
+    sub_kind: Option<String>,
+    group_id: Option<String>,
+    source_app_id: Option<String>,
+    content: String,
+    content_hash: String,
+    search_text: Option<String>,
+    summary: Option<String>,
+    file_types: Option<String>,
+    size: Option<i64>,
+    width: Option<i64>,
+    height: Option<i64>,
+    use_count: i64,
+    is_favorite: bool,
+    is_pinned: bool,
+    is_sensitive: bool,
+    platform: String,
+    note: Option<String>,
+    created_at: DateTime<Utc>,
+    updated_at: DateTime<Utc>,
+}
+
+pub(super) struct WatcherPauseRestore {
+    pause: Option<crate::clipboard::WatcherPause>,
+    previous: bool,
+}
+
+impl Drop for WatcherPauseRestore {
+    fn drop(&mut self) {
+        if let Some(pause) = &self.pause {
+            pause.set_paused(self.previous);
+        }
+    }
+}
+
+/// Pauses the clipboard watcher and restores the previous pause state when the guard drops.
+pub(super) fn pause_watcher(app: &AppHandle) -> WatcherPauseRestore {
+    let pause = app.try_state::<crate::clipboard::WatcherPause>();
+    let previous = pause.as_ref().is_some_and(|state| state.is_paused());
+    if let Some(state) = pause.as_ref() {
+        state.set_paused(true);
+    }
+
+    WatcherPauseRestore {
+        pause: pause.map(|state| state.inner().clone()),
+        previous,
+    }
+}
+
+/// Replaces the current main database with the backup's and removes the old WAL / SHM sidecars.
+pub(super) fn replace_live_database(app: &AppHandle, src: &Path) -> Result<()> {
+    let dst = crate::db::db_path(app)?;
+    copy_file_to(src, &dst)?;
+
+    for suffix in ["-wal", "-shm"] {
+        let sidecar = PathBuf::from(format!("{}{suffix}", dst.display()));
+        if sidecar.exists() {
+            fs::remove_file(&sidecar).with_context(|| format!("failed to remove {sidecar:?}"))?;
+        }
+    }
+
+    Ok(())
+}
+
+/// After an overwrite import, rebuilds the source-app memory cache from the new database.
+pub(super) async fn refresh_apps_registry(app: &AppHandle) {
+    let Some(registry) = app.try_state::<crate::clipboard::AppsRegistry>() else {
+        return;
+    };
+
+    if let Err(err) = registry.load_from_db().await {
+        log::warn!("refresh apps registry after backup overwrite failed: {err}");
+    }
+}
+
+pub(super) fn copy_file_to(src: &Path, dst: &Path) -> Result<()> {
+    let parent = dst
+        .parent()
+        .ok_or_else(|| anyhow!("target path has no parent"))?;
+    fs::create_dir_all(parent).with_context(|| format!("failed to create {parent:?}"))?;
+    fs::copy(src, dst).with_context(|| format!("failed to copy {src:?} to {dst:?}"))?;
+
+    Ok(())
+}
+
+pub(super) fn copy_dir_all(src: &Path, dst: &Path) -> Result<u64> {
+    if !src.exists() {
+        return Ok(0);
+    }
+
+    let mut copied = 0;
+    for entry in WalkDir::new(src)
+        .into_iter()
+        .filter_map(std::result::Result::ok)
+    {
+        let path = entry.path();
+        let relative = path
+            .strip_prefix(src)
+            .with_context(|| format!("failed to strip {src:?} from {path:?}"))?;
+        if relative.as_os_str().is_empty() {
+            continue;
+        }
+
+        let target = dst.join(relative);
+        if entry.file_type().is_dir() {
+            fs::create_dir_all(&target)
+                .with_context(|| format!("failed to create directory {target:?}"))?;
+            continue;
+        }
+
+        copy_file_to(path, &target)?;
+        copied += 1;
+    }
+
+    Ok(copied)
+}
+
+/// Copies files from `src` that do not exist yet under `dst`; returns how many were copied.
+pub(super) fn copy_dir_missing(src: &Path, dst: &Path) -> Result<u64> {
+    if !src.exists() {
+        return Ok(0);
+    }
+
+    let mut copied = 0;
+    for entry in WalkDir::new(src)
+        .into_iter()
+        .filter_map(std::result::Result::ok)
+    {
+        let path = entry.path();
+        if !entry.file_type().is_file() {
+            continue;
+        }
+
+        let relative = path
+            .strip_prefix(src)
+            .with_context(|| format!("failed to strip {src:?} from {path:?}"))?;
+        let target = dst.join(relative);
+        if target.exists() {
+            continue;
+        }
+
+        copy_file_to(path, &target)?;
+        copied += 1;
+    }
+
+    Ok(copied)
+}
+
+/// Replaces `dst` with a copy of `src`.
+pub(super) fn replace_dir(src: &Path, dst: &Path) -> Result<()> {
+    if dst.exists() {
+        fs::remove_dir_all(dst).with_context(|| format!("failed to remove {dst:?}"))?;
+    }
+    copy_dir_all(src, dst)?;
+
+    Ok(())
+}
+
+pub(super) fn emit_clipboard_imported(app: &AppHandle) {
+    if let Err(err) = app.emit(
+        crate::clipboard::CLIPBOARD_UPDATED_EVENT,
+        serde_json::json!({
+            "id": null,
+            "deduplicated": false,
+            "imported": true,
+        }),
+    ) {
+        log::warn!("emit clipboard import update failed: {err}");
+    }
+}

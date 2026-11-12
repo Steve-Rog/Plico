@@ -36,8 +36,9 @@ Commands should not:
   enrichment.
 
 Good local examples:
-- `commands::clipboard::paste_clipboard_item` handles the writeback, hide/resign
-  timing, paste simulation, and reuse update.
+- `commands::clipboard::paste_clipboard_item` forwards to `clipboard::paste`,
+  which handles the writeback, hide/resign timing, paste simulation, and reuse
+  update.
 - `commands::settings::update_settings` applies `SettingsStore::update`, then
   re-registers shortcuts and tray behavior when relevant sections changed.
 - `commands::window::open_preference_with_highlight` delegates to the Rust
@@ -53,9 +54,9 @@ Current high-value events:
 
 | Event | Rust Emitters | Frontend Consumers |
 | --- | --- | --- |
-| `clipboard://updated` | `clipboard/watcher.rs`, `commands/clipboard.rs`, `commands/storage.rs`, `backup/mod.rs` | Clipboard list refresh and deferred reload logic |
+| `clipboard://updated` | `clipboard/watcher.rs` (constant), `clipboard/paste.rs`, `commands/clipboard.rs`, `commands/onboarding.rs`, `commands/storage.rs`, `backup/merge.rs` | Clipboard list refresh and deferred reload logic |
 | `clipboard-groups://updated` | `commands/clipboard.rs` | Group lists and empty state labels |
-| `settings://updated` | `commands/settings.rs`, `commands/storage.rs`, `backup/mod.rs` | `src/stores/settings.ts` mirror |
+| `settings://updated` | `settings::emit_updated` (constant in `settings/mod.rs`) | `src/stores/settings.ts` mirror |
 | `window://visibility` | `window/mod.rs` | Clipboard focus/search and dormant refresh gates |
 | `window://lifecycle` and `window://before-destroy` | `window/lifecycle/mod.rs` | Window lifecycle mirror and destroy protection |
 | `keyboard://nav` | `keyboard/windows.rs` | `useKeyboardEvent` on Windows clipboard window |

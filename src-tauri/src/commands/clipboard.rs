@@ -1,24 +1,22 @@
 //! Clipboard commands: list, write back / paste, edit, preview, images and icons, source apps.
 
 use std::collections::HashMap;
-use std::path::Path;
 use std::sync::Arc;
 
-use chrono::{DateTime, Datelike, Local, Utc};
+use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
-use sqlx::SqlitePool;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::clipboard::view::{self, ClipboardPreviewPayload, ListView};
 use crate::clipboard::{
-    add_app_from_path, delete_unreferenced_apps, refresh_running_apps, sanitize_css_color,
-    AppIconStore, AppsRegistry, FileIconStore, ImageStore, WritebackGuard, CLIPBOARD_UPDATED_EVENT,
+    add_app_from_path, delete_unreferenced_apps, refresh_running_apps, AppIconStore, AppsRegistry,
+    FileIconStore, ImageStore, WritebackGuard, CLIPBOARD_UPDATED_EVENT,
 };
 use crate::core::{AppError, Result};
 use crate::db::items::{clear_items, find_item_by_id, find_item_for_list_by_id};
 use crate::db::models::{
-    ClipboardAction, ClipboardApp, ClipboardItem, ClipboardItemPage, ClipboardItemQuery,
-    ClipboardKind, ClipboardSubKind, FileEntry, Platform,
+    ClipboardApp, ClipboardItem, ClipboardItemPage, ClipboardItemQuery, ClipboardKind, Platform,
 };
 use crate::db::DatabaseState;
 use crate::settings::SettingsStore;
@@ -45,7 +43,7 @@ pub async fn save_clipboard_image_to_file(
         ));
     }
 
-    validate_image_file_name(&item.content)?;
+    view::validate_image_file_name(&item.content)?;
 
     let source = store.origin_path(&item.content);
     if !source.is_file() {
@@ -108,42 +106,6 @@ pub struct ClipboardAppView {
     pub updated_at: DateTime<Utc>,
 }
 
-const PREVIEW_FILE_ENTRY_LIMIT: usize = 64;
-
-/// Payload of the preview window: only the normalized fields the Content Viewer renders.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClipboardPreviewPayload {
-    pub id: String,
-    pub kind: ClipboardKind,
-    pub sub_kind: Option<ClipboardSubKind>,
-    pub updated_at: DateTime<Utc>,
-    /// Plain text for the preview window. HTML / RTF items give `search_text`, never the rich source.
-    pub text: Option<String>,
-    pub image_path: Option<String>,
-    pub image_width: Option<i64>,
-    pub image_height: Option<i64>,
-    pub size: Option<i64>,
-    pub is_sensitive: bool,
-    pub image_exists: bool,
-    pub files: Vec<ClipboardPreviewFileEntry>,
-    pub total_files: usize,
-}
-
-/// One file in the preview window; keeps more files than the list card and adds the size.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClipboardPreviewFileEntry {
-    pub path: String,
-    pub name: String,
-    pub is_dir: bool,
-    pub is_image: bool,
-    pub exists: bool,
-    pub size: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub icon_path: Option<String>,
-}
-
 /// Reads the full preview payload of one clipboard record.
 ///
 /// List queries cut text content; the preview needs the full record, normalized to the Content
@@ -167,7 +129,7 @@ pub async fn get_clipboard_preview_payload(
         .clipboard
         .sensitive
         .redact_secrets;
-    let payload = build_clipboard_preview_payload(
+    let payload = view::preview_payload(
         &pool,
         &image_store,
         &file_icon_store,
@@ -264,12 +226,11 @@ fn hide_clipboard_window_after_copy(app: &AppHandle) {
 }
 
 /// List query (thin wrapper): missing arguments use the Rust defaults (limit=20, offset=0,
-/// updatedAtDesc);
-/// a non-empty `keyword` makes `query_items` use FTS5.
-/// Returns a [`ClipboardItemPage`]: the page + the total under the same filter + `hasMore`,
-/// so one IPC gives the frontend the list, the footer total and whether more pages exist.
-/// It also resolves `source_app_icon_file` to an absolute `source_app_icon_path`,
-/// so the frontend needs no extra app icon lookup.
+/// updatedAtDesc); a non-empty `keyword` makes `query_items` use FTS5. Returns a
+/// [`ClipboardItemPage`]: the page + the total under the same filter + `hasMore`, so one IPC gives
+/// the frontend the list, the footer total and whether more pages exist. It also resolves
+/// `source_app_icon_file` to an absolute `source_app_icon_path`, so the frontend needs no extra app
+/// icon lookup.
 #[tauri::command]
 pub async fn list_clipboard_items(
     app: AppHandle,
@@ -282,20 +243,17 @@ pub async fn list_clipboard_items(
     let pool = db.pool().await;
     let q = query.unwrap_or_default();
     let (mut items, total) = crate::db::items::query_items_page(&pool, &q).await?;
-    let now = Local::now();
     let settings = app.state::<SettingsStore>().snapshot();
-    let file_entry_limit = settings.clipboard.display.file_entry_limit();
-    let redact_sensitive = settings.clipboard.sensitive.redact_secrets;
+    let view = ListView::new(
+        &app,
+        &pool,
+        &image_store,
+        &app_icon_store,
+        &file_icon_store,
+        &settings,
+    );
     for item in &mut items {
-        attach_image_thumbnail_path(&image_store, item).await?;
-        attach_source_app_icon_path(&app_icon_store, item);
-        attach_file_entries(&pool, &file_icon_store, item, file_entry_limit).await?;
-        allow_file_image_preview(&app, item);
-        crate::clipboard::link_preview::attach(&app, &pool, item).await;
-        attach_color_preview(item);
-        attach_display_created_at(item, &now);
-        redact_sensitive_list_item(item, redact_sensitive);
-        item.available_actions = compute_available_actions(item);
+        view.decorate(item).await?;
     }
     let has_more = q.offset + (items.len() as i64) < total;
     Ok(ClipboardItemPage {
@@ -319,92 +277,18 @@ async fn get_clipboard_item(
     let mut item = find_item_for_list_by_id(&pool, &id).await?;
     if let Some(item) = item.as_mut() {
         let settings = app.state::<SettingsStore>().snapshot();
-        let file_entry_limit = settings.clipboard.display.file_entry_limit();
-        let redact_sensitive = settings.clipboard.sensitive.redact_secrets;
-        attach_image_thumbnail_path(&image_store, item).await?;
-        attach_source_app_icon_path(&app_icon_store, item);
-        attach_file_entries(&pool, &file_icon_store, item, file_entry_limit).await?;
-        allow_file_image_preview(&app, item);
-        crate::clipboard::link_preview::attach(&app, &pool, item).await;
-        attach_color_preview(item);
-        attach_display_created_at(item, &Local::now());
-        redact_sensitive_list_item(item, redact_sensitive);
-        item.available_actions = compute_available_actions(item);
+        ListView::new(
+            &app,
+            &pool,
+            &image_store,
+            &app_icon_store,
+            &file_icon_store,
+            &settings,
+        )
+        .decorate(item)
+        .await?;
     }
     Ok(item)
-}
-
-/// Lets the webview load the image file a single-image files card shows as its preview.
-///
-/// The asset protocol only serves Plico's resources dir. A copied image file lives anywhere on
-/// disk, so it is allowed one file at a time, and only once the user copied it into the history
-/// and the card is about to show it; the rest of the disk stays closed.
-fn allow_file_image_preview(app: &AppHandle, item: &ClipboardItem) {
-    if item.files_preview_kind != Some(crate::db::models::FilesPreviewKind::ImagePreview) {
-        return;
-    }
-    let Some(entry) = item
-        .file_entries
-        .as_ref()
-        .and_then(|entries| entries.first())
-    else {
-        return;
-    };
-    if !entry.is_image || !entry.exists {
-        return;
-    }
-
-    if let Err(err) = app.asset_protocol_scope().allow_file(&entry.path) {
-        log::warn!("allow image preview for a copied file failed: {err}");
-    }
-}
-
-/// Adds the thumbnail's absolute path to image items, ready for the frontend to render.
-/// Old bad data (not `<hash>.png`) or a failed thumbnail gives `None`, the list still returns.
-async fn attach_image_thumbnail_path(store: &ImageStore, item: &mut ClipboardItem) -> Result<()> {
-    if item.kind != ClipboardKind::Image {
-        return Ok(());
-    }
-
-    if validate_image_file_name(&item.content).is_err() {
-        item.image_thumbnail_path = None;
-        return Ok(());
-    }
-
-    let file_name = item.content.clone();
-    let thumb_path = store.thumbnail_path(&file_name);
-    let thumb_exists = thumb_path.exists();
-
-    let immediate_path = if thumb_exists {
-        thumb_path
-    } else {
-        store.origin_path(&file_name)
-    };
-
-    item.image_thumbnail_path = immediate_path.to_str().map(str::to_owned);
-
-    // A missing thumbnail is warmed up in the background, so scaling a big image never delays the
-    // list / single-item query.
-    if !thumb_exists {
-        let store = store.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            if let Err(err) = store.ensure_thumbnail(&file_name) {
-                log::warn!("ensure image thumbnail failed for {:?}: {err}", file_name);
-            }
-        });
-    }
-
-    Ok(())
-}
-
-/// Resolves `clipboard_apps.icon_file` to an absolute path in
-/// [`ClipboardItem::source_app_icon_path`];
-/// a failed UTF-8 conversion gives `None` (the frontend falls back to an initial).
-fn attach_source_app_icon_path(store: &AppIconStore, item: &mut ClipboardItem) {
-    item.source_app_icon_path = item
-        .source_app_icon_file
-        .as_deref()
-        .and_then(|name| store.icon_path(name).to_str().map(str::to_owned));
 }
 
 /// Turns a source-app DB model into the view model the Preferences list renders.
@@ -423,146 +307,6 @@ fn build_clipboard_app_view(store: &AppIconStore, app: ClipboardApp) -> Clipboar
         created_at: app.created_at,
         updated_at: app.updated_at,
     }
-}
-
-/// Only for `sub_kind = Color`: normalizes `summary` (or `content`) to a trusted CSS color
-/// in `color_preview`, so the frontend can put it in `style.background` without checks.
-fn attach_color_preview(item: &mut ClipboardItem) {
-    if item.sub_kind != Some(ClipboardSubKind::Color) {
-        return;
-    }
-
-    let source = item.summary.as_deref().unwrap_or(&item.content);
-    item.color_preview = sanitize_css_color(source);
-}
-
-/// With redaction on, sensitive text items get a masked summary, so the list never shows the
-/// whole credential.
-fn redact_sensitive_list_item(item: &mut ClipboardItem, redact_sensitive: bool) {
-    if !redact_sensitive || !item.is_sensitive || item.kind != ClipboardKind::Text {
-        return;
-    }
-
-    if let Some(summary) = item.summary.as_mut() {
-        *summary = mask_sensitive_text(summary);
-    }
-    item.color_preview = None;
-}
-
-/// Masks sensitive text: each line keeps a few characters at both ends, stars in between.
-pub(crate) fn mask_sensitive_text(text: &str) -> String {
-    text.split('\n')
-        .map(mask_sensitive_line)
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
-/// Masks one line; short text is replaced entirely, longer text keeps 4 characters at each end.
-fn mask_sensitive_line(line: &str) -> String {
-    const VISIBLE_EDGE_CHARS: usize = 4;
-    const MAX_MASK_CHARS: usize = 8;
-
-    let chars: Vec<char> = line.chars().collect();
-    let len = chars.len();
-    if len == 0 {
-        return String::new();
-    }
-    if len <= VISIBLE_EDGE_CHARS * 2 {
-        return "*".repeat(len);
-    }
-
-    let head = chars[..VISIBLE_EDGE_CHARS].iter().collect::<String>();
-    let tail = chars[len - VISIBLE_EDGE_CHARS..].iter().collect::<String>();
-    let mask_len = (len - VISIBLE_EDGE_CHARS * 2).min(MAX_MASK_CHARS);
-
-    [head, "*".repeat(mask_len), tail].concat()
-}
-
-/// The text sub-kind of the preview payload; masked sensitive content is shown as plain text.
-fn preview_sub_kind(item: &ClipboardItem, redact_sensitive: bool) -> Option<ClipboardSubKind> {
-    if redact_sensitive && item.is_sensitive && item.kind == ClipboardKind::Text {
-        return None;
-    }
-
-    item.sub_kind
-}
-
-/// Text for the preview window; HTML / RTF use the OS plain text, so no rich source is rendered.
-fn preview_text(item: &ClipboardItem, redact_sensitive: bool) -> String {
-    let source = match item.sub_kind {
-        Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf) => {
-            item.search_text.as_deref().unwrap_or(&item.content)
-        }
-        _ => &item.content,
-    };
-
-    if redact_sensitive && item.is_sensitive {
-        return mask_sensitive_text(source);
-    }
-
-    source.to_owned()
-}
-
-/// Formats `created_at` (UTC) in the local time zone, three ways:
-/// today → `HH:mm:ss`, this year → `MM-DD HH:mm`, earlier → `YYYY-MM-DD HH:mm`.
-/// The caller takes `now` once per batch, not one syscall per item.
-fn attach_display_created_at(item: &mut ClipboardItem, now: &chrono::DateTime<Local>) {
-    let local = item.created_at.with_timezone(&Local);
-    let today = now.date_naive() == local.date_naive();
-    let same_year = now.year() == local.year();
-
-    item.display_created_at = if today {
-        local.format("%H:%M").to_string()
-    } else if same_year {
-        local.format("%m-%d %H:%M").to_string()
-    } else {
-        local.format("%Y-%m-%d %H:%M").to_string()
-    };
-}
-
-/// The context-menu actions available for a `kind` / `sub_kind`, in the suggested order.
-/// The frontend only maps each action to `MenuItemOptions` (label + shortcut); rules such as
-/// "can it open a link / can the file be revealed" are decided here.
-fn compute_available_actions(item: &ClipboardItem) -> Vec<ClipboardAction> {
-    let mut actions = Vec::with_capacity(10);
-
-    actions.push(ClipboardAction::Paste);
-
-    match item.kind {
-        ClipboardKind::Text => actions.push(ClipboardAction::PasteAsPlainText),
-        ClipboardKind::Files => actions.push(ClipboardAction::PasteAsPath),
-        ClipboardKind::Image => {}
-    }
-
-    actions.push(ClipboardAction::Copy);
-    if item.kind == ClipboardKind::Image {
-        actions.push(ClipboardAction::SaveImage);
-    }
-
-    match item.sub_kind {
-        Some(ClipboardSubKind::Url) => actions.push(ClipboardAction::OpenLink),
-        Some(ClipboardSubKind::Email) => actions.push(ClipboardAction::SendEmail),
-        _ => {}
-    }
-
-    let can_reveal =
-        item.kind == ClipboardKind::Files || item.sub_kind == Some(ClipboardSubKind::Path);
-    if can_reveal {
-        #[cfg(target_os = "macos")]
-        actions.push(ClipboardAction::RevealInFinder);
-        #[cfg(target_os = "windows")]
-        actions.push(ClipboardAction::RevealInExplorer);
-    }
-
-    actions.push(ClipboardAction::ToggleFavorite);
-    actions.push(ClipboardAction::TogglePinned);
-    if item.kind == ClipboardKind::Text {
-        actions.push(ClipboardAction::EditText);
-    }
-    actions.push(ClipboardAction::EditNote);
-    actions.push(ClipboardAction::Delete);
-
-    actions
 }
 
 /// Default file name in the "save image as" dialog.
@@ -588,274 +332,6 @@ impl Drop for ClipboardAutoHideSuspendGuard {
     fn drop(&mut self) {
         window::set_clipboard_window_auto_hide_suspended(false);
     }
-}
-
-/// Builds the first few [`FileEntry`] items of a files item, as configured:
-/// path / name / folder flag / image flag / icon absolute path, ready to render.
-/// Non-files items or no paths keep `file_entries = None`.
-async fn attach_file_entries(
-    pool: &SqlitePool,
-    store: &FileIconStore,
-    item: &mut ClipboardItem,
-    limit: usize,
-) -> Result<()> {
-    if item.kind != ClipboardKind::Files {
-        return Ok(());
-    }
-
-    let paths: Vec<&str> = item
-        .content
-        .split('\n')
-        .filter(|p| !p.is_empty())
-        .take(limit)
-        .collect();
-    if paths.is_empty() {
-        return Ok(());
-    }
-
-    let types: Vec<&str> = item
-        .file_types
-        .as_deref()
-        .unwrap_or("")
-        .split(',')
-        .collect();
-
-    let mut entries = Vec::with_capacity(paths.len());
-    for (index, path) in paths.iter().enumerate() {
-        let (icon_path, exists) =
-            resolve_file_icon_path(pool, store, path, item.file_types.as_deref(), index).await?;
-        let is_dir = types.get(index).copied() == Some("d");
-        let name = std::path::Path::new(path)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .map(str::to_owned)
-            .unwrap_or_else(|| (*path).to_owned());
-        let is_image = !is_dir && is_image_path(path);
-
-        entries.push(FileEntry {
-            path: (*path).to_owned(),
-            name,
-            is_dir,
-            is_image,
-            exists,
-            icon_path,
-        });
-    }
-
-    item.file_entries = Some(entries);
-    item.files_preview_kind = Some(match item.file_entries.as_deref() {
-        Some([only]) if only.is_image && only.exists => {
-            crate::db::models::FilesPreviewKind::ImagePreview
-        }
-        _ => crate::db::models::FilesPreviewKind::List,
-    });
-    Ok(())
-}
-
-/// Turns a full `ClipboardItem` into the preview window's light data model.
-async fn build_clipboard_preview_payload(
-    pool: &SqlitePool,
-    image_store: &ImageStore,
-    file_icon_store: &FileIconStore,
-    item: ClipboardItem,
-    redact_sensitive: bool,
-) -> Result<ClipboardPreviewPayload> {
-    let mut text = None;
-    let mut image_path = None;
-    let mut image_exists = false;
-    let mut files = Vec::new();
-    let mut total_files = 0;
-
-    match item.kind {
-        ClipboardKind::Text => {
-            text = Some(preview_text(&item, redact_sensitive));
-        }
-        ClipboardKind::Image => {
-            validate_image_file_name(&item.content)?;
-            let path = image_store.origin_path(&item.content);
-            image_exists = path.exists();
-            image_path = Some(path_to_string(&path, "image path")?);
-        }
-        ClipboardKind::Files => {
-            total_files = count_file_paths(&item.content);
-            files = build_preview_file_entries(pool, file_icon_store, &item).await?;
-        }
-    }
-    let preview_sub_kind = preview_sub_kind(&item, redact_sensitive);
-
-    Ok(ClipboardPreviewPayload {
-        id: item.id,
-        kind: item.kind,
-        sub_kind: preview_sub_kind,
-        updated_at: item.updated_at,
-        text,
-        image_path,
-        image_width: item.width,
-        image_height: item.height,
-        size: item.size,
-        is_sensitive: item.is_sensitive,
-        image_exists,
-        files,
-        total_files,
-    })
-}
-
-/// Parses the paths of a files record, at most the first 64, to bound IPC and icon extraction.
-async fn build_preview_file_entries(
-    pool: &SqlitePool,
-    store: &FileIconStore,
-    item: &ClipboardItem,
-) -> Result<Vec<ClipboardPreviewFileEntry>> {
-    let paths: Vec<&str> = item
-        .content
-        .split('\n')
-        .filter(|path| !path.is_empty())
-        .take(PREVIEW_FILE_ENTRY_LIMIT)
-        .collect();
-
-    let mut entries = Vec::with_capacity(paths.len());
-    for (index, path) in paths.iter().enumerate() {
-        let (icon_path, exists) =
-            resolve_file_icon_path(pool, store, path, item.file_types.as_deref(), index).await?;
-        let path_obj = Path::new(path);
-        let is_dir = resolve_preview_file_is_dir(path_obj, item.file_types.as_deref(), index);
-        let is_image = !is_dir && is_image_path(path);
-        let size = resolve_preview_file_size(path_obj, is_dir);
-        let name = path_obj
-            .file_name()
-            .and_then(|n| n.to_str())
-            .map(str::to_owned)
-            .unwrap_or_else(|| (*path).to_owned());
-
-        entries.push(ClipboardPreviewFileEntry {
-            path: (*path).to_owned(),
-            name,
-            is_dir,
-            is_image,
-            exists,
-            size,
-            icon_path,
-        });
-    }
-
-    Ok(entries)
-}
-
-/// Counts the valid paths in a files payload.
-fn count_file_paths(content: &str) -> usize {
-    content.split('\n').filter(|path| !path.is_empty()).count()
-}
-
-/// Whether a file is a folder: live metadata when it exists, else the file_types stored at copy.
-fn resolve_preview_file_is_dir(path: &Path, file_types: Option<&str>, index: usize) -> bool {
-    if let Ok(metadata) = path.metadata() {
-        return metadata.is_dir();
-    }
-
-    file_types
-        .and_then(|types| types.split(',').nth(index))
-        .map(|file_type| file_type == "d")
-        .unwrap_or(false)
-}
-
-/// Size of an ordinary file; folders and missing paths show no size.
-fn resolve_preview_file_size(path: &Path, is_dir: bool) -> Option<i64> {
-    if is_dir {
-        return None;
-    }
-
-    path.metadata().ok().map(|metadata| metadata.len() as i64)
-}
-
-/// Turns a local path into a UTF-8 string, or a user-facing clipboard error.
-fn path_to_string(path: &Path, label: &str) -> Result<String> {
-    path.to_str()
-        .map(str::to_owned)
-        .ok_or_else(|| AppError::Clipboard(format!("{label} is not valid utf-8")))
-}
-
-/// Same as `isImage` in the frontend's `utils/is.ts`: common image formats by extension
-/// (case-insensitive).
-fn is_image_path(path: &str) -> bool {
-    let Some(ext) = Path::new(path).extension().and_then(|e| e.to_str()) else {
-        return false;
-    };
-
-    matches!(
-        ext.to_ascii_lowercase().as_str(),
-        "jpg"
-            | "jpeg"
-            | "png"
-            | "webp"
-            | "avif"
-            | "gif"
-            | "svg"
-            | "bmp"
-            | "ico"
-            | "tif"
-            | "tiff"
-            | "heic"
-            | "apng"
-    )
-}
-
-/// Resolves a file icon path: cache first; on a miss, extracted and cached when the path exists.
-/// Returns `(icon_path, exists)`; `icon_path` may be `None` (extraction failed, or deleted and
-/// not cached).
-async fn resolve_file_icon_path(
-    pool: &SqlitePool,
-    file_icon_store: &FileIconStore,
-    path: &str,
-    file_types: Option<&str>,
-    index: usize,
-) -> Result<(Option<String>, bool)> {
-    let path_obj = Path::new(path);
-    let exists = path_obj.exists();
-    let platform = Platform::current();
-
-    let is_directory = file_types
-        .and_then(|types| types.split(',').nth(index))
-        .map(|t| t == "d");
-
-    let cache_key = if is_directory == Some(true) {
-        crate::clipboard::DIR_CACHE_KEY.to_string()
-    } else {
-        // Existing path: checked live (the kind may have changed since the copy); deleted: guessed
-        // from the extension.
-        crate::clipboard::get_icon_cache_key(path_obj)
-    };
-
-    // A DB hit still needs the icon file on disk: after the user cleans the cache / deletes the
-    // file-icons folder,
-    // the <hash>.png row is a dead reference and convertFileSrc would 404. Missing → treated as a
-    // miss and extracted again.
-    if let Some(icon_file) = crate::db::file_icons::get_icon(pool, &cache_key, platform).await? {
-        let icon_path = file_icon_store.icon_path(&icon_file);
-        if icon_path.exists() {
-            return Ok((icon_path.to_str().map(str::to_owned), exists));
-        }
-    }
-
-    if !exists {
-        return Ok((None, false));
-    }
-
-    let path_for_extract = path_obj.to_path_buf();
-    let png_bytes = tauri::async_runtime::spawn_blocking(move || {
-        crate::clipboard::icon_png(&path_for_extract, None)
-    })
-    .await
-    .map_err(|err| AppError::Clipboard(format!("icon extract task join failed: {err}")))?;
-
-    let Some(png) = png_bytes else {
-        return Ok((None, exists));
-    };
-
-    let icon_file = file_icon_store.store(&png)?;
-    crate::db::file_icons::upsert_icon(pool, &cache_key, platform, &icon_file).await?;
-
-    let icon_path = file_icon_store.icon_path(&icon_file);
-    Ok((icon_path.to_str().map(str::to_owned), exists))
 }
 
 /// Apps that can be filtered: the ones known to the DB plus the running apps found now.
@@ -946,8 +422,7 @@ fn sort_clipboard_apps(apps: &mut [ClipboardApp]) {
     });
 }
 
-/// Toggles favorite (thin wrapper). The frontend updates optimistically; no new state is
-/// returned,
+/// Toggles favorite (thin wrapper). The frontend updates optimistically; no new state is returned,
 /// on failure the frontend rolls back / refetches the item.
 #[tauri::command]
 pub async fn toggle_clipboard_item_favorite(
@@ -1020,8 +495,7 @@ pub async fn clear_clipboard_items(
     Ok(outcome.removed)
 }
 
-/// Updates the note (thin wrapper). `note = None` or an empty string clears it; empty becomes
-/// None,
+/// Updates the note (thin wrapper). `note = None` or an empty string clears it; empty becomes None,
 /// so "no note" has one form in the DB (NULL) and filters / display need no second rule.
 ///
 /// Note update result: the normalized note (trimmed; only spaces gives `None`) + whether
@@ -1103,7 +577,7 @@ pub async fn get_clipboard_item_text(
         ));
     }
 
-    Ok(preview_text(&item, false))
+    Ok(view::preview_text(&item, false))
 }
 
 /// Saves text the user edited and returns the refreshed card. Empty text is refused.
@@ -1225,77 +699,9 @@ pub async fn reveal_clipboard_item(
         .map_err(|err| AppError::Clipboard(err.to_string()))
 }
 
-/// Checks an image file name: a single-level `<name>.png`, no path separators / parent references.
-fn validate_image_file_name(file_name: &str) -> Result<()> {
-    let invalid = file_name.is_empty()
-        || file_name.contains('/')
-        || file_name.contains('\\')
-        || file_name.contains("..")
-        || !file_name.ends_with(".png");
-
-    if invalid {
-        return Err(AppError::Clipboard(format!(
-            "invalid image file name: {file_name:?}"
-        )));
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::items::content_hash;
-    use crate::db::models::Platform;
-    use chrono::Utc;
-
-    fn text_item(sub_kind: Option<ClipboardSubKind>, is_sensitive: bool) -> ClipboardItem {
-        let content = "<b>secret</b>".to_owned();
-
-        ClipboardItem {
-            id: "item".to_owned(),
-            kind: ClipboardKind::Text,
-            sub_kind,
-            group_id: None,
-            source_app_id: None,
-            content_hash: content_hash(ClipboardKind::Text, &content),
-            content,
-            search_text: None,
-            summary: None,
-            file_types: None,
-            size: None,
-            width: None,
-            height: None,
-            use_count: 1,
-            is_favorite: false,
-            is_pinned: false,
-            is_sensitive,
-            platform: Platform::Macos,
-            note: None,
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
-            source_app_name: None,
-            group_ids: None,
-            source_app_icon_file: None,
-            source_app_icon_path: None,
-            image_thumbnail_path: None,
-            file_entries: None,
-            files_preview_kind: None,
-            available_actions: Vec::new(),
-            color_preview: None,
-            display_created_at: String::new(),
-            link_preview: None,
-        }
-    }
-
-    fn image_item() -> ClipboardItem {
-        let content = "abcdef0123.png".to_owned();
-        let mut item = text_item(None, false);
-
-        item.kind = ClipboardKind::Image;
-        item.content_hash = content_hash(ClipboardKind::Image, &content);
-        item.content = content;
-        item
-    }
 
     #[test]
     fn copy_plain_default_only_affects_text_items() {
@@ -1344,143 +750,5 @@ mod tests {
         assert!(!is_openable_link("file://server/share"));
         assert!(!is_openable_link("javascript:alert(1)"));
         assert!(!is_openable_link("ms-settings:privacy"));
-    }
-
-    #[test]
-    fn mask_sensitive_text_replaces_middle_with_stars() {
-        assert_eq!(
-            mask_sensitive_text("sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890"),
-            "sk-a********7890"
-        );
-    }
-
-    #[test]
-    fn mask_sensitive_text_replaces_short_lines_fully() {
-        assert_eq!(mask_sensitive_text("secret"), "******");
-    }
-
-    #[test]
-    fn mask_sensitive_text_masks_each_line() {
-        assert_eq!(
-            mask_sensitive_text("abcd1234xyz\nshort"),
-            "abcd***4xyz\n*****"
-        );
-    }
-
-    #[test]
-    fn redact_sensitive_list_item_masks_summary_when_enabled() {
-        let mut item = text_item(None, true);
-        item.summary = Some("sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890".to_owned());
-
-        redact_sensitive_list_item(&mut item, true);
-
-        assert_eq!(item.summary.as_deref(), Some("sk-a********7890"));
-    }
-
-    #[test]
-    fn redact_sensitive_list_item_keeps_summary_when_disabled() {
-        let mut item = text_item(None, true);
-        item.summary = Some("sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890".to_owned());
-
-        redact_sensitive_list_item(&mut item, false);
-
-        assert_eq!(
-            item.summary.as_deref(),
-            Some("sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890")
-        );
-    }
-
-    #[test]
-    fn preview_sub_kind_drops_sensitive_text_subtype_when_redacted() {
-        let item = text_item(Some(ClipboardSubKind::Html), true);
-
-        assert_eq!(preview_sub_kind(&item, true), None);
-    }
-
-    #[test]
-    fn preview_sub_kind_keeps_sensitive_text_subtype_when_not_redacted() {
-        let item = text_item(Some(ClipboardSubKind::Html), true);
-
-        assert_eq!(preview_sub_kind(&item, false), Some(ClipboardSubKind::Html));
-    }
-
-    #[test]
-    fn preview_sub_kind_keeps_regular_text_subtype() {
-        let item = text_item(Some(ClipboardSubKind::Html), false);
-
-        assert_eq!(preview_sub_kind(&item, true), Some(ClipboardSubKind::Html));
-    }
-
-    #[test]
-    fn preview_text_keeps_plain_text_content() {
-        let mut item = text_item(None, false);
-        item.content = "plain text".to_owned();
-
-        assert_eq!(preview_text(&item, false), "plain text");
-    }
-
-    #[test]
-    fn preview_text_uses_search_text_for_html() {
-        let mut item = text_item(Some(ClipboardSubKind::Html), false);
-        item.content = "<b>Hello</b> World".to_owned();
-        item.search_text = Some("Hello World".to_owned());
-
-        assert_eq!(preview_text(&item, false), "Hello World");
-    }
-
-    #[test]
-    fn preview_text_uses_search_text_for_rtf() {
-        let mut item = text_item(Some(ClipboardSubKind::Rtf), false);
-        item.content = r"{\rtf1 Hello World}".to_owned();
-        item.search_text = Some("Hello World".to_owned());
-
-        assert_eq!(preview_text(&item, false), "Hello World");
-    }
-
-    #[test]
-    fn preview_text_masks_sensitive_plain_source() {
-        let mut item = text_item(Some(ClipboardSubKind::Html), true);
-        item.content = "<b>sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890</b>".to_owned();
-        item.search_text = Some("sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890".to_owned());
-
-        assert_eq!(preview_text(&item, true), "sk-a********7890");
-    }
-
-    #[test]
-    fn image_actions_include_save_image() {
-        let actions = compute_available_actions(&image_item());
-
-        assert!(actions.contains(&ClipboardAction::SaveImage));
-    }
-
-    #[test]
-    fn text_actions_do_not_include_save_image() {
-        let actions = compute_available_actions(&text_item(None, false));
-
-        assert!(!actions.contains(&ClipboardAction::SaveImage));
-    }
-
-    #[test]
-    fn accepts_plain_png_file_name() {
-        assert!(validate_image_file_name("abcdef0123.png").is_ok());
-    }
-
-    #[test]
-    fn rejects_traversal_and_subpaths() {
-        for bad in [
-            "",
-            "evil.txt",
-            "../secret.png",
-            "..\\secret.png",
-            "sub/dir.png",
-            "a/b.png",
-            "/abs.png",
-            "name..png", // contains "..": refused to be safe
-        ] {
-            assert!(
-                validate_image_file_name(bad).is_err(),
-                "should reject: {bad:?}"
-            );
-        }
     }
 }

@@ -108,13 +108,13 @@ npm: every dependency is imported or used by a script / UnoCSS preset (`@iconify
 |---|---|---|---|
 | `src-tauri/src/commands/clipboard.rs` | 2169 | pinboard commands → `commands/groups.rs` | fix |
 | | | `paste_clipboard_item(s)` flow (hide / resign key, ⌘V, restore key) → `clipboard/paste.rs`, commands stay thin | fix |
-| | | list / preview view building (`attach_*`, `compute_available_actions`) → `clipboard/view.rs` | follow-up |
+| | | list / preview view building (`attach_*`, `compute_available_actions`) → `clipboard/view.rs` | fix (round 2: 1493 → 757 lines) |
 | `src/pages/Clipboard/components/List.tsx` | 1939 | extract ring placement, wheel scroll, multi-select into hooks | follow-up (shelf keyboard paths, needs Windows check) |
-| `src-tauri/src/backup/mod.rs` | 1838 (250 tests) | container format / crypto vs import-merge | follow-up |
+| `src-tauri/src/backup/mod.rs` | 1838 (250 tests) | container format / crypto vs import-merge | fix (round 2: `container.rs` 457, `merge.rs` 535, `mod.rs` 876 incl. tests) |
 | `src-tauri/src/db/items.rs` | 1788 (1020 tests) | code part is 765 lines | keep |
-| `src/commands/index.ts` | 1664 | split by domain behind the same `@/commands` entry | follow-up |
+| `src/commands/index.ts` | 1664 | split by domain behind the same `@/commands` entry | fix (round 2: `clipboard`, `data`, `onboarding`, `settings`, `update`, `window`, `types`, `core`; largest 518 lines) |
 | `src/pages/Preference/config/preferenceSchema.ts` | 1045 | one file per tab | fix |
-| `src-tauri/src/commands/onboarding.rs` | 1164 | legacy data detection / import logic → `core/legacy_import.rs` (thin commands) | follow-up |
+| `src-tauri/src/commands/onboarding.rs` | 1164 | legacy data detection / import logic → `core/legacy_import.rs` (thin commands) | fix (round 2: 1163 → 112 lines) |
 
 ## 5. Bundle split (round 2)
 

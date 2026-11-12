@@ -16,6 +16,7 @@ mod sound;
 mod source;
 mod storage;
 pub mod trash;
+pub(crate) mod view;
 mod watcher;
 mod write;
 
