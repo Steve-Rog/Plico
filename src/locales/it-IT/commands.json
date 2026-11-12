@@ -58,6 +58,7 @@
     "playCopySound": "Riproduci suono",
     "resetSettings": "Ripristina impostazioni",
     "resetStorageLocation": "Ripristina cartella dati",
+    "restartApp": "Riavvia Plico",
     "restartAsAdmin": "Riavvia come amministratore",
     "restoreDeleted": "Ripristina elemento eliminato",
     "resumeGlobalShortcuts": "Riattiva scorciatoie globali",
@@ -80,6 +81,12 @@
     "toggleFavorite": "Preferito",
     "toggleItemGroup": "Aggiorna raccolte",
     "unpinItem": "Sblocca elemento"
+  },
+  "languageRestart": {
+    "content": "Alcuni menu e finestre di macOS passeranno alla nuova lingua dopo il riavvio di Plico.",
+    "later": "Più tardi",
+    "ok": "Riavvia ora",
+    "title": "Riavviare Plico?"
   },
   "messages": {
     "backupExported": "Esportati {{count}} elementi, dimensione backup {{size}}",

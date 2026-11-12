@@ -1,4 +1,8 @@
-import { setAutostart, showTaskbarIcon } from "@/commands";
+import {
+  offerRestartForLanguage,
+  setAutostart,
+  showTaskbarIcon,
+} from "@/commands";
 import { updateSettings } from "@/stores/settings";
 import type { SettingsPatch } from "@/types/settings";
 import type {
@@ -18,6 +22,10 @@ export async function commitSettingChange(
 
   await applySideEffects(setting, value);
   await updateSettings(buildSettingPatch(setting, value));
+
+  if (setting.id === "appearance.language") {
+    await offerRestartForLanguage(String(value));
+  }
 }
 
 /**

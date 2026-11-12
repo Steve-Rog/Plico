@@ -172,6 +172,8 @@ pub fn run() {
             commands::resume_global_shortcuts,
             commands::update_settings,
             commands::reset_settings,
+            commands::system_language_needs_restart,
+            commands::restart_app,
             commands::export_history_backup,
             commands::inspect_history_backup,
             commands::take_pending_backup,
@@ -192,6 +194,11 @@ pub fn run() {
             menu::clipboard_item::popup_clipboard_item_menu,
         ])
         .on_menu_event(|app, event| {
+            #[cfg(target_os = "macos")]
+            if menu::app_menu::handle_event(app, event.id().as_ref()) {
+                return;
+            }
+
             menu::clipboard_item::handle_menu_event(app, event.id().as_ref());
         })
         .setup(move |app| {
@@ -277,6 +284,8 @@ pub fn run() {
                     log::error!("open onboarding window failed: {err:?}");
                 }
             }
+
+            window::reopen_preferences_if_marked(&handle);
 
             update::schedule_auto_check(&handle);
 

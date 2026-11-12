@@ -69,7 +69,7 @@ pub async fn migrate_legacy_data(app: &AppHandle) -> Result<MigrationOutcome> {
 pub fn report_failure_and_exit(app: &AppHandle, err: &AppError) {
     use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
-    let language = tauri_plugin_os::locale()
+    let language = crate::i18n::system_locale()
         .map(|tag| Language::from_system_locale(&tag))
         .unwrap_or_default();
     let message = format!(

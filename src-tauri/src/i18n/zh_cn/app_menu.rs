@@ -3,6 +3,9 @@ use crate::i18n::keys::AppMenuKey as Key;
 /// Returns the macOS menu bar items in Simplified Chinese.
 pub fn label(key: Key) -> &'static str {
     match key {
+        Key::About => "关于 Plico",
+        Key::Settings => "设置…",
+        Key::Services => "服务",
         Key::Edit => "编辑",
         Key::Window => "窗口",
         Key::Hide => "隐藏 Plico",

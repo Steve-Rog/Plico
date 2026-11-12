@@ -31,6 +31,7 @@ import type {
 } from "@/types/clipboard";
 import type { Settings, SettingsPatch } from "@/types/settings";
 import { getMessageApi, getModalApi } from "@/utils/feedback";
+import { isMac } from "@/utils/is";
 import { log } from "@/utils/log";
 import { formatRecordedShortcut } from "@/utils/shortcut";
 import { confirmClearClipboardItems } from "./confirmClearClipboardItems";
@@ -379,6 +380,52 @@ export const restartAsAdmin = () => {
     TAURI_COMMAND.RESTART_AS_ADMIN,
     "commands:labels.restartAsAdmin",
   );
+};
+
+/** The open "restart for the language" modal, so a second language change replaces it. */
+let languageRestartModal: { destroy: () => void } | undefined;
+
+/**
+ * After a language change on macOS: when the system's own text (menu bar, open panels) still
+ * shows the previous language, offers to restart Plico so the whole app speaks one language.
+ * The modal uses `language` directly: the UI may not have switched yet when it opens.
+ */
+export const offerRestartForLanguage = async (language: string) => {
+  if (!isMac) return;
+
+  languageRestartModal?.destroy();
+  languageRestartModal = void 0;
+
+  let needsRestart = false;
+  try {
+    needsRestart = await invoke<boolean>(
+      TAURI_COMMAND.SYSTEM_LANGUAGE_NEEDS_RESTART,
+    );
+  } catch (error) {
+    log.warn("check system language failed", error);
+
+    return;
+  }
+  if (!needsRestart) return;
+
+  const t = i18n.getFixedT(language, "commands");
+
+  const restart = async () => {
+    try {
+      await call<void>(TAURI_COMMAND.RESTART_APP, "commands:labels.restartApp");
+    } catch (error) {
+      log.warn("restart app failed", error);
+    }
+  };
+
+  languageRestartModal = getModalApi().confirm({
+    cancelText: t("languageRestart.later"),
+    centered: true,
+    content: t("languageRestart.content"),
+    okText: t("languageRestart.ok"),
+    onOk: restart,
+    title: t("languageRestart.title"),
+  });
 };
 
 /**

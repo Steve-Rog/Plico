@@ -139,7 +139,7 @@ impl SettingsStore {
 /// Builds the default settings, with the same system-language rule as the first launch.
 fn default_settings_with_system_locale() -> Settings {
     let mut settings = Settings::default();
-    if let Some(tag) = tauri_plugin_os::locale() {
+    if let Some(tag) = crate::i18n::system_locale() {
         settings.appearance.language = Language::from_system_locale(&tag);
         log::info!(
             "default settings language from locale {tag}: {:?}",

@@ -58,6 +58,7 @@
     "playCopySound": "Play sound",
     "resetSettings": "Reset preferences",
     "resetStorageLocation": "Reset data directory",
+    "restartApp": "Restart Plico",
     "restartAsAdmin": "Restart as administrator",
     "restoreDeleted": "Restore deleted item",
     "resumeGlobalShortcuts": "Resume global shortcuts",
@@ -80,6 +81,12 @@
     "toggleFavorite": "Favorite",
     "toggleItemGroup": "Update pinboards",
     "unpinItem": "Unpin item"
+  },
+  "languageRestart": {
+    "content": "Some macOS menus and system windows switch to the new language after Plico restarts.",
+    "later": "Later",
+    "ok": "Restart now",
+    "title": "Restart Plico?"
   },
   "messages": {
     "backupExported": "Exported {{count}} history items, backup size {{size}}",

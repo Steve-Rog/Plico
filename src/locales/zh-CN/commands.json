@@ -58,6 +58,7 @@
     "playCopySound": "播放提示音",
     "resetSettings": "重置偏好",
     "resetStorageLocation": "还原数据目录",
+    "restartApp": "重启 Plico",
     "restartAsAdmin": "以管理员权限重启",
     "restoreDeleted": "恢复已删除记录",
     "resumeGlobalShortcuts": "恢复全局快捷键",
@@ -80,6 +81,12 @@
     "toggleFavorite": "收藏",
     "toggleItemGroup": "更新分组",
     "unpinItem": "取消置顶"
+  },
+  "languageRestart": {
+    "content": "部分 macOS 菜单和系统窗口将在 Plico 重启后切换为新语言。",
+    "later": "稍后",
+    "ok": "立即重启",
+    "title": "重启 Plico？"
   },
   "messages": {
     "backupExported": "已导出 {{count}} 条历史记录，备份大小 {{size}}",

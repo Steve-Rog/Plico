@@ -507,3 +507,38 @@ pub fn take_pending_preference_highlight() -> Option<String> {
         });
     guard.take()
 }
+
+/// Marker file under the state dir: "open Preferences on the next launch", left by a restart
+/// asked from Preferences.
+const REOPEN_PREFERENCES_MARKER: &str = "reopen-preferences";
+
+/// Asks the next launch to open Preferences again.
+pub fn mark_preferences_for_reopen(app_handle: &AppHandle) {
+    let marker = match crate::core::paths::state_dir(app_handle) {
+        Ok(dir) => dir.join(REOPEN_PREFERENCES_MARKER),
+        Err(err) => {
+            log::warn!("locate state dir for the Preferences reopen marker failed: {err}");
+            return;
+        }
+    };
+
+    if let Err(err) = std::fs::write(&marker, b"") {
+        log::warn!("write the Preferences reopen marker failed: {err}");
+    }
+}
+
+/// Opens Preferences when the previous instance asked for it (see
+/// [`mark_preferences_for_reopen`]); the marker is used once.
+pub fn reopen_preferences_if_marked(app_handle: &AppHandle) {
+    let Ok(dir) = crate::core::paths::state_dir(app_handle) else {
+        return;
+    };
+    let marker = dir.join(REOPEN_PREFERENCES_MARKER);
+    if std::fs::remove_file(&marker).is_err() {
+        return;
+    }
+
+    if let Err(err) = show_window(app_handle, PREFERENCE_WINDOW_LABEL) {
+        log::warn!("reopen Preferences after restart failed: {err}");
+    }
+}

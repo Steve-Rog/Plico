@@ -75,6 +75,9 @@ pub enum TrayKey {
 #[cfg(target_os = "macos")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AppMenuKey {
+    About,
+    Settings,
+    Services,
     Edit,
     Window,
     Hide,

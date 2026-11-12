@@ -3,6 +3,9 @@ use crate::i18n::keys::AppMenuKey as Key;
 /// Returns the macOS menu bar items in English.
 pub fn label(key: Key) -> &'static str {
     match key {
+        Key::About => "About Plico",
+        Key::Settings => "Settings…",
+        Key::Services => "Services",
         Key::Edit => "Edit",
         Key::Window => "Window",
         Key::Hide => "Hide Plico",

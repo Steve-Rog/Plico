@@ -83,6 +83,32 @@ pub async fn update_settings(app: AppHandle, patch: serde_json::Value) -> Result
     Ok(next)
 }
 
+/// Whether macOS's own text (menus, open panels) is still in another language than Plico's, so
+/// a restart would align it. Always false on Windows.
+#[tauri::command]
+pub async fn system_language_needs_restart(app: AppHandle) -> Result<bool> {
+    #[cfg(target_os = "macos")]
+    {
+        let lang = app.state::<SettingsStore>().snapshot().appearance.language;
+        Ok(crate::i18n::system_language::needs_restart(lang))
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Ok(false)
+    }
+}
+
+/// Restarts Plico from Preferences (e.g. to apply a language change to macOS's own text); the
+/// new instance opens Preferences again.
+#[tauri::command]
+pub async fn restart_app(app: AppHandle) -> Result<()> {
+    window::mark_preferences_for_reopen(&app);
+    app.request_restart();
+    Ok(())
+}
+
 /// Resets every setting to its default; history and resource files are kept.
 #[tauri::command]
 pub async fn reset_settings(app: AppHandle) -> Result<Settings> {
