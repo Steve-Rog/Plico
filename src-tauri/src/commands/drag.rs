@@ -270,7 +270,7 @@ const GHOST_TEXT_MAX_CHARS: usize = 160;
 fn ghost_text(plain: &str, mask: bool) -> String {
     let start: String = plain.trim().chars().take(GHOST_TEXT_MAX_CHARS).collect();
     if mask {
-        return crate::commands::clipboard::mask_sensitive_text(&start);
+        return crate::clipboard::view::mask_sensitive_text(&start);
     }
 
     start
