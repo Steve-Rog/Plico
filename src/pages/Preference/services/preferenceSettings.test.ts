@@ -67,10 +67,13 @@ describe("commitSettingChange", () => {
     });
   });
 
-  it("does nothing for an action without a settings path", async () => {
-    await commitSettingChange(setting("about.github", void 0), true);
+  it("does nothing, side effects included, for a setting without a path", async () => {
+    await commitSettingChange(setting("control.autoStart", void 0), true);
 
     expect(mocks.updateSettings).not.toHaveBeenCalled();
+    expect(mocks.setAutostart).not.toHaveBeenCalled();
+    expect(mocks.showTaskbarIcon).not.toHaveBeenCalled();
+    expect(mocks.offerRestartForLanguage).not.toHaveBeenCalled();
   });
 
   it("applies the system side effect before saving launch at login", async () => {
@@ -92,6 +95,10 @@ describe("commitSettingChange", () => {
     );
 
     expect(mocks.showTaskbarIcon).toHaveBeenCalledWith(false);
+    expect(mocks.setAutostart).not.toHaveBeenCalled();
+    expect(mocks.updateSettings).toHaveBeenCalledWith({
+      general: { showTaskbarIcon: false },
+    });
   });
 
   it("offers a restart after a language change", async () => {
@@ -101,6 +108,9 @@ describe("commitSettingChange", () => {
     );
 
     expect(mocks.offerRestartForLanguage).toHaveBeenCalledWith("en-US");
+    expect(mocks.updateSettings.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.offerRestartForLanguage.mock.invocationCallOrder[0],
+    );
   });
 });
 

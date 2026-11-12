@@ -63,7 +63,9 @@ describe("shortcut helpers on Windows", () => {
     expect(shortcut.formatShortcutDisplay(["Alt", "Shift", "V"])).toBe(
       "Alt + Shift + V",
     );
-    expect(shortcut.formatRecordedShortcut("Alt+Shift+V")).toBe("Alt+Shift+V");
+    expect(shortcut.formatRecordedShortcut("CmdOrCtrl+Shift+V")).toBe(
+      "Ctrl+Shift+V",
+    );
     expect(shortcut.formatRecordedShortcut("")).toBe("");
   });
 

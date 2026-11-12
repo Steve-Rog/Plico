@@ -14,6 +14,7 @@ Run from the repo root (`app/`):
 ```bash
 pnpm exec biome check src
 pnpm tsc
+pnpm test
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --lib
 ```
 
