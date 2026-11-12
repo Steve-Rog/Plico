@@ -237,56 +237,18 @@ fn ghost_source(
     lang: Language,
     mask_text: bool,
 ) -> drag_out::tracker::GhostSource {
+    use crate::i18n::drag_ghost::{label, Key};
+
     let (title, tint) = match (item.sub_kind, item.kind) {
         (Some(ClipboardSubKind::Html), _) => ("HTML", 0x2563C9),
         (Some(ClipboardSubKind::Rtf), _) => ("RTF", 0x6D4FC2),
-        (Some(ClipboardSubKind::Url), _) => (
-            match lang {
-                Language::ZhCN => "链接",
-                _ => "Link",
-            },
-            0x1F8070,
-        ),
+        (Some(ClipboardSubKind::Url), _) => (label(lang, Key::Link), 0x1F8070),
         (Some(ClipboardSubKind::Email), _) => ("Email", 0x0E7499),
-        (Some(ClipboardSubKind::Color), _) => (
-            match lang {
-                Language::ItIT => "Colore",
-                Language::EnUS => "Color",
-                Language::ZhCN => "颜色",
-            },
-            0x2F7D3A,
-        ),
-        (Some(ClipboardSubKind::Path), _) => (
-            match lang {
-                Language::ItIT => "Percorso",
-                Language::EnUS => "Path",
-                Language::ZhCN => "路径",
-            },
-            0x7A6018,
-        ),
-        (None, ClipboardKind::Image) => (
-            match lang {
-                Language::ItIT => "Immagine",
-                Language::EnUS => "Image",
-                Language::ZhCN => "图片",
-            },
-            0xC0386B,
-        ),
-        (None, ClipboardKind::Files) => (
-            match lang {
-                Language::ZhCN => "文件",
-                _ => "File",
-            },
-            0xA8641A,
-        ),
-        (None, ClipboardKind::Text) => (
-            match lang {
-                Language::ItIT => "Testo",
-                Language::EnUS => "Text",
-                Language::ZhCN => "文本",
-            },
-            0x4F5BD5,
-        ),
+        (Some(ClipboardSubKind::Color), _) => (label(lang, Key::Color), 0x2F7D3A),
+        (Some(ClipboardSubKind::Path), _) => (label(lang, Key::Path), 0x7A6018),
+        (None, ClipboardKind::Image) => (label(lang, Key::Image), 0xC0386B),
+        (None, ClipboardKind::Files) => (label(lang, Key::Files), 0xA8641A),
+        (None, ClipboardKind::Text) => (label(lang, Key::Text), 0x4F5BD5),
     };
 
     drag_out::tracker::GhostSource {

@@ -1,6 +1,6 @@
 use crate::i18n::keys::ClipboardMenuKey as Key;
 
-/// Restituisce in italiano le voci del menu contestuale delle card.
+/// Clipboard item context menu text, in Italian.
 pub fn label(key: Key) -> &'static str {
     match key {
         Key::Paste => "Incolla",

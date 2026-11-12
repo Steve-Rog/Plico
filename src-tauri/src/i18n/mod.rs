@@ -7,6 +7,7 @@
 pub mod app_menu;
 pub mod clipboard_menu;
 pub mod commands;
+pub mod drag_ghost;
 mod en_us;
 mod it_it;
 mod keys;
