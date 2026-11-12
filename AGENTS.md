@@ -32,7 +32,7 @@ Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).
 | State    | Valtio (UI state and settings mirror only)      |
 | Backend  | Rust + sqlx + SQLite                            |
 | Build    | Vite + pnpm                                     |
-| Quality  | Biome, rustfmt, clippy, cargo test              |
+| Quality  | Biome, Vitest, rustfmt, clippy, cargo test      |
 
 ## Architecture boundaries
 
@@ -95,6 +95,7 @@ pnpm tauri dev
 pnpm tauri build
 pnpm lint
 pnpm format
+pnpm test
 node scripts/qa/check-i18n.mjs
 
 cd src-tauri

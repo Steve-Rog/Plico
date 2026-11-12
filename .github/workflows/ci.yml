@@ -48,6 +48,9 @@ jobs:
       - name: i18n
         run: node scripts/qa/check-i18n.mjs
 
+      - name: Frontend tests
+        run: pnpm test
+
       # Installs the toolchain pinned in rust-toolchain.toml (version, rustfmt, clippy).
       - name: Rust toolchain
         run: rustup toolchain install
