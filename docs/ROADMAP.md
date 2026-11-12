@@ -145,10 +145,18 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
     Finestra is AppKit's Windows menu, so its tiling items and window list appear), and
     `src-tauri/Info.plist` declares `CFBundleLocalizations` (it, en, zh-Hans). Checked: menu bar,
     AppKit's own items ("Riempi", "Al centro", "Strumenti di scrittura") and the open panel
-    ("Recenti", "Annulla", "Apri") in Italian. Left open: AppKit's own text follows the system
-    language, not Plico's language setting (an English Plico on an Italian Mac mixes them); the
-    menu bar has no About / Services items; a backup import that changes the language does not
-    rebuild the tray or the menu bar until the next language change.
+    ("Recenti", "Annulla", "Apri") in Italian.
+  - ✅ 2026-11-12: one language everywhere. Plico writes its language into its own
+    `AppleLanguages` default (`i18n/system_language.rs`, at startup and on every change); AppKit
+    reads it at launch. After a language change in Preferences, macOS shows "Riavviare Plico?"
+    (Riavvia ora / Più tardi) when the system text is still in the old language. Checked: en →
+    after one restart menu bar and AppKit items all in English; back to it → all Italian. "Riavvia
+    ora" reopens Preferences in the new instance (marker file `state/reopen-preferences`). A
+    settings reset and the first launch read the Mac's language from the global domain
+    (`i18n::system_locale`), since Plico's own `AppleLanguages` would echo its old choice. The
+    modal itself was not clicked through (the automation could not open the language picker).
+  - ✅ 2026-11-12: app menu has "Informazioni su Plico", "Impostazioni… ⌘," (opens Preferences)
+    and "Servizi". Checked.
   - P1 ✅ fixed 2026-11-12: the delete toast shows the platform key ("⌘Z" on macOS, "Ctrl+Z" on
     Windows). Checked on macOS.
   - P2: delete confirmation says the item "non potrà essere recuperato" although undo exists; Paste
@@ -157,10 +165,14 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
   - P2: onboarding is dark while the system and Preferences are light; between steps the content
     goes blank for a moment instead of cross-fading; it has no close button.
   - P2: Preferences → Interfaccia: the tab row overflows on the right (last tab cut).
-  - Security: onboarding asks for Full Disk Access; check whether anything needs it (`cs-security`).
-  - Investigate (`cs-debug`): a closed Preferences window stays listed by the system as hidden;
-    once two were listed (an old hidden one + the open one). Maybe a window kept after the idle
-    release; check memory over time.
+  - ✅ 2026-11-12, security: Full Disk Access is no longer asked in onboarding. Nothing in Plico
+    needs it (own data dir, file icons through NSWorkspace; an image file copied from Desktop /
+    Documents / Downloads triggers macOS's normal one-time folder prompt for its preview). It also
+    opens Mail, Messages and Safari data to an app that stores every copy, so it stays only as an
+    optional switch in Preferences, with that explained.
+  - Not reproduced (2026-11-12): two Preferences windows listed once. After the 60 s idle release
+    no Plico window is left and only one WebContent process runs; the second one was most likely
+    the hidden window not yet released.
   - Check by hand: typing fast in the Preferences search kept only "conf" of "configurazione
     iniziale" (may be the automation).
   - i18n: "Analizza backup non riuscito" → "Analisi del backup non riuscita"; "Aggiunto a Appunti
