@@ -55,7 +55,6 @@ export const restartAsAdmin = () => {
 };
 
 /** The open "restart for the language" modal, so a second language change replaces it. */
-
 let languageRestartModal: { destroy: () => void } | undefined;
 
 /**

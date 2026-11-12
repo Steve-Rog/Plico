@@ -146,7 +146,6 @@ export const deleteClipboardGroup = async (id: string) => {
 };
 
 /** Set `quiet` when the caller shows its own confirmation message. */
-
 interface QuietOption {
   quiet?: boolean;
 }
@@ -453,14 +452,6 @@ export const clearClipboardItems = async (): Promise<boolean> => {
 };
 
 /**
- * Updates the note; Rust trims it and turns an empty one into `null`, returning the normalized
- * `note` and `autoFavorited`.
- * Callers copy the returned `note` into their mirror, so typing only spaces cannot leave a
- * non-empty mirror over a NULL in the DB.
- * On success a toast: "saved and favorited" when auto-favorite fired, else "saved".
- */
-
-/**
  * Full plain text of a text item for the editor (the list only has the summary).
  */
 export const getClipboardItemText = (id: string) => {
@@ -486,6 +477,13 @@ export const updateClipboardItemText = async (id: string, text: string) => {
   return item;
 };
 
+/**
+ * Updates the note; Rust trims it and turns an empty one into `null`, returning the normalized
+ * `note` and `autoFavorited`.
+ * Callers copy the returned `note` into their mirror, so typing only spaces cannot leave a
+ * non-empty mirror over a NULL in the DB.
+ * On success a toast: "saved and favorited" when auto-favorite fired, else "saved".
+ */
 export const updateClipboardItemNote = async (
   id: string,
   note: string | null,
