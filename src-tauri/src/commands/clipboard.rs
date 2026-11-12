@@ -11,9 +11,8 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::clipboard::{
-    add_app_from_path, build_item_with_settings, delete_unreferenced_apps, detect_frontmost,
-    materialize_source, persist_and_notify, refresh_running_apps, sanitize_css_color, AppIconStore,
-    AppsRegistry, ClipboardReader, FileIconStore, ImageStore, WritebackGuard,
+    add_app_from_path, delete_unreferenced_apps, refresh_running_apps, sanitize_css_color,
+    AppIconStore, AppsRegistry, FileIconStore, ImageStore, WritebackGuard,
 };
 use crate::core::{AppError, Result};
 use crate::db::items::{
@@ -37,17 +36,6 @@ const DEFAULT_CLIPBOARD_GROUP_ICON: &str = "i-lets-icons:folder";
 const MAX_GROUP_NAME_CHARS: usize = 32;
 const MAX_GROUP_ICON_BYTES: usize = 256 * 1024;
 
-/// What `read_clipboard` returns: the stored record + whether it was a dedup hit (the frontend
-/// uses it for hints / scrolling).
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReadClipboardResult {
-    pub item: ClipboardItem,
-    pub deduplicated: bool,
-    /// `false` when the clipboard is empty / has nothing recognizable; then `item` is `None`.
-    pub captured: bool,
-}
-
 /// Input to create or update a custom pinboard.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -67,115 +55,6 @@ pub struct ClipboardGroupInput {
 pub struct ClipboardGroupLayoutInput {
     pub order: Vec<String>,
     pub visible_ids: Vec<String>,
-}
-
-/// Reads the current clipboard by hand and stores it (the "read again" button).
-///
-/// Reuses the watcher pipeline: read_all → build_item (stores images) → persist_and_notify
-/// (dedup, store, emit).
-/// Same storage path as the OS watcher, same meaning; the emit refreshes the frontend list too.
-///
-/// The `ClipboardContext` held by `ClipboardReader` is `!Send`, so reading and converting finish
-/// in a synchronous block before any await and are dropped there; only then the async insert
-/// runs, so the command future is `Send`.
-#[tauri::command]
-pub async fn read_clipboard(
-    app: AppHandle,
-    db: State<'_, DatabaseState>,
-    store: State<'_, ImageStore>,
-    app_icon_store: State<'_, AppIconStore>,
-    registry: State<'_, AppsRegistry>,
-) -> Result<Option<ReadClipboardResult>> {
-    // Catch the frontmost app and read the clipboard in the synchronous part first.
-    // Note: on a manual "read again" the frontmost app is Plico itself, unlike the OS watcher.
-    // The detection is kept anyway: when triggered right after a copy in another app it may still
-    // catch the right source;
-    // catching ourselves is harmless (the apps table just gets a "Plico" row).
-    let (item_opt, source) = {
-        let source = detect_frontmost();
-        let reader = ClipboardReader::new()?;
-        let settings = app.state::<SettingsStore>().snapshot();
-        let payload = reader.read_with_capture(&settings.clipboard.capture)?;
-        let item = match payload {
-            Some(payload) => build_item_with_settings(
-                &store,
-                &payload,
-                &settings.clipboard.capture,
-                &settings.clipboard.sensitive,
-                settings.clipboard.content.copy_plain,
-            )?,
-            None => None,
-        };
-        (item, source)
-        // The reader is dropped here, so the !Send handle does not cross the await below.
-    };
-
-    let Some(mut item) = item_opt else {
-        return Ok(None);
-    };
-
-    let source_app = source.map(|src| materialize_source(&app_icon_store, Some(&registry), src));
-    if let Some(src) = &source_app {
-        item.source_app_id = Some(src.id.clone());
-    }
-
-    let pool = db.pool().await;
-    let result = persist_and_notify(&app, &pool, &item, source_app.as_ref()).await?;
-    Ok(Some(ReadClipboardResult {
-        item,
-        deduplicated: result.deduplicated,
-        captured: true,
-    }))
-}
-
-/// Resolves a stored image file name to an absolute path on disk, for frontend previews.
-/// `thumbnail = true` gives the thumbnail, otherwise the original.
-///
-/// Thumbnails are made on demand: when missing, `spawn_blocking` decodes, scales and encodes the
-/// original and writes it, then the path is returned.
-/// Decoding/encoding blocks the CPU, so it runs on the blocking pool instead of an async worker;
-/// and since the file exists when the path is returned,
-/// the frontend can `convertFileSrc` it safely and never hits a half-written file.
-///
-/// `file_name` comes from the frontend (the record's `content`) and is the only outside input, so
-/// path traversal is blocked:
-/// only a single-level, plain `<hash>.png` name is accepted; separators, `..` or subfolders are
-/// refused.
-#[tauri::command]
-pub async fn get_clipboard_image_path(
-    store: State<'_, ImageStore>,
-    file_name: String,
-    thumbnail: bool,
-) -> Result<String> {
-    validate_image_file_name(&file_name)?;
-
-    let path = if thumbnail {
-        let store = store.inner().clone();
-        tauri::async_runtime::spawn_blocking(move || store.ensure_thumbnail(&file_name))
-            .await
-            .map_err(|err| AppError::Clipboard(format!("thumbnail task join failed: {err}")))??
-    } else {
-        store.origin_path(&file_name)
-    };
-
-    path.to_str()
-        .map(str::to_owned)
-        .ok_or_else(|| AppError::Clipboard("image path is not valid utf-8".to_owned()))
-}
-
-/// Resolves `clipboard_apps.icon_file` (`<hash>.png`) to an absolute path on disk,
-/// for the frontend's `convertFileSrc`. The file name gets the same traversal check as images.
-#[tauri::command]
-pub async fn get_clipboard_app_icon_path(
-    store: State<'_, AppIconStore>,
-    file_name: String,
-) -> Result<String> {
-    validate_image_file_name(&file_name)?;
-    store
-        .icon_path(&file_name)
-        .to_str()
-        .map(str::to_owned)
-        .ok_or_else(|| AppError::Clipboard("app icon path is not valid utf-8".to_owned()))
 }
 
 /// Saves an image history item as a PNG file on disk.
@@ -249,18 +128,6 @@ pub async fn save_clipboard_image_to_file(
         .ok_or_else(|| AppError::Clipboard("save path is not valid utf-8".to_owned()))
 }
 
-/// What `get_file_icon_path` returns: the icon's absolute path + whether the file still exists.
-/// With `exists = false` the frontend shows deleted files dimmed / with a hint.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FileIconResult {
-    /// Absolute path of the icon file; `None` when extraction failed / the path is gone and not
-    /// cached.
-    pub icon_path: Option<String>,
-    /// Whether the path still exists on disk.
-    pub exists: bool,
-}
-
 /// A source app in the Preferences list: the DB model plus the icon's absolute path, ready to render.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -308,28 +175,6 @@ pub struct ClipboardPreviewFileEntry {
     pub size: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_path: Option<String>,
-}
-
-/// Absolute path of a file-type icon, for the frontend's FilesCard.
-///
-/// Lazy: on a cache miss the icon is extracted and cached when the path exists; for a deleted
-/// path `iconPath = None` (the frontend shows it dimmed).
-/// `file_types` comes from `clipboard_items.file_types` (e.g. "d,f,f"), `index` is the path's
-/// position in the list (0-based).
-#[tauri::command]
-pub async fn get_file_icon_path(
-    db: State<'_, DatabaseState>,
-    file_icon_store: State<'_, FileIconStore>,
-    path: String,
-    file_types: Option<String>,
-    index: usize,
-) -> Result<FileIconResult> {
-    let pool = db.pool().await;
-    let (icon_path, exists) =
-        resolve_file_icon_path(&pool, &file_icon_store, &path, file_types.as_deref(), index)
-            .await?;
-
-    Ok(FileIconResult { icon_path, exists })
 }
 
 /// Reads the full preview payload of one clipboard record.
@@ -684,8 +529,7 @@ pub async fn list_clipboard_items(
 ///
 /// It deliberately uses the list view (text content emptied) to cut like the list query;
 /// writeback / preview, which need the full content, have their own commands.
-#[tauri::command]
-pub async fn get_clipboard_item(
+async fn get_clipboard_item(
     app: AppHandle,
     db: State<'_, DatabaseState>,
     image_store: State<'_, ImageStore>,
@@ -1240,16 +1084,6 @@ async fn resolve_file_icon_path(
     Ok((icon_path.to_str().map(str::to_owned), exists))
 }
 
-/// Source apps for a list of ids, so the frontend fills icons/names for its cards at once.
-#[tauri::command]
-pub async fn list_clipboard_apps(
-    db: State<'_, DatabaseState>,
-    ids: Vec<String>,
-) -> Result<Vec<crate::db::models::ClipboardApp>> {
-    let pool = db.pool().await;
-    crate::db::apps::list_apps_by_ids(&pool, &ids).await
-}
-
 /// Apps that can be filtered: the ones known to the DB plus the running apps found now.
 #[tauri::command]
 pub async fn list_all_apps(
@@ -1730,27 +1564,6 @@ pub async fn update_clipboard_item_text(
     }
 
     get_clipboard_item(app, db, image_store, app_icon_store, file_icon_store, id).await
-}
-
-/// Sets the item's pinboard; the pinboard id comes from the context menu's live pinboard list.
-#[tauri::command]
-pub async fn update_clipboard_item_group(
-    db: State<'_, DatabaseState>,
-    id: String,
-    group_id: String,
-) -> Result<()> {
-    let pool = db.pool().await;
-    let exists = crate::db::groups::list_groups(&pool)
-        .await?
-        .iter()
-        .any(|group| group.id == group_id);
-    if !exists {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::PinboardMissing).to_owned(),
-        ));
-    }
-
-    crate::db::items::update_item_group(&pool, &id, Some(&group_id)).await
 }
 
 /// Adds the item to a pinboard, or removes it if it is already there. Returns whether the item is

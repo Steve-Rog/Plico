@@ -45,24 +45,27 @@ Nothing persisted needs renaming: every persisted EcoPaste name is a contract li
 | `window/mod.rs:4` `slide` | used by macOS only, Windows slide is a TODO | keep (already scoped by `cfg_attr`) |
 | `drag_out/tracker.rs:20,208,211` | fields read by one platform only | keep (already scoped by `cfg_attr`) |
 
-### Tauri commands registered but never invoked from `src/` (10)
+### Tauri commands registered but never invoked from `src/` (9)
 
 `lib.rs` registers 96 commands, `src/constants/commands.ts` lists 88. Never invoked by the
 frontend: `read_clipboard`, `get_clipboard_image_path`, `get_clipboard_app_icon_path`,
 `get_file_icon_path`, `list_clipboard_apps`, `get_clipboard_item`, `update_clipboard_item_group`
-(`commands/clipboard.rs`), `toggle_window`, `position_window`,
-`set_clipboard_window_auto_hide_suspended` (`commands/window.rs`). The underlying `window::*`
-functions stay (shortcuts and paste use them); `get_clipboard_item` stays as a plain function
-(another command reuses it).
+(`commands/clipboard.rs`), `toggle_window`, `position_window` (`commands/window.rs`). The
+underlying `window::*` functions stay (shortcuts and paste use them); `get_clipboard_item` stays
+as a plain function (`update_clipboard_item_text` reuses it).
+`set_clipboard_window_auto_hide_suspended` looked unused to a first scan but is called by the
+pinboard dialog (its `TAURI_COMMAND` entry spans two lines): it stays.
 Action: **fix**, unregister and delete the wrappers (less IPC surface, same behavior), plus the
 three unused `TAURI_COMMAND` constants (`GET_CLIPBOARD_IMAGE_PATH`, `GET_CLIPBOARD_ITEM`,
-`UPDATE_CLIPBOARD_ITEM_GROUP`).
+`UPDATE_CLIPBOARD_ITEM_GROUP`). The compiler then flagged what only those commands used:
+`db::apps::list_apps_by_ids`, `db::items::update_item_group` (+ its test), the `PinboardMissing`
+i18n key, three `clipboard::` re-exports; all removed.
 
 ### Frontend
 
 | Where | Finding | Action |
 |---|---|---|
-| `src/commands/index.ts` `getAutostart` | never called; with it `get_autostart` has no caller | fix: remove wrapper, constant and Rust command |
+| `src/commands/index.ts` `getAutostart` | never called; with it `get_autostart` has no caller | fix: remove wrapper, constant, Rust command, `autostart::is_enabled` and the `loadAutostart` label |
 | `src/commands/index.ts` `getUpdateStatus` | never called | follow-up with the updater decision (`/update` route, M7) |
 | `src/hooks/useWindowLifecycle.ts` | hook never used | fix: remove |
 | `src/stores/windowLifecycle.ts` `windowLifecycleReady` | never used | fix: remove |

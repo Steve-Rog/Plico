@@ -30,7 +30,6 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupVersionUnsupported => "Questa versione del formato di backup non è supportata",
         Key::PinboardNameEmpty => "Il nome della raccolta non può essere vuoto",
         Key::PinboardNameTooLong => "Il nome della raccolta può avere al massimo 32 caratteri",
-        Key::PinboardMissing => "Questa raccolta non esiste più",
         Key::SvgPickFile => "Scegli un file SVG",
         Key::SvgReadFailed => "Impossibile leggere il file SVG",
         Key::SvgNotUtf8 => "Il file SVG deve essere testo UTF-8",

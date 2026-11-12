@@ -834,16 +834,6 @@ export const openExternalUrl = (url: string) => {
 };
 
 /**
- * Reads the real launch-at-login state (auto-launch backend).
- */
-export const getAutostart = () => {
-  return call<boolean>(
-    TAURI_COMMAND.GET_AUTOSTART,
-    "commands:labels.loadAutostart",
-  );
-};
-
-/**
  * Sets the real launch-at-login state; Preferences updates it together with `general.autoStart`.
  */
 export const setAutostart = (enabled: boolean) => {

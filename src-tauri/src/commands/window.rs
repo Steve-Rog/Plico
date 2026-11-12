@@ -1,7 +1,6 @@
 use tauri::AppHandle;
 
 use crate::core::Result;
-use crate::settings::WindowPosition;
 use crate::window;
 
 pub use window::lifecycle::LifecycleSnapshot;
@@ -15,11 +14,6 @@ pub async fn show_window(app: AppHandle, label: String) -> Result<()> {
 #[tauri::command]
 pub async fn hide_window(app: AppHandle, label: String) -> Result<()> {
     window::hide_window(&app, &label)
-}
-
-#[tauri::command]
-pub async fn toggle_window(app: AppHandle, label: String) -> Result<()> {
-    window::toggle_window(&app, &label)
 }
 
 /// The frontend WebView reports ready after its basic setup; the lifecycle manager moves the
@@ -91,15 +85,6 @@ pub async fn take_pending_preference_highlight() -> Option<String> {
 #[tauri::command]
 pub async fn show_taskbar_icon(app: AppHandle, visible: bool) -> Result<()> {
     window::show_taskbar_icon(&app, visible)
-}
-
-#[tauri::command]
-pub async fn position_window(
-    app: AppHandle,
-    label: String,
-    position: WindowPosition,
-) -> Result<()> {
-    window::position_window(&app, &label, position)
 }
 
 #[tauri::command]

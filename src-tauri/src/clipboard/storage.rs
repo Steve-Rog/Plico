@@ -39,9 +39,6 @@ const THUMBNAILS_DIR: &str = "thumbnails";
 pub struct StoredImage {
     /// Stored `content`: the image file name `<hash>.png` (without the shard folder).
     pub file_name: String,
-    /// Dedup fingerprint source: blake3 of the PNG bytes (hex).
-    #[allow(dead_code)]
-    pub content_digest: String,
     pub width: i64,
     pub height: i64,
     /// Size of the original in bytes.
@@ -95,7 +92,6 @@ impl ImageStore {
 
         Ok(StoredImage {
             file_name,
-            content_digest,
             width: i64::from(image.width),
             height: i64::from(image.height),
             size: image.bytes.len() as i64,
@@ -349,8 +345,8 @@ mod tests {
         };
 
         let stored = store.store(&payload).unwrap();
-        assert!(stored.file_name.ends_with(".png"));
-        assert_eq!(stored.file_name, format!("{}.png", stored.content_digest));
+        let digest = blake3_hex(&payload.bytes);
+        assert_eq!(stored.file_name, format!("{digest}.png"));
         assert_eq!(stored.width, 64);
         assert_eq!(stored.height, 48);
         assert!(stored.size > 0);
@@ -365,7 +361,7 @@ mod tests {
         );
         assert_eq!(
             origin.parent().unwrap().file_name().unwrap().to_str(),
-            Some(&stored.content_digest[..2])
+            Some(&digest[..2])
         );
         // The original bytes equal the input (untouched).
         assert_eq!(std::fs::read(&origin).unwrap(), payload.bytes);
@@ -413,9 +409,8 @@ mod tests {
 
         let a = store.store(&payload).unwrap();
         let b = store.store(&payload).unwrap();
-        // Same bytes → same file name / digest, idempotent.
+        // Same bytes → same file name (the digest), idempotent.
         assert_eq!(a.file_name, b.file_name);
-        assert_eq!(a.content_digest, b.content_digest);
     }
 
     #[test]

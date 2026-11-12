@@ -293,21 +293,6 @@ pub async fn update_item_text(
     Ok(())
 }
 
-/// Sets the item's pinboard; `updated_at` is not touched, so the recent-use order stays.
-pub async fn update_item_group(pool: &SqlitePool, id: &str, group_id: Option<&str>) -> Result<()> {
-    sqlx::query("UPDATE clipboard_items SET group_id = ? WHERE id = ?")
-        .bind(group_id)
-        .bind(id)
-        .execute(pool)
-        .await
-        .context("failed to update clipboard item group")?;
-    // Pinboard membership lives in `clipboard_item_groups`; keep it in step with the legacy column.
-    if let Some(group_id) = group_id {
-        crate::db::groups::add_item_groups(pool, id, &[group_id.to_owned()]).await?;
-    }
-    Ok(())
-}
-
 /// `use_count + 1` and refreshes `updated_at` (on a dedup hit).
 pub async fn increment_item_use_count(pool: &SqlitePool, id: &str) -> Result<()> {
     sqlx::query(
@@ -343,29 +328,6 @@ pub async fn delete_item(pool: &SqlitePool, id: &str) -> Result<Option<String>> 
 /// otherwise `None`.
 fn image_file_name(kind: ClipboardKind, content: String) -> Option<String> {
     (kind == ClipboardKind::Image).then_some(content)
-}
-
-/// Deletes several rows and returns how many were deleted; no query for empty `ids`.
-#[allow(dead_code)]
-pub async fn delete_items(pool: &SqlitePool, ids: &[String]) -> Result<u64> {
-    if ids.is_empty() {
-        return Ok(0);
-    }
-
-    let mut qb: QueryBuilder<Sqlite> =
-        QueryBuilder::new("DELETE FROM clipboard_items WHERE id IN (");
-    let mut separated = qb.separated(", ");
-    for id in ids {
-        separated.push_bind(id);
-    }
-    qb.push(")");
-
-    let result = qb
-        .build()
-        .execute(pool)
-        .await
-        .context("failed to delete clipboard items")?;
-    Ok(result.rows_affected())
 }
 
 /// History cleanup result: rows deleted + the image file names among them (for the caller to
@@ -1263,32 +1225,6 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn update_item_group_does_not_refresh_updated_at() {
-        let pool = memory_pool().await;
-        let group = ClipboardGroup {
-            id: "g1".to_owned(),
-            name: "G1".to_owned(),
-            icon: "i-lets-icons:folder".to_owned(),
-            color: None,
-            is_hidden: false,
-            sort_order: 0,
-            created_at: DateTime::from_timestamp(1_700_000_000, 0).unwrap(),
-            updated_at: DateTime::from_timestamp(1_700_000_000, 0).unwrap(),
-        };
-        insert_group(&pool, &group).await.unwrap();
-
-        let item = sample_item("item");
-        let original_updated_at = item.updated_at;
-        insert_item(&pool, &item).await.unwrap();
-
-        update_item_group(&pool, "item", Some("g1")).await.unwrap();
-
-        let moved = find_item_by_id(&pool, "item").await.unwrap().unwrap();
-        assert_eq!(moved.group_id, Some("g1".to_owned()));
-        assert_eq!(moved.updated_at, original_updated_at);
-    }
-
-    #[tokio::test]
     async fn query_orders_pinned_first_then_by_sort() {
         let pool = memory_pool().await;
         let mut a = sample_item("a");
@@ -1535,30 +1471,6 @@ mod tests {
             Some("deadbeef.png")
         );
         assert!(find_item_by_id(&pool, "img").await.unwrap().is_none());
-    }
-
-    #[tokio::test]
-    async fn delete_items_returns_count_and_ignores_empty() {
-        let pool = memory_pool().await;
-        for id in ["a", "b", "c"] {
-            insert_item(&pool, &sample_item(id)).await.unwrap();
-        }
-
-        assert_eq!(delete_items(&pool, &[]).await.unwrap(), 0);
-
-        let removed = delete_items(
-            &pool,
-            &["a".to_owned(), "b".to_owned(), "missing".to_owned()],
-        )
-        .await
-        .unwrap();
-        assert_eq!(removed, 2);
-        assert_eq!(
-            ids(&query_items(&pool, &ClipboardItemQuery::default())
-                .await
-                .unwrap()),
-            ["c"]
-        );
     }
 
     #[tokio::test]

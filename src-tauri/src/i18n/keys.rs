@@ -45,7 +45,6 @@ pub enum CommandKey {
     BackupVersionUnsupported,
     PinboardNameEmpty,
     PinboardNameTooLong,
-    PinboardMissing,
     SvgPickFile,
     SvgReadFailed,
     SvgNotUtf8,
