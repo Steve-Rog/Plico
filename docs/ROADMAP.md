@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-12 (Mac, code cleanup).
+Last updated: 2026-11-12 (Mac, code cleanup round 2, `main` at `a284ceb`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -26,6 +26,11 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
   - repository cleanup: Chinese comments → English, Chinese errors → i18n, crate `plico`, upstream files and other AI tools removed.
   Checked by the user on the Windows release build; **none of it built on the Mac yet**.
 
+- 2026-11-12 on the Mac, code cleanup in two rounds (PRs #3–#7, all merged, details in "Code
+  cleanup" below): dead code and duplicates removed, thin commands, smaller files, lazy-loaded
+  windows, a CI workflow and Vitest. Checked on macOS only: **none of PRs #2–#7 has been compiled
+  on Windows yet**, and the CI that would do it has never run (GitHub Actions disabled).
+
 We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 
 ## Milestones
@@ -43,9 +48,11 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 
 ## Next
 
-1. **Mac session** (see "Resume here — Mac"): built on 2026-11-11 night (one clippy fix), shelf
-   motion done (see "Shelf open / close motion"); the open macOS checks are listed there.
-   **Windows:** slide the shelf window (TODO in `window/windows.rs`).
+1. **Windows build of PRs #2–#7** (Mac work since 2026-11-11 night, none compiled on Windows):
+   enable GitHub Actions and run `CI`, or build on the PC; then the Windows smoke test (shelf,
+   paste, context-menu webviews, drag ghost labels, backup import). Then slide the shelf window
+   on Windows (TODO in `window/windows.rs`) and split `List.tsx` (keyboard paths need the PC).
+   The open macOS checks of the shelf motion are still listed in "Resume here — Mac".
 2. **Light theme** of the shelf (P1, M4). "Chiaro" can already be picked in Preferences.
 3. **IME / dead keys in type-to-search.** (P1, risk)
 4. **Shelf shortcuts in Preferences.** Read-only part done 2026-11-11 (cloud session, branch
@@ -61,7 +68,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    delete until restart; previews dir resolved per row; `TextEditModal` copies `target.text` through
    an effect; `/update` route; per-card `backdrop-filter` cost (measure first). Done in the
    2026-11-12 cleanup: `paste_clipboard_items` logic moved to `clipboard/paste.rs`,
-   `preferenceSchema.ts` split per tab. Cleanup follow-ups: see "Code cleanup (2026-11-12)".
+   `preferenceSchema.ts` split per tab. Cleanup follow-ups left: see "Code cleanup round 2".
 7. M0 compatibility matrix + M6 load tests (10k items, images); M7 prep (signing, release workflow,
    updater decision).
 
@@ -73,13 +80,15 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | Install the new Plico build on Windows (installer from `--bundles nsis`) and look at names / icons / tray on a light taskbar | the agent cannot see the screen | M1 |
 | Code-signing certificate (OV/EV or Azure Trusted Signing) | Defender false positives on unsigned builds (upstream #1380) | M7 signed installer |
 | A macOS CI runner | macOS builds are checked by hand | M7 macOS |
-| Re-enable GitHub Actions on `Steve-Rog/ClipboardSuper` (Settings → Actions → Allow), then run `CI` once by hand (Actions → CI → Run workflow) | `.github/workflows/ci.yml` (2026-11-12) checks macOS + Windows on every PR / push to `main`, but Actions are disabled, so it has never run | Windows compile check of Mac work; M6/M7 automation |
+| Re-enable GitHub Actions on `Steve-Rog/ClipboardSuper` (Settings → Actions → Allow), then run `CI` once by hand (Actions → CI → Run workflow) | `.github/workflows/ci.yml` (2026-11-12) checks macOS + Windows on every PR / push to `main`, but Actions are disabled, so it has never run; none of PRs #2–#7 has been compiled on Windows yet | Windows compile check of Mac work; M6/M7 automation |
 | Updater decision: off for good, or own endpoint + signing key | the inherited key is upstream's | M7 |
 | Network policy for sync (link previews decided 2026-11-11: on by default, never for sensitive items, local addresses or links with tokens / one-time links) | privacy | sync |
 
 ## Risks
 
-- **macOS:** 20 commits written and checked only on Windows (see "Resume here — Mac").
+- **Windows:** PRs #2–#7 (2026-11-11 night and 2026-11-12, Mac) were written and checked only on
+  macOS; shared files with Windows-only paths were read, not compiled. GitHub Actions are disabled,
+  so `.github/workflows/ci.yml` has never run.
 - IME / dead keys not handled by type-to-search (keyboard hook path).
 - WebView2 memory: ~190 MB private at idle; fewer preloaded webviews / light mode in M6.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
@@ -407,10 +416,8 @@ after each (biome, tsc, i18n check, rustfmt, clippy `-D warnings`, 245 Rust test
 - Not compiled here: Windows-only code paths (`cfg(target_os = "windows")`) touched by shared helpers
   (`clipboard/paste.rs` `release_shelf` / `restore_pinned_shelf`, `menu/clipboard_item.rs`
   `cfg_attr`); build on the PC first.
-- Follow-ups: split `List.tsx`, `src/commands/index.ts`, `backup/mod.rs`; move legacy-data logic out
-  of `commands/onboarding.rs`; list/preview view building out of `commands/clipboard.rs`; Rust
-  still emits `window://lifecycle` with no listener; `getUpdateStatus` / `/update` with the updater
-  decision; reflow comments broken by the translation pass.
+- Follow-ups: done in round 2 except `List.tsx`, `window://lifecycle` and `/update` (see "Code
+  cleanup round 2").
 
 ### Bundle split (2026-11-12, Mac, branch `claude/bundle-split`)
 - Pages other than the shelf load on demand (`lazy` routes): entry chunk 1.82 MB → 1.33 MB, shelf
@@ -423,6 +430,33 @@ after each (biome, tsc, i18n check, rustfmt, clippy `-D warnings`, 245 Rust test
   Indietro, closed with Inizia (restores `completed: true`, `lastStep: 0`). Nothing changed in the
   settings; the saved Preferences window size was put back. Not checked: Windows context-menu
   webviews (`/context-menu`, `/context-submenu`), `/update`.
+
+### Code cleanup round 2 (2026-11-12, Mac, PRs #4–#7, merged into `main` at `a284ceb`)
+Done (behavior unchanged except where said; each PR: gates, `cs-rust-reviewer` /
+`cs-react-reviewer` findings fixed, Mac smoke test on the signed release build, test data removed):
+- **#4 bundle split:** see "Bundle split" above.
+- **#5 CI:** `.github/workflows/ci.yml`, `macos-latest` + `windows-latest`: pnpm install, icons,
+  biome, tsc, i18n, Vitest, rustfmt, clippy `-D warnings`, `cargo test --lib`, with pnpm and Rust
+  caches. **Never run: GitHub Actions are disabled on the repository; the user must enable them**
+  (see "Needs the user").
+- **#6 thin commands, smaller files:** list / preview view building → `clipboard/view.rs`
+  (`commands/clipboard.rs` 1493 → 757 lines); EcoPaste import → `core/legacy_import.rs`
+  (`commands/onboarding.rs` 1163 → 112); `backup/` split into `container.rs` (file format,
+  `ECOPASTEBAK1` unchanged) and `merge.rs`; `src/commands/index.ts` split by domain behind
+  `@/commands`; broken doc comments reflowed, docs on backup / import helpers, specs and skills
+  point to the new paths.
+- **#7 Vitest:** dev dependency `vitest` 5.1, `pnpm test` (in CI, AGENTS.md and the `cs-verify` /
+  `cs-review` gates), 25 tests for shortcuts, the Preferences settings patch, `formatBytes` and
+  pinboard ids.
+- Merged main checked by the coordinating session: biome, tsc, i18n, Vitest 25/25, rustfmt,
+  clippy, 245 Rust tests.
+
+Not checked: **nothing of PRs #2–#7 compiled on Windows**; on macOS not exercised in the app: the
+EcoPaste import, backup export / import, multi-select paste, pinned shelf, drag ghost labels.
+
+Follow-ups left: split `List.tsx` (on the PC); Rust still emits `window://lifecycle` with no
+listener; `getUpdateStatus` / `/update` with the updater decision; `formatBytes` shows `10.0 KB`
+just above 10 KB and `1024 KB` just under 1 MB (rounding edge, found by the Vitest review).
 
 ### Repository cleanup (2026-11-11, user request)
 - AI tools: kept Claude Code (`.claude`) and Codex (`.codex`, `.agents`) with Trellis; removed the
