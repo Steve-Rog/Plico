@@ -109,8 +109,8 @@ pub struct ClipboardItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files_preview_kind: Option<FilesPreviewKind>,
     /// Context-menu actions available for this item (by kind / sub_kind), in the suggested order.
-    /// The frontend only maps them to menu items + labels + shortcuts and no longer decides rules
-    /// such as "can it open a link".
+    /// The frontend only maps them to menu items + labels + shortcuts; rules such as "can it open
+    /// a link" are decided in Rust.
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub available_actions: Vec<ClipboardAction>,

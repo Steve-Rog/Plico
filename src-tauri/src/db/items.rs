@@ -462,7 +462,7 @@ pub async fn clear_items(
     Ok(outcome)
 }
 
-/// Parsed search box input: free-text keyword plus Paste/OpenPaste-style `app:` filters.
+/// Parsed search box input: free-text keyword plus Paste-style `app:` filters.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SearchFilter {
     keyword: KeywordFilter,

@@ -899,8 +899,8 @@ fn attach_display_created_at(item: &mut ClipboardItem, now: &chrono::DateTime<Lo
 }
 
 /// The context-menu actions available for a `kind` / `sub_kind`, in the suggested order.
-/// The frontend only maps each action to `MenuItemOptions` (label + shortcut)
-/// and no longer decides rules such as "can it open a link / can the file be revealed".
+/// The frontend only maps each action to `MenuItemOptions` (label + shortcut); rules such as
+/// "can it open a link / can the file be revealed" are decided here.
 fn compute_available_actions(item: &ClipboardItem) -> Vec<ClipboardAction> {
     let mut actions = Vec::with_capacity(10);
 
