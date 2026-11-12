@@ -5,16 +5,16 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::clipboard::view::{self, ClipboardPreviewPayload, ListView};
 use crate::clipboard::{
     add_app_from_path, delete_unreferenced_apps, refresh_running_apps, AppIconStore, AppsRegistry,
-    FileIconStore, ImageStore, WritebackGuard, CLIPBOARD_UPDATED_EVENT,
+    FileIconStore, ImageStore, WritebackGuard,
 };
 use crate::core::{AppError, Result};
-use crate::db::items::{clear_items, find_item_by_id, find_item_for_list_by_id};
+use crate::db::items::{find_item_by_id, find_item_for_list_by_id};
 use crate::db::models::{
     ClipboardApp, ClipboardItem, ClipboardItemPage, ClipboardItemQuery, ClipboardKind, Platform,
 };
@@ -465,34 +465,16 @@ pub async fn restore_deleted_clipboard_item(
     crate::clipboard::trash::restore_last(&app, &pool).await
 }
 
-/// Clears the whole history and deletes its image files, then broadcasts a list refresh.
+/// Clears the whole history with its image files and link previews (thin wrapper).
 #[tauri::command]
 pub async fn clear_clipboard_items(
     app: AppHandle,
     db: State<'_, DatabaseState>,
-    store: State<'_, ImageStore>,
     delete_favorites: bool,
     delete_pinned: bool,
 ) -> Result<u64> {
     let pool = db.pool().await;
-    let outcome = clear_items(&pool, delete_favorites, delete_pinned).await?;
-
-    for file_name in &outcome.image_files {
-        if let Err(err) = store.remove(file_name) {
-            log::warn!("remove cleared image {file_name} failed: {err}");
-        }
-    }
-
-    if let Err(err) = app.emit(
-        CLIPBOARD_UPDATED_EVENT,
-        serde_json::json!({
-            "cleanup": outcome.removed,
-        }),
-    ) {
-        log::warn!("emit {CLIPBOARD_UPDATED_EVENT} after clear failed: {err}");
-    }
-
-    Ok(outcome.removed)
+    crate::clipboard::cleanup::clear(&app, &pool, delete_favorites, delete_pinned).await
 }
 
 /// Updates the note (thin wrapper). `note = None` or an empty string clears it; empty becomes None,

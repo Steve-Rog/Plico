@@ -1,7 +1,7 @@
 mod app_store;
 mod apps_registry;
 mod blob;
-mod cleanup;
+pub(crate) mod cleanup;
 mod detect;
 mod file_icon_store;
 mod guard;
