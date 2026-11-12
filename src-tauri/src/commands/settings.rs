@@ -67,6 +67,13 @@ pub async fn update_settings(app: AppHandle, patch: serde_json::Value) -> Result
         }
     }
 
+    #[cfg(target_os = "macos")]
+    if touches_tray {
+        if let Err(err) = crate::menu::app_menu::apply(&app, next.appearance.language) {
+            log::warn!("re-apply app menu after settings update failed: {err}");
+        }
+    }
+
     if touches_run_as_admin {
         admin::sync_scheduled_task(next.general.run_as_admin);
     }
@@ -74,6 +81,32 @@ pub async fn update_settings(app: AppHandle, patch: serde_json::Value) -> Result
     emit_settings_updated(&app, &next);
 
     Ok(next)
+}
+
+/// Whether macOS's own text (menus, open panels) is still in another language than Plico's, so
+/// a restart would align it. Always false on Windows.
+#[tauri::command]
+pub async fn system_language_needs_restart(app: AppHandle) -> Result<bool> {
+    #[cfg(target_os = "macos")]
+    {
+        let lang = app.state::<SettingsStore>().snapshot().appearance.language;
+        Ok(crate::i18n::system_language::needs_restart(lang))
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        Ok(false)
+    }
+}
+
+/// Restarts Plico from Preferences (e.g. to apply a language change to macOS's own text); the
+/// new instance opens Preferences again.
+#[tauri::command]
+pub async fn restart_app(app: AppHandle) -> Result<()> {
+    window::mark_preferences_for_reopen(&app);
+    app.request_restart();
+    Ok(())
 }
 
 /// Resets every setting to its default; history and resource files are kept.
@@ -100,6 +133,11 @@ fn apply_reset_side_effects(app: &AppHandle, settings: &Settings) {
 
     if let Err(err) = tray::apply(app, settings) {
         log::warn!("reset tray failed: {err}");
+    }
+
+    #[cfg(target_os = "macos")]
+    if let Err(err) = crate::menu::app_menu::apply(app, settings.appearance.language) {
+        log::warn!("reset app menu failed: {err}");
     }
 
     if let Err(err) = window::show_taskbar_icon(app, settings.general.dock_icon) {

@@ -1,4 +1,5 @@
 import { CAPTURE_KIND_OPTIONS } from "@/constants/captureKinds";
+import { getClipboardShortcuts } from "@/constants/clipboardShortcuts";
 import { ITEM_ACTION_OPTIONS } from "@/constants/itemActions";
 import { LANGUAGE_OPTIONS } from "@/constants/languages";
 import {
@@ -28,6 +29,22 @@ const CLIPBOARD_SORT_OPTIONS = [
   { value: "updatedAtDesc" },
   { value: "useCountDesc" },
 ];
+/**
+ * Read-only rows for the keys bound inside the shelf; the table is shared with the cheat sheet.
+ */
+const SHELF_SHORTCUT_SETTINGS: PreferenceSetting[] = getClipboardShortcuts(
+  "shelf",
+).map((shortcut) => {
+  return {
+    control: {
+      keys: shortcut.keys,
+      labelKey: `shortcuts.${shortcut.id}`,
+      type: "shortcutTags",
+    },
+    id: `shelfShortcuts.${shortcut.id}`,
+    keywords: ["shortcut", "keyboard", "shelf"],
+  };
+});
 /**
  * The bottom bar (Paste-style shelf) draws its own square cards: line count, image height, the
  * original-on-hover title swap and the hover action buttons only apply to the vertical list.
@@ -799,6 +816,10 @@ const PREFERENCE_TABS: PreferenceTab[] = [
               ]
             : []),
         ],
+      },
+      {
+        id: "shelfShortcuts",
+        settings: SHELF_SHORTCUT_SETTINGS,
       },
     ],
   },

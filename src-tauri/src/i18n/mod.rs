@@ -3,11 +3,15 @@
 //! Only short text the user reads goes here; logs and internal error context stay in English in
 //! the code.
 
+#[cfg(target_os = "macos")]
+pub mod app_menu;
 pub mod clipboard_menu;
 pub mod commands;
 mod en_us;
 mod it_it;
 mod keys;
+#[cfg(target_os = "macos")]
+pub mod system_language;
 pub mod tray;
 mod zh_cn;
 
@@ -39,6 +43,18 @@ pub fn default_pinboard_name(lang: Language) -> &'static str {
         Language::EnUS => "Useful snippets",
         Language::ZhCN => "常用片段",
     }
+}
+
+/// The system's preferred language tag (e.g. `it-IT`), for the first launch and a settings reset.
+/// On macOS it is read from the global domain: Plico's own `AppleLanguages` (see
+/// [`system_language`]) would otherwise echo Plico's previous choice back.
+pub fn system_locale() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    if let Some(tag) = system_language::mac_language() {
+        return Some(tag);
+    }
+
+    tauri_plugin_os::locale()
 }
 
 /// The language from the settings; the default language while settings are not loaded yet.

@@ -117,9 +117,12 @@
     "copySelected": "复制选中项",
     "createGroup": "新增分组",
     "deleteSelected": "删除选中项",
+    "editSelected": "编辑文本",
     "favoriteSelected": "收藏 / 取消收藏",
     "focusSearch": "聚焦搜索框",
+    "multiSelect": "多选",
     "navigate": "上下导航",
+    "navigateCards": "左右导航",
     "noteSelected": "添加 / 编辑备注",
     "openPreference": "打开偏好设置窗口",
     "openSelected": "打开链接 / 邮箱 / 文件位置",
@@ -132,7 +135,8 @@
     "showShortcuts": "显示快捷键",
     "switchCategory": "切换分类",
     "switchCustomGroup": "切换自定义分组",
-    "toggleRange": "切换全部 / 收藏"
+    "toggleRange": "切换全部 / 收藏",
+    "undoDelete": "撤销上次删除"
   },
   "textEdit": {
     "placeholder": "条目文本",

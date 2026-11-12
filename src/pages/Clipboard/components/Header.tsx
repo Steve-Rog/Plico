@@ -1,4 +1,4 @@
-import { useDebounceFn, useEventListener } from "ahooks";
+import { useDebounceFn, useEventListener, useUnmount } from "ahooks";
 import type { MenuProps } from "antd";
 import type { ChangeEvent, FC } from "react";
 import { useRef, useState } from "react";
@@ -24,6 +24,7 @@ import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import { cn } from "@/utils/cn";
 import { isWinClipboardWindow } from "@/utils/is";
+import { SHELF_CLEAR_AFTER_HIDE_MS } from "@/utils/motion";
 import { formatShortcutDisplay } from "@/utils/shortcut";
 import FilterChips, { removeLastFilterChip } from "./FilterChips";
 import SearchInput from "./SearchInput";
@@ -59,6 +60,7 @@ const Header: FC = () => {
   // Query typed through the keyboard hook while the window stays non-focusable.
   const [typedQuery, setTypedQuery] = useState("");
   const typedQueryRef = useRef("");
+  const clearOnHideTimerRef = useRef<number | undefined>(void 0);
 
   /**
    * Single handler for opening Preferences (button click / shortcut).
@@ -158,11 +160,16 @@ const Header: FC = () => {
     const { label, visible } = event.payload;
     if (label !== WINDOW_LABEL.CLIPBOARD) return;
 
+    window.clearTimeout(clearOnHideTimerRef.current);
+
     if (!visible) {
       blurSearch();
 
+      // Cleared once the shelf has slid away, so the cards do not change during the close.
       if (settings.clipboard.search.clearOnHide) {
-        clearSearch();
+        clearOnHideTimerRef.current = window.setTimeout(() => {
+          clearSearch();
+        }, SHELF_CLEAR_AFTER_HIDE_MS);
       }
 
       return;
@@ -185,6 +192,10 @@ const Header: FC = () => {
     TAURI_EVENT.WINDOW_VISIBILITY,
     handleWindowVisibility,
   );
+
+  useUnmount(() => {
+    window.clearTimeout(clearOnHideTimerRef.current);
+  });
 
   /**
    * Paste-style type-to-search on Windows: the clipboard window is not focusable, so the

@@ -126,6 +126,9 @@
       "sensitive": {
         "title": "Privacy"
       },
+      "shelfShortcuts": {
+        "title": "Nella barra in basso"
+      },
       "source": {
         "title": "Filtri per app"
       },
@@ -468,7 +471,7 @@
           "title": "Riavvio necessario"
         },
         "fullDiskAccess": {
-          "description": "Serve per leggere i dati locali necessari e le risorse di app protette dal sistema.",
+          "description": "Facoltativo: Plico funziona anche senza. Serve solo a evitare le richieste di accesso quando copi file da Scrivania, Documenti o Download, ma concede anche l'accesso ai dati di Mail, Messaggi e Safari.",
           "title": "Accesso completo al disco"
         },
         "runAsAdministrator": {

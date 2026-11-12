@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-11 (evening, Windows PC).
+Last updated: 2026-11-11 (night, Mac).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -37,26 +37,25 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004) | date filter (P2); `(is_pinned, updated_at)` index; read pool separate from write pool; image processing off the watcher thread; drop link-preview rows with their item |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive; mixed-DPI multi-monitor (M6) |
 | M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search, Space preview, filter chips, selection ring, pinned cards | shelf light theme; IME / dead keys in type-to-search (P1) |
-| M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: shelf shortcuts in Preferences · P2: Paste Stack, date filter, OCR |
+| M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: editable shelf shortcuts (read-only list ✅) · P2: Paste Stack, date filter, OCR |
 | M6 | QA and performance | ⬜ | `scripts/qa/` e2e checks | 10k/50k items, 8K images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
 | M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
 
 ## Next
 
-1. **Mac session** (see "Resume here — Mac"): build the 20 Windows-day commits, check the macOS-side
-   changes, finish the macOS checks never done (images, files, Space preview, tray, Preferences).
+1. **Mac session** (see "Resume here — Mac"): built on 2026-11-11 night (one clippy fix), shelf
+   motion done (see "Shelf open / close motion"); the open macOS checks are listed there.
+   **Windows:** slide the shelf window (TODO in `window/windows.rs`).
 2. **Light theme** of the shelf (P1, M4). "Chiaro" can already be picked in Preferences.
 3. **IME / dead keys in type-to-search.** (P1, risk)
-4. **Shelf shortcuts in Preferences** (user request 2026-11-11, when to do it: to be decided). The
-   Shortcuts tab lists only the global ones (open shelf, open Preferences, Win+V). Show the keys that
-   work inside the shelf too: Ctrl+E edit text, Ctrl+T pin to the top, Ctrl+D favorite, Ctrl+M title,
-   Ctrl+C copy, Ctrl+O open, Ctrl+Backspace/Delete delete, Ctrl+Z undo delete, Ctrl+1…9 quick paste,
-   Space preview, Shift+arrows multi-select, Shift/Ctrl+Enter paste as plain text. A read-only
-   control already exists (`settingControls/ShortcutTagsControl.tsx`, "shortcuts inside the shelf
-   are fixed in code"), so the read-only part is mostly schema + texts. At least read-only;
-   better if they can be changed (needs a settings field per action with defaults, the recorder
-   control reused, conflict checks against each other and the global ones, and the Windows keyboard
-   hook path in `List.tsx` reading them instead of the literals).
+4. **Shelf shortcuts in Preferences.** Read-only part done 2026-11-11 (cloud session, branch
+   `claude/nice-tesla-xn339j`, Trellis task `11-11-shelf-shortcuts-preferences`): Preferences →
+   Scorciatoie → "Nella barra in basso" lists 21 keys with platform symbols, found by the
+   Preferences search; one table `src/constants/clipboardShortcuts.ts` feeds it and the vertical
+   list's cheat sheet. Checked in Chromium against a mocked Tauri (Windows light, macOS dark), not
+   in the real app yet. Left: changing them (a settings field per action with defaults, the recorder
+   control, conflict checks against each other and the global ones, the Windows keyboard hook and
+   `List.tsx` / `Group.tsx` reading them instead of the literals).
 5. **P2 features:** Paste Stack, date filter chip, OCR. (M5)
 6. **Review leftovers** (see "Review of `7124d7e..8f8d8a0`", still open): preview rows kept after a
    delete until restart; previews dir resolved per row; `paste_clipboard_items` logic in `commands/`;
@@ -85,6 +84,102 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+
+## Shelf open / close motion (2026-11-11, night, Mac, branch `claude/nice-tesla-xn339j`)
+
+- macOS build of the branch: clippy failed on `GhostSource` fields read only by the Windows drag
+  image (dead code on macOS); fixed with a `cfg_attr`. Then clippy, 241 Rust tests (8 ignored), signed build ok.
+- **Open (final, approved by the user):** AppKit moves the NSPanel itself
+  (`window/macos_slide.rs`): parked below the screen's bottom edge, ordered in, then
+  `NSAnimationContext` + the window `animator` slide it up in 320 ms on `cubic-bezier(0.2, 0.8,
+  0.2, 1)`; the page stays still. The first open after launch waits 150 ms below the screen while
+  WebKit draws the page for the first time. Another screen below or Reduce motion: alpha fade.
+  The card cascade is off on macOS (the rising window shows its last frame first; cards vanishing
+  to enter again would flicker).
+- **Why not the page:** two page-slide versions jerked for the user. WKWebView delivers its first
+  frames late and unevenly right after the window appears (40–90 ms, then catch-up jumps of up to
+  161 px in one frame), and the page slide was clipped at the window edge 8 px above the Dock.
+  Measuring the page with rAF samples looked smooth while the screen did not: judge motion on
+  screen, not from page timings.
+- **Close:** `window://visibility` false is emitted at once; the panel resigns key at once (a
+  paste's ⌘V 50 ms later reaches the target app: checked with Enter into TextEdit), slides below
+  the screen in 180 ms (ease-in), orders out at 200 ms and is put back on its resting frame,
+  hidden. A show in the meantime cancels the order-out and the window goes back up from where it
+  is. A second hide while sliding is ignored; the shortcut reopens a sliding shelf. Non-bottom
+  positions hide at once as before.
+- Show / hide bookkeeping lives in `window/slide.rs` (`SlideState`, 6 unit tests): one generation
+  counter plus the pending hide's generation, so "hiding" can never stick when a show and a hide
+  race on two threads; the delayed show checks its generation too. A paste resigns key again if
+  the shelf was already sliding (`hide_window_for_paste`). Review fixes after `cs-rust-reviewer` / `cs-react-reviewer`: also the vertical list
+  no longer reuses the hidden panel node after a position switch (separate React keys).
+- Cards cascade (Windows only now): 240 ms, 18 ms per card for the first 8, 6 px.
+- Search `clearOnHide` waits until the shelf has slid away.
+- Checked on macOS: open, Esc, click outside, Enter paste into TextEdit, reopen after close,
+  first open after launch; the user approved the native slide by eye. Not checked by hand: two
+  shortcut presses within 200 ms (automation cannot send the global shortcut while the shelf holds
+  focus), Reduce motion fade, a monitor below the shelf.
+- **Windows: TODO, not done.** The acrylic belongs to the window (DWM), so sliding the page shows
+  a still blurred rectangle; the page no longer slides there (cards still cascade) and hide is
+  immediate as before. To do on the PC, the same idea as the macOS slide: move the window itself, `SetWindowPos(SWP_NOSIZE |
+  SWP_NOZORDER | SWP_NOACTIVATE)` one step per `DwmFlush`, from the monitor's bottom edge, 260 ms
+  open / 180 ms close before the hide (cancelled by a new show, same generation idea as macOS),
+  no slide when another monitor lies below. Not written on the Mac because Windows code cannot be
+  compiled here (`ring` needs the Windows SDK); TODO in `src-tauri/src/window/windows.rs`.
+- "Resume here — Mac" checks, all done on 2026-11-12 (release build of `ae3b7ed`, light and dark
+  theme, `cs-verify` gates green): #1 old data kept; #2 drag onto a pinboard (source dims, tab lights
+  up, "Aggiunto a Appunti utili", dot on the card; removed again from the context menu); #3 ring
+  follows arrows and ⌘T; #4 ⌘T pin badge + toast in light and dark; #5 Shift+→ multi-select + pill,
+  Esc drops it; #6 horizontal and vertical wheel scroll the shelf sideways (simulated wheel, not a
+  real trackpad gesture); #7 list-only options greyed with a note; #8 public link gets image +
+  title, a `?token=` link gets no preview row; #9 non-backup import error in Italian; #10 image card
+  (256 × 256, checkerboard), file card, Space preview above the card, tray menu in Italian,
+  onboarding 6 steps in Italian. Not testable by automation: ⌘+click / Shift+click (modifier clicks
+  are refused while the shelf holds focus), a real trackpad swipe. Test items were deleted after.
+- **Found on macOS (2026-11-12), not fixed yet:**
+  - P1 ✅ fixed 2026-11-12: the card context menu (muda NSMenu, positioning item nil) opened at
+    the cursor near the screen bottom and was cut, with scroll arrows. `menu/macos_placement.rs`
+    measures the menu with a throwaway NSMenu of the same shape and opens it upwards (bottom edge
+    on the cursor) when it does not fit. Checked: full menu above the cursor, no scroll arrows.
+  - P1 ✅ fixed 2026-11-12: native UI in English. The menu bar is now Plico's own (`menu/app_menu.rs`:
+    Plico / Modifica / Finestra, texts in `i18n/<lang>/app_menu.rs`, rebuilt on a language change;
+    Finestra is AppKit's Windows menu, so its tiling items and window list appear), and
+    `src-tauri/Info.plist` declares `CFBundleLocalizations` (it, en, zh-Hans). Checked: menu bar,
+    AppKit's own items ("Riempi", "Al centro", "Strumenti di scrittura") and the open panel
+    ("Recenti", "Annulla", "Apri") in Italian.
+  - ✅ 2026-11-12: one language everywhere. Plico writes its language into its own
+    `AppleLanguages` default (`i18n/system_language.rs`, at startup and on every change); AppKit
+    reads it at launch. After a language change in Preferences, macOS shows "Riavviare Plico?"
+    (Riavvia ora / Più tardi) when the system text is still in the old language. Checked: en →
+    after one restart menu bar and AppKit items all in English; back to it → all Italian. "Riavvia
+    ora" reopens Preferences in the new instance (marker file `state/reopen-preferences`). A
+    settings reset and the first launch read the Mac's language from the global domain
+    (`i18n::system_locale`), since Plico's own `AppleLanguages` would echo its old choice. The
+    modal itself was not clicked through (the automation could not open the language picker).
+  - ✅ 2026-11-12: app menu has "Informazioni su Plico", "Impostazioni… ⌘," (opens Preferences)
+    and "Servizi". Checked.
+  - P1 ✅ fixed 2026-11-12: the delete toast shows the platform key ("⌘Z" on macOS, "Ctrl+Z" on
+    Windows). Checked on macOS.
+  - P2: delete confirmation says the item "non potrà essere recuperato" although undo exists; Paste
+    deletes without asking (setting "Conferma eliminazione").
+  - P2: file card shows no file name (Paste shows names).
+  - P2: onboarding is dark while the system and Preferences are light; between steps the content
+    goes blank for a moment instead of cross-fading; it has no close button.
+  - P2: Preferences → Interfaccia: the tab row overflows on the right (last tab cut).
+  - ✅ 2026-11-12, security: Full Disk Access is no longer asked in onboarding. Nothing in Plico
+    needs it (own data dir, file icons through NSWorkspace; an image file copied from Desktop /
+    Documents / Downloads triggers macOS's normal one-time folder prompt for its preview). It also
+    opens Mail, Messages and Safari data to an app that stores every copy, so it stays only as an
+    optional switch in Preferences, with that explained.
+  - Not reproduced (2026-11-12): two Preferences windows listed once. After the 60 s idle release
+    no Plico window is left and only one WebContent process runs; the second one was most likely
+    the hidden window not yet released.
+  - Check by hand: typing fast in the Preferences search kept only "conf" of "configurazione
+    iniziale" (may be the automation).
+  - i18n: "Analizza backup non riuscito" → "Analisi del backup non riuscita"; "Aggiunto a Appunti
+    utili" could read "Aggiunto ad Appunti utili".
+- Seen, not changed: the last visible card is cut flat by the panel's right edge. An edge fade
+  mask would make the list a backdrop root and switch off the cards' glass blur; Paste cuts cards
+  at the edge too.
 
 ## Resume here — Mac (handover 2026-11-11, from the Windows PC)
 

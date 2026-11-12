@@ -4,6 +4,7 @@
 
 #![allow(clippy::unused_unit)]
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use objc2::sel;
@@ -12,11 +13,28 @@ use tauri_nspanel::{
     tauri_panel, CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt,
 };
 
+use super::macos_slide;
+use super::slide::SlideState;
 use super::{get_window, CLIPBOARD_WINDOW_LABEL, ONBOARDING_WINDOW_LABEL, PREFERENCE_WINDOW_LABEL};
 use crate::core::Result;
-use crate::settings::SettingsStore;
+use crate::settings::{SettingsStore, WindowPosition};
 
 const CLIPBOARD_PANEL_SHOW_DELAY: Duration = Duration::from_millis(16);
+
+/// How long the bottom shelf stays on screen after a hide request while it slides down
+/// ([`macos_slide::CLOSE_DURATION`] plus a frame).
+const CLIPBOARD_PANEL_HIDE_DELAY: Duration =
+    Duration::from_millis(macos_slide::CLOSE_DURATION.as_millis() as u64 + 20);
+
+/// Show / hide generations of the shelf: a delayed show or order-out only runs if nothing came
+/// after the call that scheduled it.
+static CLIPBOARD_PANEL_SLIDE: SlideState = SlideState::new();
+
+/// Whether the shelf is sliding away: still on screen, but already hidden for everything else
+/// (a toggle reopens it, a second hide is ignored).
+pub fn is_clipboard_panel_hiding() -> bool {
+    CLIPBOARD_PANEL_SLIDE.is_hiding()
+}
 
 tauri_panel! {
     panel!(MainPanel {
@@ -154,8 +172,59 @@ pub fn handle_reopen(app_handle: &AppHandle, has_visible_windows: bool) {
     }
 }
 
+/// Whether the shelf slides in and out: only the bottom shelf does, the other positions just
+/// show and hide.
+fn clipboard_panel_slides(app_handle: &AppHandle) -> bool {
+    app_handle
+        .try_state::<SettingsStore>()
+        .is_some_and(|store| {
+            matches!(
+                store.snapshot().clipboard.window.position,
+                WindowPosition::Bottom
+            )
+        })
+}
+
+/// The page of the shelf has never been drawn before its first show: WebKit fills it in over the
+/// first frames. That first time the panel waits below the screen until it is drawn.
+static CLIPBOARD_PANEL_FIRST_OPEN: AtomicBool = AtomicBool::new(true);
+const CLIPBOARD_PANEL_FIRST_DRAW_WAIT: Duration = Duration::from_millis(150);
+
+/// Starts the open slide of the just ordered-in panel (main thread).
+fn play_clipboard_panel_open(app_handle: &AppHandle, window: &NSWindow, generation: u64) {
+    if !CLIPBOARD_PANEL_FIRST_OPEN.swap(false, Ordering::SeqCst) {
+        macos_slide::play_open(window);
+        return;
+    }
+
+    let handle = app_handle.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(CLIPBOARD_PANEL_FIRST_DRAW_WAIT).await;
+
+        let panel_handle = handle.clone();
+        let played = handle.run_on_main_thread(move || {
+            if !CLIPBOARD_PANEL_SLIDE.is_current(generation) {
+                return;
+            }
+
+            if let Ok(panel) = panel_handle.get_webview_panel(CLIPBOARD_WINDOW_LABEL) {
+                macos_slide::play_open(panel.as_panel());
+            }
+        });
+        if let Err(err) = played {
+            log::warn!("start the first clipboard panel slide failed: {err}");
+        }
+    });
+}
+
 /// Every panel method must run on the main thread.
 fn show_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
+    // A reopen while the shelf slides away turns it around from where it is.
+    let turning_back = CLIPBOARD_PANEL_SLIDE.is_hiding();
+    // Cancels an order-out still pending from a hide.
+    let generation = CLIPBOARD_PANEL_SLIDE.begin_show();
+    let slides = clipboard_panel_slides(app_handle);
+
     let handle = app_handle.clone();
 
     tauri::async_runtime::spawn(async move {
@@ -163,7 +232,18 @@ fn show_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
 
         let panel_handle = handle.clone();
         if let Err(err) = handle.run_on_main_thread(move || {
+            // A hide within the show delay wins: showing now would leave the panel on screen
+            // after `window://visibility` said it was hidden.
+            if !CLIPBOARD_PANEL_SLIDE.is_current(generation) {
+                return;
+            }
+
             if let Ok(panel) = panel_handle.get_webview_panel(CLIPBOARD_WINDOW_LABEL) {
+                let window: &NSWindow = panel.as_panel();
+                if slides {
+                    macos_slide::prepare_open(window, turning_back);
+                }
+
                 panel.show_and_make_key();
                 // On show switch to can_join_all_spaces: appear on the user's current space.
                 panel.set_collection_behavior(
@@ -173,6 +253,10 @@ fn show_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
                         .full_screen_auxiliary()
                         .into(),
                 );
+                if slides {
+                    play_clipboard_panel_open(&panel_handle, window, generation);
+                }
+
                 super::preview::resume_after_clipboard_show();
                 super::emit_visibility(&panel_handle, CLIPBOARD_WINDOW_LABEL, true);
                 super::lifecycle::on_shown(&panel_handle, CLIPBOARD_WINDOW_LABEL);
@@ -185,12 +269,57 @@ fn show_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
     Ok(())
 }
 
+/// Hides the shelf. The bottom shelf first slides below the screen, so the order-out waits
+/// [`CLIPBOARD_PANEL_HIDE_DELAY`]; a show in the meantime cancels it.
+///
+/// Key status is given up at once, not after the slide: a paste sends ⌘V about 50 ms after this
+/// call, and it must reach the frontmost app instead of the panel still on screen.
 fn hide_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
+    if !clipboard_panel_slides(app_handle) {
+        return order_out_clipboard_panel(app_handle, CLIPBOARD_PANEL_SLIDE.hide_now(), false);
+    }
+
+    let generation = CLIPBOARD_PANEL_SLIDE.begin_hide();
+    let handle = app_handle.clone();
+    let started = app_handle.run_on_main_thread(move || {
+        if let Ok(panel) = handle.get_webview_panel(CLIPBOARD_WINDOW_LABEL) {
+            panel.resign_key_window();
+            macos_slide::play_close(panel.as_panel());
+        }
+    });
+    if let Err(err) = started {
+        CLIPBOARD_PANEL_SLIDE.finish_hide(generation);
+        return Err(anyhow::anyhow!(err).into());
+    }
+
+    let handle = app_handle.clone();
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(CLIPBOARD_PANEL_HIDE_DELAY).await;
+
+        if let Err(err) = order_out_clipboard_panel(&handle, generation, true) {
+            log::warn!("order out clipboard panel after the slide failed: {err}");
+            CLIPBOARD_PANEL_SLIDE.finish_hide(generation);
+        }
+    });
+
+    Ok(())
+}
+
+/// Orders the panel out, unless a show or another hide came after the hide `generation`.
+/// `slid` puts a panel that slid away back in its resting place, hidden.
+fn order_out_clipboard_panel(app_handle: &AppHandle, generation: u64, slid: bool) -> Result<()> {
     let handle = app_handle.clone();
     app_handle
         .run_on_main_thread(move || {
+            if !CLIPBOARD_PANEL_SLIDE.is_current(generation) {
+                return;
+            }
+
             if let Ok(panel) = handle.get_webview_panel(CLIPBOARD_WINDOW_LABEL) {
                 panel.hide();
+                if slid {
+                    macos_slide::reset_after_close(panel.as_panel());
+                }
                 // After hide switch back to move_to_active_space: the next show lands on the
                 // current space.
                 panel.set_collection_behavior(
@@ -201,6 +330,9 @@ fn hide_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
                         .into(),
                 );
             }
+            // Only now: `orderOut` can post resign-key, whose handler must still see the hide
+            // pending and leave it alone.
+            CLIPBOARD_PANEL_SLIDE.finish_hide(generation);
         })
         .map_err(|e| anyhow::anyhow!(e))?;
     Ok(())
@@ -228,6 +360,11 @@ pub fn make_clipboard_panel_key(app_handle: &AppHandle) -> Result<()> {
     let handle = app_handle.clone();
     app_handle
         .run_on_main_thread(move || {
+            // The user hid the shelf during the paste: it is sliding away, keep it out of focus.
+            if CLIPBOARD_PANEL_SLIDE.is_hiding() {
+                return;
+            }
+
             if let Ok(panel) = handle.get_webview_panel(CLIPBOARD_WINDOW_LABEL) {
                 panel.make_key_window();
             }

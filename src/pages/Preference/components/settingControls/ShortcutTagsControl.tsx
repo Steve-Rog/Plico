@@ -1,41 +1,34 @@
-import { Space, Tag } from "antd";
 import type { FC } from "react";
-import { useTranslation } from "react-i18next";
+import { getShortcutKeyDisplays } from "@/utils/shortcut";
 import type { PreferenceSetting } from "../../types/preferences";
-import { translatePreferenceShortcutLabel } from "../../utils/preferenceI18n";
 
 interface ShortcutTagsControlProps {
   setting: PreferenceSetting;
 }
 
 /**
- * Shows a read-only shortcut combo; shortcuts inside the shelf are fixed in code and not changed
- * in Preferences.
+ * Shows a read-only shortcut as key badges for the current platform; shortcuts inside the
+ * clipboard window are fixed in code and not changed in Preferences.
  */
 const ShortcutTagsControl: FC<ShortcutTagsControlProps> = (props) => {
   const { setting } = props;
-  const { t } = useTranslation("preferences");
 
   if (setting.control.type !== "shortcutTags") return null;
 
   return (
-    <Space orientation="vertical">
-      {setting.control.shortcuts.map((shortcut, shortcutIndex) => {
-        const label = translatePreferenceShortcutLabel(
-          t,
-          setting,
-          shortcutIndex,
-        );
-
+    <div className="flex items-center gap-1">
+      {getShortcutKeyDisplays(setting.control.keys).map((key, index) => {
         return (
-          <Space key={label}>
-            {shortcut.keys.map((key) => {
-              return <Tag key={`${label}-${key}`}>{key}</Tag>;
-            })}
-          </Space>
+          <kbd
+            className="inline-flex h-6 min-w-6 items-center justify-center rounded-1.5 bg-ant-fill-secondary px-1.5 font-mono text-ant-secondary text-xs"
+            // biome-ignore lint/suspicious/noArrayIndexKey: a static sequence that never reorders
+            key={index}
+          >
+            {key}
+          </kbd>
         );
       })}
-    </Space>
+    </div>
   );
 };
 

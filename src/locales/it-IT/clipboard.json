@@ -117,9 +117,12 @@
     "copySelected": "Copia l'elemento selezionato",
     "createGroup": "Nuova raccolta",
     "deleteSelected": "Elimina l'elemento selezionato",
+    "editSelected": "Modifica il testo",
     "favoriteSelected": "Aggiungi / rimuovi dai preferiti",
     "focusSearch": "Vai alla ricerca",
+    "multiSelect": "Seleziona più elementi",
     "navigate": "Spostati tra gli elementi",
+    "navigateCards": "Spostati tra gli elementi",
     "noteSelected": "Rinomina l'elemento",
     "openPreference": "Apri le impostazioni",
     "openSelected": "Apri link / email / posizione del file",
@@ -132,7 +135,8 @@
     "showShortcuts": "Mostra scorciatoie",
     "switchCategory": "Cambia categoria",
     "switchCustomGroup": "Cambia raccolta",
-    "toggleRange": "Alterna cronologia / preferiti"
+    "toggleRange": "Alterna cronologia / preferiti",
+    "undoDelete": "Annulla l'ultima eliminazione"
   },
   "textEdit": {
     "placeholder": "Testo dell'elemento",

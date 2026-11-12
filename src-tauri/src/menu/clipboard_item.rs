@@ -324,7 +324,15 @@ mod native {
                 let menu_ref = guard
                     .as_ref()
                     .expect("menu just stored above and lock is held");
-                if let Err(err) = window_for_main.popup_menu(menu_ref) {
+                // Near the bottom of the screen the menu opens upwards instead of being cut.
+                let shown = match crate::menu::macos_placement::popup_position(
+                    &window_for_main,
+                    menu_ref,
+                ) {
+                    Some(position) => window_for_main.popup_menu_at(menu_ref, position),
+                    None => window_for_main.popup_menu(menu_ref),
+                };
+                if let Err(err) = shown {
                     log::warn!("popup clipboard item menu failed: {err}");
                 }
             })

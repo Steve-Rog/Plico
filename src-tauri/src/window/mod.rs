@@ -1,10 +1,14 @@
 pub mod lifecycle;
 pub(super) mod position;
 pub mod preview;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod slide;
 mod state;
 
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(target_os = "macos")]
+mod macos_slide;
 #[cfg(target_os = "windows")]
 pub mod windows;
 
@@ -127,8 +131,16 @@ pub fn show_window(app_handle: &AppHandle, label: &str) -> Result<()> {
         }
     }
 
+    // A macOS shelf sliding away turns around from where it is, on the same monitor.
+    #[cfg(target_os = "macos")]
+    let turning_back = label == CLIPBOARD_WINDOW_LABEL && macos::is_clipboard_panel_hiding();
+    #[cfg(not(target_os = "macos"))]
+    let turning_back = false;
+
     if label == CLIPBOARD_WINDOW_LABEL {
-        if let Err(err) = apply_clipboard_window_layout(app_handle) {
+        if turning_back {
+            // Keep the layout: the panel goes back to its resting frame.
+        } else if let Err(err) = apply_clipboard_window_layout(app_handle) {
             log::warn!("apply clipboard window layout failed: {err}");
         }
     } else if label == ONBOARDING_WINDOW_LABEL {
@@ -169,6 +181,12 @@ fn delays_clipboard_visibility_event(label: &str) -> bool {
 }
 
 pub fn hide_window(app_handle: &AppHandle, label: &str) -> Result<()> {
+    // The macOS shelf is already sliding away: its resign-key and a second Esc land here again.
+    #[cfg(target_os = "macos")]
+    if label == CLIPBOARD_WINDOW_LABEL && macos::is_clipboard_panel_hiding() {
+        return Ok(());
+    }
+
     // Save any window's live geometry before hiding: moves and resizes are saved here and
     // restored on the next show / launch.
     if let Err(err) = state::save_window_state(app_handle, label) {
@@ -190,6 +208,25 @@ pub fn hide_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     result
 }
 
+/// Hides the shelf before a paste keystroke and makes sure it is not key window.
+///
+/// macOS: a shelf already sliding away ignores the hide, but a click during the slide may have
+/// made the panel key again, and the ⌘V would land in it. Resigning here, not in [`hide_window`],
+/// keeps the resign-key handler from calling itself.
+pub fn hide_window_for_paste(app_handle: &AppHandle) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    let was_hiding = macos::is_clipboard_panel_hiding();
+
+    hide_window(app_handle, CLIPBOARD_WINDOW_LABEL)?;
+
+    #[cfg(target_os = "macos")]
+    if was_hiding {
+        macos::resign_clipboard_panel_key(app_handle)?;
+    }
+
+    Ok(())
+}
+
 pub fn toggle_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     // A destroyed on-demand window (Preferences after the idle timeout) has no instance: counts
     // as not visible → show rebuilds it.
@@ -197,6 +234,11 @@ pub fn toggle_window(app_handle: &AppHandle, label: &str) -> Result<()> {
         .get_webview_window(label)
         .and_then(|window| window.is_visible().ok())
         .unwrap_or(false);
+    // A macOS shelf sliding away is still visible to AppKit, but for the user it is closing: the
+    // shortcut opens it again.
+    #[cfg(target_os = "macos")]
+    let visible =
+        visible && !(label == CLIPBOARD_WINDOW_LABEL && macos::is_clipboard_panel_hiding());
     if visible {
         hide_window(app_handle, label)
     } else {
@@ -464,4 +506,39 @@ pub fn take_pending_preference_highlight() -> Option<String> {
             poisoned.into_inner()
         });
     guard.take()
+}
+
+/// Marker file under the state dir: "open Preferences on the next launch", left by a restart
+/// asked from Preferences.
+const REOPEN_PREFERENCES_MARKER: &str = "reopen-preferences";
+
+/// Asks the next launch to open Preferences again.
+pub fn mark_preferences_for_reopen(app_handle: &AppHandle) {
+    let marker = match crate::core::paths::state_dir(app_handle) {
+        Ok(dir) => dir.join(REOPEN_PREFERENCES_MARKER),
+        Err(err) => {
+            log::warn!("locate state dir for the Preferences reopen marker failed: {err}");
+            return;
+        }
+    };
+
+    if let Err(err) = std::fs::write(&marker, b"") {
+        log::warn!("write the Preferences reopen marker failed: {err}");
+    }
+}
+
+/// Opens Preferences when the previous instance asked for it (see
+/// [`mark_preferences_for_reopen`]); the marker is used once.
+pub fn reopen_preferences_if_marked(app_handle: &AppHandle) {
+    let Ok(dir) = crate::core::paths::state_dir(app_handle) else {
+        return;
+    };
+    let marker = dir.join(REOPEN_PREFERENCES_MARKER);
+    if std::fs::remove_file(&marker).is_err() {
+        return;
+    }
+
+    if let Err(err) = show_window(app_handle, PREFERENCE_WINDOW_LABEL) {
+        log::warn!("reopen Preferences after restart failed: {err}");
+    }
 }

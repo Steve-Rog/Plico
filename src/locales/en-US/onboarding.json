@@ -57,7 +57,7 @@
   },
   "permissions": {
     "description": {
-      "macos": "On macOS, Plico needs Accessibility and Full Disk Access for the core workflow.",
+      "macos": "On macOS, Plico needs Accessibility to paste into the app you are typing in.",
       "windows": "On Windows, Plico needs administrator launch for some system-level workflows."
     },
     "title": "Enable Permissions"

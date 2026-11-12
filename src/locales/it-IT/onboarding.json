@@ -57,7 +57,7 @@
   },
   "permissions": {
     "description": {
-      "macos": "Su macOS servono i permessi di Accessibilità e Accesso completo al disco.",
+      "macos": "Su macOS serve il permesso di Accessibilità per incollare nell'app in cui stai scrivendo.",
       "windows": "Su Windows alcune funzioni di sistema richiedono l'avvio come amministratore, ad esempio incollare in app aperte come amministratore."
     },
     "title": "Permessi"
