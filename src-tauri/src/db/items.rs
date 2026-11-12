@@ -637,9 +637,17 @@ fn push_filter_clauses(
     match &search.keyword {
         KeywordFilter::None => {}
         KeywordFilter::Fts(expr) => {
-            qb.push(
-                " AND clipboard_items.rowid IN (SELECT rowid FROM clipboard_items_fts WHERE clipboard_items_fts MATCH ",
-            )
+            // With the default order the unary `+` stops SQLite from looking up every match by
+            // rowid and sorting them all: it walks `idx_clipboard_items_pinned_updated` in list
+            // order and stops at the page size. Measured at 50k items: a common word goes from
+            // 61 + 24 ms (page + count) to 12 + 14 ms; a rare word from ~0.1 to ~2 ms, since the
+            // walk then reaches the end of the index. Other orders have no index, so the rowid
+            // lookup stays the cheaper plan there.
+            qb.push(if q.sort == ClipboardItemSort::UpdatedAt {
+                " AND +clipboard_items.rowid IN (SELECT rowid FROM clipboard_items_fts WHERE clipboard_items_fts MATCH "
+            } else {
+                " AND clipboard_items.rowid IN (SELECT rowid FROM clipboard_items_fts WHERE clipboard_items_fts MATCH "
+            })
             .push_bind(expr.clone())
             .push(")");
         }
@@ -1427,6 +1435,40 @@ mod tests {
             find_item_by_id(&pool, "a").await.unwrap().unwrap().note,
             None
         );
+    }
+
+    #[tokio::test]
+    async fn fts_follows_note_edits_and_survives_metadata_updates() {
+        let pool = memory_pool().await;
+        let mut item = sample_item("a");
+        item.search_text = Some("quarterly invoice".to_owned());
+        insert_item(&pool, &item).await.unwrap();
+        let search = |kw: &str| ClipboardItemQuery {
+            keyword: Some(kw.to_owned()),
+            ..Default::default()
+        };
+
+        update_item_note(&pool, "a", Some("supplier"))
+            .await
+            .unwrap();
+        toggle_item_pinned(&pool, "a").await.unwrap();
+        toggle_item_favorite(&pool, "a").await.unwrap();
+        increment_item_use_count(&pool, "a").await.unwrap();
+
+        assert_eq!(
+            ids(&query_items(&pool, &search("supplier")).await.unwrap()),
+            ["a"]
+        );
+        assert_eq!(
+            ids(&query_items(&pool, &search("invoice")).await.unwrap()),
+            ["a"]
+        );
+
+        update_item_note(&pool, "a", None).await.unwrap();
+        assert!(query_items(&pool, &search("supplier"))
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]

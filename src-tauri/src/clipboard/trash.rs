@@ -20,7 +20,7 @@ use crate::db::items::{
     delete_item, find_item_by_content_hash, find_item_by_id, insert_item, toggle_item_favorite,
     toggle_item_pinned, update_item_note,
 };
-use crate::db::models::{ClipboardItem, ClipboardKind};
+use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use crate::db::DatabaseState;
 
 /// How long a deleted item can be restored.
@@ -110,8 +110,8 @@ pub async fn delete_with_undo(app: &AppHandle, pool: &SqlitePool, id: &str) -> R
     Ok(())
 }
 
-/// Commits every pending deletion (removes their image files). Called once on app exit so a quit
-/// inside the undo window does not leave deleted images on disk.
+/// Commits every pending deletion (removes their image files and link previews). Called once on
+/// app exit so a quit inside the undo window does not leave deleted data on disk.
 pub async fn finalize_pending(app: &AppHandle) {
     // Not managed when setup stopped early (failed data migration): nothing is pending then.
     let (Some(trash), Some(database)) = (
@@ -228,8 +228,13 @@ async fn merge_into_existing(
     Ok(())
 }
 
-/// Commits a deletion: removes the image file unless another item now uses the same content.
+/// Commits a deletion: removes the image file unless another item now uses the same content, and
+/// a link's preview unless another item still has the link.
 async fn finalize(app: &AppHandle, pool: &SqlitePool, item: &ClipboardItem) {
+    if item.sub_kind == Some(ClipboardSubKind::Url) {
+        super::link_preview::forget(app, pool, &item.content).await;
+        return;
+    }
     if item.kind != ClipboardKind::Image {
         return;
     }

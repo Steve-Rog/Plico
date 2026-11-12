@@ -39,11 +39,11 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 |---|---|---|---|---|
 | M0 | Baseline | 🔄 | fork, Windows release build, RAM/CPU/latency measurements (AUDIT §9) | compatibility matrix: Chrome, Edge, VS Code, Office, Terminal, WPS (paste key is Ctrl+V) |
 | M1 | Fork cleanup | ✅ | it-IT default; CSP + `asset:` scope; Plico rebrand (name, icons, identifier `app.plico`, data migration) on both platforms; English comments; i18n errors; crate `plico`; upstream workflows / docs / AI tool copies removed | tray glyph on a light Windows taskbar; old `EcoPasteAdmin` task (needs an admin terminal) |
-| M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004) | date filter (P2); `(is_pinned, updated_at)` index; read pool separate from write pool; image processing off the watcher thread; drop link-preview rows with their item |
+| M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item | date filter (P2); read pool separate from write pool; image processing off the watcher thread (8K TIFF: ~5 s, see "Large history") |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive; mixed-DPI multi-monitor (M6) |
 | M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search, Space preview, filter chips, selection ring, pinned cards | shelf light theme; IME / dead keys in type-to-search (P1) |
 | M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: editable shelf shortcuts (read-only list ✅) · P2: Paste Stack, date filter, OCR |
-| M6 | QA and performance | ⬜ | `scripts/qa/` e2e checks | 10k/50k items, 8K images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
+| M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac) | WebView memory growth while scrolling images, 8K TIFF capture on the watcher thread, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
 | M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
 
 ## Next
@@ -69,7 +69,8 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    an effect; `/update` route; per-card `backdrop-filter` cost (measure first). Done in the
    2026-11-12 cleanup: `paste_clipboard_items` logic moved to `clipboard/paste.rs`,
    `preferenceSchema.ts` split per tab. Cleanup follow-ups left: see "Code cleanup round 2".
-7. M0 compatibility matrix + M6 load tests (10k items, images); M7 prep (signing, release workflow,
+7. M0 compatibility matrix + M6 leftovers (WebView memory while scrolling, 8K TIFF capture, see
+   "Large history"); M7 prep (signing, release workflow,
    updater decision).
 
 ## Needs the user
@@ -94,6 +95,61 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+
+## Large history performance (2026-11-12, Mac, branch `claude/large-history-perf`)
+
+Measured on a copy of the data in a throwaway `HOME` (`/tmp/plico-perf/home`, so the app used
+`/tmp/plico-perf/home/Library/Application Support/app.plico`; the copy's `storage.json` was
+pointed at the copy), seeded with `scripts/qa/seed-history.py` (62% text incl. long documents,
+8% HTML, 15% links on `.internal` hosts so no preview is fetched, 3% colors, 7% images with a few
+4K / 8K ones, 5% files; spread over a year). Release build, same machine, link previews off.
+SQL timings: the app's own queries (`LIST_SELECT_ITEM`, page of 30, count) run with Python
+`sqlite3`, median of 7; app timings and memory from the running app.
+
+| At 50,000 items | Before | After |
+|---|---|---|
+| Shelf open: first page + count | 56.6 + 0.4 ms (full scan + sort) | 0.07 + 0.4 ms (index) |
+| Page at offset 3,000 (scrolling far) | 77.9 ms | 4.4 ms |
+| Images chip, first page | 15.6 ms | 0.2 ms |
+| Search, common word ("fattura", 11.9k hits): page + count | 61.4 + 24.1 ms | 11.7 + 14.2 ms |
+| Search, rare word: page | 0.03 ms | 2.1 ms |
+| Search, 1–2 characters (LIKE): page + count | 61.0 + 57.8 ms | 0.2 + 60.4 ms |
+| Use count / pin / star of a long text (FTS trigger) | 6.8 ms | 0.09 ms |
+| Startup (launch → watcher started) | ~240 ms (26, 10k and 50k alike) | ~250 ms; the first launch after the update runs migration 0005 once: 1.8 s at 50k |
+| Idle memory (Plico + its WebKit processes, RSS) | 250 MB (26 items), 258 (10k), 261 (50k) | 254 MB (50k) |
+
+At 10,000 items the first page took 12.4 ms before (scales linearly). In the app at 50k: cards
+were on screen 150 ms after ⌘⇧V before and after; typing "fattura" showed a spinner for more than
+half a second before, the results were already there at the first capture after.
+
+Fixes:
+- Migration `0005_list_order_index.sql`: index `(is_pinned DESC, updated_at DESC, created_at DESC)`
+  for the default order; the FTS update trigger fires only on `search_text` / `note`.
+- FTS filter: with the default order `+clipboard_items.rowid IN (…)`, so SQLite walks the index in
+  list order and stops at the page size instead of sorting every match (other orders keep the
+  rowid lookup; they have no index).
+- Link previews: a deleted link item drops its preview row and files when its undo window ends,
+  unless another item has the same link; history cleanup and "Svuota cronologia" prune all
+  unused previews at once instead of waiting for the next launch; a fetch that finishes after its
+  link was deleted drops its own result. "Svuota cronologia" moved out of the command into
+  `clipboard::cleanup::clear` (checked on the 50k copy: 50,032 → 517 items, favorites and pinned
+  kept, shelf refreshed).
+
+Measured, not fixed (follow-ups):
+- **WebView memory grows while scrolling through image cards**: WebContent 103 MB idle → 276–357
+  MB after ~500 cards → 422 MB after ~1,300 cards (total 518–667 MB). Not DB related; next step:
+  measure with the images chip off / on and check WebKit's image cache vs the list's item cache.
+- **8K TIFF capture blocks the watcher thread**: a 7680×4320 TIFF (no PNG on the clipboard) is
+  decoded and re-encoded to PNG on the watcher thread for ~5 s, then dropped because the PNG
+  (119 MB) is over the 100 MB limit; nothing else is captured meanwhile. The same image as PNG is
+  stored in 126 ms. Moving the conversion off the thread changes the capture order and the
+  Windows DIB path, so it needs its own change and a Windows check.
+- After copying 8K images Plico keeps 250–310 MB footprint (113–190 MB "Malloc Large") instead
+  of ~130 MB; it does not grow with repeated copies, so retained buffers rather than a leak.
+- 1–2 character searches still count with a full scan (60 ms at 50k); acceptable for now.
+
+Test data: the throwaway folder, seeded DBs and test files were deleted afterwards; the real data
+folder was never opened by the test runs (checked with `lsof`).
 
 ## Shelf open / close motion (2026-11-11, night, Mac, branch `claude/nice-tesla-xn339j`)
 

@@ -167,6 +167,7 @@ async fn fetch_and_store(app: &AppHandle, raw_url: &str, url: &Url) -> anyhow::R
     let metadata = fetched.metadata;
     if metadata.title.is_none() && image_file.is_none() {
         link_previews::mark_failed(&pool, raw_url, now).await?;
+        forget(app, &pool, raw_url).await;
         return Ok(());
     }
 
@@ -183,11 +184,61 @@ async fn fetch_and_store(app: &AppHandle, raw_url: &str, url: &Url) -> anyhow::R
         now,
     )
     .await?;
+    // The link may have been deleted while the page was loading: its preview must not outlive it.
+    forget(app, &pool, raw_url).await;
 
     if let Err(err) = app.emit(LINK_PREVIEW_UPDATED_EVENT, json!({ "urlHash": hash })) {
         log::warn!("emit {LINK_PREVIEW_UPDATED_EVENT} failed: {err}");
     }
     Ok(())
+}
+
+/// Drops the preview of a deleted link and its files, unless another item still has the link.
+pub async fn forget(app: &AppHandle, pool: &SqlitePool, url: &str) {
+    match link_previews::delete_if_unused(pool, url).await {
+        Ok(files) => remove_files(app, &files),
+        Err(err) => log::warn!("drop link preview failed: {err}"),
+    }
+}
+
+/// Drops the previews of every link no longer in the history and their files; run after bulk
+/// deletes (history cleanup, clear) so their previews do not wait for the next launch.
+pub async fn prune(app: &AppHandle, pool: &SqlitePool) -> bool {
+    match link_previews::delete_unused(pool).await {
+        Ok(files) => {
+            remove_files(app, &files);
+            true
+        }
+        Err(err) => {
+            log::warn!("link preview prune failed: {err}");
+            false
+        }
+    }
+}
+
+fn remove_files(app: &AppHandle, files: &[String]) {
+    if files.is_empty() {
+        return;
+    }
+    let dir = match previews_dir(app) {
+        Ok(dir) => dir,
+        Err(err) => {
+            log::warn!("remove link preview files skipped: {err}");
+            return;
+        }
+    };
+    for name in files {
+        // Names come from the database: only a plain file name inside the previews folder.
+        if std::path::Path::new(name).file_name() != Some(std::ffi::OsStr::new(name)) {
+            log::warn!("skip unexpected link preview file name {name:?}");
+            continue;
+        }
+        match std::fs::remove_file(dir.join(name)) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => log::warn!("remove link preview file {name} failed: {err}"),
+        }
+    }
 }
 
 /// Startup cleanup: drops previews of links no longer in the history and files no row uses.
@@ -197,8 +248,7 @@ pub async fn sweep(app: &AppHandle, pool: &SqlitePool) {
         Err(_) => return,
     };
 
-    if let Err(err) = link_previews::delete_unused(pool).await {
-        log::warn!("link preview sweep failed: {err}");
+    if !prune(app, pool).await {
         return;
     }
     let referenced = match link_previews::referenced_files(pool).await {

@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::storage::ImageStore;
 use super::watcher::CLIPBOARD_UPDATED_EVENT;
-use crate::db::items::cleanup_history;
+use crate::db::items::{cleanup_history, clear_items};
 use crate::settings::{Retention, RetentionUnit, SettingsStore};
 
 /// How often the scheduler checks settings and due time; the cleanup itself only runs when due.
@@ -92,6 +92,7 @@ async fn run_once(app: &AppHandle) {
         Ok(outcome) if outcome.removed == 0 => {}
         Ok(outcome) => {
             remove_images(app, &outcome.image_files);
+            super::link_preview::prune(app, &pool).await;
             log::info!("history cleanup removed {} item(s)", outcome.removed);
             if let Err(err) = app.emit(
                 CLIPBOARD_UPDATED_EVENT,
@@ -102,6 +103,29 @@ async fn run_once(app: &AppHandle) {
         }
         Err(err) => log::warn!("history cleanup failed: {err}"),
     }
+}
+
+/// Clears the history (favorites / pinned only when asked), deletes the image files and link
+/// previews of the removed items, then broadcasts a list refresh. Returns how many were removed.
+pub async fn clear(
+    app: &AppHandle,
+    pool: &sqlx::SqlitePool,
+    delete_favorites: bool,
+    delete_pinned: bool,
+) -> crate::core::Result<u64> {
+    let outcome = clear_items(pool, delete_favorites, delete_pinned).await?;
+
+    remove_images(app, &outcome.image_files);
+    super::link_preview::prune(app, pool).await;
+
+    if let Err(err) = app.emit(
+        CLIPBOARD_UPDATED_EVENT,
+        json!({ "cleanup": outcome.removed }),
+    ) {
+        log::warn!("emit {CLIPBOARD_UPDATED_EVENT} after clear failed: {err}");
+    }
+
+    Ok(outcome.removed)
 }
 
 /// The current cleanup interval. `0` turns periodic cleanup off.

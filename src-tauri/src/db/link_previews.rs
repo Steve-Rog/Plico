@@ -102,6 +102,30 @@ pub async fn delete_unused(pool: &SqlitePool) -> Result<Vec<String>> {
         .collect())
 }
 
+/// Deletes the preview of one URL when no link item in the history still has it, and returns its
+/// files. Used when a deleted link item is committed, so its preview does not wait for the next
+/// startup sweep.
+pub async fn delete_if_unused(pool: &SqlitePool, url: &str) -> Result<Vec<String>> {
+    let url = url.trim();
+    let rows: Vec<(Option<String>, Option<String>)> = sqlx::query_as(
+        "DELETE FROM link_previews WHERE url_hash = ? AND NOT EXISTS \
+         (SELECT 1 FROM clipboard_items WHERE kind = 'text' AND sub_kind = 'url' \
+          AND trim(content) = ?) \
+         RETURNING image_file, icon_file",
+    )
+    .bind(url_hash(url))
+    .bind(url)
+    .fetch_all(pool)
+    .await
+    .context("failed to delete link preview")?;
+
+    Ok(rows
+        .into_iter()
+        .flat_map(|(image, icon)| [image, icon])
+        .flatten()
+        .collect())
+}
+
 /// Every preview file still referenced by a row.
 pub async fn referenced_files(pool: &SqlitePool) -> Result<std::collections::HashSet<String>> {
     let rows: Vec<(Option<String>, Option<String>)> =
@@ -210,5 +234,37 @@ mod tests {
             .unwrap()
             .is_some());
         assert_eq!(referenced_files(&pool).await.unwrap().len(), 1);
+    }
+    #[tokio::test]
+    async fn a_deleted_link_drops_its_preview_only_when_no_item_has_it() {
+        let pool = memory_pool().await;
+        insert_url_item(&pool, "https://kept.example.com/").await;
+        save_preview(&pool, &preview("https://kept.example.com/"), Utc::now())
+            .await
+            .unwrap();
+        save_preview(&pool, &preview("https://gone.example.com/"), Utc::now())
+            .await
+            .unwrap();
+
+        assert!(delete_if_unused(&pool, " https://kept.example.com/ ")
+            .await
+            .unwrap()
+            .is_empty());
+        let files = delete_if_unused(&pool, "https://gone.example.com/")
+            .await
+            .unwrap();
+
+        assert_eq!(
+            files,
+            [format!("{}.jpg", url_hash("https://gone.example.com/"))]
+        );
+        assert!(find_preview(&pool, &url_hash("https://gone.example.com/"))
+            .await
+            .unwrap()
+            .is_none());
+        assert!(find_preview(&pool, &url_hash("https://kept.example.com/"))
+            .await
+            .unwrap()
+            .is_some());
     }
 }
