@@ -1,12 +1,16 @@
 import { createHashRouter } from "react-router";
 import Clipboard from "@/pages/Clipboard";
+import {
+  RootErrorBoundary,
+  RootHydrateFallback,
+  RootLayout,
+} from "./RootRoute";
 
 /**
- * One route per window. The shelf (`/`) is bundled with the entry; every other window loads its
- * page chunk on demand, so the shelf webview does not parse Preferences, Onboarding, Preview or
- * Update code.
+ * One route per window. The shelf (`/`) is bundled with the entry; every other page loads its
+ * chunk on demand, so the shelf webview parses no other window's code.
  */
-export const router = createHashRouter([
+const PAGE_ROUTES = [
   {
     Component: Clipboard,
     path: "/",
@@ -58,5 +62,14 @@ export const router = createHashRouter([
       return { Component };
     },
     path: "/update",
+  },
+];
+
+export const router = createHashRouter([
+  {
+    Component: RootLayout,
+    children: PAGE_ROUTES,
+    ErrorBoundary: RootErrorBoundary,
+    HydrateFallback: RootHydrateFallback,
   },
 ]);

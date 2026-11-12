@@ -415,7 +415,9 @@ after each (biome, tsc, i18n check, rustfmt, clippy `-D warnings`, 245 Rust test
 ### Bundle split (2026-11-12, Mac, branch `claude/bundle-split`)
 - Pages other than the shelf load on demand (`lazy` routes): entry chunk 1.82 MB → 1.33 MB, shelf
   WebContent ~95 MB instead of ~99–105 MB and a little less CPU at launch (numbers in
-  `docs/CLEANUP-2026-11.md` §5).
+  `docs/CLEANUP-2026-11.md` §5). A pathless root route sends `notify_window_ready` once the page chunk
+  has rendered (it used to fire from `App` before the page), renders nothing while a chunk loads and
+  logs render / chunk errors instead of the router's default error screen (review fix).
 - Checked on the signed release build: shelf (⌘⇧V, Esc), Space preview, Preferences (Interfaccia →
   Integrazione con il sistema), onboarding reopened and walked 1→6 and back with Avanti / Salta /
   Indietro, closed with Inizia (restores `completed: true`, `lastStep: 0`). Nothing changed in the
