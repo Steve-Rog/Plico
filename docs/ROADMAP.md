@@ -125,13 +125,35 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
   open / 180 ms close before the hide (cancelled by a new show, same generation idea as macOS),
   no slide when another monitor lies below. Not written on the Mac because Windows code cannot be
   compiled here (`ring` needs the Windows SDK); TODO in `src-tauri/src/window/windows.rs`.
-- "Resume here — Mac" checks done in this session (release build, dark theme): #1 starts with the
-  old data; #3 arrows move the ring, it follows the card after ⌘T; #4 ⌘T pins with toast and badge,
-  ⌘T again unpins; #5 Shift+→ selects two cards with the "2 selezionati" pill, Esc drops it; #7
-  Preferences in Italian, no Info tab, Scorciatoie → "Nella barra in basso" lists 21 keys with macOS
-  symbols. Still open: #2 drag onto a pinboard, #4 light theme, #5 ⌘+click / Shift+click, #6
-  trackpad, #7 greyed options, #8 link previews, #9 Italian errors, #10 images / files / Space
-  preview / tray / onboarding.
+- "Resume here — Mac" checks, all done on 2026-11-12 (release build of `ae3b7ed`, light and dark
+  theme, `cs-verify` gates green): #1 old data kept; #2 drag onto a pinboard (source dims, tab lights
+  up, "Aggiunto a Appunti utili", dot on the card; removed again from the context menu); #3 ring
+  follows arrows and ⌘T; #4 ⌘T pin badge + toast in light and dark; #5 Shift+→ multi-select + pill,
+  Esc drops it; #6 horizontal and vertical wheel scroll the shelf sideways (simulated wheel, not a
+  real trackpad gesture); #7 list-only options greyed with a note; #8 public link gets image +
+  title, a `?token=` link gets no preview row; #9 non-backup import error in Italian; #10 image card
+  (256 × 256, checkerboard), file card, Space preview above the card, tray menu in Italian,
+  onboarding 6 steps in Italian. Not testable by automation: ⌘+click / Shift+click (modifier clicks
+  are refused while the shelf holds focus), a real trackpad swipe. Test items were deleted after.
+- **Found on macOS (2026-11-12), not fixed yet:**
+  - P1: the card context menu (native NSMenu) opens at the click point near the screen bottom and
+    is cut, with scroll arrows; it should open upwards.
+  - P1: native UI is in English: menu bar (File, Edit, View, Window, Help), the open panel
+    ("Scegli il backup": Recents, Cancel, Open). The bundle likely lacks `CFBundleLocalizations` /
+    `it.lproj`.
+  - P1: delete toast says "Ctrl+Z per annullare" on macOS (should be ⌘Z).
+  - P2: delete confirmation says the item "non potrà essere recuperato" although undo exists; Paste
+    deletes without asking (setting "Conferma eliminazione").
+  - P2: file card shows no file name (Paste shows names).
+  - P2: onboarding is dark while the system and Preferences are light; between steps the content
+    goes blank for a moment instead of cross-fading; it has no close button.
+  - P2: Preferences → Interfaccia: the tab row overflows on the right (last tab cut).
+  - Security: onboarding asks for Full Disk Access; check whether anything needs it (`cs-security`).
+  - Investigate (`cs-debug`): a second "Plico Preference" window listed on another Space.
+  - Check by hand: typing fast in the Preferences search kept only "conf" of "configurazione
+    iniziale" (may be the automation).
+  - i18n: "Analizza backup non riuscito" → "Analisi del backup non riuscita"; "Aggiunto a Appunti
+    utili" could read "Aggiunto ad Appunti utili".
 - Seen, not changed: the last visible card is cut flat by the panel's right edge. An edge fade
   mask would make the list a backdrop root and switch off the cards' glass blur; Paste cuts cards
   at the edge too.
