@@ -21,5 +21,3 @@ export const TAURI_EVENT = {
   WINDOW_LIFECYCLE: "window://lifecycle",
   WINDOW_VISIBILITY: "window://visibility",
 } as const;
-
-export type TauriEvent = (typeof TAURI_EVENT)[keyof typeof TAURI_EVENT];

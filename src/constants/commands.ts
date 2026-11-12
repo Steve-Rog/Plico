@@ -91,5 +91,3 @@ export const TAURI_COMMAND = {
   UPDATE_SETTINGS: "update_settings",
   WRITE_TO_CLIPBOARD: "write_to_clipboard",
 } as const;
-
-export type TauriCommand = (typeof TAURI_COMMAND)[keyof typeof TAURI_COMMAND];

@@ -4,12 +4,8 @@
     "cancel": "Annulla",
     "clear": "Svuota",
     "delete": "Elimina",
-    "open": "Apri",
     "reset": "Ripristina",
     "save": "Salva"
-  },
-  "app": {
-    "tagline": "Gestore degli appunti per Windows"
   },
   "shortcutRecorder": {
     "clear": "Rimuovi scorciatoia",

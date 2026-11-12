@@ -55,7 +55,6 @@
     "files": "Files",
     "hide": "Hide group",
     "icon": "Icon",
-    "iconHelp": "Download SVG icons",
     "image": "Image",
     "importSvg": "Choose SVG file",
     "manage": "Manage groups",
@@ -65,7 +64,6 @@
     "noColor": "No color",
     "removeIcon": "Remove custom icon",
     "text": "Text",
-    "uploadSvg": "Upload SVG",
     "useCustomIcon": "Use custom SVG"
   },
   "header": {

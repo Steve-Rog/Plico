@@ -55,7 +55,6 @@
     "files": "File",
     "hide": "Nascondi raccolta",
     "icon": "Icona",
-    "iconHelp": "Scarica icone SVG",
     "image": "Immagini",
     "importSvg": "Scegli file SVG",
     "manage": "Gestisci raccolte",
@@ -65,7 +64,6 @@
     "noColor": "Nessun colore",
     "removeIcon": "Rimuovi icona personalizzata",
     "text": "Testo",
-    "uploadSvg": "Carica SVG",
     "useCustomIcon": "Usa SVG personalizzato"
   },
   "header": {

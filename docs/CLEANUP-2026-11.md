@@ -68,10 +68,10 @@ i18n key, three `clipboard::` re-exports; all removed.
 | `src/commands/index.ts` `getAutostart` | never called; with it `get_autostart` has no caller | fix: remove wrapper, constant, Rust command, `autostart::is_enabled` and the `loadAutostart` label |
 | `src/commands/index.ts` `getUpdateStatus` | never called | follow-up with the updater decision (`/update` route, M7) |
 | `src/hooks/useWindowLifecycle.ts` | hook never used | fix: remove |
-| `src/stores/windowLifecycle.ts` `windowLifecycleReady` | never used | fix: remove |
+| `src/stores/windowLifecycle.ts` | only the unused hook read the state it mirrors from `window://lifecycle` | fix: remove the store and its import in `App.tsx` (Rust still emits the event: follow-up) |
 | `src/constants/urls.ts` `SVG_ICON_HELP_URL` | never used | fix: remove |
 | `src/constants/{commands,events}.ts` `TauriCommand`, `TauriEvent` types | never used | fix: remove |
-| locale keys (all three locales) | `clipboard:groups.iconHelp`, `clipboard:groups.uploadSvg`, `commands:labels.moveToGroup`, `commands:messages.deleted`, `common:actions.open`, `common:app.tagline`, `onboarding:actions.close`, `onboarding:legacyImport.importSummary`, `onboarding:legacyImport.safeNote`, `onboarding:legacyImport.summary.detected`, `onboarding:legacyImport.summary.importable`, `preferences:backup.received.*`, `preferences:schema.numberSuffixes.gb` | fix: remove (each checked by hand against literal and template-built keys) |
+| locale keys (all three locales) | `clipboard:groups.iconHelp`, `clipboard:groups.uploadSvg`, `commands:labels.moveToGroup`, `commands:messages.deleted`, `common:actions.open`, `common:app.tagline`, `onboarding:actions.close`, `onboarding:steps.*`, `onboarding:legacyImport.summary.itemUnit`, `commands:labels.loadAutostart`, `onboarding:legacyImport.importSummary`, `onboarding:legacyImport.safeNote`, `onboarding:legacyImport.summary.detected`, `onboarding:legacyImport.summary.importable`, `preferences:backup.received.*`, `preferences:schema.numberSuffixes.gb` | fix: remove (each checked by hand against literal and template-built keys) |
 
 ### Dependencies
 

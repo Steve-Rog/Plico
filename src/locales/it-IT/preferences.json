@@ -40,10 +40,6 @@
       "title": "Importa backup",
       "typeEncrypted": "Backup cifrato, serve la password",
       "typePlain": "Backup non cifrato"
-    },
-    "received": {
-      "encrypted": "Backup cifrato riconosciuto. Per importarlo serve la password.",
-      "plain": "Backup non cifrato riconosciuto."
     }
   },
   "schema": {
@@ -56,7 +52,6 @@
     },
     "numberSuffixes": {
       "files": "file",
-      "gb": "GB",
       "hours": "ore",
       "items": "elementi",
       "lines": "righe",

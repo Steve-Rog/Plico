@@ -1,6 +1,5 @@
 {
   "actions": {
-    "close": "Close onboarding",
     "finish": "Start using",
     "next": "Next",
     "previous": "Previous",
@@ -38,16 +37,11 @@
     "emptyDescription": "No legacy data found",
     "importAction": "Import",
     "importSectionTitle": "Choose what to import",
-    "importSummary": "Imported {{imported}}, skipped {{skipped}}; normal {{normal}}, favorite {{favorite}}.",
     "noImportableNote": "A legacy directory was found, but no importable history database or history records were found. The detailed scan has been written to the logs for custom storage or database access troubleshooting.",
     "refresh": "Detect again",
-    "safeNote": "Import only reads the legacy item types you checked. Unchecked types stay out of the current database.",
     "summary": {
       "compactItems": "{{count}} importable",
-      "detected": "Detection result",
-      "detectedValue": "Legacy data found",
-      "importable": "Importable items",
-      "itemUnit": "records"
+      "detectedValue": "Legacy data found"
     },
     "title": "Legacy Data",
     "types": {
@@ -65,14 +59,6 @@
   "shortcuts": {
     "description": "Set common shortcuts. You can change them in Preferences at any time.",
     "title": "Set Shortcuts"
-  },
-  "steps": {
-    "done": "Done",
-    "ignoreApps": "Ignored Apps",
-    "legacyImport": "Legacy Data",
-    "permissions": "Permissions",
-    "shortcuts": "Shortcuts",
-    "welcome": "Welcome"
   },
   "welcome": {
     "description": "A cross-platform clipboard manager that helps you search, organize, and reuse copied content faster.",

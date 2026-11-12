@@ -55,7 +55,6 @@
     "files": "文件",
     "hide": "隐藏分组",
     "icon": "图标",
-    "iconHelp": "下载 SVG 图标",
     "image": "图片",
     "importSvg": "选择 SVG 文件",
     "manage": "管理分组",
@@ -65,7 +64,6 @@
     "noColor": "无颜色",
     "removeIcon": "删除自定义图标",
     "text": "文本",
-    "uploadSvg": "上传 SVG",
     "useCustomIcon": "使用自定义 SVG"
   },
   "header": {
