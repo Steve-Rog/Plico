@@ -226,12 +226,11 @@ fn hide_clipboard_window_after_copy(app: &AppHandle) {
 }
 
 /// List query (thin wrapper): missing arguments use the Rust defaults (limit=20, offset=0,
-/// updatedAtDesc);
-/// a non-empty `keyword` makes `query_items` use FTS5.
-/// Returns a [`ClipboardItemPage`]: the page + the total under the same filter + `hasMore`,
-/// so one IPC gives the frontend the list, the footer total and whether more pages exist.
-/// It also resolves `source_app_icon_file` to an absolute `source_app_icon_path`,
-/// so the frontend needs no extra app icon lookup.
+/// updatedAtDesc); a non-empty `keyword` makes `query_items` use FTS5. Returns a
+/// [`ClipboardItemPage`]: the page + the total under the same filter + `hasMore`, so one IPC gives
+/// the frontend the list, the footer total and whether more pages exist. It also resolves
+/// `source_app_icon_file` to an absolute `source_app_icon_path`, so the frontend needs no extra app
+/// icon lookup.
 #[tauri::command]
 pub async fn list_clipboard_items(
     app: AppHandle,
@@ -423,8 +422,7 @@ fn sort_clipboard_apps(apps: &mut [ClipboardApp]) {
     });
 }
 
-/// Toggles favorite (thin wrapper). The frontend updates optimistically; no new state is
-/// returned,
+/// Toggles favorite (thin wrapper). The frontend updates optimistically; no new state is returned,
 /// on failure the frontend rolls back / refetches the item.
 #[tauri::command]
 pub async fn toggle_clipboard_item_favorite(
@@ -497,8 +495,7 @@ pub async fn clear_clipboard_items(
     Ok(outcome.removed)
 }
 
-/// Updates the note (thin wrapper). `note = None` or an empty string clears it; empty becomes
-/// None,
+/// Updates the note (thin wrapper). `note = None` or an empty string clears it; empty becomes None,
 /// so "no note" has one form in the DB (NULL) and filters / display need no second rule.
 ///
 /// Note update result: the normalized note (trimmed; only spaces gives `None`) + whether

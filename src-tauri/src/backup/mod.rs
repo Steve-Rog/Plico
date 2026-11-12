@@ -48,23 +48,20 @@ const MANIFEST_FILENAME: &str = "manifest.json";
 
 /// A backup-received event kept while the Preferences window does not exist.
 ///
-/// `emit_received_backup` cannot push the event when Preferences was released for being idle:
-/// the rebuild is async
-/// and the frontend listener is not mounted yet. It goes into this slot instead and the rebuilt
-/// frontend pulls it with `take_pending_backup`;
-/// the two paths (push while alive / pull after a rebuild) exclude each other, so nothing is lost.
+/// `emit_received_backup` cannot push the event when Preferences was released for being idle: the
+/// rebuild is async and the frontend listener is not mounted yet. It goes into this slot instead
+/// and the rebuilt frontend pulls it with `take_pending_backup`; the two paths (push while alive /
+/// pull after a rebuild) exclude each other, so nothing is lost.
 static PENDING_BACKUP: LazyLock<Mutex<Option<BackupReceivedPayload>>> =
     LazyLock::new(|| Mutex::new(None));
 
 /// Whether the app is ready to create windows safely (set on `RunEvent::Ready`).
 ///
 /// When a file association cold-starts the app on macOS, the system delivers `RunEvent::Opened`
-/// **synchronously** through ObjC `application:openURLs:`
-/// while the event loop is just starting and `setup` has not finished. Creating Preferences then
-/// would
-/// panic, and that callback cannot unwind across the `extern "C"` boundary: abort (crash).
-/// So before ready the path only goes into [`PENDING_OPEN_FILES`], and after `Ready`
-/// [`mark_app_ready`] delivers them all.
+/// **synchronously** through ObjC `application:openURLs:` while the event loop is just starting
+/// and `setup` has not finished. Creating Preferences then would panic, and that callback cannot
+/// unwind across the `extern "C"` boundary: abort (crash). So before ready the path only goes into
+/// [`PENDING_OPEN_FILES`], and after `Ready` [`mark_app_ready`] delivers them all.
 #[cfg(target_os = "macos")]
 static APP_READY: AtomicBool = AtomicBool::new(false);
 
@@ -322,9 +319,8 @@ pub fn take_pending_backup() -> Option<BackupReceivedPayload> {
 /// cannot cross tao's `extern "C"` callback boundary (`panic_cannot_unwind`) → abort.
 ///
 /// So before ready the path goes into [`PENDING_OPEN_FILES`] and [`mark_app_ready`] drains it on
-/// `RunEvent::Ready`;
-/// when ready it is handled at once. Callers still wrap it in `catch_unwind` so no leftover
-/// panic can escape.
+/// `RunEvent::Ready`; when ready it is handled at once. Callers still wrap it in `catch_unwind` so
+/// no leftover panic can escape.
 #[cfg(target_os = "macos")]
 pub fn handle_open_file(app: &AppHandle, path: PathBuf, source: BackupReceiveSource) {
     if !is_backup_path(&path) {
@@ -387,6 +383,8 @@ pub fn is_backup_path(path: &Path) -> bool {
         })
 }
 
+/// Checks the export password against the mode: encrypted needs one of at least 8 characters,
+/// plain must not get one. Returns the password wiped from memory on drop.
 fn validate_password_options(
     options: &ExportHistoryBackupOptions,
 ) -> Result<Option<Zeroizing<String>>> {
@@ -421,6 +419,8 @@ fn validate_password_options(
     }
 }
 
+/// Checks the import password against what the file is: an encrypted container needs one, a
+/// plain ZIP must not get one.
 fn validate_import_options(
     input: &ImportHistoryBackupInput,
     _options: &ImportHistoryBackupOptions,
@@ -450,6 +450,7 @@ fn validate_import_options(
     Ok(())
 }
 
+/// The export target: refuses an empty path or another extension, adds `.plicobak` when missing.
 fn normalize_backup_path(path: PathBuf) -> Result<PathBuf> {
     if path.as_os_str().is_empty() {
         return app_error(crate::i18n::text(
@@ -476,6 +477,7 @@ fn ensure_backup_extension(path: &Path) -> Result<()> {
     ))
 }
 
+/// Folds the WAL into the main database file so the copied `clipboard.db` is complete.
 async fn checkpoint_database(pool: &SqlitePool) -> Result<()> {
     sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
         .execute(pool)
@@ -557,6 +559,7 @@ fn backup_source_paths(app: &AppHandle) -> Result<BackupSourcePaths> {
     })
 }
 
+/// Whether two paths are the same file, comparing canonical forms when they exist.
 fn same_path(left: &Path, right: &Path) -> bool {
     let left = fs::canonicalize(left).unwrap_or_else(|_| left.to_path_buf());
     let right = fs::canonicalize(right).unwrap_or_else(|_| right.to_path_buf());
@@ -564,6 +567,7 @@ fn same_path(left: &Path, right: &Path) -> bool {
     left == right
 }
 
+/// Refuses an extracted backup without its manifest, database or settings file.
 fn validate_extracted_payload(root: &Path) -> Result<()> {
     if !root.join(MANIFEST_FILENAME).exists() {
         return app_error(crate::i18n::text(

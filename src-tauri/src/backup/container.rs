@@ -180,6 +180,7 @@ pub(super) fn archive_path(prefix: &str, relative: &Path) -> Result<String> {
     Ok(parts.join("/"))
 }
 
+/// Files left out of the payload: the backup being written itself and temporary / Finder files.
 pub(super) fn should_skip_backup_path(path: &Path, file_name: &str, target_path: &Path) -> bool {
     if same_path(path, target_path) {
         return true;
@@ -191,6 +192,9 @@ pub(super) fn should_skip_backup_path(path: &Path, file_name: &str, target_path:
         || file_name == ".DS_Store"
 }
 
+/// Writes the final backup file next to the target through a temporary file (atomic rename):
+/// plain mode copies the payload ZIP as is, encrypted mode writes magic + header + ciphertext.
+/// Returns the file size.
 pub(super) fn write_container(
     target: &Path,
     payload_path: &Path,
@@ -310,6 +314,8 @@ pub(super) fn write_header<W: Write>(writer: &mut W, header: &ContainerHeader) -
     Ok(())
 }
 
+/// Reads a backup file and returns the payload ZIP bytes: a plain file as is, an encrypted
+/// container after checking the header and decrypting with `password`.
 pub(super) fn read_backup_payload(path: &Path, password: Option<&str>) -> Result<Vec<u8>> {
     let mut file = File::open(path).with_context(|| format!("failed to open backup {path:?}"))?;
     let mut bytes = Vec::new();
@@ -401,6 +407,8 @@ pub(super) fn extract_payload_zip(payload: &[u8]) -> Result<TempDir> {
     Ok(temp)
 }
 
+/// Tells a plain backup (ZIP) from an encrypted container by its first bytes, reading the
+/// header of a container to get its mode.
 pub(super) fn inspect_backup_reader<R: Read>(reader: &mut R) -> Result<BackupContainerMode> {
     let mut magic = [0u8; MAGIC.len()];
     let read = reader
@@ -419,6 +427,8 @@ pub(super) fn inspect_backup_reader<R: Read>(reader: &mut R) -> Result<BackupCon
     ))
 }
 
+/// Reads the length-prefixed JSON header that follows the magic; refuses empty or oversized
+/// headers and other format versions.
 pub(super) fn read_container_header_after_magic<R: Read>(
     reader: &mut R,
 ) -> Result<ContainerHeader> {

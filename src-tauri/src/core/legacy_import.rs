@@ -147,22 +147,28 @@ pub async fn detect() -> Result<OnboardingLegacyDataDetection> {
     })
 }
 
+/// Prefers the candidate folder with more importable items (a custom folder can beat leftovers
+/// in the default one).
 fn is_better_legacy_match(candidate: &LegacyDataMatch, current: &LegacyDataMatch) -> bool {
     candidate.importable_item_count > current.importable_item_count
 }
 
+/// Logs one detection step and keeps it for the scan report.
 fn record_legacy_scan(scan_messages: &mut Vec<String>, message: impl Into<String>) {
     let message = message.into();
     log::info!("legacy data detection: {message}");
     scan_messages.push(message);
 }
 
+/// Like [`record_legacy_scan`] but logged as a warning.
 fn record_legacy_scan_warn(scan_messages: &mut Vec<String>, message: impl Into<String>) {
     let message = message.into();
     log::warn!("legacy data detection: {message}");
     scan_messages.push(message);
 }
 
+/// Looks inside one candidate folder for an EcoPaste history database and counts what it can
+/// import; `None` when the folder is missing or holds no usable database.
 async fn inspect_legacy_dir(
     dir: &Path,
     scan_messages: &mut Vec<String>,
@@ -258,6 +264,8 @@ const fn current_legacy_environment() -> LegacyEnvironment {
     }
 }
 
+/// Opens one candidate database read-only and counts its importable rows; a database that cannot
+/// be opened or has no `history` table gives `None` and a scan message, not an error.
 async fn inspect_legacy_database_with_messages(
     path: &Path,
     scan_messages: &mut Vec<String>,
@@ -367,6 +375,8 @@ async fn open_legacy_pool(path: &Path) -> Result<SqlitePool> {
         .map_err(AppError::from)
 }
 
+/// Whether a file name is an EcoPaste history database of this build's environment (release
+/// builds never pick up a dev database and the other way round).
 fn is_legacy_database_file(path: &Path) -> bool {
     let Some(file_name) = path.file_name().and_then(|value| value.to_str()) else {
         return false;
@@ -411,6 +421,7 @@ fn legacy_database_file_names(env: LegacyEnvironment) -> &'static [&'static str]
     }
 }
 
+/// EcoPaste file names of the other environment, always rejected by [`is_legacy_database_file`].
 fn legacy_other_environment_database_file_names(env: LegacyEnvironment) -> &'static [&'static str] {
     match env {
         LegacyEnvironment::Dev => &[
@@ -480,6 +491,8 @@ fn default_legacy_data_candidates() -> Vec<PathBuf> {
     candidates
 }
 
+/// Data folders EcoPaste's settings store points to (custom storage location), read from its
+/// store files in the default folder.
 fn custom_legacy_data_candidates(
     default_dir: &Path,
     scan_messages: &mut Vec<String>,
@@ -559,6 +572,7 @@ fn push_unique_path(paths: &mut Vec<PathBuf>, path: PathBuf) {
     paths.push(path);
 }
 
+/// Removes duplicates from the selected import kinds, keeping a stable order.
 fn normalize_import_types(types: Vec<LegacyImportSelection>) -> Vec<LegacyImportSelection> {
     let mut normalized = Vec::new();
 
@@ -571,6 +585,9 @@ fn normalize_import_types(types: Vec<LegacyImportSelection>) -> Vec<LegacyImport
     normalized
 }
 
+/// Turns one EcoPaste `history` row into a Plico item through the capture pipeline (same capture
+/// limits and sensitive-content rules); `None` for rows with nothing usable (empty text, missing
+/// image file, unknown type).
 fn map_legacy_row_to_item(
     row: &LegacyHistoryRow,
     legacy_images_dir: Option<&Path>,
@@ -654,6 +671,7 @@ fn map_legacy_row_to_item(
     Ok(Some(item))
 }
 
+/// Parses EcoPaste's local `YYYY-MM-DD HH:MM:SS` timestamp into UTC.
 fn parse_legacy_datetime(value: Option<&str>) -> Option<DateTime<Utc>> {
     let raw = value?.trim();
     if raw.is_empty() {

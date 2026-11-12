@@ -167,8 +167,8 @@ async fn attach_image_thumbnail_path(store: &ImageStore, item: &mut ClipboardIte
 }
 
 /// Resolves `clipboard_apps.icon_file` to an absolute path in
-/// [`ClipboardItem::source_app_icon_path`];
-/// a failed UTF-8 conversion gives `None` (the frontend falls back to an initial).
+/// [`ClipboardItem::source_app_icon_path`]; a failed UTF-8 conversion gives `None` (the frontend
+/// falls back to an initial).
 fn attach_source_app_icon_path(store: &AppIconStore, item: &mut ClipboardItem) {
     item.source_app_icon_path = item
         .source_app_icon_file

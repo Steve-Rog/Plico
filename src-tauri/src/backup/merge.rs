@@ -3,6 +3,8 @@
 
 use super::*;
 
+/// Merge import: adds the backup's items, pinboards, apps and icons that are not already there,
+/// copies only missing resource files, then applies the backup's settings.
 pub(super) async fn merge_import(
     app: &AppHandle,
     pool: &SqlitePool,
@@ -34,6 +36,8 @@ pub(super) async fn merge_import(
     })
 }
 
+/// Overwrite import: replaces the live database and resources with the backup's (watcher paused,
+/// database pool reopened), then applies its settings.
 pub(super) async fn overwrite_import(
     app: &AppHandle,
     db: &crate::db::DatabaseState,
@@ -482,6 +486,7 @@ pub(super) fn copy_dir_all(src: &Path, dst: &Path) -> Result<u64> {
     Ok(copied)
 }
 
+/// Copies files from `src` that do not exist yet under `dst`; returns how many were copied.
 pub(super) fn copy_dir_missing(src: &Path, dst: &Path) -> Result<u64> {
     if !src.exists() {
         return Ok(0);
@@ -512,6 +517,7 @@ pub(super) fn copy_dir_missing(src: &Path, dst: &Path) -> Result<u64> {
     Ok(copied)
 }
 
+/// Replaces `dst` with a copy of `src`.
 pub(super) fn replace_dir(src: &Path, dst: &Path) -> Result<()> {
     if dst.exists() {
         fs::remove_dir_all(dst).with_context(|| format!("failed to remove {dst:?}"))?;
