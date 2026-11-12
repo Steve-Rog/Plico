@@ -40,10 +40,6 @@
       "title": "Import Plico Backup",
       "typeEncrypted": "Encrypted backup, password required",
       "typePlain": "Unencrypted backup"
-    },
-    "received": {
-      "encrypted": "Encrypted backup recognized. Import requires the backup password.",
-      "plain": "Plain backup recognized."
     }
   },
   "schema": {
@@ -56,7 +52,6 @@
     },
     "numberSuffixes": {
       "files": "files",
-      "gb": "GB",
       "hours": "hours",
       "items": "items",
       "lines": "lines",

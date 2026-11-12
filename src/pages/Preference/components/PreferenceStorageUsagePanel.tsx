@@ -2,9 +2,9 @@ import type { FC } from "react";
 import { useTranslation } from "react-i18next";
 import type { StorageUsage } from "@/commands";
 import { cn } from "@/utils/cn";
+import { formatBytes } from "@/utils/format";
 import type { PreferenceStorageState } from "../types/preferences";
 import {
-  formatBytes,
   storageMeterClass,
   storageTargetBytes,
   storageToneClass,

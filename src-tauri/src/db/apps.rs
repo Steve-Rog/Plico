@@ -13,8 +13,8 @@ const SELECT_APP: &str = "SELECT id, name, icon_file, platform, created_at, upda
      FROM clipboard_apps";
 
 /// Finds one record by id.
-#[allow(dead_code)]
-pub async fn find_app_by_id(pool: &SqlitePool, id: &str) -> Result<Option<ClipboardApp>> {
+#[cfg(test)]
+async fn find_app_by_id(pool: &SqlitePool, id: &str) -> Result<Option<ClipboardApp>> {
     let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(SELECT_APP);
     qb.push(" WHERE id = ").push_bind(id.to_owned());
     let row = qb
@@ -23,27 +23,6 @@ pub async fn find_app_by_id(pool: &SqlitePool, id: &str) -> Result<Option<Clipbo
         .await
         .context("failed to find clipboard app by id")?;
     Ok(row)
-}
-
-/// Fetches a list of ids at once, so the frontend fills icons/names for its cards in one call.
-/// An empty list returns nothing, so no invalid `IN ()` SQL is built.
-pub async fn list_apps_by_ids(pool: &SqlitePool, ids: &[String]) -> Result<Vec<ClipboardApp>> {
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(SELECT_APP);
-    qb.push(" WHERE id IN (");
-    let mut sep = qb.separated(", ");
-    for id in ids {
-        sep.push_bind(id.clone());
-    }
-    qb.push(")");
-    let rows = qb
-        .build_query_as::<ClipboardApp>()
-        .fetch_all(pool)
-        .await
-        .context("failed to list clipboard apps by ids")?;
-    Ok(rows)
 }
 
 /// Apps that are the source of at least one history item, most recently used first.

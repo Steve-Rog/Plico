@@ -7,4 +7,6 @@ import { twMerge } from "tailwind-merge";
  * so a className passed by the parent is never overridden by the base className.
  * Recommended: cn("base", { "extra": cond }, propsClassName)
  */
-export const cn = (...inputs: ClassValue[]): string => twMerge(clsx(inputs));
+export const cn = (...inputs: ClassValue[]): string => {
+  return twMerge(clsx(inputs));
+};

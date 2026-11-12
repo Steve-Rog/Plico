@@ -18,8 +18,7 @@ export const TAURI_EVENT = {
   SETTINGS_UPDATED: "settings://updated",
   UPDATE_PROGRESS: "update://progress",
   WINDOW_BEFORE_DESTROY: "window://before-destroy",
+  /** Emitted by Rust; no frontend listener at the moment (diagnostics read a snapshot). */
   WINDOW_LIFECYCLE: "window://lifecycle",
   WINDOW_VISIBILITY: "window://visibility",
 } as const;
-
-export type TauriEvent = (typeof TAURI_EVENT)[keyof typeof TAURI_EVENT];

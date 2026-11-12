@@ -19,9 +19,6 @@ export const TAURI_COMMAND = {
   DOWNLOAD_UPDATE: "download_update",
   EXPORT_HISTORY_BACKUP: "export_history_backup",
   FINISH_ONBOARDING: "finish_onboarding",
-  GET_AUTOSTART: "get_autostart",
-  GET_CLIPBOARD_IMAGE_PATH: "get_clipboard_image_path",
-  GET_CLIPBOARD_ITEM: "get_clipboard_item",
   GET_CLIPBOARD_ITEM_TEXT: "get_clipboard_item_text",
   GET_CLIPBOARD_PREVIEW_PAYLOAD: "get_clipboard_preview_payload",
   GET_CLIPBOARD_PREVIEW_STATE: "get_clipboard_preview_state",
@@ -89,11 +86,8 @@ export const TAURI_COMMAND = {
   TOGGLE_CLIPBOARD_ITEM_PINNED: "toggle_clipboard_item_pinned",
   UPDATE_CLIPBOARD_GROUP: "update_clipboard_group",
   UPDATE_CLIPBOARD_GROUPS_LAYOUT: "update_clipboard_groups_layout",
-  UPDATE_CLIPBOARD_ITEM_GROUP: "update_clipboard_item_group",
   UPDATE_CLIPBOARD_ITEM_NOTE: "update_clipboard_item_note",
   UPDATE_CLIPBOARD_ITEM_TEXT: "update_clipboard_item_text",
   UPDATE_SETTINGS: "update_settings",
   WRITE_TO_CLIPBOARD: "write_to_clipboard",
 } as const;
-
-export type TauriCommand = (typeof TAURI_COMMAND)[keyof typeof TAURI_COMMAND];

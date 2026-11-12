@@ -1,5 +1,6 @@
 mod app_store;
 mod apps_registry;
+mod blob;
 mod cleanup;
 mod detect;
 mod file_icon_store;
@@ -7,6 +8,7 @@ mod guard;
 mod icon;
 pub(crate) mod ingest;
 pub(crate) mod link_preview;
+pub(crate) mod paste;
 mod payload;
 mod read;
 mod secrets;
@@ -29,12 +31,10 @@ pub use icon::{get_icon_cache_key, icon_png, DIR_CACHE_KEY};
 pub use ingest::build_item;
 pub use ingest::build_item_with_settings;
 pub use payload::{ClipboardPayload, ImagePayload, TextPayload};
-pub use read::ClipboardReader;
 pub use sound::play_copy_sound;
-pub use source::detect_frontmost;
 pub use storage::ImageStore;
 pub use trash::{finalize_pending, DeletedItems};
-pub use watcher::{init, materialize_source, persist_and_notify, WatcherPause};
+pub use watcher::{init, persist_and_notify, WatcherPause, CLIPBOARD_UPDATED_EVENT};
 pub use write::write_to_clipboard;
 
 #[cfg(test)]

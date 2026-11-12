@@ -834,16 +834,6 @@ export const openExternalUrl = (url: string) => {
 };
 
 /**
- * Reads the real launch-at-login state (auto-launch backend).
- */
-export const getAutostart = () => {
-  return call<boolean>(
-    TAURI_COMMAND.GET_AUTOSTART,
-    "commands:labels.loadAutostart",
-  );
-};
-
-/**
  * Sets the real launch-at-login state; Preferences updates it together with `general.autoStart`.
  */
 export const setAutostart = (enabled: boolean) => {
@@ -1188,7 +1178,7 @@ export const toggleClipboardItemPinned = async (
  * Deletes an item; the command does **not** broadcast `clipboard://updated`, so callers remove
  * it locally from the result.
  * Ordinary, favorite and pinned items each read their own protection / confirmation switch.
- * On success a "deleted" toast.
+ * On success a "deleted" toast with the undo shortcut (`messages.deletedUndo`).
  */
 export const deleteClipboardItem = async (
   id: string,
@@ -1218,8 +1208,12 @@ export const deleteClipboardItem = async (
         content: i18n.t("commands:deleteConfirm.content"),
         okButtonProps: { danger: true },
         okText: i18n.t("common:actions.delete"),
-        onCancel: () => resolve(false),
-        onOk: () => resolve(true),
+        onCancel: () => {
+          resolve(false);
+        },
+        onOk: () => {
+          resolve(true);
+        },
         title: i18n.t("commands:deleteConfirm.title"),
       });
     });

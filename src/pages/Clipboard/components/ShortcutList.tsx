@@ -30,21 +30,23 @@ const ShortcutList: FC = () => {
       className="-mx-3 max-h-120 w-72 px-3"
       contentClassName="flex flex-col gap-1"
     >
-      {SHORTCUTS.map((item) => (
-        <div
-          className="flex items-center justify-between gap-3 px-1 py-1"
-          key={item.id}
-        >
-          <span className="text-sm">{t(`shortcuts.${item.id}`)}</span>
+      {SHORTCUTS.map((item) => {
+        return (
+          <div
+            className="flex items-center justify-between gap-3 px-1 py-1"
+            key={item.id}
+          >
+            <span className="text-sm">{t(`shortcuts.${item.id}`)}</span>
 
-          <div className="flex items-center gap-1">
-            {getShortcutKeyDisplays(item.keys).map((key, index) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a static sequence that never reorders
-              <Kbd key={index}>{key}</Kbd>
-            ))}
+            <div className="flex items-center gap-1">
+              {getShortcutKeyDisplays(item.keys).map((key, index) => {
+                // biome-ignore lint/suspicious/noArrayIndexKey: a static sequence that never reorders
+                return <Kbd key={index}>{key}</Kbd>;
+              })}
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </ScrollArea>
   );
 };

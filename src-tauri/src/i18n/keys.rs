@@ -45,7 +45,6 @@ pub enum CommandKey {
     BackupVersionUnsupported,
     PinboardNameEmpty,
     PinboardNameTooLong,
-    PinboardMissing,
     SvgPickFile,
     SvgReadFailed,
     SvgNotUtf8,
@@ -93,4 +92,15 @@ pub enum AppMenuKey {
     Minimize,
     Zoom,
     CloseWindow,
+}
+
+/// Type names on the drag ghost card; format names (HTML, RTF, Email) are not translated.
+#[derive(Debug, Clone, Copy)]
+pub enum DragGhostKey {
+    Link,
+    Color,
+    Path,
+    Image,
+    Files,
+    Text,
 }

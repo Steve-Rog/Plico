@@ -1,6 +1,5 @@
 {
   "actions": {
-    "close": "Chiudi configurazione",
     "finish": "Inizia",
     "next": "Avanti",
     "previous": "Indietro",
@@ -38,16 +37,11 @@
     "emptyDescription": "Nessun dato precedente trovato",
     "importAction": "Importa",
     "importSectionTitle": "Cosa importare",
-    "importSummary": "Importati {{imported}}, saltati {{skipped}}; normali {{normal}}, preferiti {{favorite}}.",
     "noImportableNote": "È stata trovata una cartella precedente, ma senza database o elementi importabili. I dettagli della scansione sono nei log, utili per verificare cartelle personalizzate o accesso al database.",
     "refresh": "Rileva di nuovo",
-    "safeNote": "L'importazione legge solo i tipi di elemento selezionati. Quelli non selezionati restano fuori dal database attuale.",
     "summary": {
       "compactItems": "{{count}} importabili",
-      "detected": "Risultato",
-      "detectedValue": "Dati precedenti trovati",
-      "importable": "Elementi importabili",
-      "itemUnit": "elementi"
+      "detectedValue": "Dati precedenti trovati"
     },
     "title": "Dati precedenti",
     "types": {
@@ -65,14 +59,6 @@
   "shortcuts": {
     "description": "Imposta le scorciatoie principali. Puoi cambiarle quando vuoi dalle Impostazioni.",
     "title": "Scorciatoie"
-  },
-  "steps": {
-    "done": "Fine",
-    "ignoreApps": "App ignorate",
-    "legacyImport": "Dati precedenti",
-    "permissions": "Permessi",
-    "shortcuts": "Scorciatoie",
-    "welcome": "Benvenuto"
   },
   "welcome": {
     "description": "Un gestore degli appunti che ti aiuta a cercare, organizzare e riutilizzare più in fretta ciò che copi.",

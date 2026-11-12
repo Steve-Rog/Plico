@@ -1,4 +1,4 @@
-//! Undo buffer for deleted clipboard items (Paste / OpenPaste-style "undo delete").
+//! Undo buffer for deleted clipboard items (Paste-style "undo delete").
 //!
 //! A deleted row is kept in memory for [`UNDO_WINDOW`]; its image file (if any) is only removed
 //! from disk when the window expires, so a restore brings back the full item. The buffer is

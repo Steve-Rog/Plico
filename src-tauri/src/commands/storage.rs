@@ -13,8 +13,6 @@ use crate::core::{paths, Result};
 use crate::db::DatabaseState;
 use crate::settings::Settings;
 
-const SETTINGS_UPDATED_EVENT: &str = "settings://updated";
-const CLIPBOARD_UPDATED_EVENT: &str = "clipboard://updated";
 const STORAGE_CONTENT_DIRS: [&str; 4] = ["db", "resources", "config", "state"];
 
 /// Local storage usage shown in the Preferences sidebar.
@@ -230,7 +228,7 @@ async fn switch_storage_location(
 
     let settings = rebase_storage_states(&app).await?;
     remove_old_storage_data(&app, &current)?;
-    emit_settings_updated(&app, &settings);
+    crate::settings::emit_updated(&app, &settings);
     emit_clipboard_imported(&app);
 
     Ok(ChangeStorageLocationResult {
@@ -383,15 +381,9 @@ async fn rebase_storage_states(app: &AppHandle) -> Result<Settings> {
     Ok(settings)
 }
 
-fn emit_settings_updated(app: &AppHandle, settings: &Settings) {
-    if let Err(err) = app.emit(SETTINGS_UPDATED_EVENT, settings) {
-        log::warn!("emit settings updated event failed: {err}");
-    }
-}
-
 fn emit_clipboard_imported(app: &AppHandle) {
     if let Err(err) = app.emit(
-        CLIPBOARD_UPDATED_EVENT,
+        crate::clipboard::CLIPBOARD_UPDATED_EVENT,
         serde_json::json!({ "imported": true }),
     ) {
         log::warn!("emit clipboard imported event failed: {err}");

@@ -31,7 +31,8 @@ use crate::db::items::{upsert_item, UpsertResult};
 use crate::db::models::{ClipboardApp, ClipboardItem};
 use crate::settings::SettingsStore;
 
-/// Clipboard-updated event name. The frontend refreshes / reloads the list on it.
+/// Clipboard-updated event name. The frontend refreshes / reloads the list on it; matches
+/// `TAURI_EVENT.CLIPBOARD_UPDATED` in `src/constants/events.ts`.
 pub const CLIPBOARD_UPDATED_EVENT: &str = "clipboard://updated";
 
 /// Interval of the macOS `changeCount` polling. Upstream clipboard-rs defaults to 500 ms, which
@@ -123,7 +124,7 @@ pub fn materialize_source(
 }
 
 /// Dedup + store + emit the clipboard-updated event. Shared by the watcher callback and the
-/// `read_clipboard` command so both store and notify the same way. Failures are only logged
+/// onboarding import so both store and notify the same way. Failures are only logged
 /// (nobody receives a Result in the watcher).
 ///
 /// With a `source_app`, the apps table is upserted before the item (FK constraint).

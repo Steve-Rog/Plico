@@ -1534,7 +1534,7 @@ const List: FC = () => {
   function selectRangeTo(index: number, id: string) {
     const anchorIndex =
       selectedId === null ? firstVisibleIndex : getItemIndexById(selectedId);
-    if (anchorIndex === null || anchorIndex === undefined) {
+    if (anchorIndex === null || anchorIndex === void 0) {
       setMultiIds([id]);
       return;
     }

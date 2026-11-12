@@ -20,7 +20,7 @@ interface ClipboardGroupIconProps {
 /**
  * Whether an icon value is a custom SVG string.
  */
-const isCustomSvgIcon = (icon: ClipboardGroupIconValue) => {
+export const isCustomSvgIcon = (icon: ClipboardGroupIconValue) => {
   return icon.trimStart().startsWith("<svg");
 };
 

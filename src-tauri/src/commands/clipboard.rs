@@ -1,182 +1,28 @@
-//! Clipboard commands: list, read again, write back / paste, edit, images and icons, pinboards.
+//! Clipboard commands: list, write back / paste, edit, preview, images and icons, source apps.
 
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
 use chrono::{DateTime, Datelike, Local, Utc};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sqlx::SqlitePool;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::clipboard::{
-    add_app_from_path, build_item_with_settings, delete_unreferenced_apps, detect_frontmost,
-    materialize_source, persist_and_notify, refresh_running_apps, sanitize_css_color, AppIconStore,
-    AppsRegistry, ClipboardReader, FileIconStore, ImageStore, WritebackGuard,
+    add_app_from_path, delete_unreferenced_apps, refresh_running_apps, sanitize_css_color,
+    AppIconStore, AppsRegistry, FileIconStore, ImageStore, WritebackGuard, CLIPBOARD_UPDATED_EVENT,
 };
 use crate::core::{AppError, Result};
-use crate::db::items::{
-    clear_items, find_item_by_id, find_item_for_list_by_id, increment_item_use_count,
-};
+use crate::db::items::{clear_items, find_item_by_id, find_item_for_list_by_id};
 use crate::db::models::{
-    ClipboardAction, ClipboardApp, ClipboardGroup, ClipboardItem, ClipboardItemPage,
-    ClipboardItemQuery, ClipboardKind, ClipboardSubKind, FileEntry, Platform,
+    ClipboardAction, ClipboardApp, ClipboardItem, ClipboardItemPage, ClipboardItemQuery,
+    ClipboardKind, ClipboardSubKind, FileEntry, Platform,
 };
 use crate::db::DatabaseState;
 use crate::settings::SettingsStore;
 use crate::window::{self, CLIPBOARD_WINDOW_LABEL};
-
-/// Matches `TAURI_EVENT.CLIPBOARD_UPDATED` in the frontend's `src/constants/events.ts`.
-const CLIPBOARD_UPDATED_EVENT: &str = "clipboard://updated";
-
-/// Matches `TAURI_EVENT.CLIPBOARD_GROUPS_UPDATED` in the frontend's `src/constants/events.ts`.
-const CLIPBOARD_GROUPS_UPDATED_EVENT: &str = "clipboard-groups://updated";
-
-const DEFAULT_CLIPBOARD_GROUP_ICON: &str = "i-lets-icons:folder";
-const MAX_GROUP_NAME_CHARS: usize = 32;
-const MAX_GROUP_ICON_BYTES: usize = 256 * 1024;
-
-/// What `read_clipboard` returns: the stored record + whether it was a dedup hit (the frontend
-/// uses it for hints / scrolling).
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ReadClipboardResult {
-    pub item: ClipboardItem,
-    pub deduplicated: bool,
-    /// `false` when the clipboard is empty / has nothing recognizable; then `item` is `None`.
-    pub captured: bool,
-}
-
-/// Input to create or update a custom pinboard.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClipboardGroupInput {
-    pub name: String,
-    pub icon: String,
-    /// Pinboard tab color `#RRGGBB`; empty or missing = neutral.
-    #[serde(default)]
-    pub color: Option<String>,
-    #[serde(default)]
-    pub is_hidden: bool,
-}
-
-/// Input to save the pinboard order and which pinboards the shelf shows, in one go.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ClipboardGroupLayoutInput {
-    pub order: Vec<String>,
-    pub visible_ids: Vec<String>,
-}
-
-/// Reads the current clipboard by hand and stores it (the "read again" button).
-///
-/// Reuses the watcher pipeline: read_all → build_item (stores images) → persist_and_notify
-/// (dedup, store, emit).
-/// Same storage path as the OS watcher, same meaning; the emit refreshes the frontend list too.
-///
-/// The `ClipboardContext` held by `ClipboardReader` is `!Send`, so reading and converting finish
-/// in a synchronous block before any await and are dropped there; only then the async insert
-/// runs, so the command future is `Send`.
-#[tauri::command]
-pub async fn read_clipboard(
-    app: AppHandle,
-    db: State<'_, DatabaseState>,
-    store: State<'_, ImageStore>,
-    app_icon_store: State<'_, AppIconStore>,
-    registry: State<'_, AppsRegistry>,
-) -> Result<Option<ReadClipboardResult>> {
-    // Catch the frontmost app and read the clipboard in the synchronous part first.
-    // Note: on a manual "read again" the frontmost app is Plico itself, unlike the OS watcher.
-    // The detection is kept anyway: when triggered right after a copy in another app it may still
-    // catch the right source;
-    // catching ourselves is harmless (the apps table just gets a "Plico" row).
-    let (item_opt, source) = {
-        let source = detect_frontmost();
-        let reader = ClipboardReader::new()?;
-        let settings = app.state::<SettingsStore>().snapshot();
-        let payload = reader.read_with_capture(&settings.clipboard.capture)?;
-        let item = match payload {
-            Some(payload) => build_item_with_settings(
-                &store,
-                &payload,
-                &settings.clipboard.capture,
-                &settings.clipboard.sensitive,
-                settings.clipboard.content.copy_plain,
-            )?,
-            None => None,
-        };
-        (item, source)
-        // The reader is dropped here, so the !Send handle does not cross the await below.
-    };
-
-    let Some(mut item) = item_opt else {
-        return Ok(None);
-    };
-
-    let source_app = source.map(|src| materialize_source(&app_icon_store, Some(&registry), src));
-    if let Some(src) = &source_app {
-        item.source_app_id = Some(src.id.clone());
-    }
-
-    let pool = db.pool().await;
-    let result = persist_and_notify(&app, &pool, &item, source_app.as_ref()).await?;
-    Ok(Some(ReadClipboardResult {
-        item,
-        deduplicated: result.deduplicated,
-        captured: true,
-    }))
-}
-
-/// Resolves a stored image file name to an absolute path on disk, for frontend previews.
-/// `thumbnail = true` gives the thumbnail, otherwise the original.
-///
-/// Thumbnails are made on demand: when missing, `spawn_blocking` decodes, scales and encodes the
-/// original and writes it, then the path is returned.
-/// Decoding/encoding blocks the CPU, so it runs on the blocking pool instead of an async worker;
-/// and since the file exists when the path is returned,
-/// the frontend can `convertFileSrc` it safely and never hits a half-written file.
-///
-/// `file_name` comes from the frontend (the record's `content`) and is the only outside input, so
-/// path traversal is blocked:
-/// only a single-level, plain `<hash>.png` name is accepted; separators, `..` or subfolders are
-/// refused.
-#[tauri::command]
-pub async fn get_clipboard_image_path(
-    store: State<'_, ImageStore>,
-    file_name: String,
-    thumbnail: bool,
-) -> Result<String> {
-    validate_image_file_name(&file_name)?;
-
-    let path = if thumbnail {
-        let store = store.inner().clone();
-        tauri::async_runtime::spawn_blocking(move || store.ensure_thumbnail(&file_name))
-            .await
-            .map_err(|err| AppError::Clipboard(format!("thumbnail task join failed: {err}")))??
-    } else {
-        store.origin_path(&file_name)
-    };
-
-    path.to_str()
-        .map(str::to_owned)
-        .ok_or_else(|| AppError::Clipboard("image path is not valid utf-8".to_owned()))
-}
-
-/// Resolves `clipboard_apps.icon_file` (`<hash>.png`) to an absolute path on disk,
-/// for the frontend's `convertFileSrc`. The file name gets the same traversal check as images.
-#[tauri::command]
-pub async fn get_clipboard_app_icon_path(
-    store: State<'_, AppIconStore>,
-    file_name: String,
-) -> Result<String> {
-    validate_image_file_name(&file_name)?;
-    store
-        .icon_path(&file_name)
-        .to_str()
-        .map(str::to_owned)
-        .ok_or_else(|| AppError::Clipboard("app icon path is not valid utf-8".to_owned()))
-}
 
 /// Saves an image history item as a PNG file on disk.
 ///
@@ -249,18 +95,6 @@ pub async fn save_clipboard_image_to_file(
         .ok_or_else(|| AppError::Clipboard("save path is not valid utf-8".to_owned()))
 }
 
-/// What `get_file_icon_path` returns: the icon's absolute path + whether the file still exists.
-/// With `exists = false` the frontend shows deleted files dimmed / with a hint.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct FileIconResult {
-    /// Absolute path of the icon file; `None` when extraction failed / the path is gone and not
-    /// cached.
-    pub icon_path: Option<String>,
-    /// Whether the path still exists on disk.
-    pub exists: bool,
-}
-
 /// A source app in the Preferences list: the DB model plus the icon's absolute path, ready to render.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -308,28 +142,6 @@ pub struct ClipboardPreviewFileEntry {
     pub size: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_path: Option<String>,
-}
-
-/// Absolute path of a file-type icon, for the frontend's FilesCard.
-///
-/// Lazy: on a cache miss the icon is extracted and cached when the path exists; for a deleted
-/// path `iconPath = None` (the frontend shows it dimmed).
-/// `file_types` comes from `clipboard_items.file_types` (e.g. "d,f,f"), `index` is the path's
-/// position in the list (0-based).
-#[tauri::command]
-pub async fn get_file_icon_path(
-    db: State<'_, DatabaseState>,
-    file_icon_store: State<'_, FileIconStore>,
-    path: String,
-    file_types: Option<String>,
-    index: usize,
-) -> Result<FileIconResult> {
-    let pool = db.pool().await;
-    let (icon_path, exists) =
-        resolve_file_icon_path(&pool, &file_icon_store, &path, file_types.as_deref(), index)
-            .await?;
-
-    Ok(FileIconResult { icon_path, exists })
 }
 
 /// Reads the full preview payload of one clipboard record.
@@ -397,7 +209,7 @@ pub async fn write_to_clipboard(
     let hide_after_copy = settings.clipboard.content.copy_then_hide_window;
 
     crate::clipboard::write_to_clipboard(&store, guard.inner().as_ref(), &item, write_plain)?;
-    mark_item_reused_if_enabled(&app, &pool, &id, item.kind).await?;
+    crate::clipboard::paste::mark_reused_if_enabled(&app, &pool, &id, item.kind).await?;
 
     if hide_after_copy {
         hide_clipboard_window_after_copy(&app);
@@ -406,16 +218,7 @@ pub async fn write_to_clipboard(
     Ok(())
 }
 
-/// "Click an item → paste it": write back to the clipboard + hide the shelf + system paste.
-///
-/// The window is a non-activating panel (macOS NSPanel `nonactivating_panel` / Windows
-/// `focusable=false`),
-/// so showing it never pushes the frontmost app away: focus stays on the user's window.
-/// On macOS the panel becomes key window and would swallow a CGEvent ⌘V unless hidden first;
-/// after hiding, 50 ms let the panel really order out (hide_window is dispatched async through
-/// run_on_main_thread,
-/// and from the context menu the main thread is still closing the menu: without the wait ⌘V can
-/// land before the hide).
+/// "Click an item → paste it": write back to the clipboard, hide the shelf, system paste.
 #[tauri::command]
 pub async fn paste_clipboard_item(
     app: AppHandle,
@@ -426,62 +229,10 @@ pub async fn paste_clipboard_item(
     plain: bool,
 ) -> Result<()> {
     let pool = db.pool().await;
-    let item = find_item_by_id(&pool, &id)
-        .await?
-        .ok_or_else(|| AppError::Clipboard(format!("clipboard item not found: {id}")))?;
-
-    let settings = app.state::<SettingsStore>().snapshot();
-    let write_plain = should_write_plain_for_paste(
-        plain,
-        item.kind,
-        settings.clipboard.content.paste_plain,
-        settings.clipboard.content.paste_files_as_path,
-    );
-
-    crate::clipboard::write_to_clipboard(&store, guard.inner().as_ref(), &item, write_plain)?;
-    mark_item_reused_if_enabled(&app, &pool, &id, item.kind).await?;
-
-    if window::is_clipboard_window_pinned() {
-        // A pinned window stays visible: on macOS the panel is still key window and would swallow
-        // ⌘V, so resign key first
-        // to give key focus back to the frontmost app's window; on Windows the shelf is
-        // focusable=false, nothing to do.
-        #[cfg(target_os = "macos")]
-        if let Err(err) = window::macos::resign_clipboard_panel_key(&app) {
-            log::warn!("resign clipboard panel key before paste failed: {err:?}");
-        }
-    } else if let Err(err) = window::hide_window_for_paste(&app) {
-        log::warn!("hide clipboard window before paste failed: {err:?}");
-    }
-
-    // hide / resign are dispatched async through run_on_main_thread; without one beat,
-    // simulate_paste's ⌘V
-    // would reach the panel itself (swallowed by the webview) before it orders out / gives up key.
-    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-
-    crate::keystroke::simulate_paste()?;
-
-    // With a pinned window, take key back after the paste so the user can keep using the keyboard;
-    // wait one more beat so the target app consumes ⌘V first, or make_key would pull it back.
-    if window::is_clipboard_window_pinned() {
-        #[cfg(target_os = "macos")]
-        {
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-            if let Err(err) = window::macos::make_clipboard_panel_key(&app) {
-                log::warn!("restore clipboard panel key after paste failed: {err:?}");
-            }
-        }
-    }
-
-    Ok(())
+    crate::clipboard::paste::paste_item(&app, &pool, store.inner(), guard.inner(), &id, plain).await
 }
 
-/// Pause between two pastes of a multi-item paste, so the target app consumes each Ctrl+V before
-/// the clipboard is overwritten by the next item.
-const MULTI_PASTE_GAP: std::time::Duration = std::time::Duration::from_millis(180);
-
-/// Pastes several items in the order given (multi-select). Text-only selections are joined with
-/// newlines and pasted once; anything else (images, files, mixed) is pasted one item after another.
+/// Pastes several items in the order given (multi-select); see [`crate::clipboard::paste`].
 #[tauri::command]
 pub async fn paste_clipboard_items(
     app: AppHandle,
@@ -492,138 +243,13 @@ pub async fn paste_clipboard_items(
     plain: bool,
 ) -> Result<()> {
     let pool = db.pool().await;
-    let mut items = Vec::with_capacity(ids.len());
-    for id in &ids {
-        if let Some(item) = find_item_by_id(&pool, id).await? {
-            items.push(item);
-        }
-    }
-    if items.is_empty() {
-        return Err(AppError::Clipboard(
-            "no clipboard items to paste".to_owned(),
-        ));
-    }
-
-    let settings = app.state::<SettingsStore>().snapshot();
-    for item in &items {
-        mark_item_reused_if_enabled(&app, &pool, &item.id, item.kind).await?;
-    }
-
-    // Text-only: one combined plain-text paste.
-    let all_text = items.iter().all(|item| item.kind == ClipboardKind::Text);
-    let batches: Vec<(ClipboardItem, bool)> = if all_text && items.len() > 1 {
-        vec![(combine_text_items(&items), true)]
-    } else {
-        items
-            .into_iter()
-            .map(|item| {
-                let write_plain = should_write_plain_for_paste(
-                    plain,
-                    item.kind,
-                    settings.clipboard.content.paste_plain,
-                    settings.clipboard.content.paste_files_as_path,
-                );
-                (item, write_plain)
-            })
-            .collect()
-    };
-
-    let pinned = window::is_clipboard_window_pinned();
-    for (index, (item, write_plain)) in batches.iter().enumerate() {
-        crate::clipboard::write_to_clipboard(&store, guard.inner().as_ref(), item, *write_plain)?;
-
-        if index == 0 {
-            if pinned {
-                #[cfg(target_os = "macos")]
-                if let Err(err) = window::macos::resign_clipboard_panel_key(&app) {
-                    log::warn!("resign clipboard panel key before paste failed: {err:?}");
-                }
-            } else if let Err(err) = window::hide_window_for_paste(&app) {
-                log::warn!("hide clipboard window before paste failed: {err:?}");
-            }
-            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        }
-
-        crate::keystroke::simulate_paste()?;
-
-        if index + 1 < batches.len() {
-            tokio::time::sleep(MULTI_PASTE_GAP).await;
-        }
-    }
-
-    #[cfg(target_os = "macos")]
-    if pinned {
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-        if let Err(err) = window::macos::make_clipboard_panel_key(&app) {
-            log::warn!("restore clipboard panel key after paste failed: {err:?}");
-        }
-    }
-
-    Ok(())
-}
-
-/// Joins text items into one plain-text item (one line per item, plain text preferred over
-/// HTML / RTF source) for a single combined paste. `items` must be non-empty.
-fn combine_text_items(items: &[ClipboardItem]) -> ClipboardItem {
-    let mut combined = items[0].clone();
-    combined.sub_kind = None;
-    combined.content = items
-        .iter()
-        .map(|item| {
-            item.search_text
-                .clone()
-                .unwrap_or_else(|| item.content.clone())
-        })
-        .collect::<Vec<_>>()
-        .join("\n");
-    combined.search_text = None;
-
-    combined
+    crate::clipboard::paste::paste_items(&app, &pool, store.inner(), guard.inner(), &ids, plain)
+        .await
 }
 
 /// Whether a copy writes plain text only; "copy as plain text" only applies to text items.
 fn should_write_plain_for_copy(force_plain: bool, kind: ClipboardKind, copy_plain: bool) -> bool {
     force_plain || kind == ClipboardKind::Text && copy_plain
-}
-
-/// Whether a paste writes plain text only; text formatting and file-path paste have their own
-/// settings.
-fn should_write_plain_for_paste(
-    force_plain: bool,
-    kind: ClipboardKind,
-    paste_plain: bool,
-    paste_files_as_path: bool,
-) -> bool {
-    force_plain
-        || kind == ClipboardKind::Text && paste_plain
-        || kind == ClipboardKind::Files && paste_files_as_path
-}
-
-/// Counts a copy / paste from history as a reuse when the setting says so.
-async fn mark_item_reused_if_enabled(
-    app: &AppHandle,
-    pool: &SqlitePool,
-    id: &str,
-    kind: ClipboardKind,
-) -> Result<()> {
-    let settings = app.state::<SettingsStore>().snapshot();
-    if !settings.clipboard.content.update_on_reuse {
-        return Ok(());
-    }
-
-    increment_item_use_count(pool, id).await?;
-    if let Err(err) = app.emit(
-        CLIPBOARD_UPDATED_EVENT,
-        serde_json::json!({
-            "id": id,
-            "kind": kind,
-            "deduplicated": true,
-        }),
-    ) {
-        log::warn!("emit {CLIPBOARD_UPDATED_EVENT} after item reuse failed: {err}");
-    }
-
-    Ok(())
 }
 
 /// Hides the shelf after a copy from history when set; a window the user pinned stays.
@@ -643,7 +269,7 @@ fn hide_clipboard_window_after_copy(app: &AppHandle) {
 /// Returns a [`ClipboardItemPage`]: the page + the total under the same filter + `hasMore`,
 /// so one IPC gives the frontend the list, the footer total and whether more pages exist.
 /// It also resolves `source_app_icon_file` to an absolute `source_app_icon_path`,
-/// so the frontend does not need `get_clipboard_app_icon_path`.
+/// so the frontend needs no extra app icon lookup.
 #[tauri::command]
 pub async fn list_clipboard_items(
     app: AppHandle,
@@ -679,13 +305,9 @@ pub async fn list_clipboard_items(
     })
 }
 
-/// Single-item query: after `clipboard://updated` the frontend fetches one item by id,
-/// instead of refetching the page. Missing → `None`, the frontend degrades.
-///
-/// It deliberately uses the list view (text content emptied) to cut like the list query;
-/// writeback / preview, which need the full content, have their own commands.
-#[tauri::command]
-pub async fn get_clipboard_item(
+/// Loads one item in the list view (text content cut like the list query) with the display
+/// fields attached; `None` when it is gone. Used to return the card after a text edit.
+async fn get_clipboard_item(
     app: AppHandle,
     db: State<'_, DatabaseState>,
     image_store: State<'_, ImageStore>,
@@ -899,8 +521,8 @@ fn attach_display_created_at(item: &mut ClipboardItem, now: &chrono::DateTime<Lo
 }
 
 /// The context-menu actions available for a `kind` / `sub_kind`, in the suggested order.
-/// The frontend only maps each action to `MenuItemOptions` (label + shortcut)
-/// and no longer decides rules such as "can it open a link / can the file be revealed".
+/// The frontend only maps each action to `MenuItemOptions` (label + shortcut); rules such as
+/// "can it open a link / can the file be revealed" are decided here.
 fn compute_available_actions(item: &ClipboardItem) -> Vec<ClipboardAction> {
     let mut actions = Vec::with_capacity(10);
 
@@ -1189,11 +811,7 @@ async fn resolve_file_icon_path(
 ) -> Result<(Option<String>, bool)> {
     let path_obj = Path::new(path);
     let exists = path_obj.exists();
-    let platform = if cfg!(target_os = "macos") {
-        Platform::Macos
-    } else {
-        Platform::Windows
-    };
+    let platform = Platform::current();
 
     let is_directory = file_types
         .and_then(|types| types.split(',').nth(index))
@@ -1238,16 +856,6 @@ async fn resolve_file_icon_path(
 
     let icon_path = file_icon_store.icon_path(&icon_file);
     Ok((icon_path.to_str().map(str::to_owned), exists))
-}
-
-/// Source apps for a list of ids, so the frontend fills icons/names for its cards at once.
-#[tauri::command]
-pub async fn list_clipboard_apps(
-    db: State<'_, DatabaseState>,
-    ids: Vec<String>,
-) -> Result<Vec<crate::db::models::ClipboardApp>> {
-    let pool = db.pool().await;
-    crate::db::apps::list_apps_by_ids(&pool, &ids).await
 }
 
 /// Apps that can be filtered: the ones known to the DB plus the running apps found now.
@@ -1336,210 +944,6 @@ fn sort_clipboard_apps(apps: &mut [ClipboardApp]) {
             .cmp(&right.name.to_lowercase())
             .then_with(|| left.id.cmp(&right.id))
     });
-}
-
-/// Normalizes a pinboard name before saving: trimmed, with a length limit.
-fn normalize_group_name(name: &str) -> Result<String> {
-    let normalized = name.trim();
-    if normalized.is_empty() {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::PinboardNameEmpty).to_owned(),
-        ));
-    }
-
-    if normalized.chars().count() > MAX_GROUP_NAME_CHARS {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::PinboardNameTooLong).to_owned(),
-        ));
-    }
-
-    Ok(normalized.to_owned())
-}
-
-/// Normalizes a pinboard icon; empty falls back to the default preset, custom SVG gets basic checks.
-fn normalize_group_icon(icon: &str) -> Result<String> {
-    let normalized = icon.trim();
-    if normalized.is_empty() {
-        return Ok(DEFAULT_CLIPBOARD_GROUP_ICON.to_owned());
-    }
-
-    if normalized.len() > MAX_GROUP_ICON_BYTES {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::SvgTooLarge).to_owned(),
-        ));
-    }
-
-    if normalized.starts_with("<svg") {
-        normalize_group_svg(normalized)?;
-    }
-
-    Ok(normalized.to_owned())
-}
-
-/// Accepts `#RRGGBB` (any case, stored lowercase); empty means no color.
-fn normalize_group_color(color: Option<&str>) -> Result<Option<String>> {
-    let Some(color) = color.map(str::trim).filter(|value| !value.is_empty()) else {
-        return Ok(None);
-    };
-
-    let valid = color.len() == 7
-        && color.starts_with('#')
-        && color[1..].chars().all(|c| c.is_ascii_hexdigit());
-    if !valid {
-        return Err(AppError::Clipboard(format!(
-            "invalid pinboard color: {color}"
-        )));
-    }
-
-    Ok(Some(color.to_ascii_lowercase()))
-}
-
-/// Basic shape checks for a custom SVG icon.
-fn normalize_group_svg(icon: &str) -> Result<()> {
-    let normalized = icon.trim_start();
-    if !normalized.starts_with("<svg") {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::SvgInvalid).to_owned(),
-        ));
-    }
-
-    let lower = normalized.to_ascii_lowercase();
-    if lower.contains("<script") || lower.contains("<foreignobject") {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::SvgUnsafe).to_owned(),
-        ));
-    }
-
-    Ok(())
-}
-
-/// Broadcasts a pinboard change so open windows refresh their pinboard list.
-fn emit_clipboard_groups_updated(app: &AppHandle) {
-    if let Err(err) = app.emit(CLIPBOARD_GROUPS_UPDATED_EVENT, ()) {
-        log::warn!("emit clipboard groups updated failed: {err}");
-    }
-}
-
-/// Lists all pinboards (thin wrapper), for the frontend's tab bar.
-/// Ordered by `sort_order` ascending, then by `created_at`.
-#[tauri::command]
-pub async fn list_clipboard_groups(db: State<'_, DatabaseState>) -> Result<Vec<ClipboardGroup>> {
-    let pool = db.pool().await;
-    crate::db::groups::list_groups(&pool).await
-}
-
-/// Creates a custom pinboard.
-#[tauri::command]
-pub async fn create_clipboard_group(
-    app: AppHandle,
-    db: State<'_, DatabaseState>,
-    input: ClipboardGroupInput,
-) -> Result<ClipboardGroup> {
-    let pool = db.pool().await;
-    let name = normalize_group_name(&input.name)?;
-    let icon = normalize_group_icon(&input.icon)?;
-    let color = normalize_group_color(input.color.as_deref())?;
-    let now = Utc::now();
-    let group = ClipboardGroup {
-        id: uuid::Uuid::new_v4().to_string(),
-        name,
-        icon,
-        color,
-        is_hidden: input.is_hidden,
-        sort_order: crate::db::groups::next_group_sort_order(&pool).await?,
-        created_at: now,
-        updated_at: now,
-    };
-
-    crate::db::groups::insert_group(&pool, &group).await?;
-    emit_clipboard_groups_updated(&app);
-
-    Ok(group)
-}
-
-/// Updates a custom pinboard's name, icon and visibility.
-#[tauri::command]
-pub async fn update_clipboard_group(
-    app: AppHandle,
-    db: State<'_, DatabaseState>,
-    id: String,
-    input: ClipboardGroupInput,
-) -> Result<()> {
-    let pool = db.pool().await;
-    let name = normalize_group_name(&input.name)?;
-    let icon = normalize_group_icon(&input.icon)?;
-    let color = normalize_group_color(input.color.as_deref())?;
-
-    crate::db::groups::update_group(&pool, &id, &name, &icon, color.as_deref(), input.is_hidden)
-        .await?;
-    emit_clipboard_groups_updated(&app);
-
-    Ok(())
-}
-
-/// Updates the order and visibility of the custom pinboards in one go.
-#[tauri::command]
-pub async fn update_clipboard_groups_layout(
-    app: AppHandle,
-    db: State<'_, DatabaseState>,
-    input: ClipboardGroupLayoutInput,
-) -> Result<()> {
-    let pool = db.pool().await;
-
-    crate::db::groups::update_group_layout(&pool, &input.order, &input.visible_ids).await?;
-    emit_clipboard_groups_updated(&app);
-
-    Ok(())
-}
-
-/// Deletes a custom pinboard.
-#[tauri::command]
-pub async fn delete_clipboard_group(
-    app: AppHandle,
-    db: State<'_, DatabaseState>,
-    id: String,
-) -> Result<()> {
-    let pool = db.pool().await;
-
-    crate::db::groups::delete_group(&pool, &id).await?;
-    emit_clipboard_groups_updated(&app);
-
-    Ok(())
-}
-
-/// Reads an SVG file the user picked in the Tauri dialog, to save it as a pinboard icon.
-#[tauri::command]
-pub async fn import_clipboard_group_svg(path: String) -> Result<String> {
-    let path = Path::new(&path);
-    let extension = path
-        .extension()
-        .and_then(|value| value.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    if extension != "svg" {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::SvgPickFile).to_owned(),
-        ));
-    }
-
-    let bytes = std::fs::read(path).map_err(|err| {
-        AppError::Clipboard(format!(
-            "{}: {err}",
-            crate::i18n::text(crate::i18n::commands::Key::SvgReadFailed)
-        ))
-    })?;
-    if bytes.len() > MAX_GROUP_ICON_BYTES {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::SvgTooLarge).to_owned(),
-        ));
-    }
-
-    let icon = String::from_utf8(bytes).map_err(|_| {
-        AppError::Clipboard(crate::i18n::text(crate::i18n::commands::Key::SvgNotUtf8).to_owned())
-    })?;
-    normalize_group_svg(&icon)?;
-
-    Ok(icon)
 }
 
 /// Toggles favorite (thin wrapper). The frontend updates optimistically; no new state is
@@ -1730,40 +1134,6 @@ pub async fn update_clipboard_item_text(
     }
 
     get_clipboard_item(app, db, image_store, app_icon_store, file_icon_store, id).await
-}
-
-/// Sets the item's pinboard; the pinboard id comes from the context menu's live pinboard list.
-#[tauri::command]
-pub async fn update_clipboard_item_group(
-    db: State<'_, DatabaseState>,
-    id: String,
-    group_id: String,
-) -> Result<()> {
-    let pool = db.pool().await;
-    let exists = crate::db::groups::list_groups(&pool)
-        .await?
-        .iter()
-        .any(|group| group.id == group_id);
-    if !exists {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::PinboardMissing).to_owned(),
-        ));
-    }
-
-    crate::db::items::update_item_group(&pool, &id, Some(&group_id)).await
-}
-
-/// Adds the item to a pinboard, or removes it if it is already there. Returns whether the item is
-/// in the pinboard afterwards. An item can belong to several pinboards.
-#[tauri::command]
-pub async fn toggle_clipboard_item_group(
-    db: State<'_, DatabaseState>,
-    id: String,
-    group_id: String,
-) -> Result<bool> {
-    let pool = db.pool().await;
-
-    crate::db::groups::toggle_item_group(&pool, &id, &group_id).await
 }
 
 /// Opens an item's URL: takes the full `content` by `id`, trims it and opens it in the default
@@ -1962,59 +1332,6 @@ mod tests {
             true,
             ClipboardKind::Image,
             false
-        ));
-    }
-
-    #[test]
-    fn combine_text_items_joins_plain_text_in_order() {
-        let mut first = text_item(Some(ClipboardSubKind::Html), false);
-        first.content = "<b>one</b>".to_owned();
-        first.search_text = Some("one".to_owned());
-        let mut second = text_item(None, false);
-        second.content = "two".to_owned();
-
-        let combined = combine_text_items(&[first, second]);
-
-        assert_eq!(combined.content, "one\ntwo");
-        assert_eq!(combined.sub_kind, None);
-        assert_eq!(combined.search_text, None);
-    }
-
-    #[test]
-    fn paste_plain_defaults_follow_item_kind() {
-        assert!(should_write_plain_for_paste(
-            false,
-            ClipboardKind::Text,
-            true,
-            false,
-        ));
-        assert!(should_write_plain_for_paste(
-            false,
-            ClipboardKind::Files,
-            false,
-            true,
-        ));
-        assert!(!should_write_plain_for_paste(
-            false,
-            ClipboardKind::Files,
-            true,
-            false,
-        ));
-        assert!(!should_write_plain_for_paste(
-            false,
-            ClipboardKind::Image,
-            true,
-            true,
-        ));
-    }
-
-    #[test]
-    fn force_plain_paste_overrides_item_kind() {
-        assert!(should_write_plain_for_paste(
-            true,
-            ClipboardKind::Image,
-            false,
-            false,
         ));
     }
 

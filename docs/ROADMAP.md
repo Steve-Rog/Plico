@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-11 (night, Mac).
+Last updated: 2026-11-12 (Mac, code cleanup).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -58,9 +58,10 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    `List.tsx` / `Group.tsx` reading them instead of the literals).
 5. **P2 features:** Paste Stack, date filter chip, OCR. (M5)
 6. **Review leftovers** (see "Review of `7124d7e..8f8d8a0`", still open): preview rows kept after a
-   delete until restart; previews dir resolved per row; `paste_clipboard_items` logic in `commands/`;
-   `TextEditModal` copies `target.text` through an effect; `/update` route; `preferenceSchema.ts` >
-   1000 lines; per-card `backdrop-filter` cost (measure first).
+   delete until restart; previews dir resolved per row; `TextEditModal` copies `target.text` through
+   an effect; `/update` route; per-card `backdrop-filter` cost (measure first). Done in the
+   2026-11-12 cleanup: `paste_clipboard_items` logic moved to `clipboard/paste.rs`,
+   `preferenceSchema.ts` split per tab. Cleanup follow-ups: see "Code cleanup (2026-11-12)".
 7. M0 compatibility matrix + M6 load tests (10k items, images); M7 prep (signing, release workflow,
    updater decision).
 
@@ -379,6 +380,37 @@ Gates green before and after. Rust, React and security reviewers plus a Preferen
 - Frontend: the selection ring follows cards after pin/unpin and resize (ResizeObserver + MutationObserver, once a frame); the open cascade counts from the first visible card; `TextEditModal` keeps the editor open on a failed save; `.shelf-panel-flush` without `!important` (dark variant kept); the active pill uses the theme accent.
 
 **Still open:** "Chiaro" theme offered before the shelf light theme exists; `/update` route; `preferenceSchema.ts` > 1000 lines; previews dir resolved per row; preview rows kept after delete until restart; per-card `backdrop-filter` cost (measure); `paste_clipboard_items` logic in `commands/`; `TextEditModal` copies `target.text` through an effect.
+
+### Code cleanup (2026-11-12, Mac, branch `claude/code-cleanup-27dfff`)
+Audit and findings: `docs/CLEANUP-2026-11.md`. Behavior-preserving, one commit per slice, gates green
+after each (biome, tsc, i18n check, rustfmt, clippy `-D warnings`, 245 Rust tests).
+- EcoPaste names: 70 of 72 matches are data contracts or user text that names the app being imported
+  from (kept); two "OpenPaste" comments dropped. History comments rewritten.
+- Dead code: 9 Tauri commands never invoked by the frontend plus `get_autostart`, and what only they
+  used (`list_apps_by_ids`, `update_item_group`, `delete_items`, `StoredImage::content_digest`, an
+  i18n key, re-exports); `find_app_by_id` is test-only. Frontend: the unused `windowLifecycle` store
+  and hook, `getAutostart`, two unused types, one URL, ~25 unused locale keys in the three locales.
+- Duplicates: one blob helper for the three content-addressed stores, `AppError::clipboard`,
+  `Platform::current`, `settings::emit_updated`, one constant each for `settings://updated` /
+  `clipboard://updated`; `formatBytes`, `clamp`, `isCustomSvgIcon` shared; drag ghost type names in
+  `i18n/drag_ghost.rs`; macOS item menu recovers a poisoned lock.
+- Splits: pinboard commands → `commands/groups.rs`; paste flow → `clipboard/paste.rs` (commands only
+  forward); `preferenceSchema.ts` → `config/tabs/*.ts`.
+- Review: `cs-rust-reviewer` "approve with fixes" and `cs-react-reviewer` "approve", no Blocker /
+  High / Medium; the stale doc comments they found are fixed (`36935eb`).
+- Checked on the signed release build (`scripts/build-mac-app.sh`): ⌘⇧V opens the shelf with TextEdit
+  still the active app and a fresh copy as the first card; Esc hides it; Enter pastes the card into
+  TextEdit (new `clipboard/paste.rs` path); Plico → Impostazioni… opens Preferences with the same six
+  tabs (Interfaccia and Scorciatoie checked, storage panel shows `1.1 MB / 1.0 GB`). Test card,
+  document and clipboard removed afterwards. Not checked: multi-select paste, pinned shelf, drag
+  ghost labels, Windows.
+- Not compiled here: Windows-only code paths (`cfg(target_os = "windows")`) touched by shared helpers
+  (`clipboard/paste.rs` `release_shelf` / `restore_pinned_shelf`, `menu/clipboard_item.rs`
+  `cfg_attr`); build on the PC first.
+- Follow-ups: split `List.tsx`, `src/commands/index.ts`, `backup/mod.rs`; move legacy-data logic out
+  of `commands/onboarding.rs`; list/preview view building out of `commands/clipboard.rs`; Rust
+  still emits `window://lifecycle` with no listener; `getUpdateStatus` / `/update` with the updater
+  decision; reflow comments broken by the translation pass.
 
 ### Repository cleanup (2026-11-11, user request)
 - AI tools: kept Claude Code (`.claude`) and Codex (`.codex`, `.agents`) with Trellis; removed the

@@ -19,8 +19,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
+use super::blob::{blake3_hex, write_if_absent};
 use anyhow::Context;
-use blake3::Hasher;
 use clipboard_rs::common::{RustImage, RustImageData};
 use tauri::AppHandle;
 
@@ -39,9 +39,6 @@ const THUMBNAILS_DIR: &str = "thumbnails";
 pub struct StoredImage {
     /// Stored `content`: the image file name `<hash>.png` (without the shard folder).
     pub file_name: String,
-    /// Dedup fingerprint source: blake3 of the PNG bytes (hex).
-    #[allow(dead_code)]
-    pub content_digest: String,
     pub width: i64,
     pub height: i64,
     /// Size of the original in bytes.
@@ -91,11 +88,10 @@ impl ImageStore {
         let file_name = format!("{content_digest}.png");
 
         let origin_path = self.shard_path(ORIGIN_DIR, &content_digest, &file_name);
-        write_if_absent(&origin_path, &image.bytes)?;
+        write_if_absent(&origin_path, &image.bytes, "image")?;
 
         Ok(StoredImage {
             file_name,
-            content_digest,
             width: i64::from(image.width),
             height: i64::from(image.height),
             size: image.bytes.len() as i64,
@@ -105,7 +101,7 @@ impl ImageStore {
     /// Makes sure the thumbnail exists and returns its absolute path: returned as is when present,
     /// otherwise read original → decode → scale → encode PNG → write.
     ///
-    /// Called by `get_clipboard_image_path(thumbnail=true)`. Making it on the read side moves the
+    /// Called by `attach_image_thumbnail_path` when a card lists. Making it on the read side moves the
     /// work off the copy path and, since the file exists before the path is returned, the frontend
     /// never loads a half-written file.
     pub fn ensure_thumbnail(&self, file_name: &str) -> Result<PathBuf> {
@@ -118,7 +114,7 @@ impl ImageStore {
         let origin_bytes = std::fs::read(&origin_path)
             .with_context(|| format!("failed to read origin image {origin_path:?}"))?;
         let thumb_bytes = encode_thumbnail(&origin_bytes)?;
-        write_if_absent(&thumb_path, &thumb_bytes)?;
+        write_if_absent(&thumb_path, &thumb_bytes, "image")?;
         Ok(thumb_path)
     }
 
@@ -234,25 +230,6 @@ fn shard_key(file_name: &str) -> &str {
     file_name.split('.').next().unwrap_or(file_name)
 }
 
-fn blake3_hex(bytes: &[u8]) -> String {
-    let mut hasher = Hasher::new();
-    hasher.update(bytes);
-    hasher.finalize().to_hex().to_string()
-}
-
-/// Writes a file (creating the shard folder); an existing target is skipped (idempotent, no IO).
-fn write_if_absent(path: &Path, bytes: &[u8]) -> Result<()> {
-    if path.exists() {
-        return Ok(());
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("failed to create image dir {parent:?}"))?;
-    }
-    std::fs::write(path, bytes).with_context(|| format!("failed to write image {path:?}"))?;
-    Ok(())
-}
-
 /// Deletes a file; a missing file is a silent success (idempotent); other IO errors go up.
 fn remove_if_present(path: &Path) -> Result<()> {
     match std::fs::remove_file(path) {
@@ -276,15 +253,15 @@ fn remove_dir_if_empty(dir: Option<&Path>) {
 /// Decodes the original PNG bytes → makes a thumbnail (longest side <= [`THUMBNAIL_MAX`], same
 /// ratio) → encodes PNG again.
 fn encode_thumbnail(png_bytes: &[u8]) -> Result<Vec<u8>> {
-    let image = RustImageData::from_bytes(png_bytes).map_err(clip_err)?;
+    let image = RustImageData::from_bytes(png_bytes).map_err(AppError::clipboard)?;
     let thumb = image
         .thumbnail(THUMBNAIL_MAX, THUMBNAIL_MAX)
-        .map_err(clip_err)?;
-    Ok(thumb.to_png().map_err(clip_err)?.get_bytes().to_vec())
-}
-
-fn clip_err<E: std::fmt::Display>(err: E) -> AppError {
-    AppError::Clipboard(err.to_string())
+        .map_err(AppError::clipboard)?;
+    Ok(thumb
+        .to_png()
+        .map_err(AppError::clipboard)?
+        .get_bytes()
+        .to_vec())
 }
 
 #[cfg(test)]
@@ -349,8 +326,8 @@ mod tests {
         };
 
         let stored = store.store(&payload).unwrap();
-        assert!(stored.file_name.ends_with(".png"));
-        assert_eq!(stored.file_name, format!("{}.png", stored.content_digest));
+        let digest = blake3_hex(&payload.bytes);
+        assert_eq!(stored.file_name, format!("{digest}.png"));
         assert_eq!(stored.width, 64);
         assert_eq!(stored.height, 48);
         assert!(stored.size > 0);
@@ -365,7 +342,7 @@ mod tests {
         );
         assert_eq!(
             origin.parent().unwrap().file_name().unwrap().to_str(),
-            Some(&stored.content_digest[..2])
+            Some(&digest[..2])
         );
         // The original bytes equal the input (untouched).
         assert_eq!(std::fs::read(&origin).unwrap(), payload.bytes);
@@ -413,9 +390,8 @@ mod tests {
 
         let a = store.store(&payload).unwrap();
         let b = store.store(&payload).unwrap();
-        // Same bytes → same file name / digest, idempotent.
+        // Same bytes → same file name (the digest), idempotent.
         assert_eq!(a.file_name, b.file_name);
-        assert_eq!(a.content_digest, b.content_digest);
     }
 
     #[test]

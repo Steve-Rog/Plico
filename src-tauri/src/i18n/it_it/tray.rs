@@ -1,6 +1,6 @@
 use crate::i18n::keys::TrayKey as Key;
 
-/// Restituisce le voci del menu nell'area di notifica in italiano.
+/// Tray menu text, in Italian.
 pub fn label(key: Key) -> &'static str {
     match key {
         Key::Preference => "Impostazioni",

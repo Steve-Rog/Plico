@@ -239,10 +239,8 @@ pub fn get_clipboard_preview_state() -> Result<Option<ClipboardPreviewState>> {
     Ok(guard.clone())
 }
 
-/// Rebuilds the preview window on demand. It is no longer pre-created from the Tauri config (now
-/// idle destroy + rebuild),
-/// so the builder must repeat every option of the old `tauri.conf.json` entry, or a rebuilt
-/// window would behave differently.
+/// Builds the preview window on demand (it is destroyed when idle and not declared in
+/// `tauri.conf.json`), so every window option lives in this builder.
 ///
 /// It is created `visible: false`: positioning and showing are done by the preview show flow;
 /// on macOS [`ensure_preview_window`] makes sure of the NSPanel conversion every time it fetches

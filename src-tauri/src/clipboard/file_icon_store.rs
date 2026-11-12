@@ -4,11 +4,10 @@
 //! Kept apart from `app-icons/` so app icons and file icons do not get mixed up.
 //! `file_type_icons.icon_file` stores the bare file name `<hash>.png`, without the folder.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
-use anyhow::Context;
-use blake3::Hasher;
+use super::blob::{blake3_hex, write_if_absent};
 use tauri::AppHandle;
 
 use crate::core::Result;
@@ -43,7 +42,7 @@ impl FileIconStore {
     pub fn store(&self, png_bytes: &[u8]) -> Result<String> {
         let digest = blake3_hex(png_bytes);
         let file_name = format!("{digest}.png");
-        write_if_absent(&self.root().join(&file_name), png_bytes)?;
+        write_if_absent(&self.root().join(&file_name), png_bytes, "file icon")?;
         Ok(file_name)
     }
 
@@ -57,22 +56,4 @@ impl FileIconStore {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
     }
-}
-
-fn blake3_hex(bytes: &[u8]) -> String {
-    let mut hasher = Hasher::new();
-    hasher.update(bytes);
-    hasher.finalize().to_hex().to_string()
-}
-
-fn write_if_absent(path: &Path, bytes: &[u8]) -> Result<()> {
-    if path.exists() {
-        return Ok(());
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("failed to create file-icons dir {parent:?}"))?;
-    }
-    std::fs::write(path, bytes).with_context(|| format!("failed to write file icon {path:?}"))?;
-    Ok(())
 }

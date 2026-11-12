@@ -331,10 +331,8 @@ pub fn intercept_close_request(window: &Window) -> bool {
     true
 }
 
-/// Rebuilds the Preferences window on demand. It is no longer pre-created from the Tauri config
-/// (now `DestroyWhenIdle`),
-/// so the builder must repeat every option of the old `tauri.conf.json` entry, or a rebuilt
-/// window would behave differently.
+/// Builds the Preferences window on demand (`DestroyWhenIdle`, not declared in
+/// `tauri.conf.json`), so every window option lives in this builder.
 ///
 /// It is created `visible: false`: [`show_window`] does the geometry restore + platform show,
 /// like for every other window.

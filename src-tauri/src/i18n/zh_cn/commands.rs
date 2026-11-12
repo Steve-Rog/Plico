@@ -30,7 +30,6 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupVersionUnsupported => "暂不支持该备份格式版本",
         Key::PinboardNameEmpty => "分组名称不能为空",
         Key::PinboardNameTooLong => "分组名称不能超过 32 个字符",
-        Key::PinboardMissing => "分组不存在",
         Key::SvgPickFile => "请选择 SVG 文件",
         Key::SvgReadFailed => "无法读取 SVG 文件",
         Key::SvgNotUtf8 => "SVG 文件必须是 UTF-8 文本",

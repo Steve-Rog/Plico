@@ -31,6 +31,24 @@ pub enum Platform {
     Windows,
 }
 
+impl Platform {
+    /// The platform this build runs on.
+    pub fn current() -> Self {
+        #[cfg(target_os = "macos")]
+        {
+            Platform::Macos
+        }
+        #[cfg(target_os = "windows")]
+        {
+            Platform::Windows
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            compile_error!("Plico only supports macOS and Windows")
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipboardItem {
@@ -109,8 +127,8 @@ pub struct ClipboardItem {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub files_preview_kind: Option<FilesPreviewKind>,
     /// Context-menu actions available for this item (by kind / sub_kind), in the suggested order.
-    /// The frontend only maps them to menu items + labels + shortcuts and no longer decides rules
-    /// such as "can it open a link".
+    /// The frontend only maps them to menu items + labels + shortcuts; rules such as "can it open
+    /// a link" are decided in Rust.
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub available_actions: Vec<ClipboardAction>,

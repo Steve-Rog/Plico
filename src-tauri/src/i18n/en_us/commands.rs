@@ -30,7 +30,6 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupVersionUnsupported => "This backup format version is not supported",
         Key::PinboardNameEmpty => "The pinboard name cannot be empty",
         Key::PinboardNameTooLong => "The pinboard name can have at most 32 characters",
-        Key::PinboardMissing => "This pinboard no longer exists",
         Key::SvgPickFile => "Choose an SVG file",
         Key::SvgReadFailed => "Cannot read the SVG file",
         Key::SvgNotUtf8 => "The SVG file must be UTF-8 text",

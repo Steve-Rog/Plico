@@ -1,6 +1,6 @@
 use crate::i18n::keys::CommandKey as Key;
 
-/// Restituisce in italiano le cause d'errore dei comandi Tauri mostrate all'utente.
+/// User-facing causes of Tauri command errors, in Italian.
 pub fn label(key: Key) -> &'static str {
     match key {
         Key::DragSourceFilesMissing => "I file trascinati non esistono più",
@@ -30,7 +30,6 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupVersionUnsupported => "Questa versione del formato di backup non è supportata",
         Key::PinboardNameEmpty => "Il nome della raccolta non può essere vuoto",
         Key::PinboardNameTooLong => "Il nome della raccolta può avere al massimo 32 caratteri",
-        Key::PinboardMissing => "Questa raccolta non esiste più",
         Key::SvgPickFile => "Scegli un file SVG",
         Key::SvgReadFailed => "Impossibile leggere il file SVG",
         Key::SvgNotUtf8 => "Il file SVG deve essere testo UTF-8",
