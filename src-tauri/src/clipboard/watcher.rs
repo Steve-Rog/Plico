@@ -31,7 +31,8 @@ use crate::db::items::{upsert_item, UpsertResult};
 use crate::db::models::{ClipboardApp, ClipboardItem};
 use crate::settings::SettingsStore;
 
-/// Clipboard-updated event name. The frontend refreshes / reloads the list on it.
+/// Clipboard-updated event name. The frontend refreshes / reloads the list on it; matches
+/// `TAURI_EVENT.CLIPBOARD_UPDATED` in `src/constants/events.ts`.
 pub const CLIPBOARD_UPDATED_EVENT: &str = "clipboard://updated";
 
 /// Interval of the macOS `changeCount` polling. Upstream clipboard-rs defaults to 500 ms, which

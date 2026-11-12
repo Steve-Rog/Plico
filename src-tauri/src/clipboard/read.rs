@@ -22,7 +22,7 @@ pub struct ClipboardReader {
 
 impl ClipboardReader {
     pub fn new() -> Result<Self> {
-        let ctx = ClipboardContext::new().map_err(clip_err)?;
+        let ctx = ClipboardContext::new().map_err(AppError::clipboard)?;
         Ok(Self { ctx })
     }
 
@@ -114,7 +114,7 @@ impl ClipboardReader {
         let files: Vec<String> = self
             .ctx
             .get_files()
-            .map_err(clip_err)?
+            .map_err(AppError::clipboard)?
             .into_iter()
             .filter(|path| !path.is_empty())
             .collect();
@@ -135,7 +135,7 @@ impl ClipboardReader {
         }
 
         let text = if has_text {
-            self.ctx.get_text().map_err(clip_err)?
+            self.ctx.get_text().map_err(AppError::clipboard)?
         } else {
             String::new()
         };
@@ -169,13 +169,17 @@ impl ClipboardReader {
             // where the library decodes again.
         }
 
-        let image = self.ctx.get_image().map_err(clip_err)?;
+        let image = self.ctx.get_image().map_err(AppError::clipboard)?;
         let (width, height) = image.get_size();
         if width == 0 || height == 0 {
             return Ok(None);
         }
 
-        let bytes = image.to_png().map_err(clip_err)?.get_bytes().to_vec();
+        let bytes = image
+            .to_png()
+            .map_err(AppError::clipboard)?
+            .get_bytes()
+            .to_vec();
         if bytes.is_empty() {
             return Ok(None);
         }
@@ -248,10 +252,6 @@ fn text_contains_kind(text: &TextPayload, kind: CaptureKind) -> bool {
 /// `CanIncludeInClipboardHistory` carries a DWORD; 0 means "keep this out of any history".
 fn is_zero_dword(buffer: &[u8]) -> bool {
     buffer.len() >= 4 && buffer[..4].iter().all(|byte| *byte == 0)
-}
-
-fn clip_err<E: std::fmt::Display>(err: E) -> AppError {
-    AppError::Clipboard(err.to_string())
 }
 
 #[cfg(test)]

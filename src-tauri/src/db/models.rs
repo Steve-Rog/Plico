@@ -31,6 +31,24 @@ pub enum Platform {
     Windows,
 }
 
+impl Platform {
+    /// The platform this build runs on.
+    pub fn current() -> Self {
+        #[cfg(target_os = "macos")]
+        {
+            Platform::Macos
+        }
+        #[cfg(target_os = "windows")]
+        {
+            Platform::Windows
+        }
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+        {
+            compile_error!("Plico only supports macOS and Windows")
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 #[serde(rename_all = "camelCase")]
 pub struct ClipboardItem {

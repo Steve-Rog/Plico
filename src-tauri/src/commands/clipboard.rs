@@ -12,7 +12,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::clipboard::{
     add_app_from_path, delete_unreferenced_apps, refresh_running_apps, sanitize_css_color,
-    AppIconStore, AppsRegistry, FileIconStore, ImageStore, WritebackGuard,
+    AppIconStore, AppsRegistry, FileIconStore, ImageStore, WritebackGuard, CLIPBOARD_UPDATED_EVENT,
 };
 use crate::core::{AppError, Result};
 use crate::db::items::{
@@ -25,9 +25,6 @@ use crate::db::models::{
 use crate::db::DatabaseState;
 use crate::settings::SettingsStore;
 use crate::window::{self, CLIPBOARD_WINDOW_LABEL};
-
-/// Matches `TAURI_EVENT.CLIPBOARD_UPDATED` in the frontend's `src/constants/events.ts`.
-const CLIPBOARD_UPDATED_EVENT: &str = "clipboard://updated";
 
 /// Matches `TAURI_EVENT.CLIPBOARD_GROUPS_UPDATED` in the frontend's `src/constants/events.ts`.
 const CLIPBOARD_GROUPS_UPDATED_EVENT: &str = "clipboard-groups://updated";

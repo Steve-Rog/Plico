@@ -361,7 +361,7 @@ async fn read_cached_file_icon(
     path: &std::path::Path,
 ) -> Option<Vec<u8>> {
     let cache_key = crate::clipboard::get_icon_cache_key(path);
-    let platform = current_platform();
+    let platform = Platform::current();
     let icon_file = match crate::db::file_icons::get_icon(pool, &cache_key, platform).await {
         Ok(Some(name)) => name,
         Ok(None) => return None,
@@ -380,17 +380,6 @@ async fn read_cached_file_icon(
             );
             None
         }
-    }
-}
-
-fn current_platform() -> Platform {
-    #[cfg(target_os = "macos")]
-    {
-        Platform::Macos
-    }
-    #[cfg(target_os = "windows")]
-    {
-        Platform::Windows
     }
 }
 

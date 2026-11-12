@@ -21,7 +21,7 @@ pub async fn set_run_as_admin(app: AppHandle, enabled: bool) -> Result<Settings>
     }))?;
 
     admin::sync_scheduled_task(enabled);
-    super::settings::emit_settings_updated(&app, &next);
+    crate::settings::emit_updated(&app, &next);
 
     Ok(next)
 }

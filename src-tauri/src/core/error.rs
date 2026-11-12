@@ -11,6 +11,11 @@ pub enum AppError {
 }
 
 impl AppError {
+    /// Wraps any displayable error (clipboard backend, image codec) as a `Clipboard` error.
+    pub fn clipboard(err: impl std::fmt::Display) -> Self {
+        AppError::Clipboard(err.to_string())
+    }
+
     fn kind(&self) -> &'static str {
         match self {
             AppError::Clipboard(_) => "Clipboard",

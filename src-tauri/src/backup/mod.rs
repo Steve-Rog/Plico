@@ -1033,7 +1033,7 @@ async fn merge_import(
     let next = app
         .state::<crate::settings::SettingsStore>()
         .update(patch)?;
-    emit_settings_updated(app, &next);
+    crate::settings::emit_updated(app, &next);
 
     Ok(ImportHistoryBackupResult {
         strategy: BackupImportStrategy::Merge,
@@ -1077,7 +1077,7 @@ async fn overwrite_import(
     let next = app
         .state::<crate::settings::SettingsStore>()
         .replace_from_file(&settings_path)?;
-    emit_settings_updated(app, &next);
+    crate::settings::emit_updated(app, &next);
 
     Ok(ImportHistoryBackupResult {
         strategy: BackupImportStrategy::Overwrite,
@@ -1530,7 +1530,7 @@ fn replace_dir(src: &Path, dst: &Path) -> Result<()> {
 
 fn emit_clipboard_imported(app: &AppHandle) {
     if let Err(err) = app.emit(
-        "clipboard://updated",
+        crate::clipboard::CLIPBOARD_UPDATED_EVENT,
         serde_json::json!({
             "id": null,
             "deduplicated": false,
@@ -1538,12 +1538,6 @@ fn emit_clipboard_imported(app: &AppHandle) {
         }),
     ) {
         log::warn!("emit clipboard import update failed: {err}");
-    }
-}
-
-fn emit_settings_updated(app: &AppHandle, settings: &crate::settings::Settings) {
-    if let Err(err) = app.emit("settings://updated", settings) {
-        log::warn!("emit settings import update failed: {err}");
     }
 }
 

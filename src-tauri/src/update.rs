@@ -268,7 +268,7 @@ pub fn skip(app: &AppHandle, version: String) -> Result<AppUpdateStatus> {
         },
     });
     let next = app.state::<SettingsStore>().update(patch)?;
-    crate::commands::emit_settings_updated(app, &next);
+    crate::settings::emit_updated(app, &next);
     app.state::<UpdateState>().set_update(None);
 
     Ok(app
@@ -423,7 +423,7 @@ fn persist_last_checked_at(app: &AppHandle) {
     });
 
     match app.state::<SettingsStore>().update(patch) {
-        Ok(next) => crate::commands::emit_settings_updated(app, &next),
+        Ok(next) => crate::settings::emit_updated(app, &next),
         Err(err) => log::warn!("persist update check timestamp failed: {err}"),
     }
 }

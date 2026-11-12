@@ -1,5 +1,6 @@
 mod app_store;
 mod apps_registry;
+mod blob;
 mod cleanup;
 mod detect;
 mod file_icon_store;
@@ -32,7 +33,7 @@ pub use payload::{ClipboardPayload, ImagePayload, TextPayload};
 pub use sound::play_copy_sound;
 pub use storage::ImageStore;
 pub use trash::{finalize_pending, DeletedItems};
-pub use watcher::{init, persist_and_notify, WatcherPause};
+pub use watcher::{init, persist_and_notify, WatcherPause, CLIPBOARD_UPDATED_EVENT};
 pub use write::write_to_clipboard;
 
 #[cfg(test)]

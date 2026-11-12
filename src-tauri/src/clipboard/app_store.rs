@@ -7,11 +7,10 @@
 //! Unlike clipboard images there is no sharding by hash prefix: the number of icons is bounded by
 //! how many different apps the user copied from (tens to a few hundred), so one folder is enough.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
-use anyhow::Context;
-use blake3::Hasher;
+use super::blob::{blake3_hex, write_if_absent};
 use tauri::AppHandle;
 
 use crate::core::Result;
@@ -54,7 +53,7 @@ impl AppIconStore {
     pub fn store(&self, png_bytes: &[u8]) -> Result<String> {
         let digest = blake3_hex(png_bytes);
         let file_name = format!("{digest}.png");
-        write_if_absent(&self.root().join(&file_name), png_bytes)?;
+        write_if_absent(&self.root().join(&file_name), png_bytes, "app icon")?;
         Ok(file_name)
     }
 
@@ -68,24 +67,6 @@ impl AppIconStore {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone()
     }
-}
-
-fn blake3_hex(bytes: &[u8]) -> String {
-    let mut hasher = Hasher::new();
-    hasher.update(bytes);
-    hasher.finalize().to_hex().to_string()
-}
-
-fn write_if_absent(path: &Path, bytes: &[u8]) -> Result<()> {
-    if path.exists() {
-        return Ok(());
-    }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)
-            .with_context(|| format!("failed to create app-icons dir {parent:?}"))?;
-    }
-    std::fs::write(path, bytes).with_context(|| format!("failed to write app icon {path:?}"))?;
-    Ok(())
 }
 
 #[cfg(test)]
@@ -122,7 +103,7 @@ mod tests {
             std::fs::create_dir_all(&p).unwrap();
             Self(p)
         }
-        fn path(&self) -> &Path {
+        fn path(&self) -> &std::path::Path {
             &self.0
         }
     }

@@ -35,7 +35,7 @@ pub fn write_to_clipboard(
     item: &ClipboardItem,
     plain: bool,
 ) -> Result<()> {
-    let ctx = ClipboardContext::new().map_err(clip_err)?;
+    let ctx = ClipboardContext::new().map_err(AppError::clipboard)?;
 
     match item.kind {
         ClipboardKind::Text => write_text(&ctx, guard, item, plain)?,
@@ -71,7 +71,7 @@ fn write_text(
         // Plain mode writes only the Text flavor, so leftover HTML/RTF is cleared from the clipboard.
         None if plain => ctx
             .set(vec![ClipboardContent::Text(content)])
-            .map_err(clip_err)?,
+            .map_err(AppError::clipboard)?,
         // HTML / RTF must also write a plain-text fallback: clipboard-rs set_html / set_rich_text
         // clear the contents first, so alone they leave only the rich format and most apps that
         // read plain/text refuse to paste.
@@ -83,7 +83,7 @@ fn write_text(
                 ClipboardContent::Text(plain),
                 ClipboardContent::Html(content),
             ])
-            .map_err(clip_err)?;
+            .map_err(AppError::clipboard)?;
         }
         Some(ClipboardSubKind::Rtf) => {
             let plain = item.search_text.clone().unwrap_or_else(|| content.clone());
@@ -92,10 +92,10 @@ fn write_text(
                 ClipboardContent::Text(plain),
                 ClipboardContent::Rtf(content),
             ])
-            .map_err(clip_err)?;
+            .map_err(AppError::clipboard)?;
         }
         // url / email / color / path and no sub_kind all use the plain-text channel.
-        _ => ctx.set_text(content).map_err(clip_err)?,
+        _ => ctx.set_text(content).map_err(AppError::clipboard)?,
     }
     Ok(())
 }
@@ -111,10 +111,10 @@ fn write_image(
         log::error!("read image {path:?} failed: {err}");
         AppError::Clipboard(err.to_string())
     })?;
-    let image = RustImageData::from_bytes(&bytes).map_err(clip_err)?;
+    let image = RustImageData::from_bytes(&bytes).map_err(AppError::clipboard)?;
 
     guard.suppress(item.content_hash.clone());
-    ctx.set_image(image).map_err(clip_err)?;
+    ctx.set_image(image).map_err(AppError::clipboard)?;
     Ok(())
 }
 
@@ -130,7 +130,7 @@ fn write_files(ctx: &ClipboardContext, guard: &WritebackGuard, item: &ClipboardI
     }
 
     guard.suppress(item.content_hash.clone());
-    ctx.set_files(paths).map_err(clip_err)?;
+    ctx.set_files(paths).map_err(AppError::clipboard)?;
     Ok(())
 }
 
@@ -145,12 +145,8 @@ fn write_files_as_text(
     let text = item.content.clone();
 
     guard.suppress(content_hash(ClipboardKind::Text, &text));
-    ctx.set_text(text).map_err(clip_err)?;
+    ctx.set_text(text).map_err(AppError::clipboard)?;
     Ok(())
-}
-
-fn clip_err<E: std::fmt::Display>(err: E) -> AppError {
-    AppError::Clipboard(err.to_string())
 }
 
 #[cfg(test)]

@@ -36,22 +36,6 @@ fn make_summary(plain: &str) -> Option<String> {
     Some(trimmed.chars().take(SUMMARY_MAX_CHARS).collect())
 }
 
-/// Current platform. macOS / Windows only (see AGENTS.md); no other target is compiled.
-fn current_platform() -> Platform {
-    #[cfg(target_os = "macos")]
-    {
-        Platform::Macos
-    }
-    #[cfg(target_os = "windows")]
-    {
-        Platform::Windows
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        compile_error!("Plico only supports macOS and Windows")
-    }
-}
-
 /// Intermediate result: the core fields of a record; [`build_item`] fills in the rest.
 struct Draft {
     kind: ClipboardKind,
@@ -348,7 +332,7 @@ pub fn build_item_with_settings(
         is_favorite: false,
         is_pinned: false,
         is_sensitive,
-        platform: current_platform(),
+        platform: Platform::current(),
         note: None,
         created_at: now,
         updated_at: now,

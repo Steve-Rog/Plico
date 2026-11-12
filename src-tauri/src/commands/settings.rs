@@ -1,11 +1,8 @@
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use crate::core::Result;
 use crate::settings::{Settings, SettingsStore};
 use crate::{admin, autostart, shortcut, tray, window};
-
-/// Matches `TAURI_EVENT.SETTINGS_UPDATED` in the frontend's `src/constants/events.ts`.
-const SETTINGS_UPDATED_EVENT: &str = "settings://updated";
 
 #[tauri::command]
 pub async fn get_settings(app: AppHandle) -> Result<Settings> {
@@ -78,7 +75,7 @@ pub async fn update_settings(app: AppHandle, patch: serde_json::Value) -> Result
         admin::sync_scheduled_task(next.general.run_as_admin);
     }
 
-    emit_settings_updated(&app, &next);
+    crate::settings::emit_updated(&app, &next);
 
     Ok(next)
 }
@@ -115,7 +112,7 @@ pub async fn reset_settings(app: AppHandle) -> Result<Settings> {
     let next = app.state::<SettingsStore>().reset()?;
 
     apply_reset_side_effects(&app, &next);
-    emit_settings_updated(&app, &next);
+    crate::settings::emit_updated(&app, &next);
 
     Ok(next)
 }
@@ -145,11 +142,4 @@ fn apply_reset_side_effects(app: &AppHandle, settings: &Settings) {
     }
 
     admin::sync_scheduled_task(settings.general.run_as_admin);
-}
-
-/// Broadcasts the latest settings snapshot to every frontend window.
-pub(crate) fn emit_settings_updated(app: &AppHandle, settings: &Settings) {
-    if let Err(err) = app.emit(SETTINGS_UPDATED_EVENT, settings) {
-        log::warn!("emit settings updated event failed: {err}");
-    }
 }

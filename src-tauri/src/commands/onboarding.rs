@@ -13,7 +13,7 @@ use walkdir::WalkDir;
 
 use crate::clipboard::{
     build_item_with_settings, persist_and_notify, ClipboardPayload, ImagePayload, ImageStore,
-    TextPayload,
+    TextPayload, CLIPBOARD_UPDATED_EVENT,
 };
 use crate::core::{AppError, Result};
 use crate::db::DatabaseState;
@@ -21,7 +21,6 @@ use crate::settings::{Settings, SettingsStore};
 use crate::window;
 
 const MAX_ONBOARDING_STEP: u32 = 20;
-const CLIPBOARD_UPDATED_EVENT: &str = "clipboard://updated";
 const LEGACY_HISTORY_TABLE: &str = "history";
 
 #[derive(Clone, Serialize)]
@@ -249,7 +248,7 @@ pub async fn import_legacy_data(
 fn update_onboarding_settings(app: &AppHandle, patch: serde_json::Value) -> Result<Settings> {
     let next = app.state::<SettingsStore>().update(patch)?;
 
-    super::settings::emit_settings_updated(app, &next);
+    crate::settings::emit_updated(app, &next);
 
     Ok(next)
 }
