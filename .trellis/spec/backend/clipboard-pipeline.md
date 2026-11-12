@@ -18,7 +18,6 @@ OS clipboard change
 The EcoPaste import (`core::legacy_import`) reuses the same
 `build_item_with_settings` and `persist_and_notify` path, so imported and
 captured items share dedupe, source-app upsert, copy sound, and event semantics.
-(The manual `read_clipboard` command was removed in the 2026-11 cleanup.)
 
 Reference files:
 - `src-tauri/src/clipboard/watcher.rs`
