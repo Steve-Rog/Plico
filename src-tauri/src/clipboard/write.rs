@@ -2,7 +2,7 @@
 //! (text / html / rtf / image / files).
 //!
 //! Timing: [`ClipboardContext`] is `!Send`, so callers must finish within a synchronous section
-//! that does not cross an await (the commands do it like `read_clipboard`).
+//! that does not cross an await (as the `write_to_clipboard` and paste commands do).
 //!
 //! Loop suppression: before writing, the `content_hash` of what is written is registered in
 //! [`WritebackGuard`]; when the OS watcher reads the same content back it is not stored, so

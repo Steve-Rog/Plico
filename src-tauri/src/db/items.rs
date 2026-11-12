@@ -24,7 +24,7 @@ const SELECT_ITEM: &str = "SELECT id, kind, sub_kind, group_id, source_app_id, c
 /// file name / path list and stays. Preview/writeback use [`find_item_by_id`] for the full content.
 ///
 /// The LEFT JOIN on `clipboard_apps` also brings the source app name / icon file name back,
-/// so the frontend needs no extra list_clipboard_apps + get_clipboard_app_icon_path calls.
+/// so the frontend needs no extra app lookup.
 const LIST_SELECT_ITEM: &str = "SELECT clipboard_items.id, clipboard_items.kind, \
      clipboard_items.sub_kind, clipboard_items.group_id, clipboard_items.source_app_id, \
      CASE WHEN clipboard_items.kind = 'text' \

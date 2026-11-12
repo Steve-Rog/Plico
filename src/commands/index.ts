@@ -1178,7 +1178,7 @@ export const toggleClipboardItemPinned = async (
  * Deletes an item; the command does **not** broadcast `clipboard://updated`, so callers remove
  * it locally from the result.
  * Ordinary, favorite and pinned items each read their own protection / confirmation switch.
- * On success a "deleted" toast.
+ * On success a "deleted" toast with the undo shortcut (`messages.deletedUndo`).
  */
 export const deleteClipboardItem = async (
   id: string,

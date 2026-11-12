@@ -1,4 +1,4 @@
-//! Clipboard commands: list, read again, write back / paste, edit, images and icons, pinboards.
+//! Clipboard commands: list, write back / paste, edit, preview, images and icons, source apps.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -269,7 +269,7 @@ fn hide_clipboard_window_after_copy(app: &AppHandle) {
 /// Returns a [`ClipboardItemPage`]: the page + the total under the same filter + `hasMore`,
 /// so one IPC gives the frontend the list, the footer total and whether more pages exist.
 /// It also resolves `source_app_icon_file` to an absolute `source_app_icon_path`,
-/// so the frontend does not need `get_clipboard_app_icon_path`.
+/// so the frontend needs no extra app icon lookup.
 #[tauri::command]
 pub async fn list_clipboard_items(
     app: AppHandle,
@@ -305,11 +305,8 @@ pub async fn list_clipboard_items(
     })
 }
 
-/// Single-item query: after `clipboard://updated` the frontend fetches one item by id,
-/// instead of refetching the page. Missing → `None`, the frontend degrades.
-///
-/// It deliberately uses the list view (text content emptied) to cut like the list query;
-/// writeback / preview, which need the full content, have their own commands.
+/// Loads one item in the list view (text content cut like the list query) with the display
+/// fields attached; `None` when it is gone. Used to return the card after a text edit.
 async fn get_clipboard_item(
     app: AppHandle,
     db: State<'_, DatabaseState>,
@@ -814,11 +811,7 @@ async fn resolve_file_icon_path(
 ) -> Result<(Option<String>, bool)> {
     let path_obj = Path::new(path);
     let exists = path_obj.exists();
-    let platform = if cfg!(target_os = "macos") {
-        Platform::Macos
-    } else {
-        Platform::Windows
-    };
+    let platform = Platform::current();
 
     let is_directory = file_types
         .and_then(|types| types.split(',').nth(index))
