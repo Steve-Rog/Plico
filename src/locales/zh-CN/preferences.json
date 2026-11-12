@@ -471,7 +471,7 @@
           "title": "需要重启"
         },
         "fullDiskAccess": {
-          "description": "用于读取必要的本地数据和访问受系统保护的应用资源。",
+          "description": "可选：没有它 Plico 也能正常工作。它只是省去从桌面、文稿或下载复制文件时的访问提示，但也会允许访问邮件、信息和 Safari 的数据。",
           "title": "完全磁盘访问权限"
         },
         "runAsAdministrator": {

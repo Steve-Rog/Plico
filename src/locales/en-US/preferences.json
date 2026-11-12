@@ -471,7 +471,7 @@
           "title": "Restart required"
         },
         "fullDiskAccess": {
-          "description": "Used to read required local data and access system-protected app resources.",
+          "description": "Optional: Plico works without it. It only saves you the access prompts when you copy files from Desktop, Documents or Downloads, but it also gives access to Mail, Messages and Safari data.",
           "title": "Full Disk Access Permission"
         },
         "runAsAdministrator": {
