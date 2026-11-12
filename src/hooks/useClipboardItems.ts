@@ -40,7 +40,9 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
     start: 0,
   });
 
-  const [items, setItems] = useState(() => new Map<number, ClipboardItem>());
+  const [items, setItems] = useState(() => {
+    return new Map<number, ClipboardItem>();
+  });
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadedInitial, setLoadedInitial] = useState(false);

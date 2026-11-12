@@ -13,6 +13,7 @@ import VirtuosoScroller, {
   type VirtuosoScrollerChildrenProps,
 } from "@/components/VirtuosoScroller";
 import { cn } from "@/utils/cn";
+import { formatBytes } from "@/utils/format";
 import { isMac } from "@/utils/is";
 import { PREVIEW_TEXT_SOFT_WRAP_CHARS } from "../constants";
 
@@ -382,22 +383,4 @@ function previewMeta(
   return t("meta.characters", {
     count: payload.size ?? payload.text?.length ?? 0,
   });
-}
-
-/**
- * Formats a byte size as compact text.
- */
-function formatBytes(value: number) {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let size = value;
-  let unitIndex = 0;
-
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024;
-    unitIndex += 1;
-  }
-
-  const fractionDigits = unitIndex === 0 || size >= 10 ? 0 : 1;
-
-  return `${size.toFixed(fractionDigits)} ${units[unitIndex]}`;
 }

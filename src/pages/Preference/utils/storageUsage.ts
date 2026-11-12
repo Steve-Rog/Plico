@@ -6,24 +6,6 @@ interface StorageToneClass {
 }
 
 /**
- * Formats a byte count as the compact storage label of the sidebar.
- */
-export function formatBytes(bytes: number) {
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  let size = bytes;
-  let unitIndex = 0;
-
-  while (size >= 1024 && unitIndex < units.length - 1) {
-    size /= 1024;
-    unitIndex += 1;
-  }
-
-  const digits = unitIndex === 0 || size >= 10 ? 0 : 1;
-
-  return `${size.toFixed(digits)} ${units[unitIndex]}`;
-}
-
-/**
  * The size band of the local data total, as discrete widths (no inline style).
  */
 export function storageMeterClass(totalBytes: number) {

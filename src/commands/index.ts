@@ -1208,8 +1208,12 @@ export const deleteClipboardItem = async (
         content: i18n.t("commands:deleteConfirm.content"),
         okButtonProps: { danger: true },
         okText: i18n.t("common:actions.delete"),
-        onCancel: () => resolve(false),
-        onOk: () => resolve(true),
+        onCancel: () => {
+          resolve(false);
+        },
+        onOk: () => {
+          resolve(true);
+        },
         title: i18n.t("commands:deleteConfirm.title"),
       });
     });

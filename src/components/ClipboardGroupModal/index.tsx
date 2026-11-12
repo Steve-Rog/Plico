@@ -14,7 +14,7 @@ import type {
   ClipboardGroupRecord,
 } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
-import ClipboardGroupIcon from "../ClipboardGroupIcon";
+import ClipboardGroupIcon, { isCustomSvgIcon } from "../ClipboardGroupIcon";
 
 const DEFAULT_GROUP_ICON = "i-lets-icons:folder";
 
@@ -63,13 +63,6 @@ interface ClipboardGroupModalProps {
   onSubmit: (input: ClipboardGroupInput) => Promise<void>;
   open: boolean;
 }
-
-/**
- * Whether an icon value is a custom SVG.
- */
-const isCustomSvgIcon = (icon: ClipboardGroupIconValue) => {
-  return icon.trimStart().startsWith("<svg");
-};
 
 /**
  * Initial form values of the pinboard dialog.

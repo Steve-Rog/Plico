@@ -22,6 +22,7 @@ import {
   PREVIEW_TEXT_SOFT_WRAP_CHARS,
   PREVIEW_TEXT_VERTICAL_PADDING,
 } from "./constants";
+import { clamp } from "./geometry";
 import type { PreviewMeasuredSize } from "./measurement";
 
 /**
@@ -316,13 +317,6 @@ function insetRect(rect: ClipboardPreviewRect, amount: number) {
     top: rect.top + amount,
     width: Math.max(1, rect.width - amount * 2),
   };
-}
-
-/**
- * Clamps a number.
- */
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
 }
 
 /**
