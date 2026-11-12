@@ -6,10 +6,10 @@
     "title": "Svuota cronologia"
   },
   "deleteConfirm": {
-    "content": "Dopo l'eliminazione l'elemento non potrà essere recuperato. Eliminarlo?",
+    "content": "Eliminare l'elemento? Per qualche secondo potrai annullare con {{shortcut}}.",
     "title": "Elimina elemento"
   },
-  "error": "{{label}} non riuscito: {{message}}",
+  "error": "{{label}}: operazione non riuscita. {{message}}",
   "labels": {
     "addApp": "Aggiungi app",
     "cancelFavorite": "Rimuovi dai preferiti",

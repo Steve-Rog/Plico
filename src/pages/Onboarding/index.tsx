@@ -1,9 +1,10 @@
 import type { FC } from "react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnapshot } from "valtio";
 import { finishOnboarding, setOnboardingStep } from "@/commands";
 import { settingsState } from "@/stores/settings";
+import { log } from "@/utils/log";
 import OnboardingActions from "./components/OnboardingActions";
 import OnboardingShell from "./components/OnboardingShell";
 import { ONBOARDING_STEPS } from "./steps";
@@ -30,6 +31,9 @@ const Onboarding: FC = () => {
 
   const currentStep = ONBOARDING_STEPS[activeIndex] ?? ONBOARDING_STEPS[0];
   const StepComponent = currentStep.component;
+  const stepId = currentStep.id;
+  const activeStepIdRef = useRef(stepId);
+  activeStepIdRef.current = stepId;
   const isFirstStep = activeIndex === 0;
   const isLastStep = activeIndex === LAST_STEP_INDEX;
   const nextText = isFirstStep
@@ -45,8 +49,32 @@ const Onboarding: FC = () => {
     setTransitionDirection(direction);
 
     await setOnboardingStep(normalizedIndex);
+    setStepActions(null);
+    setActionLoading(false);
     setActiveIndex(normalizedIndex);
   };
+
+  /**
+   * The step that fades out stays mounted for its exit animation with its old callbacks; only the
+   * active step may change the shared action bar.
+   */
+  const handleActionsChange = useCallback(
+    (actions: OnboardingStepActions | null) => {
+      if (activeStepIdRef.current !== stepId) return;
+
+      setStepActions(actions);
+    },
+    [stepId],
+  );
+
+  const handleActionLoadingChange = useCallback(
+    (loading: boolean) => {
+      if (activeStepIdRef.current !== stepId) return;
+
+      setActionLoading(loading);
+    },
+    [stepId],
+  );
 
   const handlePrevious = async () => {
     await moveToStep(activeIndex - 1);
@@ -57,10 +85,15 @@ const Onboarding: FC = () => {
   };
 
   const handleFinish = async () => {
+    if (finishLoading) return;
+
     setFinishLoading(true);
 
     try {
       await finishOnboarding();
+    } catch (error) {
+      // `call` already showed the error toast; the window stays open so the user can retry.
+      log.warn("finish onboarding failed", error);
     } finally {
       setFinishLoading(false);
     }
@@ -105,12 +138,14 @@ const Onboarding: FC = () => {
       }
       activeIndex={activeIndex}
       activeStepId={currentStep.id}
+      closeText={t("actions.close")}
       direction={transitionDirection}
+      onClose={handleFinish}
       steps={ONBOARDING_STEPS}
     >
       <StepComponent
-        onActionLoadingChange={setActionLoading}
-        onActionsChange={setStepActions}
+        onActionLoadingChange={handleActionLoadingChange}
+        onActionsChange={handleActionsChange}
         requestNext={handleNextStep}
       />
     </OnboardingShell>

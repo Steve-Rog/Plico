@@ -408,8 +408,8 @@ pub fn build_update_window(app_handle: &AppHandle) -> Result<()> {
     Ok(())
 }
 
-/// Creates the first-launch onboarding window on demand. Always frameless, dark UI, centered
-/// when opened.
+/// Creates the first-launch onboarding window on demand. Always frameless, follows the app theme,
+/// centered when opened.
 pub fn build_onboarding_window(app_handle: &AppHandle) -> Result<()> {
     if app_handle
         .get_webview_window(ONBOARDING_WINDOW_LABEL)

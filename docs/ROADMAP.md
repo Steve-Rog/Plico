@@ -169,12 +169,22 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
     and "Servizi". Checked.
   - P1 ✅ fixed 2026-11-12: the delete toast shows the platform key ("⌘Z" on macOS, "Ctrl+Z" on
     Windows). Checked on macOS.
-  - P2: delete confirmation says the item "non potrà essere recuperato" although undo exists; Paste
-    deletes without asking (setting "Conferma eliminazione").
-  - P2: file card shows no file name (Paste shows names).
-  - P2: onboarding is dark while the system and Preferences are light; between steps the content
-    goes blank for a moment instead of cross-fading; it has no close button.
-  - P2: Preferences → Interfaccia: the tab row overflows on the right (last tab cut).
+  - P2 ✅ fixed 2026-11-12 (branch `claude/mac-p2-polish`): delete confirmation. New installs
+    already got "no confirmation" from the Rust default (`delete_confirm: false`, `serde(default)`
+    keeps a saved value, so existing users who saved `true` keep the dialog); the frontend
+    fallback now matches (`?? false`). The dialog says the item can be restored for a few
+    seconds with ⌘Z / Ctrl+Z (undo window 10 s) instead of "non potrà essere recuperato".
+  - P2 ✅ fixed 2026-11-12: file cards. A single file shows a large file icon and its name in
+    the card footer (image files: the picture + the name); several files keep the list and
+    "N file". A missing file is dimmed.
+  - P2 ✅ fixed 2026-11-12: onboarding follows the app theme (it was forced dark), steps
+    cross-fade (both stacked in one grid cell, 280 ms) instead of going blank, and it has a
+    close button (×, same as finishing: marks it done, opens the shelf; Preferences → Sistema
+    → "Riapri la configurazione iniziale" brings it back). The step that fades out can no
+    longer change the shared action bar.
+  - P2 ✅ fixed 2026-11-12: Preferences section tabs are antd `Tabs` (sections that do not fit
+    go into its "…" menu) and two long titles are shorter ("Sistema", "Permessi"; en "System",
+    "Permissions"), so Interfaccia fits in the 960 px window.
   - ✅ 2026-11-12, security: Full Disk Access is no longer asked in onboarding. Nothing in Plico
     needs it (own data dir, file icons through NSWorkspace; an image file copied from Desktop /
     Documents / Downloads triggers macOS's normal one-time folder prompt for its preview). It also
@@ -185,8 +195,10 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
     the hidden window not yet released.
   - Check by hand: typing fast in the Preferences search kept only "conf" of "configurazione
     iniziale" (may be the automation).
-  - i18n: "Analizza backup non riuscito" → "Analisi del backup non riuscita"; "Aggiunto a Appunti
-    utili" could read "Aggiunto ad Appunti utili".
+  - i18n ✅ fixed 2026-11-12: the Italian error toast is "<azione>: operazione non riuscita.
+    <motivo>" (the old "{{label}} non riuscito" never agreed with labels such as "Copia" or
+    "Analizza backup"); the pinboard drop toast is "Aggiunto alla raccolta <nome>", right for
+    any name ("ad" only fits names starting with a vowel).
 - Seen, not changed: the last visible card is cut flat by the panel's right edge. An edge fade
   mask would make the list a backdrop root and switch off the cards' glass blur; Paste cuts cards
   at the edge too.

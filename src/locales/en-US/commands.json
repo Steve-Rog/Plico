@@ -6,7 +6,7 @@
     "title": "Clear records"
   },
   "deleteConfirm": {
-    "content": "This item cannot be restored after deletion. Delete it?",
+    "content": "Delete this item? For a few seconds you can undo it with {{shortcut}}.",
     "title": "Delete item"
   },
   "error": "{{label}} failed: {{message}}",

@@ -1,4 +1,4 @@
-import { Progress } from "antd";
+import { Button, Progress } from "antd";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { FC, ReactNode } from "react";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
@@ -11,13 +11,23 @@ interface OnboardingShellProps {
   activeIndex: number;
   activeStepId: string;
   children: ReactNode;
+  closeText: string;
   direction: 1 | -1;
   steps: OnboardingStepDefinition[];
+  onClose: () => void | Promise<void>;
 }
 
 const OnboardingShell: FC<OnboardingShellProps> = (props) => {
-  const { actions, activeIndex, activeStepId, children, direction, steps } =
-    props;
+  const {
+    actions,
+    activeIndex,
+    activeStepId,
+    children,
+    closeText,
+    direction,
+    steps,
+    onClose,
+  } = props;
   const shouldReduceMotion = useReducedMotion();
   const reduceMotion = shouldReduceMotion === true;
 
@@ -30,8 +40,8 @@ const OnboardingShell: FC<OnboardingShellProps> = (props) => {
       }
     : {
         animate: { opacity: 1, scale: 1, x: 0 },
-        exit: { opacity: 0, scale: 0.988, x: direction > 0 ? -28 : 28 },
-        initial: { opacity: 0, scale: 0.988, x: direction > 0 ? 28 : -28 },
+        exit: { opacity: 0, scale: 0.994, x: direction > 0 ? -16 : 16 },
+        initial: { opacity: 0, scale: 0.994, x: direction > 0 ? 16 : -16 },
       };
 
   return (
@@ -81,14 +91,24 @@ const OnboardingShell: FC<OnboardingShellProps> = (props) => {
             </span>
           </div>
 
-          <LanguageSwitcher />
+          <div className="flex items-center gap-1">
+            <LanguageSwitcher />
+            <Button
+              aria-label={closeText}
+              icon={<i className="i-lucide:x" />}
+              onClick={onClose}
+              title={closeText}
+              type="text"
+            />
+          </div>
         </div>
 
-        <div className="relative z-1 flex min-h-0 flex-1 flex-col overflow-hidden px-10 pb-24">
-          <AnimatePresence initial={false} mode="wait">
+        {/* Both steps share one grid cell while they cross-fade, so the window never goes blank. */}
+        <div className="relative z-1 grid min-h-0 flex-1 grid-cols-1 grid-rows-1 overflow-hidden px-10 pb-24">
+          <AnimatePresence initial={false}>
             <motion.div
               animate={contentVariants.animate}
-              className="flex min-h-0 flex-1 flex-col"
+              className="col-start-1 row-start-1 flex min-h-0 flex-col"
               exit={contentVariants.exit}
               initial={contentVariants.initial}
               key={activeStepId}
@@ -99,7 +119,7 @@ const OnboardingShell: FC<OnboardingShellProps> = (props) => {
                       ease: "linear",
                     }
                   : {
-                      duration: 0.34,
+                      duration: 0.28,
                       ease: [0.22, 1, 0.36, 1],
                     }
               }

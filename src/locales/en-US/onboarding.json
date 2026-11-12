@@ -1,5 +1,6 @@
 {
   "actions": {
+    "close": "Close setup",
     "finish": "Start using",
     "next": "Next",
     "previous": "Previous",

@@ -1,4 +1,3 @@
-import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useEventListener } from "ahooks";
 import type { ConfigProviderProps } from "antd";
 import { App as AntdApp, ConfigProvider } from "antd";
@@ -10,7 +9,6 @@ import { use, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { RouterProvider } from "react-router";
 import { useSnapshot } from "valtio";
-import { WINDOW_LABEL } from "@/constants/windows";
 import { useAppTheme } from "@/hooks/useAppTheme";
 import { router } from "./router";
 import { settingsReady, settingsState } from "./stores/settings";
@@ -53,11 +51,7 @@ const App: FC = () => {
 
   const { i18n } = useTranslation();
   const settings = useSnapshot(settingsState);
-  const windowLabel = getCurrentWebviewWindow().label;
-  const mode =
-    windowLabel === WINDOW_LABEL.ONBOARDING
-      ? "dark"
-      : settings.appearance.theme;
+  const mode = settings.appearance.theme;
   const language = settings.appearance.language;
   const antdTheme = useAppTheme(mode);
   const locale = resolveAntdLocale(language);
