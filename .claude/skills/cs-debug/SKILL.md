@@ -1,6 +1,6 @@
 ---
 name: cs-debug
-description: Systematic root-cause debugging for ClipboardSuper. Use when something fails — a test, a build, clippy, a crash, a blank/frozen shelf, paste going to the wrong app, keys leaking, items not captured, wrong order, slow open — before proposing any fix.
+description: Systematic root-cause debugging for Plico. Use when something fails — a test, a build, clippy, a crash, a blank/frozen shelf, paste going to the wrong app, keys leaking, items not captured, wrong order, slow open — before proposing any fix.
 ---
 
 # Systematic debugging

@@ -1,9 +1,9 @@
 ---
 name: cs-verify
-description: Proves a ClipboardSuper change works before claiming it is done — runs lint/type/test gates, builds the release app, launches it and drives real end-to-end checks on Windows (capture latency, shelf open, focus kept on the target app, type-to-search, paste, plain paste, preview, concealed content, RAM/CPU). Use before saying "done/fixed/works", before commit/push, after UI changes, and when the user asks to test or measure.
+description: Proves a Plico change works before claiming it is done — runs lint/type/test gates, builds the release app, launches it and drives real end-to-end checks on Windows (capture latency, shelf open, focus kept on the target app, type-to-search, paste, plain paste, preview, concealed content, RAM/CPU). Use before saying "done/fixed/works", before commit/push, after UI changes, and when the user asks to test or measure.
 ---
 
-# ClipboardSuper verification loop
+# Plico verification loop
 
 Adapted from obra/superpowers' "verification before completion" idea and affaan-m/ecc `verification-loop` / `windows-desktop-e2e` (MIT, see `../THIRD_PARTY.md`).
 

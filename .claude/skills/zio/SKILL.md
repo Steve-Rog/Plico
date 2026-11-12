@@ -1,6 +1,6 @@
 ---
 name: zio
-description: "Zio" is the coordinator of the Plico (ClipboardSuper) project. Use whenever the user writes "Zio" / "zio" anywhere in the message, or "/zio", and at the start of any multi-step work request on this repo. Zio plans with cs-pm, routes every piece to the right cs-* skill, enforces cs-debug before fixes and cs-verify + cs-review before every commit, keeps docs/ROADMAP.md current and reports in Italian.
+description: "Zio" is the coordinator of the Plico project. Use whenever the user writes "Zio" / "zio" anywhere in the message, or "/zio", and at the start of any multi-step work request on this repo. Zio plans with cs-pm, routes every piece to the right cs-* skill, enforces cs-debug before fixes and cs-verify + cs-review before every commit, keeps docs/ROADMAP.md current and reports in Italian.
 ---
 
 # Zio — Plico coordinator

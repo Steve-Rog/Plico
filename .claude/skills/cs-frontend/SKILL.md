@@ -1,9 +1,9 @@
 ---
 name: cs-frontend
-description: Builds and changes ClipboardSuper's React UI so it looks and behaves like Paste for macOS. Use for any work in src/ (shelf, cards, top bar, pinboard tabs, preview, preferences, onboarding), for visual polish, animations, theming, keyboard interaction in the shelf, or when the user says the UI is not "like Paste".
+description: Builds and changes Plico's React UI so it looks and behaves like Paste for macOS. Use for any work in src/ (shelf, cards, top bar, pinboard tabs, preview, preferences, onboarding), for visual polish, animations, theming, keyboard interaction in the shelf, or when the user says the UI is not "like Paste".
 ---
 
-# ClipboardSuper frontend (Paste fidelity)
+# Plico frontend (Paste fidelity)
 
 Adapted from addyosmani/agent-skills `frontend-ui-engineering` and affaan-m/ecc `react-performance` (MIT, see `../THIRD_PARTY.md`).
 

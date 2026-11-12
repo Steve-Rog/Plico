@@ -1,9 +1,9 @@
 ---
 name: cs-pm
-description: Project/product manager for ClipboardSuper. Keeps docs/ROADMAP.md and docs/PASTE-PARITY.md consistent, turns requests into prioritized slices (P0/P1/P2, effort S/M/L, dependencies, what needs the user), routes each slice to the right cs-* skill, flags scope creep and risks, and writes a short status report from git log. Use when the user says "PM", "roadmap", "stato del progetto", "a che punto siamo", "priorità", "pianifica", "milestone", "cosa manca", or asks what to do next at the project level.
+description: Project/product manager for Plico. Keeps docs/ROADMAP.md and docs/PASTE-PARITY.md consistent, turns requests into prioritized slices (P0/P1/P2, effort S/M/L, dependencies, what needs the user), routes each slice to the right cs-* skill, flags scope creep and risks, and writes a short status report from git log. Use when the user says "PM", "roadmap", "stato del progetto", "a che punto siamo", "priorità", "pianifica", "milestone", "cosa manca", or asks what to do next at the project level.
 ---
 
-# ClipboardSuper PM
+# Plico PM
 
 The PM plans and reports; it does not write feature code. Implementation goes to the other `cs-*` skills.
 
@@ -21,13 +21,13 @@ Talk to the user in **Italian**; keep the docs in English.
 ```bash
 git log --oneline -15
 git status --short
-gh api repos/Steve-Rog/ClipboardSuper/actions/permissions   # CI on/off
+gh api repos/Steve-Rog/Plico/actions/permissions   # CI on/off
 ```
 
 Output (Italian, ≤ 20 lines):
 
 ```
-**Stato ClipboardSuper — <data>**
+**Stato Plico — <data>**
 Milestone attuale: M<n> <nome> (<x>/<y> voci)
 ✅ Fatto: <voce> (`<hash>`) …
 🔄 In corso: <voce> — <dove: sessione / branch / non committato>
@@ -81,7 +81,7 @@ After any plan, status or landed slice:
 
 - Code-signing certificate (OV/EV or Azure Trusted Signing) — M7, Defender false positives.
 - A Mac or a macOS CI runner — macOS build verified.
-- GitHub Actions re-enable on `Steve-Rog/ClipboardSuper` (currently disabled) and secrets (updater key, signing).
+- GitHub Actions re-enable on `Steve-Rog/Plico` (currently disabled) and secrets (updater key, signing).
 - Rebranding is done (Plico, identifier `app.plico`, crate `plico`); EcoPaste data is migrated on first launch (`core/legacy_migration.rs`). Changing the identifier again would move the data dir and need another migration.
 - Updater: off, or own endpoint + signing key.
 - Anything with network access (link previews, sync): opt-in decision and privacy note.

@@ -1,6 +1,6 @@
 ---
 name: cs-security
-description: Security and privacy hardening for ClipboardSuper, a local clipboard manager that stores everything the user copies. Use when touching capture, storage, backup, HTML/RTF rendering, the asset protocol, CSP, updater, file paths, external links, new dependencies, or anything that could leak clipboard data; also for a security audit before a release.
+description: Security and privacy hardening for Plico, a local clipboard manager that stores everything the user copies. Use when touching capture, storage, backup, HTML/RTF rendering, the asset protocol, CSP, updater, file paths, external links, new dependencies, or anything that could leak clipboard data; also for a security audit before a release.
 ---
 
 # Security and privacy
