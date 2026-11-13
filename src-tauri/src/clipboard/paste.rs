@@ -140,7 +140,7 @@ pub(crate) async fn mark_reused_if_enabled(
         return Ok(());
     }
 
-    increment_item_use_count(pool, id).await?;
+    increment_item_use_count(pool, id, chrono::Utc::now()).await?;
     if let Err(err) = app.emit(
         CLIPBOARD_UPDATED_EVENT,
         serde_json::json!({

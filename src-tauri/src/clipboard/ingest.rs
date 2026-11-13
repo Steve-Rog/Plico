@@ -9,12 +9,14 @@
 //!
 //! Images: original + thumbnail on disk, `content` holds the file name `<sha256>.png`, and
 //! `content_hash` is still [`content_hash(Image, file_name)`]; `file_name` comes from the PNG
-//! bytes' hash, so deduplication follows the bytes.
+//! bytes' hash, so deduplication follows the bytes. A [`ClipboardPayload::RawImage`] (TIFF / DIB)
+//! is converted to PNG here first, which is slow: the watcher calls this on its image worker.
 
 use chrono::Utc;
 
 use super::detect::detect_text_sub_kind;
-use super::payload::{ClipboardPayload, TextPayload};
+use super::image_convert::raw_to_png;
+use super::payload::{ClipboardPayload, ImagePayload, TextPayload};
 use super::secrets::contains_secret;
 use super::storage::ImageStore;
 use crate::core::Result;
@@ -190,6 +192,37 @@ fn exceeds_limit(size: usize, limit: Option<u64>) -> bool {
     limit.is_some_and(|limit| size as u64 > limit)
 }
 
+/// Stores the image original and describes it as an image draft; `None` when the PNG is over the
+/// image size limit (checked before anything is written).
+fn image_draft(
+    store: &ImageStore,
+    capture: &Capture,
+    image: &ImagePayload,
+) -> Result<Option<Draft>> {
+    if exceeds_limit(image.bytes.len(), capture.max_image_bytes()) {
+        log::info!(
+            "clipboard image skipped because size {} exceeds limit {:?}",
+            image.bytes.len(),
+            capture.max_image_bytes()
+        );
+        return Ok(None);
+    }
+
+    let stored = store.store(image)?;
+
+    Ok(Some(Draft {
+        kind: ClipboardKind::Image,
+        sub_kind: None,
+        content: stored.file_name,
+        search_text: None,
+        summary: None,
+        file_types: None,
+        width: Some(stored.width),
+        height: Some(stored.height),
+        size: Some(stored.size),
+    }))
+}
+
 /// Turns a payload into a record to store, with the default capture switches.
 #[cfg(test)]
 pub fn build_item(store: &ImageStore, payload: &ClipboardPayload) -> Result<Option<ClipboardItem>> {
@@ -275,27 +308,18 @@ pub fn build_item_with_settings(
             if !capture.image {
                 return Ok(None);
             }
-            if exceeds_limit(image.bytes.len(), capture.max_image_bytes()) {
-                log::info!(
-                    "clipboard image skipped because size {} exceeds limit {:?}",
-                    image.bytes.len(),
-                    capture.max_image_bytes()
-                );
+
+            image_draft(store, capture, image)?
+        }
+        ClipboardPayload::RawImage(raw) => {
+            if !capture.image {
                 return Ok(None);
             }
+            let Some(image) = raw_to_png(raw)? else {
+                return Ok(None);
+            };
 
-            let stored = store.store(image)?;
-            Some(Draft {
-                kind: ClipboardKind::Image,
-                sub_kind: None,
-                content: stored.file_name,
-                search_text: None,
-                summary: None,
-                file_types: None,
-                width: Some(stored.width),
-                height: Some(stored.height),
-                size: Some(stored.size),
-            })
+            image_draft(store, capture, &image)?
         }
     };
 
@@ -353,7 +377,7 @@ pub fn build_item_with_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::clipboard::payload::ImagePayload;
+    use crate::clipboard::payload::{RawImage, RawImageFormat};
 
     fn text_payload(text: &str, html: Option<&str>, rtf: Option<&str>) -> ClipboardPayload {
         ClipboardPayload::Text(TextPayload {
@@ -799,6 +823,83 @@ mod tests {
         );
         // The original image really is on disk.
         assert!(s.origin_path(&item.content).exists());
+    }
+
+    #[test]
+    fn raw_image_is_converted_stored_and_matches_the_png_item() {
+        let (_d, s) = store();
+        let png = sample_png(20, 10);
+        let tiff = {
+            let mut out = std::io::Cursor::new(Vec::new());
+            image::load_from_memory(&png)
+                .unwrap()
+                .write_to(&mut out, image::ImageFormat::Tiff)
+                .unwrap();
+            out.into_inner()
+        };
+        let raw = ClipboardPayload::RawImage(RawImage {
+            bytes: tiff,
+            format: RawImageFormat::Tiff,
+        });
+
+        let item = build_item(&s, &raw).unwrap().unwrap();
+        let png_item = build_item(
+            &s,
+            &ClipboardPayload::Image(ImagePayload {
+                bytes: png,
+                width: 20,
+                height: 10,
+            }),
+        )
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(item.kind, ClipboardKind::Image);
+        assert_eq!((item.width, item.height), (Some(20), Some(10)));
+        assert!(s.origin_path(&item.content).exists());
+        // Same pixels, same PNG encoding: the same image deduplicates whichever format it came in.
+        assert_eq!(item.content_hash, png_item.content_hash);
+    }
+
+    #[test]
+    fn raw_image_over_the_limit_and_disabled_raw_image_yield_none() {
+        let (_d, s) = store();
+        let noisy = image::RgbaImage::from_fn(1024, 512, |x, y| {
+            let n = x
+                .wrapping_mul(2_654_435_761)
+                .wrapping_add(y.wrapping_mul(40_503));
+            image::Rgba([n as u8, (n >> 8) as u8, (n >> 16) as u8, 255])
+        });
+        let mut tiff = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(noisy)
+            .write_to(&mut tiff, image::ImageFormat::Tiff)
+            .unwrap();
+        let raw = ClipboardPayload::RawImage(RawImage {
+            bytes: tiff.into_inner(),
+            format: RawImageFormat::Tiff,
+        });
+
+        let limited = Capture {
+            max_image_mb: 1,
+            ..Capture::default()
+        };
+        let disabled = Capture {
+            image: false,
+            ..Capture::default()
+        };
+        let sensitive = Sensitive::default();
+
+        assert!(
+            build_item_with_settings(&s, &raw, &limited, &sensitive, false)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            build_item_with_settings(&s, &raw, &disabled, &sensitive, false)
+                .unwrap()
+                .is_none()
+        );
+        assert!(build_item(&s, &raw).unwrap().is_some());
     }
 
     #[test]

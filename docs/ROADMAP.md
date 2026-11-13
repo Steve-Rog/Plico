@@ -3,7 +3,8 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-12 (Mac, code cleanup round 2, `main` at `a284ceb`).
+Last updated: 2026-11-13 (Mac, raw image capture off the watcher thread, branch
+`claude/raw-image-worker`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -39,11 +40,11 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 |---|---|---|---|---|
 | M0 | Baseline | 🔄 | fork, Windows release build, RAM/CPU/latency measurements (AUDIT §9) | compatibility matrix: Chrome, Edge, VS Code, Office, Terminal, WPS (paste key is Ctrl+V) |
 | M1 | Fork cleanup | ✅ | it-IT default; CSP + `asset:` scope; Plico rebrand (name, icons, identifier `app.plico`, data migration) on both platforms; English comments; i18n errors; crate `plico`; upstream workflows / docs / AI tool copies removed | tray glyph on a light Windows taskbar; old `EcoPasteAdmin` task (needs an admin terminal) |
-| M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item | date filter (P2); read pool separate from write pool; image processing off the watcher thread (8K TIFF: ~5 s, see "Large history") |
+| M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item | date filter (P2); read pool separate from write pool; Windows check of the raw DIB capture (see "Raw image capture") |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive; mixed-DPI multi-monitor (M6) |
 | M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search, Space preview, filter chips, selection ring, pinned cards | shelf light theme; IME / dead keys in type-to-search (P1) |
 | M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: editable shelf shortcuts (read-only list ✅) · P2: Paste Stack, date filter, OCR |
-| M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac) | WebView memory growth while scrolling images, 8K TIFF capture on the watcher thread, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
+| M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac) | WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
 | M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
 
 ## Next
@@ -70,8 +71,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    2026-11-12 cleanup: `paste_clipboard_items` logic moved to `clipboard/paste.rs`,
    `preferenceSchema.ts` split per tab. Cleanup follow-ups left: see "Code cleanup round 2".
 7. M0 compatibility matrix + M6 leftovers (thumbnail before an image is first listed, see
-   "WebView memory while scrolling"; 8K TIFF capture, see "Large history"); M7 prep (signing,
-   release workflow, updater decision).
+   "WebView memory while scrolling"); M7 prep (signing, release workflow, updater decision).
 
 ## Needs the user
 
@@ -143,8 +143,7 @@ Measured, not fixed (follow-ups):
 - **8K TIFF capture blocks the watcher thread**: a 7680×4320 TIFF (no PNG on the clipboard) is
   decoded and re-encoded to PNG on the watcher thread for ~5 s, then dropped because the PNG
   (119 MB) is over the 100 MB limit; nothing else is captured meanwhile. The same image as PNG is
-  stored in 126 ms. Moving the conversion off the thread changes the capture order and the
-  Windows DIB path, so it needs its own change and a Windows check.
+  stored in 126 ms. **Done 2026-11-13**, see "Raw image capture off the watcher thread".
 - After copying 8K images Plico keeps 250–310 MB footprint (113–190 MB "Malloc Large") instead
   of ~130 MB; it does not grow with repeated copies, so retained buffers rather than a leak.
 - 1–2 character searches still count with a full scan (60 ms at 50k); acceptable for now.
@@ -198,6 +197,57 @@ Possible fixes, not done (each needs its own change and a check by eye):
 - Releasing memory when the shelf hides needs a WebKit API Tauri does not expose (only the memory
   cache can be cleared, through `WKWebsiteDataStore`); destroying the shelf after a long idle, like
   Preferences, costs the fast first open.
+
+## Raw image capture off the watcher thread (2026-11-13, Mac, branch `claude/raw-image-worker`)
+
+When the clipboard holds only TIFF (macOS) / DIB (Windows), the watcher thread used to decode it
+and encode PNG itself (`clipboard_rs` `get_image` + `to_png`), so nothing else was captured until
+it finished. Now:
+- `clipboard/read.rs`: the watcher only copies the raw bytes (`public.tiff`; Windows `CF_DIBV5`,
+  else `CF_DIB` through `clipboard-win`, the calls `clipboard_rs` made; PNG bytes whose header
+  cannot be read) into `ClipboardPayload::RawImage`. Raw bytes over 512 MiB are dropped there,
+  they could never decode. PNG on the clipboard keeps the pass-through path on the watcher.
+- `clipboard/image_convert.rs`: each format is read only by its own decoder, within a 512 MiB
+  allocation limit (a crafted `CF_DIBV5` header claiming 65535×65535 is refused before allocating;
+  `clipboard_rs` had no limit there). PNG encoded like `clipboard_rs` (RGBA8, default encoder), so
+  the same image keeps its file name and deduplicates with items stored before.
+- `clipboard/watcher.rs`: a `clipboard-image` worker thread (queue of 1, the watcher waits when it
+  is full; a decoder panic loses only that image) converts, applies the size limit, checks the
+  writeback guard, stores and persists. The copy time is taken at read time and becomes
+  `created_at` / `updated_at`; a dedup hit sets `updated_at = MAX(updated_at, copy time)`, so an
+  image converted late sorts where it was copied and never moves an item back.
+- The size limit is checked right after the encode: png 0.18 compresses the whole image before it
+  writes anything, so there is no earlier point that keeps the PNG bytes identical.
+
+Measured on a copy of the data in a throwaway `HOME` (`/tmp/plico-raw/home`, the copy's
+`storage.json` rewritten; the real folder was never opened, checked with `lsof`), release
+builds of `main` (`2a4d452`) and of the branch, same machine, image limit 100 MB. Test images:
+7680×4320 TIFFs (133 MB) put on the pasteboard alone, with a text copied after them.
+
+| 8K TIFF, no PNG on the clipboard | `main` | Branch |
+|---|---|---|
+| Text copied 50–77 ms after the TIFF: stored after | 392 ms (watcher busy with the TIFF) | 121 ms (next 120 ms poll) |
+| Text copied 0.5 s after the TIFF: stored after | 62 ms | 89 ms (poll phase) |
+| Photo-like TIFF, PNG 115.6 MB (over the limit) | converted on the watcher, dropped | worker: 228–235 ms (decode 19–22 ms), dropped |
+| Photo-like TIFF, PNG 68.2 MB (stored) | stored 328 ms after the copy, on the watcher | worker: 204 ms; same file hash as `main` (dedup hit, item kept below the later text) |
+| RGB TIFF without alpha (100 MB) | dropped, PNG 115,585,873 bytes | worker 297 ms, same PNG size |
+
+The ~5 s measured on 2026-11-12 did not reproduce: the same kind of 8K image (gradient + noise)
+converts in 0.2–0.6 s with the `main` build on this machine (that run was on a seeded 50k
+history, the TIFF source may have differed). What changed for sure: the watcher thread no
+longer does the conversion, so a slow one can no longer delay or swallow the next copy.
+
+Checked: fmt, clippy `-D warnings`, `cargo test --lib` (256) and the 8 ignored real-clipboard
+tests, biome, tsc, vitest; `cs-rust-reviewer` and `cs-security-auditor` findings applied
+(decoder limits, panic guard, queue of 1, `MAX(updated_at)`). Not checked: **the Windows DIB
+path (compiled only by CI)**, TIFFs copied from real apps (Preview, Keynote, Photoshop: the raw
+TIFF instead of NSImage's re-encoded one could give other pixels for 16-bit / CMYK sources, so
+a new row instead of a dedup). Known and accepted: an image still converting when image capture
+is turned off is stored with the settings of its copy time.
+
+Test data: the throwaway folder and test TIFFs were deleted; the user's Plico was quit for the
+run and relaunched on its real data (26 items, settings unchanged), clipboard left empty as it
+was.
 
 ## Shelf open / close motion (2026-11-11, night, Mac, branch `claude/nice-tesla-xn339j`)
 

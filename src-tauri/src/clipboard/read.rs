@@ -3,14 +3,14 @@
 //! [`clipboard_rs`] already handles macOS (`NSPasteboard`) and Windows;
 //! here we only pick by the user's priority and drop empty content.
 //!
-//! Images prefer "PNG pass-through": when the source is PNG the raw bytes are taken and the size is
-//! read from the header (no decode/encode); only TIFF/DIB and other non-PNG sources fall back to
-//! the library's decode + PNG re-encode.
+//! Images never decode here: PNG bytes are taken as they are and the size is read from the header;
+//! TIFF (macOS) / DIB (Windows) bytes are copied as a [`RawImage`] and converted to PNG later, off
+//! the watcher thread (`image_convert`).
 
-use clipboard_rs::common::RustImage;
 use clipboard_rs::{Clipboard, ClipboardContext, ContentFormat};
 
-use super::payload::{ClipboardPayload, ImagePayload, TextPayload};
+use super::image_convert::MAX_DECODED_BYTES;
+use super::payload::{ClipboardPayload, ImagePayload, RawImage, RawImageFormat, TextPayload};
 use crate::core::{AppError, Result};
 use crate::settings::{Capture, CaptureKind};
 
@@ -47,7 +47,7 @@ impl ClipboardReader {
                 CaptureKind::Image => {
                     if self.ctx.has(ContentFormat::Image) {
                         if let Some(image) = self.read_image()? {
-                            return Ok(Some(ClipboardPayload::Image(image)));
+                            return Ok(Some(image));
                         }
                     }
                 }
@@ -149,47 +149,75 @@ impl ClipboardReader {
         Ok(Some(TextPayload { text, html, rtf }))
     }
 
-    /// Reads the image as a PNG payload.
+    /// Reads the image without decoding it.
     ///
-    /// Fast path: when the clipboard already has PNG (an image copied in a browser, etc.), take
-    /// the raw PNG bytes and read width/height from the PNG header (IHDR): no decode or encode.
+    /// PNG on the clipboard (an image copied in a browser, etc.): the raw PNG bytes, with
+    /// width/height from the PNG header (IHDR), ready to store as [`ClipboardPayload::Image`].
     ///
-    /// Fallback: for TIFF (macOS screenshots, most apps) / DIB (Windows) and other non-PNG sources,
-    /// [`clipboard_rs`] decodes and re-encodes to PNG (storage is always PNG, so this is needed).
-    fn read_image(&self) -> Result<Option<ImagePayload>> {
+    /// Otherwise TIFF (macOS screenshots, most apps) / DIB (Windows), or PNG bytes whose header
+    /// cannot be read: the bytes as a [`ClipboardPayload::RawImage`], converted to PNG later.
+    fn read_image(&self) -> Result<Option<ClipboardPayload>> {
         if let Ok(bytes) = self.ctx.get_buffer(PNG_FORMAT) {
             if let Some((width, height)) = png_dimensions(&bytes) {
-                return Ok(Some(ImagePayload {
+                return Ok(Some(ClipboardPayload::Image(ImagePayload {
                     bytes,
                     width,
                     height,
-                }));
+                })));
             }
-            // PNG bytes whose size cannot be read (broken/truncated): use the fallback below,
-            // where the library decodes again.
+            if let Some(raw) = decodable_raw(bytes, RawImageFormat::Png) {
+                return Ok(Some(ClipboardPayload::RawImage(raw)));
+            }
         }
 
-        let image = self.ctx.get_image().map_err(AppError::clipboard)?;
-        let (width, height) = image.get_size();
-        if width == 0 || height == 0 {
-            return Ok(None);
-        }
-
-        let bytes = image
-            .to_png()
-            .map_err(AppError::clipboard)?
-            .get_bytes()
-            .to_vec();
-        if bytes.is_empty() {
-            return Ok(None);
-        }
-
-        Ok(Some(ImagePayload {
-            bytes,
-            width,
-            height,
-        }))
+        Ok(self.read_raw_image()?.map(ClipboardPayload::RawImage))
     }
+
+    /// The pasteboard's TIFF bytes (macOS keeps non-PNG images as TIFF).
+    #[cfg(target_os = "macos")]
+    fn read_raw_image(&self) -> Result<Option<RawImage>> {
+        let Ok(bytes) = self.ctx.get_buffer(TIFF_FORMAT) else {
+            return Ok(None);
+        };
+
+        Ok(decodable_raw(bytes, RawImageFormat::Tiff))
+    }
+
+    /// The clipboard's DIB, in the order `clipboard_rs` reads it: `CF_DIBV5` (Windows makes it
+    /// from any bitmap on the clipboard), then `CF_DIB` as a BMP file.
+    #[cfg(target_os = "windows")]
+    fn read_raw_image(&self) -> Result<Option<RawImage>> {
+        use clipboard_win::{formats, get_clipboard, is_format_avail};
+
+        if is_format_avail(formats::CF_DIBV5) {
+            let bytes: Vec<u8> =
+                get_clipboard(formats::RawData(formats::CF_DIBV5)).map_err(AppError::clipboard)?;
+            return Ok(decodable_raw(bytes, RawImageFormat::DibV5));
+        }
+        if is_format_avail(formats::CF_DIB) {
+            let bytes: Vec<u8> = get_clipboard(formats::Bitmap).map_err(AppError::clipboard)?;
+            return Ok(decodable_raw(bytes, RawImageFormat::Bmp));
+        }
+
+        Ok(None)
+    }
+}
+
+/// Wraps clipboard bytes as a [`RawImage`]. No bytes means no image; bytes over
+/// [`MAX_DECODED_BYTES`] can never decode, so they are dropped here instead of being queued.
+fn decodable_raw(bytes: Vec<u8>, format: RawImageFormat) -> Option<RawImage> {
+    if bytes.is_empty() {
+        return None;
+    }
+    if bytes.len() as u64 > MAX_DECODED_BYTES {
+        log::info!(
+            "clipboard image skipped because its {} raw bytes exceed the decode limit",
+            bytes.len()
+        );
+        return None;
+    }
+
+    Some(RawImage { bytes, format })
 }
 
 /// The platform clipboard's raw PNG format identifier, for `get_buffer` to read the raw bytes.
@@ -197,6 +225,10 @@ impl ClipboardReader {
 const PNG_FORMAT: &str = "public.png";
 #[cfg(target_os = "windows")]
 const PNG_FORMAT: &str = "PNG";
+
+/// The macOS pasteboard TIFF type.
+#[cfg(target_os = "macos")]
+const TIFF_FORMAT: &str = "public.tiff";
 
 /// Reads width and height from PNG bytes (without decoding pixels).
 ///

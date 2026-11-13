@@ -7,12 +7,20 @@
 //! `std::thread`. `ClipboardContext` and other platform handles are **built on that thread** and
 //! never move, which sidesteps their `Send` bound; only `Send` data (`AppHandle`, `item`) is
 //! posted to the Tauri async runtime for the sqlx insert and the event emit.
+//!
+//! A non-PNG image (TIFF on macOS, DIB on Windows) is only copied on the watcher thread; its PNG
+//! conversion takes seconds for big images, so it goes to the `clipboard-image` worker thread,
+//! which converts, stores and persists it while the watcher keeps capturing. The copy time is
+//! taken when the clipboard is read, so the item sorts where it was copied even if a later copy is
+//! stored first.
 
+use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, SyncSender};
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use clipboard_rs::{ClipboardHandler, ClipboardWatcher, ClipboardWatcherContext};
 use serde_json::json;
 use sqlx::SqlitePool;
@@ -22,6 +30,7 @@ use super::app_store::AppIconStore;
 use super::apps_registry::AppsRegistry;
 use super::guard::WritebackGuard;
 use super::ingest::build_item_with_settings;
+use super::payload::ClipboardPayload;
 use super::read::ClipboardReader;
 use super::sound;
 use super::source::{self, FrontmostApp};
@@ -29,11 +38,16 @@ use super::storage::ImageStore;
 use crate::db::apps::upsert_app;
 use crate::db::items::{upsert_item, UpsertResult};
 use crate::db::models::{ClipboardApp, ClipboardItem};
-use crate::settings::SettingsStore;
+use crate::settings::{Settings, SettingsStore};
 
 /// Clipboard-updated event name. The frontend refreshes / reloads the list on it; matches
 /// `TAURI_EVENT.CLIPBOARD_UPDATED` in `src/constants/events.ts`.
 pub const CLIPBOARD_UPDATED_EVENT: &str = "clipboard://updated";
+
+/// Raw images waiting for the image worker. When the queue is full the watcher waits for a free
+/// slot: a burst of huge copies slows capture down instead of holding unbounded image buffers
+/// (at most one converting, one queued and one waiting).
+const IMAGE_QUEUE_LEN: usize = 1;
 
 /// Interval of the macOS `changeCount` polling. Upstream clipboard-rs defaults to 500 ms, which
 /// feels slow (images especially); our fork adds `new_with_interval` and uses 120 ms, responsive
@@ -129,12 +143,14 @@ pub fn materialize_source(
 ///
 /// With a `source_app`, the apps table is upserted before the item (FK constraint).
 /// A failed app upsert does not block the item: source_app_id is cleared and the item stored, so
-/// one flaky system call does not lose content.
+/// one flaky system call does not lose content. `used_at` is the time a dedup hit moves the
+/// existing item to.
 pub async fn persist_and_notify(
     app: &AppHandle,
     pool: &SqlitePool,
     item: &ClipboardItem,
     source_app: Option<&ClipboardApp>,
+    used_at: DateTime<Utc>,
 ) -> crate::core::Result<UpsertResult> {
     let mut item_to_write = item.clone();
     if let Some(src) = source_app {
@@ -146,7 +162,7 @@ pub async fn persist_and_notify(
             }
         }
     }
-    let result = upsert_item(pool, &item_to_write).await?;
+    let result = upsert_item(pool, &item_to_write, used_at).await?;
     sound::maybe_play_copy(app);
     super::link_preview::request(app, &item_to_write);
     if let Err(err) = app.emit(
@@ -221,6 +237,15 @@ fn spawn_watch_thread(
     registry: AppsRegistry,
     pause: WatcherPause,
 ) {
+    let ingest = Ingest {
+        app,
+        guard,
+        store,
+        app_icon_store,
+        registry,
+    };
+    let image_worker = spawn_image_worker(ingest.clone());
+
     std::thread::Builder::new()
         .name("clipboard-watcher".to_owned())
         .spawn(move || {
@@ -244,11 +269,8 @@ fn spawn_watch_thread(
 
             watcher.add_handler(ClipboardChangeHandler {
                 reader,
-                app,
-                guard,
-                store,
-                app_icon_store,
-                registry,
+                ingest,
+                image_worker,
                 pause,
             });
 
@@ -259,82 +281,57 @@ fn spawn_watch_thread(
         .expect("failed to spawn clipboard watcher thread");
 }
 
-struct ClipboardChangeHandler {
-    reader: ClipboardReader,
+/// Starts the thread that converts raw images, one at a time in copy order, and returns its queue.
+///
+/// A decoder panic on a crafted image loses only that image: the worker keeps running.
+fn spawn_image_worker(ingest: Ingest) -> SyncSender<ClipboardCopy> {
+    let (sender, receiver) = mpsc::sync_channel::<ClipboardCopy>(IMAGE_QUEUE_LEN);
+
+    std::thread::Builder::new()
+        .name("clipboard-image".to_owned())
+        .spawn(move || {
+            for copy in receiver {
+                let converted = panic::catch_unwind(AssertUnwindSafe(|| ingest.run(copy)));
+                if converted.is_err() {
+                    log::warn!("clipboard image worker: image dropped after a decoder panic");
+                }
+            }
+        })
+        .expect("failed to spawn clipboard image worker thread");
+
+    sender
+}
+
+/// One clipboard read, with what was known when it was read. The settings are those of the copy
+/// time: an image still converting when image capture is turned off is stored all the same.
+struct ClipboardCopy {
+    payload: ClipboardPayload,
+    source: Option<FrontmostApp>,
+    settings: Settings,
+    /// When the clipboard was read; the item's `created_at` / `updated_at`.
+    copied_at: DateTime<Utc>,
+}
+
+/// Everything needed to turn a [`ClipboardCopy`] into a stored item; shared by the watcher
+/// thread and the image worker.
+#[derive(Clone)]
+struct Ingest {
     app: AppHandle,
     guard: Arc<WritebackGuard>,
     store: ImageStore,
     app_icon_store: AppIconStore,
     registry: AppsRegistry,
-    pause: WatcherPause,
 }
 
-impl ClipboardHandler for ClipboardChangeHandler {
-    fn on_clipboard_change(&mut self) {
-        // Watching turned off from the tray: return early, nothing read, stored or emitted.
-        if self.pause.is_paused() {
-            return;
-        }
-
-        // Password managers mark secrets as "do not record" (Windows clipboard markers):
-        // honor it before reading anything, like the OS clipboard history does.
-        let ignore_concealed = self
-            .app
-            .try_state::<SettingsStore>()
-            .map(|store| store.snapshot().clipboard.sensitive.ignore_concealed)
-            .unwrap_or(true);
-        if ignore_concealed && self.reader.is_concealed() {
-            log::debug!("clipboard watcher: skipped concealed content");
-            return;
-        }
-
-        // Catch the frontmost app **first**: by the time the async insert runs, the frontmost app
-        // may be us again.
-        // Our own writeback events are dropped by the guard below, but detect still harmlessly
-        // returns our own bundle id.
-        // The order cannot be swapped: the guard needs content_hash, so the payload must be read
-        // first, and during read_all the user may already have switched apps.
-        let source = source::detect_frontmost();
-
-        // The user excluded this app in Preferences: the whole copy is dropped (not read, stored
-        // or emitted).
-        // Checked before reading the payload, to save the OS calls and image decoding.
-        if let Some(src) = &source {
-            let excluded = self
-                .app
-                .try_state::<SettingsStore>()
-                .map(|s| {
-                    s.snapshot()
-                        .clipboard
-                        .filters
-                        .excluded_app_ids
-                        .iter()
-                        .any(|id| id == &src.id)
-                })
-                .unwrap_or(false);
-            if excluded {
-                return;
-            }
-        }
-
-        let settings = self
-            .app
-            .try_state::<SettingsStore>()
-            .map(|s| s.snapshot())
-            .unwrap_or_default();
-
-        // Synchronous read + conversion (image stored too): content_hash tells our own writebacks
-        // apart.
-        let payload = match read_with_retry(&CLIPBOARD_READ_RETRY_DELAYS, || {
-            self.reader.read_with_capture(&settings.clipboard.capture)
-        }) {
-            Ok(Some(payload)) => payload,
-            Ok(None) => return,
-            Err(err) => {
-                log::warn!("clipboard watcher: read failed: {err}");
-                return;
-            }
-        };
+impl Ingest {
+    /// Build (image conversion and storage included) → writeback check → source app → persist.
+    fn run(&self, copy: ClipboardCopy) {
+        let ClipboardCopy {
+            payload,
+            source,
+            settings,
+            copied_at,
+        } = copy;
 
         let mut item = match build_item_with_settings(
             &self.store,
@@ -350,8 +347,13 @@ impl ClipboardHandler for ClipboardChangeHandler {
                 return;
             }
         };
+        item.created_at = copied_at;
+        item.updated_at = copied_at;
 
-        // A change caused by our own writeback: not stored, no loop.
+        // A change caused by our own writeback: not stored, no loop. Image writebacks put PNG on
+        // the clipboard, so they are checked on the watcher thread, well within the guard's TTL.
+        // Only a Windows writeback whose PNG write failed (bitmap only) is checked here on the
+        // worker and may outlive the TTL: then it bumps the existing item, it does not loop.
         if self.guard.should_skip(&item.content_hash) {
             return;
         }
@@ -366,10 +368,105 @@ impl ClipboardHandler for ClipboardChangeHandler {
         let app = self.app.clone();
         tauri::async_runtime::spawn(async move {
             let pool = app.state::<crate::db::DatabaseState>().pool().await;
-            if let Err(err) = persist_and_notify(&app, &pool, &item, source_app.as_ref()).await {
+            if let Err(err) =
+                persist_and_notify(&app, &pool, &item, source_app.as_ref(), copied_at).await
+            {
                 log::error!("clipboard watcher: persist failed: {err}");
             }
         });
+    }
+}
+
+struct ClipboardChangeHandler {
+    reader: ClipboardReader,
+    ingest: Ingest,
+    image_worker: SyncSender<ClipboardCopy>,
+    pause: WatcherPause,
+}
+
+impl ClipboardHandler for ClipboardChangeHandler {
+    fn on_clipboard_change(&mut self) {
+        // Watching turned off from the tray: return early, nothing read, stored or emitted.
+        if self.pause.is_paused() {
+            return;
+        }
+
+        let app = &self.ingest.app;
+
+        // Password managers mark secrets as "do not record" (Windows clipboard markers):
+        // honor it before reading anything, like the OS clipboard history does.
+        let ignore_concealed = app
+            .try_state::<SettingsStore>()
+            .map(|store| store.snapshot().clipboard.sensitive.ignore_concealed)
+            .unwrap_or(true);
+        if ignore_concealed && self.reader.is_concealed() {
+            log::debug!("clipboard watcher: skipped concealed content");
+            return;
+        }
+
+        // Catch the frontmost app **first**: by the time the async insert runs, the frontmost app
+        // may be us again.
+        // Our own writeback events are dropped by the guard, but detect still harmlessly
+        // returns our own bundle id.
+        // The order cannot be swapped: the guard needs content_hash, so the payload must be read
+        // first, and during read_all the user may already have switched apps.
+        let source = source::detect_frontmost();
+
+        // The user excluded this app in Preferences: the whole copy is dropped (not read, stored
+        // or emitted).
+        // Checked before reading the payload, to save the OS calls and image copies.
+        if let Some(src) = &source {
+            let excluded = app
+                .try_state::<SettingsStore>()
+                .map(|s| {
+                    s.snapshot()
+                        .clipboard
+                        .filters
+                        .excluded_app_ids
+                        .iter()
+                        .any(|id| id == &src.id)
+                })
+                .unwrap_or(false);
+            if excluded {
+                return;
+            }
+        }
+
+        let settings = app
+            .try_state::<SettingsStore>()
+            .map(|s| s.snapshot())
+            .unwrap_or_default();
+
+        // Synchronous read, no image decoding: content_hash tells our own writebacks apart.
+        let copied_at = Utc::now();
+        let payload = match read_with_retry(&CLIPBOARD_READ_RETRY_DELAYS, || {
+            self.reader.read_with_capture(&settings.clipboard.capture)
+        }) {
+            Ok(Some(payload)) => payload,
+            Ok(None) => return,
+            Err(err) => {
+                log::warn!("clipboard watcher: read failed: {err}");
+                return;
+            }
+        };
+
+        let copy = ClipboardCopy {
+            payload,
+            source,
+            settings,
+            copied_at,
+        };
+        if !matches!(copy.payload, ClipboardPayload::RawImage(_)) {
+            self.ingest.run(copy);
+            return;
+        }
+
+        // The worker cannot stop on its own; if its thread is gone anyway, convert here rather
+        // than lose the copy.
+        if let Err(mpsc::SendError(copy)) = self.image_worker.send(copy) {
+            log::error!("clipboard watcher: image worker stopped, converting on the watcher");
+            self.ingest.run(copy);
+        }
     }
 }
 
@@ -477,7 +574,7 @@ mod tests {
         assert!(!guard.should_skip(&item.content_hash));
 
         // First insert: a new row.
-        let first = upsert_item(&pool, &item).await.unwrap();
+        let first = upsert_item(&pool, &item, Utc::now()).await.unwrap();
         assert!(!first.deduplicated);
         assert_eq!(
             find_item_by_id(&pool, &first.id)
@@ -489,7 +586,7 @@ mod tests {
         );
 
         // Same content again: dedup hit, use_count grows, no new row.
-        let second = upsert_item(&pool, &item).await.unwrap();
+        let second = upsert_item(&pool, &item, Utc::now()).await.unwrap();
         assert!(second.deduplicated);
         assert_eq!(first.id, second.id);
         assert_eq!(
@@ -523,9 +620,8 @@ mod tests {
         assert!(guard.should_skip(&item.content_hash));
     }
 
-    // Real clipboard image path: set_image (native TIFF) → read_with_capture decodes to PNG →
-    // build_item stores the original/thumbnail → upsert. Covers the OS decode step synthetic PNGs
-    // cannot reach.
+    // Real clipboard image path: set_image → read_with_capture → build_item stores the
+    // original/thumbnail → upsert. Covers the OS clipboard step synthetic payloads cannot reach.
     #[tokio::test(flavor = "multi_thread")]
     #[ignore = "touches the real system clipboard; run with --ignored on a desktop session"]
     async fn end_to_end_image_stores_and_ingests() {
@@ -568,7 +664,7 @@ mod tests {
         // Like the frontend's first image request: the thumbnail is made on demand.
         assert!(store.ensure_thumbnail(&item.content).unwrap().exists());
 
-        let result = upsert_item(&pool, &item).await.unwrap();
+        let result = upsert_item(&pool, &item, Utc::now()).await.unwrap();
         assert!(!result.deduplicated);
         assert_eq!(
             find_item_by_id(&pool, &result.id)
