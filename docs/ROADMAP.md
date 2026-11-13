@@ -3,8 +3,8 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-13 (Mac, image file names and backup import hardened, branch
-`claude/backup-hardening`).
+Last updated: 2026-11-13 (Mac, shelf light theme checked by the user, branch
+`claude/light-theme-check`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -29,8 +29,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
 - 2026-11-12 on the Mac, code cleanup in two rounds (PRs #3–#7, all merged, details in "Code
   cleanup" below): dead code and duplicates removed, thin commands, smaller files, lazy-loaded
-  windows, a CI workflow and Vitest. Checked on macOS only: **none of PRs #2–#7 has been compiled
-  on Windows yet**, and the CI that would do it has never run (GitHub Actions disabled).
+  windows, a CI workflow and Vitest. Checked on macOS by hand; Windows is compiled and tested by
+  the `CI` workflow since Actions were enabled on 2026-11-12, not checked by hand on the PC yet.
 
 We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 
@@ -42,21 +42,20 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | M1 | Fork cleanup | ✅ | it-IT default; CSP + `asset:` scope; Plico rebrand (name, icons, identifier `app.plico`, data migration) on both platforms; English comments; i18n errors; crate `plico`; upstream workflows / docs / AI tool copies removed | tray glyph on a light Windows taskbar; old `EcoPasteAdmin` task (needs an admin terminal) |
 | M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item | date filter (P2); read pool separate from write pool; Windows check of the raw DIB capture (see "Raw image capture") |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive; mixed-DPI multi-monitor (M6) |
-| M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search, Space preview, filter chips, selection ring, pinned cards | shelf light theme; IME / dead keys in type-to-search (P1) |
+| M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search, Space preview, filter chips, selection ring, pinned cards | IME / dead keys in type-to-search (P1) |
 | M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: editable shelf shortcuts (read-only list ✅) · P2: Paste Stack, date filter, OCR |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac) | WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
 | M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
 
 ## Next
 
-1. **Windows build of PRs #2–#7** (Mac work since 2026-11-11 night, none compiled on Windows):
-   enable GitHub Actions and run `CI`, or build on the PC; then the Windows smoke test (shelf,
-   paste, context-menu webviews, drag ghost labels, backup import). Then slide the shelf window
+1. **Windows smoke test of the Mac work since 2026-11-11 night.** It compiles: the `CI` workflow
+   builds and tests Windows on every PR and push to `main` (green up to PR #17). Left, on the PC:
+   the smoke test (shelf, paste, context-menu webviews, drag ghost labels, backup import). Then slide the shelf window
    on Windows (TODO in `window/windows.rs`) and split `List.tsx` (keyboard paths need the PC).
    The open macOS checks of the shelf motion are still listed in "Resume here — Mac".
-2. **Light theme** of the shelf (P1, M4). "Chiaro" can already be picked in Preferences.
-3. **IME / dead keys in type-to-search.** (P1, risk)
-4. **Shelf shortcuts in Preferences.** Read-only part done 2026-11-11 (cloud session, branch
+2. **IME / dead keys in type-to-search.** (P1, risk)
+3. **Shelf shortcuts in Preferences.** Read-only part done 2026-11-11 (cloud session, branch
    `claude/nice-tesla-xn339j`, Trellis task `11-11-shelf-shortcuts-preferences`): Preferences →
    Scorciatoie → "Nella barra in basso" lists 21 keys with platform symbols, found by the
    Preferences search; one table `src/constants/clipboardShortcuts.ts` feeds it and the vertical
@@ -64,13 +63,13 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    in the real app yet. Left: changing them (a settings field per action with defaults, the recorder
    control, conflict checks against each other and the global ones, the Windows keyboard hook and
    `List.tsx` / `Group.tsx` reading them instead of the literals).
-5. **P2 features:** Paste Stack, date filter chip, OCR. (M5)
-6. **Review leftovers** (see "Review of `7124d7e..8f8d8a0`", still open): preview rows kept after a
+4. **P2 features:** Paste Stack, date filter chip, OCR. (M5)
+5. **Review leftovers** (see "Review of `7124d7e..8f8d8a0`", still open): preview rows kept after a
    delete until restart; previews dir resolved per row; `TextEditModal` copies `target.text` through
    an effect; `/update` route; per-card `backdrop-filter` cost (measure first). Done in the
    2026-11-12 cleanup: `paste_clipboard_items` logic moved to `clipboard/paste.rs`,
    `preferenceSchema.ts` split per tab. Cleanup follow-ups left: see "Code cleanup round 2".
-7. M0 compatibility matrix + M6 leftovers (HEIC / AVIF / SVG file cards still load the original,
+6. M0 compatibility matrix + M6 leftovers (HEIC / AVIF / SVG file cards still load the original,
    see "File cards get thumbnails too"); M7 prep (signing, release workflow, updater decision).
 
 ## Needs the user
@@ -87,9 +86,8 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 
 ## Risks
 
-- **Windows:** PRs #2–#7 (2026-11-11 night and 2026-11-12, Mac) were written and checked only on
-  macOS; shared files with Windows-only paths were read, not compiled. GitHub Actions are disabled,
-  so `.github/workflows/ci.yml` has never run.
+- **Windows:** the Mac work since 2026-11-11 night compiles and passes tests on Windows in CI, but
+  nobody has used it on the PC yet (shelf, paste, keyboard hook, drag).
 - IME / dead keys not handled by type-to-search (keyboard hook path).
 - WebView2 memory: ~190 MB private at idle; fewer preloaded webviews / light mode in M6.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
