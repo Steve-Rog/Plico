@@ -70,9 +70,8 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    an effect; `/update` route; per-card `backdrop-filter` cost (measure first). Done in the
    2026-11-12 cleanup: `paste_clipboard_items` logic moved to `clipboard/paste.rs`,
    `preferenceSchema.ts` split per tab. Cleanup follow-ups left: see "Code cleanup round 2".
-7. M0 compatibility matrix + M6 leftovers (WebView memory while scrolling, see "Large
-   history"); M7 prep (signing, release workflow,
-   updater decision).
+7. M0 compatibility matrix + M6 leftovers (thumbnail before an image is first listed, see
+   "WebView memory while scrolling"); M7 prep (signing, release workflow, updater decision).
 
 ## Needs the user
 
@@ -138,8 +137,9 @@ Fixes:
 
 Measured, not fixed (follow-ups):
 - **WebView memory grows while scrolling through image cards**: WebContent 103 MB idle → 276–357
-  MB after ~500 cards → 422 MB after ~1,300 cards (total 518–667 MB). Not DB related; next step:
-  measure with the images chip off / on and check WebKit's image cache vs the list's item cache.
+  MB after ~500 cards → 422 MB after ~1,300 cards (total 518–667 MB). Not DB related. Root cause
+  found 2026-11-13, see "WebView memory while scrolling" below: mostly garbage the JS engine
+  collects lazily, plus decoded originals for images without a thumbnail yet; no leak found.
 - **8K TIFF capture blocks the watcher thread**: a 7680×4320 TIFF (no PNG on the clipboard) is
   decoded and re-encoded to PNG on the watcher thread for ~5 s, then dropped because the PNG
   (119 MB) is over the 100 MB limit; nothing else is captured meanwhile. The same image as PNG is
@@ -150,6 +150,53 @@ Measured, not fixed (follow-ups):
 
 Test data: the throwaway folder, seeded DBs and test files were deleted afterwards; the real data
 folder was never opened by the test runs (checked with `lsof`).
+
+## WebView memory while scrolling (2026-11-13, Mac, findings only)
+
+Same 50k seeded copy in a throwaway `HOME` (`/tmp/plico-mem`, `dataDir` rewritten, checked with
+`lsof`), release build of `main` (2a4d452). The shelf was opened and driven by a local QA-only
+patch (never committed): a thread in `setup` reads `toggle` / `cmd.js` files and calls
+`toggle_window` / `WebviewWindow::eval`, the JS dispatches `ArrowRight` on `window` every 60 ms.
+Memory is `footprint -p` (what Activity Monitor shows) by category, plus RSS. App relaunched before
+each run. `notifyutil -p org.WebKit.lowMemory` makes WebKit run its memory-pressure handler (full
+GC + cache purge), which tells garbage from memory that is really held.
+
+| WebContent footprint (RSS) | Before | After 500 cards | Growth by category |
+|---|---|---|---|
+| All items | 79 MB (55) | 259 MB (325) | WebKit Malloc +150 MB, graphics +20 MB |
+| Images chip, thumbnails missing | 83 MB (117) | 327 MB (284) | WebKit Malloc +157 MB, Untagged (graphics) +77 MB |
+| Text chip | 83 MB (119) | 212 MB (303) | WebKit Malloc +124 MB |
+
+- **Not a leak.** On the text chip the footprint goes *down* while scrolling on: 212 → 185 → 170 MB
+  after 500 / 1,000 / 1,500 cards; after the low-memory signal 124 MB. The JS engine (WebKit
+  Malloc) lets garbage pile up to a high-water mark and collects it lazily; each arrow press makes
+  ~250 KB of short-lived garbage (re-render of the visible cards, smooth scroll, range fetches).
+  The list's item cache is bounded (`trimCache`, 180 rows) and a page is ~27 KB of JSON (text
+  `content` is already cut in SQL), so neither is the cause.
+- **The earlier numbers were RSS.** RSS also counts pages WebKit already gave back as reclaimable
+  (up to 227 MB here), which the kernel takes back under pressure: RSS stayed ~330 MB while the
+  footprint fell to 124 MB.
+- **Closing the shelf frees nothing by itself**: 60 s after closing, 220 MB; the low-memory signal
+  then brought it to 126 MB (WebKit Malloc 139 → 71 MB). An idle hidden page allocates nothing, so
+  no GC runs until the system asks.
+- **Images add decoded bitmaps on top.** A card whose thumbnail does not exist yet gets the
+  *original* path (`attach_image_thumbnail_path` falls back to `origin/` and makes the thumbnail in
+  the background), and the cached row keeps that path until the page is fetched again. In the
+  run above ~350 originals (800×600 to 1440×900) were loaded: Untagged (graphics) +77 MB. In real
+  use every newly copied image is first listed this way; an 8K original decodes to ~130 MB.
+- Not measured: the same Images run with the thumbnails already made (the screen locked during the
+  run, and a hidden shelf neither paints nor runs its timers). Expected: the graphics growth goes
+  away, the WebKit Malloc growth stays.
+
+Possible fixes, not done (each needs its own change and a check by eye):
+- Make the thumbnail before the item is first listed (at capture, off the watcher thread; the 8K
+  TIFF follow-up touches the same path), or list a missing thumbnail as "pending" and patch the
+  card when it is ready, instead of serving the original.
+- Fewer allocations per arrow press (render only the cards whose selection changed, no smooth
+  scroll for repeated keys); measure with Web Inspector on a debug build first.
+- Releasing memory when the shelf hides needs a WebKit API Tauri does not expose (only the memory
+  cache can be cleared, through `WKWebsiteDataStore`); destroying the shelf after a long idle, like
+  Preferences, costs the fast first open.
 
 ## Raw image capture off the watcher thread (2026-11-13, Mac, branch `claude/raw-image-worker`)
 
