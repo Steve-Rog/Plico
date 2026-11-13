@@ -26,6 +26,8 @@ import { cn } from "@/utils/cn";
 import { isWinClipboardWindow } from "@/utils/is";
 import { SHELF_CLEAR_AFTER_HIDE_MS } from "@/utils/motion";
 import { formatShortcutDisplay } from "@/utils/shortcut";
+import { isTypedCharacter } from "@/utils/typeToSearch";
+import { useQuietSearchRefocus } from "../hooks/useQuietSearchRefocus";
 import FilterChips, { removeLastFilterChip } from "./FilterChips";
 import SearchInput from "./SearchInput";
 
@@ -53,14 +55,18 @@ const Header: FC = () => {
   const settings = useSnapshot(settingsState);
   // Bottom shelf: header children join the shared top bar (search left, groups center, actions right).
   const isShelf = settings.clipboard.window.position === "bottom";
+  // macOS shelf: keys reach the WebView, and the search box stays (quietly) focused for them.
+  const isMacShelf = isShelf && !isWinClipboardWindow();
   const [pinned, setPinned] = useState(false);
   const [searchBlurToken, setSearchBlurToken] = useState(0);
   const [searchClearToken, setSearchClearToken] = useState(0);
   const [searchFocusToken, setSearchFocusToken] = useState(0);
+  const [searchQuietFocusToken, setSearchQuietFocusToken] = useState(0);
   // Query typed through the keyboard hook while the window stays non-focusable.
   const [typedQuery, setTypedQuery] = useState("");
   const typedQueryRef = useRef("");
   const clearOnHideTimerRef = useRef<number | undefined>(void 0);
+  const shelfVisibleRef = useRef(false);
 
   /**
    * Single handler for opening Preferences (button click / shortcut).
@@ -151,6 +157,22 @@ const Header: FC = () => {
   };
 
   /**
+   * Bumps a token to focus the search box without the focused look (macOS shelf), so typed keys
+   * reach a text field and macOS composes dead keys, ⌥ characters and IME text.
+   */
+  const quietFocusSearch = () => {
+    setSearchQuietFocusToken((current) => {
+      return current + 1;
+    });
+  };
+
+  const { resetPointer } = useQuietSearchRefocus({
+    enabled: isMacShelf,
+    onRefocus: quietFocusSearch,
+    visibleRef: shelfVisibleRef,
+  });
+
+  /**
    * Applies the search preferences when the shelf shows / hides: clear the keyword for the next
    * show, focus after showing when set.
    */
@@ -161,6 +183,7 @@ const Header: FC = () => {
     if (label !== WINDOW_LABEL.CLIPBOARD) return;
 
     window.clearTimeout(clearOnHideTimerRef.current);
+    shelfVisibleRef.current = visible;
 
     if (!visible) {
       blurSearch();
@@ -175,12 +198,20 @@ const Header: FC = () => {
       return;
     }
 
+    resetPointer();
+
     if (settings.clipboard.search.clearOnHide) {
       clearSearch();
     }
 
     if (!settings.clipboard.search.defaultFocus) {
-      blurSearch();
+      if (!isMacShelf) {
+        blurSearch();
+
+        return;
+      }
+
+      quietFocusSearch();
 
       return;
     }
@@ -241,13 +272,13 @@ const Header: FC = () => {
   });
 
   /**
-   * macOS: the shelf panel is key, so keys reach the WebView directly. Typing anywhere
-   * outside an input edits the query, matching the Windows hook behavior.
+   * macOS fallback: the search box is normally focused already (quietly), so typing goes
+   * straight into it. When focus is elsewhere, a printed character is added to the query by hand
+   * and focus goes back to the box, so the following keys compose normally again. Only this
+   * first key cannot start a dead-key or IME composition.
    */
   const handleBrowserTyping = (event: KeyboardEvent) => {
-    if (!isShelf || isWinClipboardWindow()) return;
-    if (event.metaKey || event.ctrlKey || event.altKey || event.isComposing)
-      return;
+    if (!isMacShelf || event.isComposing) return;
 
     const target = event.target;
     if (
@@ -256,13 +287,15 @@ const Header: FC = () => {
     )
       return;
 
-    const typingSpace = event.key === " " && typedQueryRef.current.length > 0;
-    if (event.key.length === 1 && (event.key !== " " || typingSpace)) {
+    if (isTypedCharacter(event, typedQueryRef.current.length > 0)) {
       event.preventDefault();
       applyTypedQuery(typedQueryRef.current + event.key);
+      quietFocusSearch();
 
       return;
     }
+
+    if (event.metaKey || event.ctrlKey) return;
 
     if (event.key !== "Backspace") return;
 
@@ -278,7 +311,18 @@ const Header: FC = () => {
 
   useEventListener("keydown", handleBrowserTyping);
 
+  /**
+   * Text edited in the search box itself. On the macOS shelf this is type-to-search, so the
+   * query applies at once, as the keys forwarded by hand did: Enter right after typing pastes
+   * from the filtered list.
+   */
   const handleSearchChange = (event: ChangeEvent<HTMLInputElement>) => {
+    if (isMacShelf) {
+      applyTypedQuery(event.target.value);
+
+      return;
+    }
+
     typedQueryRef.current = event.target.value;
     setTypedQuery(event.target.value);
     void setClipboardSearchTyping(event.target.value.length > 0);
@@ -324,6 +368,7 @@ const Header: FC = () => {
           onBackspaceEmpty={removeLastFilterChip}
           onChange={handleSearchChange}
           placeholder={t("header.searchPlaceholder")}
+          quietFocusToken={searchQuietFocusToken}
           size="small"
           typedValue={typedQuery}
           variant={isShelf ? "borderless" : "outlined"}

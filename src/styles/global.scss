@@ -287,6 +287,16 @@ html body {
   }
 }
 
+// Search box focused only so macOS can compose typed text (dead keys, IME): it keeps the idle
+// look (no antd focus outline), and the caret shows once there is text.
+.shelf-glass.shelf-search-quiet:has(input) {
+  outline: none;
+
+  input:placeholder-shown {
+    caret-color: transparent;
+  }
+}
+
 // Transparent-image checkerboard behind image previews.
 .shelf-checker {
   background-image: repeating-conic-gradient(var(--ant-color-fill-tertiary) 0 25%, transparent 0 50%);

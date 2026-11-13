@@ -32,7 +32,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Space = full preview (Quick Look) | ✅ | hold Space; panel placed above the shelf, centered on the card (`window/preview.rs`) | — |
 | Multi-select (Shift/Ctrl) and paste several items together | ✅ | Shift+Arrow, Ctrl+click toggle, Shift+click range; Enter pastes all (text joined by newlines, other kinds one after another), Esc cancels; a plain click / plain arrow / filter change drops the selection, as in Paste. Checked by the user on Windows 2026-11-11; macOS pending | — |
 | Paste Stack (collect, then paste in sequence) | ❌ | new | P2 |
-| Dead keys / IME in type-to-search | ❌ | forward composition or switch to focusable input | P1 |
+| Dead keys / IME in type-to-search | 🟡 | macOS ✅ 2026-11-13: the shelf keeps the search box quietly focused so macOS composes dead keys, ⌥ characters and IME; list keys skip compositions. Windows ❌: the hook drops dead keys / IME (TODO in `keyboard/windows.rs`) | P1 |
 | Global shortcut configurable, Win+V takeover | ✅ | EcoPaste | — |
 | Paste-feel defaults for new installs | ✅ | ⌥⇧V / Alt+Shift+V to open (⌥V types "√" on macOS, Alt+V opens menus on Windows), own copy sound on, delete without confirmation (Ctrl+Z undoes), a pasted item moves to the front (`updateOnReuse`); saved settings keep their values | — |
 

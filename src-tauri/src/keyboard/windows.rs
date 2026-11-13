@@ -66,6 +66,10 @@ unsafe fn typed_text(vk: u32, scan_code: u32) -> Option<String> {
         0x4,
         layout,
     );
+    // TODO(windows): a dead key (n < 0) and IME text never reach type-to-search, so "´ then e"
+    // searches "e" and Pinyin is typed as Latin letters. macOS fixed this by keeping the search
+    // box focused so the OS composes the text; here either keep the dead key and combine it with
+    // the next key, or let the shelf take focus for search (see docs/ROADMAP.md).
     if n <= 0 {
         return None;
     }
