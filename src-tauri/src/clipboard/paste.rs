@@ -36,6 +36,10 @@ pub async fn paste_item(
     id: &str,
     plain: bool,
 ) -> Result<()> {
+    if window::text_editor::is_open() {
+        return window::text_editor::focus(app);
+    }
+
     let item = find_item_by_id(pool, id)
         .await?
         .ok_or_else(|| AppError::Clipboard(format!("clipboard item not found: {id}")))?;
@@ -71,6 +75,10 @@ pub async fn paste_items(
     ids: &[String],
     plain: bool,
 ) -> Result<()> {
+    if window::text_editor::is_open() {
+        return window::text_editor::focus(app);
+    }
+
     let mut items = Vec::with_capacity(ids.len());
     for id in ids {
         if let Some(item) = find_item_by_id(pool, id).await? {

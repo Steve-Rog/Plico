@@ -483,18 +483,29 @@ export const getClipboardItemText = (id: string) => {
 };
 
 /**
- * Saves edited text and returns the refreshed item.
+ * Opens the text editor window for a text item. A refusal (missing item, masked sensitive item) is
+ * shown in the calling window and no editor opens.
  */
-export const updateClipboardItemText = async (id: string, text: string) => {
-  const item = await call<ClipboardItem | null>(
+export const openTextEditor = (id: string) => {
+  return call<void>(
+    TAURI_COMMAND.OPEN_TEXT_EDITOR,
+    "commands:labels.loadText",
+    {
+      id,
+    },
+  );
+};
+
+/**
+ * Saves edited text and returns the refreshed item. Rust also emits `clipboard://text-edited`,
+ * on which the shelf patches the card and confirms the save.
+ */
+export const updateClipboardItemText = (id: string, text: string) => {
+  return call<ClipboardItem | null>(
     TAURI_COMMAND.UPDATE_CLIPBOARD_ITEM_TEXT,
     "commands:labels.saveText",
     { id, text },
   );
-
-  getMessageApi().success(i18n.t("commands:messages.textSaved"));
-
-  return item;
 };
 
 /**

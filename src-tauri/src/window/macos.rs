@@ -105,7 +105,7 @@ pub fn setup_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
 /// mask afterwards, so that flag is never set: a click made the app active and the paste keystroke
 /// then went to the app instead of the one the user was typing in. `_setPreventsActivation:` sets
 /// the flag directly.
-fn prevent_activation(panel: &NSPanel) {
+pub(super) fn prevent_activation(panel: &NSPanel) {
     let selector = sel!(_setPreventsActivation:);
     if !panel.respondsToSelector(selector) {
         log::warn!(

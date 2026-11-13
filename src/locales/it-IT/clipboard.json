@@ -137,8 +137,19 @@
     "undoDelete": "Annulla l'ultima eliminazione"
   },
   "textEdit": {
+    "characters_one": "{{count, number}} carattere",
+    "characters_other": "{{count, number}} caratteri",
+    "close": "Chiudi",
+    "discard": "Scarta",
+    "discardContent": "Le modifiche a questo testo non sono state salvate.",
+    "discardTitle": "Scartare le modifiche?",
+    "keepEditing": "Continua a modificare",
+    "lines_one": "{{count, number}} riga",
+    "lines_other": "{{count, number}} righe",
+    "monospace": "Carattere a larghezza fissa",
     "placeholder": "Testo dell'elemento",
     "richTextWarning": "Questo elemento è formattato (HTML/RTF): salvando diventa testo semplice e la formattazione si perde.",
+    "saveHint": "{{key}} per salvare · Esc per annullare",
     "title": "Modifica testo"
   },
   "types": {

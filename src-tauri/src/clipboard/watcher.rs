@@ -44,6 +44,10 @@ use crate::settings::{Settings, SettingsStore};
 /// `TAURI_EVENT.CLIPBOARD_UPDATED` in `src/constants/events.ts`.
 pub const CLIPBOARD_UPDATED_EVENT: &str = "clipboard://updated";
 
+/// A text item was edited in the editor window; the payload is the refreshed card, which the shelf
+/// patches in place. Matches `TAURI_EVENT.CLIPBOARD_TEXT_EDITED` in `src/constants/events.ts`.
+pub const CLIPBOARD_TEXT_EDITED_EVENT: &str = "clipboard://text-edited";
+
 /// Raw images waiting for the image worker. When the queue is full the watcher waits for a free
 /// slot: a burst of huge copies slows capture down instead of holding unbounded image buffers
 /// (at most one converting, one queued and one waiting).

@@ -27,6 +27,10 @@ export const WINDOW_LABEL = {
    */
   PREVIEW: "clipboard-preview",
   /**
+   * Text editor window above the shelf.
+   */
+  TEXT_EDITOR: "text-editor",
+  /**
    * Software update window.
    */
   UPDATE: "update",

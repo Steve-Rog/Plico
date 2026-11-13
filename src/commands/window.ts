@@ -13,6 +13,7 @@ import type {
   ContextMenuShowPayload,
   PreviewAnchorRect,
   ShowContextSubmenuInput,
+  TextEditorSession,
   WindowLifecycleSnapshot,
 } from "./types";
 
@@ -225,6 +226,31 @@ export const closeClipboardPreview = () => {
     TAURI_COMMAND.CLOSE_CLIPBOARD_PREVIEW,
     "commands:labels.closePreview",
   );
+};
+
+/**
+ * Closes the text editor window and gives the keyboard back to the shelf.
+ */
+export const closeTextEditor = () => {
+  return call<void>(
+    TAURI_COMMAND.CLOSE_TEXT_EDITOR,
+    "commands:labels.closeTextEditor",
+  );
+};
+
+/**
+ * The current editor session, for the editor window's first render; null when none is open.
+ */
+export const getTextEditorSession = async () => {
+  try {
+    return await invoke<TextEditorSession | null>(
+      TAURI_COMMAND.GET_TEXT_EDITOR_SESSION,
+    );
+  } catch (error) {
+    log.error("get text editor session failed", toAppError(error));
+
+    return null;
+  }
 };
 
 /**

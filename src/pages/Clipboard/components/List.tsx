@@ -16,10 +16,10 @@ import {
 import { useSnapshot } from "valtio";
 import {
   deleteClipboardItem,
-  getClipboardItemText,
   hideWindow,
   listClipboardGroups,
   openClipboardItemLink,
+  openTextEditor,
   pasteClipboardItem,
   pasteClipboardItems,
   restoreDeletedClipboardItem,
@@ -77,7 +77,6 @@ import {
 import ClipboardCard from "./cards/ClipboardCard";
 import ShelfCard from "./cards/ShelfCard";
 import NoteModal from "./NoteModal";
-import TextEditModal, { type TextEditTarget } from "./TextEditModal";
 
 /** Shortcut keys of the first 10 items: index 0-8 → 1-9, index 9 → 0 */
 const KEY_HINTS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
@@ -113,9 +112,6 @@ const List: FC = () => {
   const [isShiftPressed, setIsShiftPressed] = useState(false);
   const [customGroups, setCustomGroups] = useState<ClipboardGroupRecord[]>([]);
   const [noteTarget, setNoteTarget] = useState<ClipboardItem | null>(null);
-  const [textEditTarget, setTextEditTarget] = useState<TextEditTarget | null>(
-    null,
-  );
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const isAtTopRef = useRef(true);
   const itemElementMapRef = useRef(new Map<string, HTMLDivElement>());
@@ -447,29 +443,36 @@ const List: FC = () => {
   };
 
   /**
-   * Opens the text editor for a text item, closing its preview first (the shortcut also works while
-   * the preview is open). The full text is loaded from Rust; a refusal (masked sensitive item) was
-   * already shown by `call`.
+   * Opens the text editor window above the shelf for a text item, closing its preview first (the
+   * shortcut also works while the preview is open). A refusal (masked sensitive item) was already
+   * shown by `call`.
    */
   const handleOpenTextEdit = async (item: ClipboardItem, reason: string) => {
     if (!item.availableActions?.includes("editText")) return;
     if (previewSession) closePreview(reason);
 
     try {
-      const text = await getClipboardItemText(item.id);
-      setTextEditTarget({ item, text });
+      await openTextEditor(item.id);
     } catch {
       // `call` already reported the reason.
     }
   };
 
-  const handleCloseTextEdit = () => {
-    setTextEditTarget(null);
+  /**
+   * The editor window saved a text: patch the card in place and confirm the save here, where the
+   * user sees it (the editor window closes right after).
+   */
+  const handleTextEdited = (event: { payload: ClipboardItem }) => {
+    const updated = event.payload;
+
+    patchItem(updated.id, updated);
+    getMessageApi().success(t("commands:messages.textSaved"));
   };
 
-  const handleTextSaved = (updated: ClipboardItem) => {
-    patchItem(updated.id, updated);
-  };
+  useTauriListen<ClipboardItem>(
+    TAURI_EVENT.CLIPBOARD_TEXT_EDITED,
+    handleTextEdited,
+  );
 
   /**
    * Syncs the local mirror after the context menu moved an item to a pinboard; in a pinboard view
@@ -769,7 +772,7 @@ const List: FC = () => {
     }
 
     // An open editor owns the keyboard: Enter must not paste, Esc must not hide the shelf.
-    if (noteTarget || textEditTarget) return;
+    if (noteTarget) return;
 
     const eventModifierPressed = isMac ? event.metaKey : event.ctrlKey;
 
@@ -1146,12 +1149,6 @@ const List: FC = () => {
         item={noteTarget}
         onClose={handleCloseNote}
         onSaved={handleNoteSaved}
-      />
-
-      <TextEditModal
-        onClose={handleCloseTextEdit}
-        onSaved={handleTextSaved}
-        target={textEditTarget}
       />
     </div>
   );

@@ -13,7 +13,7 @@ pub async fn show_window(app: AppHandle, label: String) -> Result<()> {
 
 #[tauri::command]
 pub async fn hide_window(app: AppHandle, label: String) -> Result<()> {
-    window::hide_window(&app, &label)
+    window::hide_window_on_request(&app, &label)
 }
 
 /// The frontend WebView reports ready after its basic setup; the lifecycle manager moves the
@@ -116,6 +116,18 @@ pub async fn show_clipboard_preview(
 #[tauri::command]
 pub async fn close_clipboard_preview(app: AppHandle) -> Result<()> {
     window::preview::close_clipboard_preview(&app)
+}
+
+/// Closes the text editor window (saved or cancelled) and gives the keyboard back to the shelf.
+#[tauri::command]
+pub async fn close_text_editor(app: AppHandle) -> Result<()> {
+    window::text_editor::close(&app)
+}
+
+/// The current editor session, for the editor page's first render.
+#[tauri::command]
+pub async fn get_text_editor_session() -> Result<Option<window::text_editor::TextEditorSession>> {
+    Ok(window::text_editor::current_session())
 }
 
 #[tauri::command]

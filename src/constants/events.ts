@@ -6,6 +6,7 @@ export const TAURI_EVENT = {
   BACKUP_RECEIVED: "backup://received",
   CLIPBOARD_GROUPS_UPDATED: "clipboard-groups://updated",
   CLIPBOARD_MENU_ACTION: "clipboard://menu-action",
+  CLIPBOARD_TEXT_EDITED: "clipboard://text-edited",
   CLIPBOARD_UPDATED: "clipboard://updated",
   CONTEXT_MENU_SHOW: "context-menu://show",
   CONTEXT_SUBMENU_SHOW: "context-submenu://show",
@@ -16,6 +17,7 @@ export const TAURI_EVENT = {
   PREFERENCE_HIGHLIGHT_SETTING: "preference://highlight-setting",
   PREVIEW_UPDATED: "preview://updated",
   SETTINGS_UPDATED: "settings://updated",
+  TEXT_EDITOR_SESSION: "text-editor://session",
   UPDATE_PROGRESS: "update://progress",
   WINDOW_BEFORE_DESTROY: "window://before-destroy",
   /** Emitted by Rust; no frontend listener at the moment (diagnostics read a snapshot). */

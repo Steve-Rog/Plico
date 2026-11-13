@@ -57,6 +57,14 @@ const PAGE_ROUTES = [
   },
   {
     lazy: async () => {
+      const { default: Component } = await import("@/pages/TextEditor");
+
+      return { Component };
+    },
+    path: "/text-editor",
+  },
+  {
+    lazy: async () => {
       const { default: Component } = await import("@/pages/Update");
 
       return { Component };

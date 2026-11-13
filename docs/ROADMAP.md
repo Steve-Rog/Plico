@@ -3,8 +3,8 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-13 (Mac, shelf light theme checked by the user, branch
-`claude/light-theme-check`).
+Last updated: 2026-11-13 (Mac, text editor window above the shelf, branch
+`claude/text-edit-modal-9691b7`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -65,8 +65,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    `List.tsx` / `Group.tsx` reading them instead of the literals).
 4. **P2 features:** Paste Stack, date filter chip, OCR. (M5)
 5. **Review leftovers** (see "Review of `7124d7e..8f8d8a0`", still open): preview rows kept after a
-   delete until restart; previews dir resolved per row; `TextEditModal` copies `target.text` through
-   an effect; `/update` route; per-card `backdrop-filter` cost (measure first). Done in the
+   delete until restart; previews dir resolved per row; `/update` route; per-card `backdrop-filter` cost (measure first). Done in the
    2026-11-12 cleanup: `paste_clipboard_items` logic moved to `clipboard/paste.rs`,
    `preferenceSchema.ts` split per tab. Cleanup follow-ups left: see "Code cleanup round 2".
 6. M0 compatibility matrix + M6 leftovers (HEIC / AVIF / SVG file cards still load the original,
@@ -93,6 +92,51 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+
+## Text editor window above the shelf (2026-11-13, Mac, branch `claude/text-edit-modal-9691b7`)
+
+The user found editing a text item unusable, above all with long texts: the antd modal (560 px,
+textarea 5–14 rows) lived inside the 340 pt shelf, so it was clipped and a long text sat in a slit.
+The user picked a separate editor window (Paste edits in its large preview above the shelf).
+
+- Rust `window/text_editor.rs`: window `text-editor`, built on demand, `DestroyWhenIdle`. Placed in
+  the free space above a bottom shelf (≤ 960 × 900 pt, 24 pt margin, 12 pt gap), centered when the
+  shelf is elsewhere or the room is too small (pure `editor_rect`, unit tests). macOS: non-activating
+  NSPanel that becomes key (the paste target stays frontmost), Status level. Windows: topmost
+  window with focus; the shelf's navigation keys are paused and the app the user was in is restored
+  on close (reuses the pre-edit foreground helpers, which now skip any Plico window). While open the
+  shelf does not auto-hide, and the shelf cannot drop the edit: paste, Esc, hide after copy, the
+  global shortcut and ⌘E on another card only bring the editor back to the front. A hide Rust
+  forces (quit, tray) still closes it and drops unsaved text.
+- Commands `open_text_editor` (same checks as `get_clipboard_item_text`: text item, masked
+  sensitive refused, the refusal shows in the shelf), `close_text_editor`, `get_text_editor_session`;
+  event `text-editor://session` to the page; `update_clipboard_item_text` emits
+  `clipboard://text-edited` with the refreshed card, the shelf patches it and shows "Testo
+  aggiornato".
+- Page `/text-editor`: uncontrolled textarea (no per-keystroke React copy of a 1 MB string, no
+  spellcheck), line / character count 150 ms after typing, ⌘S / ⌘Enter (Ctrl on Windows) save,
+  unchanged text closes without a write, Esc / ✕ / Annulla ask "Scartare le modifiche?" when the
+  text changed, monospace toggle, rich-text banner. `TextEditModal.tsx` removed (closes the review
+  leftover "copies `target.text` through an effect"). New text in it-IT / en-US / zh-CN.
+- Checked: biome, tsc, vitest, check-i18n, clippy `-D warnings`, `cargo test --lib` (276); release
+  build on a throwaway data copy: 1 MB / 12,000-line item opens at once with the cursor at the top,
+  typing stays smooth, count follows, Esc with changes asks, ⌘S saves (card and toast in the shelf),
+  arrows move the shelf selection again after closing, HTML item shows the banner, Esc without
+  changes closes, a second Esc hides the shelf; the frontmost app never changed. The user looked at
+  it and approved.
+- **Not verified:** the Windows code (written on the Mac, CI compiles it); on the PC check Ctrl+E,
+  typing, Ctrl+S, Esc confirm, focus back to the target app and the shelf keys after closing, a click
+  on the editor not hiding the shelf, opening while the shelf search box has focus, and the
+  discard-confirm mask in the rounded corners of the transparent window.
+- Review (`cs-rust-reviewer`, `cs-react-reviewer`), fixed: Windows editor shown through tao
+  (`show()` before the z-order call; a raw `SWP_SHOWWINDOW` left tao thinking it was hidden, so it
+  never took focus and never hid); the shelf input's blur no longer turns the keyboard hook back on
+  or forgets the target app while the editor is open; open / focus / close share one lock, a failed
+  open rolls back; editor joins all Spaces, also over full-screen apps; discard confirm focuses
+  "Continua a modificare"; IME key 229 ignored; a late save cannot close a newer session.
+- Known limits: both windows stay on screen while editing, also when the user switches app (by
+  design: the edit is not lost); the monospace choice is not remembered; no line-number gutter
+  (kept out for 1 MB texts).
 
 ## Image file names and backup import hardened (2026-11-13, Mac, branch `claude/backup-hardening`)
 
@@ -511,7 +555,8 @@ fmt, clippy, 238 Rust tests (8 ignored). **Nothing below has been built on macOS
 - User: delete the `EcoPasteAdmin` task (admin terminal) and uninstall EcoPaste; install the new
   build (`pnpm tauri build --bundles nsis -c <no-updater.json>`, see `cs-verify`) and check names,
   Start menu, tray tooltip, taskbar / Alt+Tab icons, tray glyph on a light taskbar.
-- Not checked by hand on Windows yet: edit text (Ctrl+E), the "Raccolte" menu with several
+- Not checked by hand on Windows yet: edit text (Ctrl+E, now a window above the shelf: see "Text
+  editor window above the shelf"), the "Raccolte" menu with several
   pinboards, link previews, copied image files, copy sound, migration-failure exit, a `file://` link
   refused, the sensitive drag ghost.
 - Claude's sandboxed shell cannot send keys to the desktop (`SendInput` has no foreground window);
@@ -665,7 +710,7 @@ Gates green before and after. Rust, React and security reviewers plus a Preferen
 - Rust: an edited text with a secret marks the item sensitive (never downgraded); link previews also refuse IPv4-compatible, NAT64 (incl. local-use), 6to4 with a private IPv4, site-local and Teredo addresses; only the first `<title>` is read, without lowercasing the page; the migration retries a refused rename for ~1 s; drag image calls `GdiFlush`, the overlay frees its DC/bitmap in the right order.
 - Frontend: the selection ring follows cards after pin/unpin and resize (ResizeObserver + MutationObserver, once a frame); the open cascade counts from the first visible card; `TextEditModal` keeps the editor open on a failed save; `.shelf-panel-flush` without `!important` (dark variant kept); the active pill uses the theme accent.
 
-**Still open:** "Chiaro" theme offered before the shelf light theme exists; `/update` route; `preferenceSchema.ts` > 1000 lines; previews dir resolved per row; preview rows kept after delete until restart; per-card `backdrop-filter` cost (measure); `paste_clipboard_items` logic in `commands/`; `TextEditModal` copies `target.text` through an effect.
+**Still open:** "Chiaro" theme offered before the shelf light theme exists; `/update` route; `preferenceSchema.ts` > 1000 lines; previews dir resolved per row; preview rows kept after delete until restart; per-card `backdrop-filter` cost (measure); `paste_clipboard_items` logic in `commands/`; `TextEditModal` copies `target.text` through an effect (gone 2026-11-13 with the editor window).
 
 ### Code cleanup (2026-11-12, Mac, branch `claude/code-cleanup-27dfff`)
 Audit and findings: `docs/CLEANUP-2026-11.md`. Behavior-preserving, one commit per slice, gates green

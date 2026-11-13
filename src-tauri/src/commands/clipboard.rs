@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Local, Utc};
 use serde::Serialize;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::clipboard::view::{self, ClipboardPreviewPayload, ListView};
@@ -16,7 +16,8 @@ use crate::clipboard::{
 use crate::core::{AppError, Result};
 use crate::db::items::{find_item_by_id, find_item_for_list_by_id};
 use crate::db::models::{
-    ClipboardApp, ClipboardItem, ClipboardItemPage, ClipboardItemQuery, ClipboardKind, Platform,
+    ClipboardApp, ClipboardItem, ClipboardItemPage, ClipboardItemQuery, ClipboardKind,
+    ClipboardSubKind, Platform,
 };
 use crate::db::DatabaseState;
 use crate::settings::SettingsStore;
@@ -214,7 +215,7 @@ fn should_write_plain_for_copy(force_plain: bool, kind: ClipboardKind, copy_plai
 
 /// Hides the shelf after a copy from history when set; a window the user pinned stays.
 fn hide_clipboard_window_after_copy(app: &AppHandle) {
-    if window::is_clipboard_window_pinned() {
+    if window::is_clipboard_window_pinned() || window::text_editor::is_open() {
         return;
     }
 
@@ -547,8 +548,37 @@ pub async fn get_clipboard_item_text(
     db: State<'_, DatabaseState>,
     id: String,
 ) -> Result<String> {
+    let item = editable_text_item(&app, &db, &id).await?;
+
+    Ok(view::preview_text(&item, false))
+}
+
+/// Opens the text editor window for a text item, with the same checks as
+/// [`get_clipboard_item_text`], so a refusal is shown in the shelf before any window opens.
+#[tauri::command]
+pub async fn open_text_editor(
+    app: AppHandle,
+    db: State<'_, DatabaseState>,
+    id: String,
+) -> Result<()> {
+    let item = editable_text_item(&app, &db, &id).await?;
+    let rich_text = matches!(
+        item.sub_kind,
+        Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf)
+    );
+
+    window::text_editor::open(&app, id, rich_text)
+}
+
+/// A text item the editor may show: refused when it is missing, not text, or a sensitive item
+/// while secrets are masked.
+async fn editable_text_item(
+    app: &AppHandle,
+    db: &DatabaseState,
+    id: &str,
+) -> Result<ClipboardItem> {
     let pool = db.pool().await;
-    let item = find_item_by_id(&pool, &id)
+    let item = find_item_by_id(&pool, id)
         .await?
         .filter(|item| item.kind == ClipboardKind::Text)
         .ok_or_else(|| AppError::Clipboard(format!("text item not found: {id}")))?;
@@ -562,14 +592,14 @@ pub async fn get_clipboard_item_text(
     if redact && item.is_sensitive {
         return Err(AppError::Clipboard(
             crate::i18n::commands::label(
-                crate::i18n::current_language(&app),
+                crate::i18n::current_language(app),
                 crate::i18n::commands::Key::EditSensitiveMasked,
             )
             .to_owned(),
         ));
     }
 
-    Ok(view::preview_text(&item, false))
+    Ok(item)
 }
 
 /// Saves text the user edited and returns the refreshed card. Empty text is refused.
@@ -599,7 +629,23 @@ pub async fn update_clipboard_item_text(
         crate::db::items::update_item_text(&pool, &id, &fields).await?;
     }
 
-    get_clipboard_item(app, db, image_store, app_icon_store, file_icon_store, id).await
+    let item = get_clipboard_item(
+        app.clone(),
+        db,
+        image_store,
+        app_icon_store,
+        file_icon_store,
+        id,
+    )
+    .await?;
+
+    if let Some(item) = &item {
+        if let Err(err) = app.emit(crate::clipboard::CLIPBOARD_TEXT_EDITED_EVENT, item) {
+            log::warn!("emit text edited failed: {err}");
+        }
+    }
+
+    Ok(item)
 }
 
 /// Opens an item's URL: takes the full `content` by `id`, trims it and opens it in the default
