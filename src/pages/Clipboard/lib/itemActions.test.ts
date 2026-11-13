@@ -1,0 +1,109 @@
+import { describe, expect, it } from "vitest";
+import type { ClipboardItem } from "@/types/clipboard";
+import {
+  canDeleteItem,
+  type DeleteRules,
+  getAllowedClipboardActions,
+  getAllowedItemActions,
+  getItemPinboards,
+  getOpenClipboardAction,
+} from "./itemActions";
+
+const allowAll: DeleteRules = {
+  deleteFavoriteItems: true,
+  deleteFavoriteItemsOnlyInFavoriteGroup: false,
+  deletePinnedItems: true,
+  inFavoriteRange: false,
+};
+const item = (patch: Partial<ClipboardItem>) => {
+  return {
+    id: "x",
+    isFavorite: false,
+    isPinned: false,
+    ...patch,
+  } as ClipboardItem;
+};
+
+describe("canDeleteItem", () => {
+  it("protects pinned items unless allowed", () => {
+    expect(canDeleteItem(item({ isPinned: true }), allowAll)).toBe(true);
+    expect(
+      canDeleteItem(item({ isPinned: true }), {
+        ...allowAll,
+        deletePinnedItems: false,
+      }),
+    ).toBe(false);
+  });
+
+  it("protects favorites by their own switches", () => {
+    const favorite = item({ isFavorite: true });
+
+    expect(canDeleteItem(favorite, allowAll)).toBe(true);
+    expect(
+      canDeleteItem(favorite, { ...allowAll, deleteFavoriteItems: false }),
+    ).toBe(false);
+    expect(
+      canDeleteItem(favorite, {
+        ...allowAll,
+        deleteFavoriteItemsOnlyInFavoriteGroup: true,
+      }),
+    ).toBe(false);
+    expect(
+      canDeleteItem(favorite, {
+        ...allowAll,
+        deleteFavoriteItemsOnlyInFavoriteGroup: true,
+        inFavoriteRange: true,
+      }),
+    ).toBe(true);
+  });
+
+  it("always allows ordinary items", () => {
+    expect(
+      canDeleteItem(item({}), {
+        deleteFavoriteItems: false,
+        deleteFavoriteItemsOnlyInFavoriteGroup: true,
+        deletePinnedItems: false,
+        inFavoriteRange: false,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("action filters", () => {
+  it("drop delete only for protected items", () => {
+    expect(getAllowedClipboardActions(["copy", "delete"], true)).toEqual([
+      "copy",
+      "delete",
+    ]);
+    expect(getAllowedClipboardActions(["copy", "delete"], false)).toEqual([
+      "copy",
+    ]);
+    expect(getAllowedClipboardActions(void 0, false)).toBeUndefined();
+    expect(getAllowedItemActions(["paste", "delete"], false)).toEqual([
+      "paste",
+    ]);
+  });
+
+  it("finds the first open action", () => {
+    expect(getOpenClipboardAction(["copy", "revealInFinder"])).toBe(
+      "revealInFinder",
+    );
+    expect(getOpenClipboardAction(["copy", "paste"])).toBeUndefined();
+  });
+});
+
+describe("getItemPinboards", () => {
+  it("keeps pinboard order", () => {
+    const groups = [
+      { id: "g1", name: "One" },
+      { id: "g2", name: "Two" },
+      { id: "g3", name: "Three" },
+    ] as Parameters<typeof getItemPinboards>[1];
+
+    expect(
+      getItemPinboards(item({ groupIds: "g3,g1" }), groups).map((group) => {
+        return group.id;
+      }),
+    ).toEqual(["g1", "g3"]);
+  });
+});

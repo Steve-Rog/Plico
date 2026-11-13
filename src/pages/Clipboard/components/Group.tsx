@@ -53,11 +53,16 @@ import {
   dropTargetKey,
   findDropTarget,
 } from "../dropTarget";
+import {
+  buildMoreMenuGroupKey,
+  getAdjacentCategory,
+  parseMoreMenuGroupId,
+  selectAdjacentCustomGroup,
+} from "../lib/groupNavigation";
 
 type GroupModalMode = "create" | "edit";
 type MoreMenuAction = "manageGroups" | "newGroup";
 type GroupMenuAction = "delete" | "edit" | "hide";
-type MoreMenuGroupKey = `group:${string}`;
 
 interface RangeGroupOption {
   labelKey: string;
@@ -444,15 +449,12 @@ const Group: FC = () => {
     const options = TYPE_FILTER_OPTIONS.map((option) => {
       return option.value;
     });
-    const currentCategory = clipboardViewState.category;
-    const current = currentCategory ? options.indexOf(currentCategory) : -1;
-    const startIndex = direction === 1 ? -1 : options.length;
-    const nextIndex =
-      (current === -1 ? startIndex + direction : current + direction) %
-      options.length;
-    const normalizedIndex = (nextIndex + options.length) % options.length;
 
-    clipboardViewState.category = options[normalizedIndex];
+    clipboardViewState.category = getAdjacentCategory(
+      options,
+      clipboardViewState.category,
+      direction,
+    );
   };
 
   /**
@@ -1104,58 +1106,12 @@ function parseMoreMenuAction(key: string): MoreMenuAction | null {
 }
 
 /**
- * Builds a pinboard key in the "more" menu.
- */
-function buildMoreMenuGroupKey(id: string): MoreMenuGroupKey {
-  return `group:${id}`;
-}
-
-/**
- * Parses the custom pinboard id from a "more" menu key.
- */
-function parseMoreMenuGroupId(key: string) {
-  if (!key.startsWith("group:")) return null;
-
-  return key.slice("group:".length);
-}
-
-/**
  * Whether a string is a range value.
  */
 function isRangeGroup(value: unknown): value is ClipboardRange {
   return RANGE_GROUP_OPTIONS.some((option) => {
     return option.value === value;
   });
-}
-
-/**
- * Cycles through the visible pinboards; with none selected, forward takes the first, backward
- * the last.
- */
-function selectAdjacentCustomGroup(
-  groups: ClipboardGroupRecord[],
-  groupId: string | null,
-  reverse: boolean,
-) {
-  if (groups.length === 0) return null;
-
-  const currentIndex = groupId
-    ? groups.findIndex((record) => {
-        return record.id === groupId;
-      })
-    : -1;
-
-  if (reverse) {
-    if (currentIndex === -1) return groups[groups.length - 1]?.id ?? null;
-
-    return (
-      groups[(currentIndex - 1 + groups.length) % groups.length]?.id ?? null
-    );
-  }
-
-  if (currentIndex === -1) return groups[0]?.id ?? null;
-
-  return groups[(currentIndex + 1) % groups.length]?.id ?? null;
 }
 
 /**

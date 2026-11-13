@@ -1,6 +1,5 @@
 import { useEventListener, useMount } from "ahooks";
 import { Empty, Spin } from "antd";
-import type { TFunction } from "i18next";
 import type {
   FC,
   MouseEvent as ReactMouseEvent,
@@ -35,7 +34,6 @@ import VirtuosoScroller, {
 } from "@/components/VirtuosoScroller";
 import { TAURI_EVENT } from "@/constants/events";
 import { buildItemActionLabels } from "@/constants/itemActions";
-import { typeFilterKind } from "@/constants/typeFilters";
 import {
   parseWindowOpenGroupId,
   WINDOW_OPEN_SELECTION_ALL,
@@ -53,8 +51,6 @@ import type {
   ClipboardGroupRecord,
   ClipboardItem,
   ClipboardKind,
-  ClipboardRange,
-  ClipboardTypeFilter,
 } from "@/types/clipboard";
 import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
@@ -80,6 +76,30 @@ import {
   isSpaceKey,
   useClipboardPreviewController,
 } from "../hooks/useClipboardPreviewController";
+import {
+  getCurrentGroupName,
+  getEmptyDescription,
+} from "../lib/emptyDescription";
+import {
+  canDeleteItem as canDeleteItemByRules,
+  getAllowedClipboardActions,
+  getAllowedItemActions,
+  getItemPinboards,
+  getOpenClipboardAction,
+} from "../lib/itemActions";
+import {
+  composeSearchKeyword,
+  countLeadingPinnedItems,
+  shouldRefreshCurrentGroup,
+} from "../lib/listQuery";
+import {
+  extendMultiIds,
+  getNextKeyboardIndex,
+  getRangeIds,
+  getSelectedIdAfterDelete,
+  toggleMultiId,
+  withoutMultiId,
+} from "../lib/selection";
 import ClipboardCard from "./cards/ClipboardCard";
 import ShelfCard from "./cards/ShelfCard";
 import NoteModal from "./NoteModal";
@@ -397,11 +417,7 @@ const List: FC = () => {
   const removeItem = (id: string) => {
     removeItemById(id);
     setMultiIds((current) => {
-      if (!current.includes(id)) return current;
-
-      return current.filter((value) => {
-        return value !== id;
-      });
+      return withoutMultiId(current, id);
     });
   };
 
@@ -1371,16 +1387,12 @@ const List: FC = () => {
       }
     };
 
+    const deletable = canDeleteItem(item);
     const availableActions = getAllowedClipboardActions(
       item.availableActions,
-      item,
-      canDeleteItem,
+      deletable,
     );
-    const visibleQuickActions = getAllowedItemActions(
-      quickActions,
-      item,
-      canDeleteItem,
-    );
+    const visibleQuickActions = getAllowedItemActions(quickActions, deletable);
 
     const isItemSelected =
       selectedId === null
@@ -1495,15 +1507,12 @@ const List: FC = () => {
    * Whether the item may be deleted: favorites / pinned items follow their own protection switch.
    */
   function canDeleteItem(item: ClipboardItem) {
-    if (item.isPinned && !deletePinnedItems) return false;
-
-    if (!item.isFavorite) return true;
-
-    if (!deleteFavoriteItems) return false;
-
-    if (!deleteFavoriteItemsOnlyInFavoriteGroup) return true;
-
-    return range === "favorite";
+    return canDeleteItemByRules(item, {
+      deleteFavoriteItems,
+      deleteFavoriteItemsOnlyInFavoriteGroup,
+      deletePinnedItems,
+      inFavoriteRange: range === "favorite",
+    });
   }
 
   /**
@@ -1512,16 +1521,7 @@ const List: FC = () => {
    */
   function toggleMultiSelected(id: string) {
     setMultiIds((current) => {
-      if (current.includes(id)) {
-        return current.filter((value) => {
-          return value !== id;
-        });
-      }
-
-      const anchor = current.length === 0 ? selectedId : null;
-      if (anchor !== null && anchor !== id) return [anchor, id];
-
-      return [...current, id];
+      return toggleMultiId(current, id, selectedId);
     });
   }
 
@@ -1531,13 +1531,7 @@ const List: FC = () => {
    */
   function extendMultiSelection(fromId: string | null, toId: string) {
     setMultiIds((current) => {
-      const base = current.length > 0 || fromId === null ? current : [fromId];
-
-      if (base.length >= 2 && base[base.length - 2] === toId) {
-        return base.slice(0, -1);
-      }
-
-      return base.includes(toId) ? base : [...base, toId];
+      return extendMultiIds(current, fromId, toId);
     });
   }
 
@@ -1547,20 +1541,8 @@ const List: FC = () => {
   function selectRangeTo(index: number, id: string) {
     const anchorIndex =
       selectedId === null ? firstVisibleIndex : getItemIndexById(selectedId);
-    if (anchorIndex === null || anchorIndex === void 0) {
-      setMultiIds([id]);
-      return;
-    }
 
-    const from = Math.min(anchorIndex, index);
-    const to = Math.max(anchorIndex, index);
-    const ids: string[] = [];
-    for (let position = from; position <= to; position++) {
-      const rangeItem = getItem(position);
-      if (rangeItem) ids.push(rangeItem.id);
-    }
-
-    setMultiIds(anchorIndex <= index ? ids : ids.reverse());
+    setMultiIds(getRangeIds(getItem, anchorIndex, index, id));
   }
 
   /**
@@ -1617,245 +1599,6 @@ const List: FC = () => {
 };
 
 /**
- * Builds the empty-list text from the search keyword, range, category and custom pinboard.
- */
-function getEmptyDescription(
-  t: TFunction<"clipboard">,
-  keyword: string,
-  range: ClipboardRange,
-  category: ClipboardTypeFilter | null,
-  groupId: string | null,
-  groupName: string | null,
-) {
-  const isSearching = keyword.length > 0;
-  const isFavorite = range === "favorite";
-  const hasGroup = groupId !== null;
-  const categoryLabel = category ? t(`empty.categories.${category}`) : "";
-  const groupLabel = groupName ?? t("empty.groupFallback");
-
-  if (isSearching) {
-    return getSearchingEmptyDescription(
-      t,
-      keyword,
-      isFavorite,
-      hasGroup,
-      groupLabel,
-      categoryLabel,
-    );
-  }
-
-  if (hasGroup) {
-    if (isFavorite && category) {
-      return t("empty.groupFavoriteCategory", {
-        category: categoryLabel,
-        group: groupLabel,
-      });
-    }
-
-    if (isFavorite) {
-      return t("empty.groupFavorites", { group: groupLabel });
-    }
-
-    if (category) {
-      return t("empty.groupCategory", {
-        category: categoryLabel,
-        group: groupLabel,
-      });
-    }
-
-    return t("empty.group", { group: groupLabel });
-  }
-
-  if (isFavorite && category) {
-    return t("empty.favoriteCategory", { category: categoryLabel });
-  }
-
-  if (category) {
-    return t("empty.category", { category: categoryLabel });
-  }
-
-  return t(isFavorite ? "empty.favorites" : "empty.history");
-}
-
-/**
- * Builds the empty-search text, covering the range / category / pinboard filters.
- */
-function getSearchingEmptyDescription(
-  t: TFunction<"clipboard">,
-  keyword: string,
-  isFavorite: boolean,
-  hasGroup: boolean,
-  groupLabel: string,
-  categoryLabel: string,
-) {
-  const hasCategory = categoryLabel.length > 0;
-
-  if (hasGroup) {
-    if (isFavorite && hasCategory) {
-      return t("empty.searchGroupFavoriteCategory", {
-        category: categoryLabel,
-        group: groupLabel,
-        keyword,
-      });
-    }
-
-    if (isFavorite) {
-      return t("empty.searchGroupFavorites", {
-        group: groupLabel,
-        keyword,
-      });
-    }
-
-    if (hasCategory) {
-      return t("empty.searchGroupCategory", {
-        category: categoryLabel,
-        group: groupLabel,
-        keyword,
-      });
-    }
-
-    return t("empty.searchGroup", { group: groupLabel, keyword });
-  }
-
-  if (isFavorite && hasCategory) {
-    return t("empty.searchFavoriteCategory", {
-      category: categoryLabel,
-      keyword,
-    });
-  }
-
-  if (isFavorite) {
-    return t("empty.searchFavorites", { keyword });
-  }
-
-  if (hasCategory) {
-    return t("empty.searchCategory", { category: categoryLabel, keyword });
-  }
-
-  return t("empty.searchHistory", { keyword });
-}
-
-/**
- * The selected pinboard's name from the loaded pinboards; when missing the text layer falls
- * back.
- */
-function getCurrentGroupName(
-  groups: ClipboardGroupRecord[],
-  groupId: string | null,
-) {
-  if (!groupId) return null;
-
-  const current = groups.find((record) => {
-    return record.id === groupId;
-  });
-
-  return current?.name ?? null;
-}
-
-/**
- * The next item index from the arrow key and the selected id.
- */
-function getNextKeyboardIndex(
-  getItemIndexById: (id: string) => number | null,
-  firstVisibleIndex: number,
-  selectedId: string | null,
-  total: number,
-  key: string,
-) {
-  const selectedIndex =
-    selectedId === null ? null : getItemIndexById(selectedId);
-  const currentIndex = selectedIndex ?? firstVisibleIndex;
-
-  if (key === "ArrowUp") {
-    return Math.max(0, currentIndex - 1);
-  }
-
-  return Math.min(total - 1, currentIndex + 1);
-}
-
-/**
- * Pinboards (custom groups) the item belongs to, in pinboard order, for the card dots.
- */
-function getItemPinboards(item: ClipboardItem, groups: ClipboardGroupRecord[]) {
-  const ids = new Set(getItemGroupIds(item));
-
-  return groups.filter((group) => {
-    return ids.has(group.id);
-  });
-}
-
-/**
- * Filters the context-menu actions by the protection rules, so protected items show no delete.
- */
-function getAllowedClipboardActions(
-  actions: ClipboardAction[] | undefined,
-  item: ClipboardItem,
-  canDeleteItem: (item: ClipboardItem) => boolean,
-) {
-  if (canDeleteItem(item)) return actions;
-
-  return actions?.filter((action) => {
-    return action !== "delete";
-  });
-}
-
-/**
- * Takes the "open" action Cmd/Ctrl+O can run from the context actions the backend declared.
- */
-function getOpenClipboardAction(actions: ClipboardAction[] | undefined) {
-  const openActions: ClipboardAction[] = [
-    "openLink",
-    "sendEmail",
-    "revealInFinder",
-    "revealInExplorer",
-  ];
-
-  return actions?.find((action) => {
-    return openActions.includes(action);
-  });
-}
-
-/**
- * Filters the hover quick actions by the protection rules, so protected items show no delete
- * button.
- */
-function getAllowedItemActions(
-  actions: readonly ItemAction[],
-  item: ClipboardItem,
-  canDeleteItem: (item: ClipboardItem) => boolean,
-) {
-  if (canDeleteItem(item)) return [...actions];
-
-  return actions.filter((action) => {
-    return action !== "delete";
-  });
-}
-
-/**
- * After deleting the active item, select the next one; at the end, the previous one.
- * A context-menu delete of a non-active item keeps the current selection, no unexpected jump.
- */
-function getSelectedIdAfterDelete(
-  getItem: (index: number) => ClipboardItem | null,
-  getItemIndexById: (id: string) => number | null,
-  activeFallbackIndex: number,
-  selectedId: string | null,
-  deletedId: string,
-) {
-  const deletedIndex = getItemIndexById(deletedId);
-  if (deletedIndex === null) return selectedId;
-
-  const activeId =
-    selectedId ?? getItem(activeFallbackIndex)?.id ?? getItem(0)?.id ?? null;
-
-  if (activeId !== deletedId) return selectedId;
-
-  const nextItem = getItem(deletedIndex + 1) ?? getItem(deletedIndex - 1);
-
-  return nextItem?.id ?? null;
-}
-
-/**
  * Whether Cmd/Ctrl+C should be left to the browser's own copy (inputs or a text selection).
  */
 function shouldUseNativeCopy(event: KeyboardEvent) {
@@ -1902,54 +1645,5 @@ const RING_TRANSITION = `transform 240ms ${RING_EASING}, width 240ms ${RING_EASI
 // Stable references: Virtuoso reads `components` on every render and must never get `undefined`.
 const LIST_COMPONENTS = { TopItemList };
 const SHELF_COMPONENTS = {};
-
-/**
- * Counts the pinned items in a row at the start of the loaded page, for Virtuoso's sticky top
- * items.
- */
-function countLeadingPinnedItems(
-  getItem: (index: number) => ClipboardItem | null,
-) {
-  let count = 0;
-
-  while (true) {
-    const item = getItem(count);
-    if (!item?.isPinned) break;
-
-    count += 1;
-  }
-
-  return count;
-}
-
-/**
- * Whether an ordinary clipboard update would appear in the current pinboard list.
- */
-function shouldRefreshCurrentGroup(
-  range: ClipboardRange,
-  category: ClipboardTypeFilter | null,
-  groupId: string | null,
-  kind?: ClipboardKind,
-) {
-  if (groupId) return false;
-  if (range === "favorite") return false;
-  if (!category) return true;
-  if (kind === void 0) return false;
-
-  // Link / color chips cannot tell from `kind` alone; a reload of a text item is cheap.
-  return typeFilterKind(category) === kind;
-}
-
-/**
- * Query keyword sent to Rust: the app chip becomes an `app:"name"` token in front of the typed text,
- * which `split_app_filters` already understands.
- */
-function composeSearchKeyword(appFilter: string | null, keyword: string) {
-  if (!appFilter) return keyword;
-
-  const token = `app:"${appFilter.split('"').join("")}"`;
-
-  return keyword ? `${token} ${keyword}` : token;
-}
 
 export default List;
