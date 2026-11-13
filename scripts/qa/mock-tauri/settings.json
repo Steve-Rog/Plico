@@ -1,0 +1,126 @@
+{
+  "appearance": {
+    "language": "it-IT",
+    "theme": "auto"
+  },
+  "clipboard": {
+    "capture": {
+      "files": true,
+      "html": true,
+      "image": true,
+      "maxImageMb": 100,
+      "maxTextMb": 4,
+      "order": ["files", "image", "html", "rtf", "text"],
+      "rtf": true,
+      "text": true
+    },
+    "content": {
+      "autoFavorite": false,
+      "autoPaste": "doubleClickPaste",
+      "copyPlain": false,
+      "copyThenHideWindow": false,
+      "deleteConfirm": true,
+      "deleteFavoriteConfirm": true,
+      "deleteFavoriteItems": false,
+      "deleteFavoriteItemsOnlyInFavoriteGroup": true,
+      "deletePinnedConfirm": true,
+      "deletePinnedItems": false,
+      "itemActionOrder": [
+        "paste",
+        "pastePlain",
+        "pastePath",
+        "copy",
+        "copyPlain",
+        "openLink",
+        "sendEmail",
+        "reveal",
+        "note",
+        "star",
+        "pinItem",
+        "delete"
+      ],
+      "itemActions": ["copy", "star", "pinItem", "delete"],
+      "middleClick": "disabled",
+      "pasteFilesAsPath": false,
+      "pastePlain": false,
+      "showOriginalPreview": true,
+      "sort": "updatedAtDesc",
+      "updateOnReuse": false
+    },
+    "display": {
+      "fileMaxCount": 3,
+      "imageMaxHeight": 64,
+      "textMaxLines": 3
+    },
+    "feedback": {
+      "copySound": true
+    },
+    "filters": {
+      "excludedAppIds": ["com.apple.keychainaccess", "com.apple.Passwords"]
+    },
+    "history": {
+      "cleanupIntervalHours": 0,
+      "maxCount": 0,
+      "retention": {
+        "unit": "forever",
+        "value": 0
+      }
+    },
+    "linkPreview": {
+      "enabled": true
+    },
+    "preview": {
+      "hoverDelayMs": "ms500",
+      "hoverEnabled": false,
+      "spaceEnabled": true
+    },
+    "search": {
+      "clearOnHide": true,
+      "defaultFocus": false
+    },
+    "sensitive": {
+      "collectSecrets": true,
+      "ignoreConcealed": true,
+      "redactSecrets": true
+    },
+    "window": {
+      "idleDestroySeconds": 60,
+      "lightweightMode": true,
+      "position": "bottom",
+      "scrollToTopOnOpen": true,
+      "selectCategoryOnOpen": "preserve",
+      "selectGroupOnOpen": "preserve",
+      "selectRangeOnOpen": "preserve"
+    }
+  },
+  "general": {
+    "autoStart": false,
+    "dockIcon": false,
+    "runAsAdmin": false,
+    "trayIcon": true
+  },
+  "onboarding": {
+    "completed": true,
+    "defaultPinboardCreated": true,
+    "lastStep": 0,
+    "legacyImport": {
+      "checked": true,
+      "imported": false,
+      "importedAt": null,
+      "importTypes": []
+    }
+  },
+  "shortcuts": {
+    "openClipboard": "Command+Shift+V",
+    "openPreference": "Alt+X",
+    "winV": false
+  },
+  "update": {
+    "autoCheck": false,
+    "frequency": "daily",
+    "includeBeta": false,
+    "includeNightly": false,
+    "lastCheckedAt": null,
+    "skippedVersion": null
+  }
+}

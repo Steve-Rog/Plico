@@ -1,0 +1,279 @@
+/**
+ * Fake data for the mocked-Tauri preview: one card of every type, a few pinboards and apps.
+ * Images are inline SVG data URLs, so nothing outside this folder is read.
+ */
+import type {
+  ClipboardGroupRecord,
+  ClipboardItem,
+} from "../../../src/types/clipboard";
+
+const svg = (body: string, w = 64, h = 64) => {
+  const markup = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`;
+
+  return `data:image/svg+xml;utf8,${encodeURIComponent(markup)}`;
+};
+
+const appIcon = (from: string, to: string, glyph: string) => {
+  return svg(
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${from}"/><stop offset="1" stop-color="${to}"/></linearGradient></defs><rect x="4" y="4" width="56" height="56" rx="13" fill="url(#g)"/><text x="32" y="42" font-family="-apple-system,Helvetica" font-size="26" font-weight="700" fill="#fff" text-anchor="middle">${glyph}</text>`,
+  );
+};
+
+const APPS = {
+  code: {
+    icon: appIcon("#3AA0F0", "#1666C5", "{}"),
+    name: "Visual Studio Code",
+  },
+  figma: { icon: appIcon("#A259FF", "#F24E1E", "F"), name: "Figma" },
+  finder: { icon: appIcon("#7CC7FF", "#2C7BE5", "F"), name: "Finder" },
+  notes: { icon: appIcon("#FFE27A", "#F5B700", "N"), name: "Note" },
+  preview: { icon: appIcon("#9AD0FF", "#3A7BD5", "P"), name: "Anteprima" },
+  safari: { icon: appIcon("#5AC8FA", "#0A84FF", "S"), name: "Safari" },
+  slack: { icon: appIcon("#E01E5A", "#4A154B", "#"), name: "Slack" },
+};
+
+const PHOTO = svg(
+  `<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F7B267"/><stop offset=".55" stop-color="#F4845F"/><stop offset="1" stop-color="#6D597A"/></linearGradient></defs><rect width="800" height="520" fill="url(#s)"/><circle cx="560" cy="250" r="70" fill="#FFE8A3" opacity=".9"/><path d="M0 400 L180 260 L330 380 L470 290 L800 470 L800 520 L0 520 Z" fill="#355070"/><path d="M0 450 L250 350 L520 460 L800 400 L800 520 L0 520 Z" fill="#22344F"/>`,
+  800,
+  520,
+);
+
+const LINK_IMAGE = svg(
+  `<rect width="1200" height="630" fill="#101418"/><circle cx="980" cy="120" r="260" fill="#FF9563" opacity=".35"/><text x="80" y="330" font-family="-apple-system,Helvetica" font-size="96" font-weight="800" fill="#fff">Tauri 2.0</text><text x="80" y="420" font-family="-apple-system,Helvetica" font-size="40" fill="#9aa">Build smaller, faster apps</text>`,
+  1200,
+  630,
+);
+
+const FILE_ICON = svg(
+  `<path d="M14 4h26l12 12v42a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="#fff" stroke="#c7c7cc"/><path d="M40 4v12h12" fill="#e5e5ea"/><rect x="18" y="40" width="28" height="10" rx="2" fill="#E5534B"/><text x="32" y="48" font-family="Helvetica" font-size="8" font-weight="700" fill="#fff" text-anchor="middle">PDF</text>`,
+);
+
+const FOLDER_ICON = svg(
+  `<path d="M6 14a4 4 0 0 1 4-4h14l6 6h24a4 4 0 0 1 4 4v30a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="#5AB0F7"/><path d="M6 22h52v28a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4z" fill="#7CC4FF"/>`,
+);
+
+const minutesAgo = (minutes: number) => {
+  return new Date(Date.now() - minutes * 60_000).toISOString();
+};
+
+const base = (
+  id: string,
+  app: keyof typeof APPS,
+  minutes: number,
+): Omit<ClipboardItem, "kind" | "subKind" | "content"> => {
+  const at = minutesAgo(minutes);
+
+  return {
+    availableActions: [
+      "paste",
+      "pasteAsPlainText",
+      "copy",
+      "toggleFavorite",
+      "togglePinned",
+      "moveToGroup",
+      "editNote",
+      "delete",
+    ],
+    contentHash: id,
+    createdAt: at,
+    displayCreatedAt: at.slice(11, 16),
+    fileTypes: null,
+    groupId: null,
+    height: null,
+    id,
+    isFavorite: false,
+    isPinned: false,
+    isSensitive: false,
+    note: null,
+    platform: "macos",
+    searchText: null,
+    size: null,
+    sourceAppIconPath: APPS[app].icon,
+    sourceAppId: app,
+    sourceAppName: APPS[app].name,
+    summary: null,
+    updatedAt: at,
+    useCount: 1,
+    width: null,
+  };
+};
+
+const CODE = `export const useShelfMotion = (ref: RefObject<HTMLDivElement>) => {
+  const open = () => {
+    ref.current?.animate(
+      [{ opacity: 0 }, { opacity: 1 }],
+      { duration: 180, easing: "cubic-bezier(.2,.8,.2,1)" },
+    );
+  };
+
+  return { open };
+};`;
+
+const LONG_TEXT =
+  "Ciao Marta, ti giro le note della riunione di oggi: rilascio spostato a giovedì, la revisione del design la facciamo martedì alle 15 e serve ancora il via libera del team legale sul testo dell'informativa. Fammi sapere se ti torna tutto.";
+
+export const ITEMS: ClipboardItem[] = [
+  {
+    ...base("short", "notes", 1),
+    content: "",
+    isPinned: true,
+    kind: "text",
+    size: 18,
+    subKind: null,
+    summary: "Grazie, a domani!",
+  },
+  {
+    ...base("link", "safari", 3),
+    content: "https://v2.tauri.app/blog/tauri-20/",
+    kind: "text",
+    linkPreview: {
+      iconPath: APPS.safari.icon,
+      imagePath: LINK_IMAGE,
+      siteName: "Tauri",
+      title: "Tauri 2.0 Stable Release",
+    },
+    size: 35,
+    subKind: "url",
+    summary: "https://v2.tauri.app/blog/tauri-20/",
+  },
+  {
+    ...base("image", "preview", 6),
+    content: "image.png",
+    height: 1040,
+    imageThumbnailPath: PHOTO,
+    kind: "image",
+    size: 1_830_000,
+    subKind: null,
+    width: 1600,
+  },
+  {
+    ...base("long", "slack", 12),
+    content: "",
+    groupIds: "work",
+    kind: "text",
+    note: "Da girare a Luca",
+    size: LONG_TEXT.length,
+    subKind: null,
+    summary: LONG_TEXT,
+  },
+  {
+    ...base("color", "figma", 25),
+    colorPreview: "#FF9563",
+    content: "#FF9563",
+    kind: "text",
+    size: 7,
+    subKind: "color",
+    summary: "#FF9563",
+  },
+  {
+    ...base("code", "code", 40),
+    content: "",
+    groupIds: "work,snippets",
+    kind: "text",
+    size: CODE.length,
+    subKind: null,
+    summary: CODE,
+  },
+  {
+    ...base("files", "finder", 70),
+    content: "/Users/me/Documents/Contratto.pdf,/Users/me/Documents/Foto",
+    fileEntries: [
+      {
+        exists: true,
+        iconPath: FILE_ICON,
+        isDir: false,
+        isImage: false,
+        name: "Contratto firmato 2026.pdf",
+        path: "/Users/me/Documents/Contratto.pdf",
+      },
+      {
+        exists: true,
+        iconPath: FOLDER_ICON,
+        isDir: true,
+        isImage: false,
+        name: "Foto vacanze",
+        path: "/Users/me/Documents/Foto",
+      },
+    ],
+    filesPreviewKind: "list",
+    kind: "files",
+    size: 2_400_000,
+    subKind: null,
+  },
+  {
+    ...base("email", "slack", 95),
+    content: "",
+    kind: "text",
+    size: 22,
+    subKind: "email",
+    summary: "marta.rossi@example.com",
+  },
+  {
+    ...base("html", "safari", 180),
+    content: "",
+    isFavorite: true,
+    kind: "text",
+    size: 120,
+    subKind: "html",
+    summary:
+      "Il Design System di Plico usa un ritmo di 4 px, raggi coerenti e colori per tipo di contenuto.",
+  },
+  {
+    ...base("secret", "notes", 300),
+    content: "",
+    isSensitive: true,
+    kind: "text",
+    size: 24,
+    subKind: null,
+    summary: "••••••••••••••••••••••••",
+  },
+];
+
+export const GROUPS: ClipboardGroupRecord[] = [
+  {
+    color: "#4F5BD5",
+    createdAt: minutesAgo(9000),
+    icon: "",
+    id: "work",
+    isHidden: false,
+    name: "Lavoro",
+    sortOrder: 0,
+    updatedAt: minutesAgo(9000),
+  },
+  {
+    color: "#2F7D3A",
+    createdAt: minutesAgo(9000),
+    icon: "",
+    id: "snippets",
+    isHidden: false,
+    name: "Snippet",
+    sortOrder: 1,
+    updatedAt: minutesAgo(9000),
+  },
+  {
+    color: "#C0386B",
+    createdAt: minutesAgo(9000),
+    icon: "",
+    id: "ideas",
+    isHidden: false,
+    name: "Idee",
+    sortOrder: 2,
+    updatedAt: minutesAgo(9000),
+  },
+];
+
+export const HISTORY_APPS = Object.entries(APPS).map(([id, app]) => {
+  return {
+    createdAt: minutesAgo(9000),
+    iconFile: null,
+    iconPath: app.icon,
+    id,
+    name: app.name,
+    platform: "macos",
+    updatedAt: minutesAgo(9000),
+  };
+});
+
+export const PREVIEW_IMAGE = PHOTO;
+export const LONG_TEXT_FULL = LONG_TEXT;
+export const CODE_FULL = CODE;

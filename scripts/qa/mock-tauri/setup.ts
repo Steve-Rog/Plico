@@ -1,0 +1,234 @@
+/**
+ * Mocked Tauri for looking at Plico pages in a plain browser (`pnpm dev:vite`, then
+ * `/scripts/qa/mock-tauri/?route=/&theme=dark&platform=macos`). Only for design reviews: no Rust,
+ * no real data. Query params:
+ * - `route`: hash route of the page (`/`, `/preference`, `/preview`, `/text-editor`, ...)
+ * - `label`: window label (defaults from the route)
+ * - `theme`: `light` | `dark`; `platform`: `macos` | `windows`; `lang`: `it-IT` | `en-US` | `zh-CN`
+ * - `empty=1`: no items (empty state); `ctrl=1`: number badges held; `select=<id>`.
+ */
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import {
+  CODE_FULL,
+  GROUPS,
+  HISTORY_APPS,
+  ITEMS,
+  LONG_TEXT_FULL,
+  PREVIEW_IMAGE,
+} from "./fixtures";
+import SETTINGS from "./settings.json";
+
+const params = new URLSearchParams(location.search);
+const route = params.get("route") ?? "/";
+const theme = params.get("theme") === "dark" ? "dark" : "light";
+const platform = params.get("platform") ?? "macos";
+const lang = params.get("lang") ?? "it-IT";
+const empty = params.get("empty") === "1";
+
+const ROUTE_LABELS: Record<string, string> = {
+  "/": "clipboard",
+  "/context-menu": "context-menu",
+  "/onboarding": "onboarding",
+  "/preference": "preference",
+  "/preview": "clipboard-preview",
+  "/text-editor": "text-editor",
+  "/update": "update",
+};
+const label = params.get("label") ?? ROUTE_LABELS[route] ?? "clipboard";
+
+const settings = structuredClone(SETTINGS) as typeof SETTINGS;
+settings.appearance.theme = theme;
+settings.appearance.language = lang;
+
+if (params.get("position")) {
+  settings.clipboard.window.position = params.get("position") as string;
+}
+
+const items = empty ? [] : ITEMS;
+
+const previewItemId = params.get("item") ?? "long";
+
+const PREVIEW_TEXT: Record<string, string> = {
+  code: CODE_FULL,
+  long: LONG_TEXT_FULL,
+};
+
+/**
+ * Builds the preview payload of a fixture item, as Rust would.
+ */
+const previewPayload = (id: string) => {
+  const item = ITEMS.find((entry) => {
+    return entry.id === id;
+  });
+  if (!item) return null;
+
+  return {
+    files: (item.fileEntries ?? []).map((entry) => {
+      return { ...entry, size: 1_200_000 };
+    }),
+    id: item.id,
+    imageExists: item.kind === "image",
+    imageHeight: item.height,
+    imagePath: item.kind === "image" ? PREVIEW_IMAGE : null,
+    imageWidth: item.width,
+    isSensitive: item.isSensitive,
+    kind: item.kind,
+    size: item.size,
+    subKind: item.subKind,
+    text: PREVIEW_TEXT[item.id] ?? item.summary ?? item.content,
+    totalFiles: item.fileEntries?.length ?? 0,
+    updatedAt: item.updatedAt,
+  };
+};
+
+const W = window.innerWidth;
+const H = window.innerHeight;
+
+const previewState = {
+  anchor: { height: 280, left: 40, top: H - 300, width: 284 },
+  clipboardWindow: { height: 340, width: W, x: 0, y: H - 340 },
+  itemId: previewItemId,
+  layout: {
+    overlayRect: { height: H, left: 0, top: 0, width: W },
+    panelRect: { height: 360, left: 120, top: H - 760, width: 480 },
+    placement: "top",
+    sourceRect: { height: 284, left: 40, top: H - 310, width: 284 },
+  },
+  requestId: 1,
+  scaleFactor: 2,
+  sessionId: 1,
+  workArea: { height: H, width: W, x: 0, y: 0 },
+};
+
+const contextMenuPayload = {
+  groups: [
+    [
+      { accelerator: "Enter", action: "paste", label: "Incolla" },
+      {
+        accelerator: "Shift+Enter",
+        action: "pasteAsPlainText",
+        label: "Incolla come testo semplice",
+      },
+      { accelerator: "CmdOrCtrl+C", action: "copy", label: "Copia" },
+    ],
+    [
+      {
+        accelerator: "CmdOrCtrl+E",
+        action: "editText",
+        label: "Modifica testo",
+      },
+      { accelerator: null, action: "editNote", label: "Aggiungi nota" },
+      {
+        accelerator: "CmdOrCtrl+P",
+        action: "togglePinned",
+        label: "Fissa in alto",
+      },
+      {
+        accelerator: null,
+        action: "moveToGroup",
+        groups: GROUPS.map((group) => {
+          return {
+            checked: group.id === "work",
+            id: group.id,
+            label: group.name,
+          };
+        }),
+        label: "Aggiungi a pinboard",
+      },
+    ],
+    [{ accelerator: "Backspace", action: "delete", label: "Elimina" }],
+  ],
+  isFavorite: false,
+  isPinned: false,
+  itemId: "long",
+};
+
+/**
+ * Returns the fixture answer of a Tauri command; unknown ones resolve to null and are logged.
+ */
+const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
+  switch (cmd) {
+    case "get_settings":
+    case "update_settings":
+    case "reset_settings":
+      return settings;
+    case "list_clipboard_items":
+      return { hasMore: false, list: items, total: items.length };
+    case "list_clipboard_groups":
+      return GROUPS;
+    case "list_history_apps":
+    case "list_all_apps":
+      return HISTORY_APPS;
+    case "get_clipboard_preview_state":
+      return route === "/preview" ? previewState : null;
+    case "get_clipboard_preview_payload":
+      return previewPayload(String(args?.itemId ?? previewItemId));
+    case "get_text_editor_session":
+      return { itemId: "long", richText: false, sessionId: 1 };
+    case "get_clipboard_item_text":
+      return LONG_TEXT_FULL;
+    case "get_context_menu_payload":
+      return contextMenuPayload;
+    case "get_storage_usage":
+      return {
+        databaseBytes: 48_000_000,
+        resourcesBytes: 310_000_000,
+        settingsBytes: 4_000,
+        totalBytes: 358_004_000,
+      };
+    case "get_storage_location":
+      return {
+        currentPath: "~/Library/Application Support/app.plico/prod",
+        defaultPath: "~/Library/Application Support/app.plico/prod",
+        isCustom: false,
+      };
+    case "get_update_status":
+      return { currentVersion: "1.1.0", update: null };
+    case "get_run_as_admin_status":
+      return { configured: false, runningAsAdmin: false, taskReady: false };
+    case "get_window_lifecycle_snapshot":
+      return [];
+    case "plugin:window|theme":
+      return theme;
+    case "plugin:os|locale":
+      return lang;
+    case "plugin:app|version":
+      return "1.1.0";
+    case "plugin:app|name":
+      return "Plico";
+    case "plugin:app|tauri_version":
+      return "2.11.0";
+    case "plugin:log|log":
+    case "notify_window_ready":
+    case "plugin:window|set_theme":
+    case "ensure_image_thumbnail":
+      return null;
+    default:
+      // biome-ignore lint/suspicious/noConsole: dev-only harness
+      console.info("[mock-tauri] unhandled", cmd, args);
+      return null;
+  }
+};
+
+mockWindows(label);
+mockIPC(handle, { shouldMockEvents: true });
+
+const internals = window as unknown as Record<string, Record<string, unknown>>;
+
+internals.__TAURI_INTERNALS__.convertFileSrc = (path: string) => {
+  return path;
+};
+internals.__TAURI_OS_PLUGIN_INTERNALS__ = {
+  arch: "aarch64",
+  eol: "\n",
+  exe_extension: "",
+  family: "unix",
+  os_type: platform,
+  platform,
+  version: "26.0",
+};
+
+document.documentElement.dataset.mockWallpaper = params.get("wallpaper") ?? "1";
+location.hash = `#${route}`;
+
+await import("../../../src/main.tsx");
