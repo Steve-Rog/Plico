@@ -3,8 +3,8 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-13 (Mac, raw image capture off the watcher thread, branch
-`claude/raw-image-worker`).
+Last updated: 2026-11-13 (Mac, image file names and backup import hardened, branch
+`claude/backup-hardening`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -95,6 +95,32 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+
+## Image file names and backup import hardened (2026-11-13, Mac, branch `claude/backup-hardening`)
+
+Threat: a crafted `.plicobak` (or a tampered DB) stores an image item whose `content` is an
+absolute path or `../…`, so delete / thumbnail / write back / drag / save / preview would read,
+write or delete files outside `resources/clipboard-images/`.
+
+- `ImageStore::origin_path` / `thumbnail_path` return `Result` and accept only `<hex>.png` (stem
+  1..=128 hex chars, the only shape `store` writes; the old app already used `<blake3>.png`, so
+  migrated data fits). `remove` skips a bad name with a warning. Callers updated (drag, save image,
+  write back, list thumbnail, preview). The error toast reuses the "image file no longer exists"
+  text (it-IT / en-US / zh-CN).
+- Backup import refuses a payload with a symbolic-link entry before extracting: zip 4.6 creates
+  links with any target and `copy_dir_all` followed them (a link named like an image could pull
+  `~/.ssh/id_rsa` into the store). `copy_dir_all` also copies regular files only.
+- Import of the old app's v1 history: an image name with a path component is skipped.
+- Checked: fmt, clippy `-D warnings`, `cargo test --lib` 264 passed (new: bad names incl. `\\?\`,
+  `:` and `.PNG`, remove with an outside absolute path keeps the file, symlink payload refused,
+  `copy_dir_all` skips links); release build on a throwaway data copy: the seeded valid image got
+  its thumbnail, the hostile row was listed with a warning and no crash.
+- **Not verified:** deleting the hostile card in the running app (no input reached the test
+  instance: its DB never changed during the manual check; covered by the unit test only);
+  Windows build (CI will).
+- Follow-ups (review, low): app-icon / file-icon / link-preview image names from the DB are joined
+  without the same check (the asset scope blocks them, but `commands/drag.rs` reads the file-icon
+  path with `fs::read`); merge could drop image rows with invalid names at import time.
 
 ## Large history performance (2026-11-12, Mac, branch `claude/large-history-perf`)
 

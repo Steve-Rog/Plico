@@ -632,6 +632,43 @@ mod tests {
     use zip::ZipArchive;
 
     #[test]
+    fn payload_with_a_symlink_is_refused_before_extraction() {
+        let mut buffer = Cursor::new(Vec::new());
+        {
+            let mut zip = ZipWriter::new(&mut buffer);
+            let options = SimpleFileOptions::default();
+            zip.start_file("manifest.json", options).unwrap();
+            zip.write_all(b"{}").unwrap();
+            zip.add_symlink(
+                "resources/clipboard-images/origin/ab/ab.png",
+                "/etc/hosts",
+                options,
+            )
+            .unwrap();
+            zip.finish().unwrap();
+        }
+
+        assert!(extract_payload_zip(buffer.get_ref()).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_dir_all_skips_symbolic_links() {
+        let root = tempdir().unwrap();
+        let outside = root.path().join("private.txt");
+        fs::write(&outside, b"secret").unwrap();
+        let src = root.path().join("src");
+        fs::create_dir_all(src.join("ab")).unwrap();
+        fs::write(src.join("ab/ab.png"), b"png").unwrap();
+        std::os::unix::fs::symlink(&outside, src.join("ab/cd.png")).unwrap();
+
+        let dst = root.path().join("dst");
+        assert_eq!(copy_dir_all(&src, &dst).unwrap(), 1);
+        assert!(dst.join("ab/ab.png").exists());
+        assert!(!dst.join("ab/cd.png").exists());
+    }
+
+    #[test]
     fn backup_extension_validation_accepts_expected_suffix() {
         let path = normalize_backup_path(PathBuf::from("demo.plicobak")).unwrap();
         assert_eq!(path, PathBuf::from("demo.plicobak"));

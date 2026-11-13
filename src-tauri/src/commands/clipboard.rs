@@ -43,9 +43,7 @@ pub async fn save_clipboard_image_to_file(
         ));
     }
 
-    view::validate_image_file_name(&item.content)?;
-
-    let source = store.origin_path(&item.content);
+    let source = store.origin_path(&item.content)?;
     if !source.is_file() {
         return Err(AppError::Clipboard("image file does not exist".to_owned()));
     }

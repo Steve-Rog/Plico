@@ -478,6 +478,10 @@ pub(super) fn copy_dir_all(src: &Path, dst: &Path) -> Result<u64> {
                 .with_context(|| format!("failed to create directory {target:?}"))?;
             continue;
         }
+        // Only regular files: copying a symbolic link would copy whatever it points at.
+        if !entry.file_type().is_file() {
+            continue;
+        }
 
         copy_file_to(path, &target)?;
         copied += 1;

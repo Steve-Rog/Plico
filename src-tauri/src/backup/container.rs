@@ -405,10 +405,26 @@ pub(super) fn decrypt_payload(
     })
 }
 
+/// Extracts a backup payload into a temp dir. A payload with a symbolic link is refused before
+/// anything is written: zip creates links with any target, and the import copies would follow a
+/// link out of the data folder (e.g. a link named like an image pointing at a private file).
+/// Plico's own export never writes links.
 pub(super) fn extract_payload_zip(payload: &[u8]) -> Result<TempDir> {
-    let temp = tempfile::tempdir().context("failed to create temporary import directory")?;
     let cursor = Cursor::new(payload);
     let mut archive = ZipArchive::new(cursor).context("failed to read backup zip payload")?;
+    for index in 0..archive.len() {
+        let entry = archive
+            .by_index(index)
+            .context("failed to read backup zip entry")?;
+        if entry.is_symlink() {
+            log::warn!("refuse backup payload with a symbolic link entry");
+            return Err(AppError::Other(anyhow!(crate::i18n::text(
+                crate::i18n::commands::Key::BackupNotValid
+            ))));
+        }
+    }
+
+    let temp = tempfile::tempdir().context("failed to create temporary import directory")?;
     archive
         .extract(temp.path())
         .context("failed to extract backup payload")?;
