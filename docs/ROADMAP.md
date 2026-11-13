@@ -70,8 +70,9 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    an effect; `/update` route; per-card `backdrop-filter` cost (measure first). Done in the
    2026-11-12 cleanup: `paste_clipboard_items` logic moved to `clipboard/paste.rs`,
    `preferenceSchema.ts` split per tab. Cleanup follow-ups left: see "Code cleanup round 2".
-7. M0 compatibility matrix + M6 leftovers (thumbnail before an image is first listed, see
-   "WebView memory while scrolling"); M7 prep (signing, release workflow, updater decision).
+7. M0 compatibility matrix + M6 leftovers (file cards with an image preview still load the
+   original file, see "Image cards never load the original"); M7 prep (signing, release workflow,
+   updater decision).
 
 ## Needs the user
 
@@ -188,15 +189,56 @@ GC + cache purge), which tells garbage from memory that is really held.
   run, and a hidden shelf neither paints nor runs its timers). Expected: the graphics growth goes
   away, the WebKit Malloc growth stays.
 
-Possible fixes, not done (each needs its own change and a check by eye):
-- Make the thumbnail before the item is first listed (at capture, off the watcher thread; the 8K
-  TIFF follow-up touches the same path), or list a missing thumbnail as "pending" and patch the
-  card when it is ready, instead of serving the original.
+Possible fixes (each needs its own change and a check by eye):
+- **Done 2026-11-13**, see "Image cards never load the original": a missing thumbnail is listed as
+  pending and the card is patched when it is ready, instead of serving the original.
 - Fewer allocations per arrow press (render only the cards whose selection changed, no smooth
   scroll for repeated keys); measure with Web Inspector on a debug build first.
 - Releasing memory when the shelf hides needs a WebKit API Tauri does not expose (only the memory
   cache can be cleared, through `WKWebsiteDataStore`); destroying the shelf after a long idle, like
   Preferences, costs the fast first open.
+
+## Image cards never load the original (2026-11-13, Mac, branch `claude/pending-image-thumbnails`)
+
+An image card whose thumbnail did not exist yet was listed with the original's path, and the list
+cache kept it until the page was fetched again; a new copy sits at the top, where nothing refetches,
+so its full bitmap stayed decoded in the webview. Now:
+- `clipboard/view.rs`: `attach_image_thumbnail_path` gives no path while the thumbnail is missing,
+  never `origin/`. `ensure_image_thumbnail(id)` reads the file name from the DB row (no
+  caller-supplied name reaches the filesystem), scales on the blocking pool and returns the path
+  once the file is written; a gone / non-image item or a failed thumbnail gives `None`, logged.
+- `clipboard/blob.rs`: content-addressed files (originals, thumbnails, icons) are written to a
+  temp file and renamed into place, so `exists()` never sees a half-written thumbnail.
+- `useClipboardItems.ts`: after each fetched page, image cards without a thumbnail go into one
+  queue, filled one request at a time (newest page first); a card the cache dropped is skipped,
+  a slower fetch that wiped a patch asks again, failures are only logged. The shelf card shows its
+  checkerboard while pending; the preview window keeps the original.
+
+Measured on a 50k seeded copy in a throwaway `HOME` (`/tmp/plico-thumb`, `dataDir` rewritten; each
+image row given its own file, an APFS clone, so every card needs its own thumbnail; real data never
+opened, checked with `lsof` and mtimes), release builds of `main` (`245235e`) and of the branch with
+the local QA harness (never committed), WebContent `footprint -p`:
+
+| Scenario | `main` | Branch |
+|---|---|---|
+| Two 8K images land on top of the open Images chip (`clipboard://updated`) | 85 → 178 MB, 172 MB after `lowMemory` (decoded original held) | 110 → 109 MB, 79 MB after `lowMemory` |
+| Images chip, 500 × `ArrowRight` every 60 ms, no thumbnails yet | 85 → 256 MB (102 after `lowMemory`); 11 originals loaded | 111 → 205 MB (103 after `lowMemory`); 0 originals |
+| Rust process after those runs | 381 / 243 MB | 226 / 110 MB |
+
+- Scrolling loads few originals even on `main`: every new range refetches the pages around it, so
+  an `origin/` path lives only until the next page. The cost was the top of the list after a copy
+  (one 8K original ≈ 93 MB held in the webview) and big images in general.
+- The Rust process is lower too: `main` spawned a thumbnail for every listed card on every fetch,
+  so the same big image could be decoded several times at once; the queue makes one at a time.
+- Checked by eye on the branch build: an 8K row added on top with the shelf open shows its
+  thumbnail ("Adesso", 7680 × 4320), no `origin/` in the DOM.
+
+Not done / open:
+- A files card with an image preview (`filesPreviewKind = imagePreview`) still loads the original
+  file from disk; it needs thumbnails for external files.
+- The vertical list (`ImageCard`) has no reserved height while a thumbnail is pending, so the row
+  grows when it arrives (as it did when the original loaded).
+- Windows: same code path, not built or run on the PC.
 
 ## Raw image capture off the watcher thread (2026-11-13, Mac, branch `claude/raw-image-worker`)
 
