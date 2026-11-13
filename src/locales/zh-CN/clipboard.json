@@ -137,8 +137,19 @@
     "undoDelete": "撤销上次删除"
   },
   "textEdit": {
+    "characters_one": "{{count, number}} 个字符",
+    "characters_other": "{{count, number}} 个字符",
+    "close": "关闭",
+    "discard": "放弃",
+    "discardContent": "对此文本的修改尚未保存。",
+    "discardTitle": "放弃修改？",
+    "keepEditing": "继续编辑",
+    "lines_one": "{{count, number}} 行",
+    "lines_other": "{{count, number}} 行",
+    "monospace": "等宽字体",
     "placeholder": "条目文本",
     "richTextWarning": "此条目带格式（HTML/RTF）：保存后将变为纯文本，格式会丢失。",
+    "saveHint": "{{key}} 保存 · Esc 取消",
     "title": "编辑文本"
   },
   "types": {

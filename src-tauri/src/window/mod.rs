@@ -4,6 +4,7 @@ pub mod preview;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod slide;
 mod state;
+pub mod text_editor;
 
 #[cfg(target_os = "macos")]
 pub mod macos;
@@ -68,6 +69,7 @@ pub fn is_clipboard_window_pinned() -> bool {
 pub fn should_auto_hide_clipboard_window() -> bool {
     !CLIPBOARD_WINDOW_PINNED.load(Ordering::Relaxed)
         && !CLIPBOARD_WINDOW_AUTO_HIDE_SUSPENDED.load(Ordering::Relaxed)
+        && !text_editor::is_open()
 }
 
 /// Sets the user-controlled pinned state of the shelf.
@@ -195,6 +197,7 @@ pub fn hide_window(app_handle: &AppHandle, label: &str) -> Result<()> {
 
     if label == CLIPBOARD_WINDOW_LABEL {
         preview::suppress_for_clipboard_hide(app_handle);
+        text_editor::close_for_clipboard_hide(app_handle);
     }
 
     #[cfg(target_os = "macos")]
@@ -206,6 +209,16 @@ pub fn hide_window(app_handle: &AppHandle, label: &str) -> Result<()> {
         lifecycle::on_hidden(app_handle, label, "hide");
     }
     result
+}
+
+/// A hide a page asked for (the shelf's Esc, ...). While the text editor is open the shelf stays
+/// and the editor comes back to the front, so the shelf's keys cannot drop unsaved text.
+pub fn hide_window_on_request(app_handle: &AppHandle, label: &str) -> Result<()> {
+    if label == CLIPBOARD_WINDOW_LABEL && text_editor::is_open() {
+        return text_editor::focus(app_handle);
+    }
+
+    hide_window(app_handle, label)
 }
 
 /// Hides the shelf before a paste keystroke and makes sure it is not key window.
@@ -240,7 +253,8 @@ pub fn toggle_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     let visible =
         visible && !(label == CLIPBOARD_WINDOW_LABEL && macos::is_clipboard_panel_hiding());
     if visible {
-        hide_window(app_handle, label)
+        // The shortcut while editing goes back to the editor instead of closing both.
+        hide_window_on_request(app_handle, label)
     } else {
         show_window(app_handle, label)
     }

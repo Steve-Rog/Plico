@@ -27,7 +27,8 @@ html {
 // Paste-style bottom shelf: translucent panel over the window's acrylic backdrop.
 html,
 html body {
-  &:has(.shelf-panel) {
+  &:has(.shelf-panel),
+  &:has(.text-editor-page) {
     background: transparent;
   }
 }

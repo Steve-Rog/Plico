@@ -137,8 +137,19 @@
     "undoDelete": "Undo last delete"
   },
   "textEdit": {
+    "characters_one": "{{count, number}} character",
+    "characters_other": "{{count, number}} characters",
+    "close": "Close",
+    "discard": "Discard",
+    "discardContent": "Your changes to this text have not been saved.",
+    "discardTitle": "Discard changes?",
+    "keepEditing": "Keep editing",
+    "lines_one": "{{count, number}} line",
+    "lines_other": "{{count, number}} lines",
+    "monospace": "Monospaced font",
     "placeholder": "Item text",
     "richTextWarning": "This item is formatted (HTML/RTF): saving turns it into plain text and the formatting is lost.",
+    "saveHint": "{{key}} to save · Esc to cancel",
     "title": "Edit text"
   },
   "types": {

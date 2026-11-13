@@ -7,7 +7,7 @@
 use tauri::AppHandle;
 
 use super::super::{
-    build_onboarding_window, build_preference_window, build_update_window, preview,
+    build_onboarding_window, build_preference_window, build_update_window, preview, text_editor,
     CLIPBOARD_PREVIEW_WINDOW_LABEL, CLIPBOARD_WINDOW_LABEL, ONBOARDING_WINDOW_LABEL,
     PREFERENCE_WINDOW_LABEL, UPDATE_WINDOW_LABEL,
 };
@@ -84,6 +84,12 @@ static DESCRIPTORS: &[WindowDescriptor] = &[
         emits_lifecycle: true,
         retain_policy: RetainPolicy::DestroyWhenIdle,
         build: Some(preview::build_clipboard_preview_window),
+    },
+    WindowDescriptor {
+        label: text_editor::TEXT_EDITOR_WINDOW_LABEL,
+        emits_lifecycle: true,
+        retain_policy: RetainPolicy::DestroyWhenIdle,
+        build: Some(text_editor::build_text_editor_window),
     },
     #[cfg(target_os = "windows")]
     WindowDescriptor {

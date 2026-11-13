@@ -37,7 +37,9 @@ pub use payload::{ClipboardPayload, ImagePayload, TextPayload};
 pub use sound::play_copy_sound;
 pub use storage::{ImageStore, FILE_THUMBNAILS_DIR};
 pub use trash::{finalize_pending, DeletedItems};
-pub use watcher::{init, persist_and_notify, WatcherPause, CLIPBOARD_UPDATED_EVENT};
+pub use watcher::{
+    init, persist_and_notify, WatcherPause, CLIPBOARD_TEXT_EDITED_EVENT, CLIPBOARD_UPDATED_EVENT,
+};
 pub use write::write_to_clipboard;
 
 #[cfg(test)]

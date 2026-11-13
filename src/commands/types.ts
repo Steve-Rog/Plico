@@ -264,3 +264,18 @@ export interface OnboardingLegacyImportResult {
   selectedTypes: LegacyImportSelection[];
   skipped: number;
 }
+
+/**
+ * What the text editor window edits (`window::text_editor::TextEditorSession` in Rust).
+ */
+export interface TextEditorSession {
+  /**
+   * New for every open, so a stale text load can be dropped.
+   */
+  sessionId: number;
+  itemId: string;
+  /**
+   * HTML / RTF item: saved as plain text, the editor warns about it.
+   */
+  richText: boolean;
+}
