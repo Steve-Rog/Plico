@@ -5,8 +5,8 @@
 //! ```text
 //! <app_local_data>/resources/clipboard-images/
 //!   origin/<hash[..2]>/<hash>.png       original (PNG), written on copy
-//!   thumbnails/<hash[..2]>/<hash>.png   thumbnail (PNG, longest side <= THUMBNAIL_MAX), made on
-//!                                       first preview
+//!   thumbnails/<hash[..2]>/<hash>.png   thumbnail (PNG, longest side <= THUMBNAIL_MAX), made
+//!                                       when a list card first asks for it
 //! ```
 //! The file name is the blake3 of the PNG bytes: copying the same image again → same bytes → same
 //! name, so writing is idempotent, and it matches the dedup fingerprint (an image's
@@ -81,7 +81,7 @@ impl ImageStore {
     /// Writes the original and returns a [`StoredImage`]. Existing files are skipped (idempotent).
     ///
     /// The thumbnail is **not made here**: it is off the copy hot path and made on demand by
-    /// [`Self::ensure_thumbnail`] on the first preview. Copying only hashes and writes the
+    /// [`Self::ensure_thumbnail`] when a list card first asks for it. Copying only hashes and writes the
     /// original, so big images never stall.
     pub fn store(&self, image: &ImagePayload) -> Result<StoredImage> {
         let content_digest = blake3_hex(&image.bytes);

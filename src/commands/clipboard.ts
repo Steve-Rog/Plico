@@ -2,6 +2,7 @@
  * History items, source apps and pinboards: list, copy / paste, edit, delete, drag.
  */
 
+import { invoke } from "@tauri-apps/api/core";
 import { UNDO_DELETE_KEYS } from "@/constants/clipboardShortcuts";
 import { TAURI_COMMAND } from "@/constants/commands";
 import i18n from "@/i18n";
@@ -16,9 +17,10 @@ import type {
   UpdateNoteResult,
 } from "@/types/clipboard";
 import { getMessageApi, getModalApi } from "@/utils/feedback";
+import { log } from "@/utils/log";
 import { formatRecordedShortcut } from "@/utils/shortcut";
 import { confirmClearClipboardItems } from "./confirmClearClipboardItems";
-import { call } from "./core";
+import { call, toAppError } from "./core";
 
 /**
  * Apps that have items in the history, newest use first; feeds the app filter chip.
@@ -75,14 +77,18 @@ export const listClipboardItems = (query: ClipboardItemQuery) => {
 
 /**
  * Makes the missing thumbnail of a listed image card; resolves with its path, or `null` when it
- * cannot be made. `fileName` is the item's `content`.
+ * cannot be made. No toast on failure: a background fill-in for a card, only logged.
  */
-export const ensureImageThumbnail = (fileName: string) => {
-  return call<string | null>(
-    TAURI_COMMAND.ENSURE_IMAGE_THUMBNAIL,
-    "commands:labels.loadClipboardList",
-    { fileName },
-  );
+export const ensureImageThumbnail = async (id: string) => {
+  try {
+    return await invoke<string | null>(TAURI_COMMAND.ENSURE_IMAGE_THUMBNAIL, {
+      id,
+    });
+  } catch (error) {
+    log.warn("ensure image thumbnail failed", toAppError(error));
+
+    return null;
+  }
 };
 
 /**

@@ -150,13 +150,29 @@ fn attach_image_thumbnail_path(store: &ImageStore, item: &mut ClipboardItem) {
     }
 }
 
-/// Makes the list thumbnail of an image item when missing and returns its absolute path, once the
-/// file is fully written. Scaling runs on the blocking pool, so a big image never holds the async
-/// runtime or the list query.
+/// Makes the list thumbnail of the image item `id` when missing and returns its absolute path, once
+/// the file is fully written. The file name comes from the DB row, never from the caller.
 ///
-/// A file name that is not `<hash>.png`, or a thumbnail that cannot be made (original gone,
-/// undecodable), gives `None` after a log line: the card stays without an image, like before.
-pub async fn ensure_list_thumbnail(store: &ImageStore, file_name: String) -> Option<String> {
+/// An item that is gone or not an image, a stored name that is not `<hash>.png`, or a thumbnail
+/// that cannot be made (original gone, undecodable) gives `None`: the card stays without an image.
+pub async fn ensure_list_thumbnail(
+    pool: &SqlitePool,
+    store: &ImageStore,
+    id: &str,
+) -> Result<Option<String>> {
+    let Some(item) = crate::db::items::find_item_by_id(pool, id).await? else {
+        return Ok(None);
+    };
+    if item.kind != ClipboardKind::Image {
+        return Ok(None);
+    }
+
+    Ok(make_list_thumbnail(store, item.content).await)
+}
+
+/// Scales the thumbnail of `file_name` on the blocking pool, so a big image never holds the async
+/// runtime or the list query; failures are logged and give `None`.
+async fn make_list_thumbnail(store: &ImageStore, file_name: String) -> Option<String> {
     if validate_image_file_name(&file_name).is_err() {
         return None;
     }
@@ -166,17 +182,23 @@ pub async fn ensure_list_thumbnail(store: &ImageStore, file_name: String) -> Opt
     let result =
         tauri::async_runtime::spawn_blocking(move || store.ensure_thumbnail(&task_file_name)).await;
 
-    match result {
-        Ok(Ok(path)) => path.to_str().map(str::to_owned),
+    let path = match result {
+        Ok(Ok(path)) => path,
         Ok(Err(err)) => {
             log::warn!("ensure image thumbnail failed for {file_name:?}: {err}");
-            None
+            return None;
         }
         Err(err) => {
             log::warn!("image thumbnail task failed for {file_name:?}: {err}");
-            None
+            return None;
         }
+    };
+
+    let path = path.to_str().map(str::to_owned);
+    if path.is_none() {
+        log::warn!("image thumbnail path of {file_name:?} is not UTF-8");
     }
+    path
 }
 
 /// Resolves `clipboard_apps.icon_file` to an absolute path in
@@ -827,7 +849,7 @@ mod tests {
         assert_eq!(item.image_thumbnail_path, None);
 
         let made =
-            tauri::async_runtime::block_on(ensure_list_thumbnail(&store, item.content.clone()));
+            tauri::async_runtime::block_on(make_list_thumbnail(&store, item.content.clone()));
         let thumb = store.thumbnail_path(&item.content);
         assert_eq!(made.as_deref(), thumb.to_str());
 
@@ -847,8 +869,23 @@ mod tests {
         assert_eq!(item.image_thumbnail_path, None);
 
         let made =
-            tauri::async_runtime::block_on(ensure_list_thumbnail(&store, item.content.clone()));
+            tauri::async_runtime::block_on(make_list_thumbnail(&store, item.content.clone()));
         assert_eq!(made, None);
+
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn missing_original_gets_no_thumbnail() {
+        let (root, store) = store_with_original();
+        std::fs::remove_file(store.origin_path("abcdef0123.png")).unwrap();
+
+        let made = tauri::async_runtime::block_on(make_list_thumbnail(
+            &store,
+            "abcdef0123.png".to_owned(),
+        ));
+        assert_eq!(made, None);
+        assert!(!store.thumbnail_path("abcdef0123.png").exists());
 
         std::fs::remove_dir_all(root).ok();
     }
