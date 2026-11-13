@@ -1,6 +1,7 @@
 import { useEventListener, useLatest } from "ahooks";
 import { TAURI_EVENT } from "@/constants/events";
 import { isWinClipboardWindow } from "@/utils/is";
+import { isCompositionKey } from "@/utils/typeToSearch";
 import { useTauriListen } from "./useTauriListen";
 
 type KeyboardEventType = "keydown" | "keyup";
@@ -97,6 +98,8 @@ function shouldHandoffEditableKeyboard(
   event: KeyboardEvent,
 ) {
   if (event.type !== "keydown") return false;
+  // Enter / arrows that commit or pick an IME candidate stay in the field.
+  if (isCompositionKey(event)) return false;
   if (!target.closest(EDITABLE_GLOBAL_KEYBOARD_SELECTOR)) return false;
 
   return EDITABLE_GLOBAL_HANDOFF_KEYS.has(event.key);

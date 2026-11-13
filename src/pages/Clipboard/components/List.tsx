@@ -63,6 +63,12 @@ import { getMessageApi } from "@/utils/feedback";
 import { isMac, isWin } from "@/utils/is";
 import { prefersReducedMotion, SHELF_CARDS_ENTER_MS } from "@/utils/motion";
 import {
+  getSearchField,
+  isCompositionKey,
+  searchFieldHasSelection,
+  searchFieldHasText,
+} from "@/utils/typeToSearch";
+import {
   CARD_DROPPED_EVENT,
   type CardDroppedDetail,
   type DragEndedPayload,
@@ -762,6 +768,9 @@ const List: FC = () => {
   useTauriListen(TAURI_EVENT.CLIPBOARD_MENU_ACTION, handleMenuActionEvent);
 
   const handleKeyDown = (event: KeyboardEvent) => {
+    // Keys of an IME / dead-key composition belong to the search box (Enter commits, arrows pick).
+    if (isCompositionKey(event)) return;
+
     if (event.key === "Shift") {
       setIsShiftPressed(true);
 
@@ -786,12 +795,15 @@ const List: FC = () => {
     // stays the native text undo, so a deleted item is never resurrected by accident.
     if (eventModifierPressed && event.key.toLowerCase() === "z") {
       const target = event.target;
+      const searchField = getSearchField(target);
       const isTextField =
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
         (target instanceof HTMLElement && target.isContentEditable);
 
-      if (isTextField) return;
+      // The empty search box is focused only for type-to-search: ⌘Z there still undoes a delete.
+      if (isTextField && (!searchField || searchFieldHasText(searchField)))
+        return;
 
       event.preventDefault();
       void restoreDeletedClipboardItem();
@@ -822,7 +834,11 @@ const List: FC = () => {
     }
 
     // While searching, Space types into the query (type-to-search) instead of previewing.
-    if (isSpaceKey(event) && keyword.length === 0) {
+    const searchField = getSearchField(event.target);
+    const isTypingQuery =
+      keyword.length > 0 || (searchField && searchFieldHasText(searchField));
+
+    if (isSpaceKey(event) && !isTypingQuery) {
       handlePreviewSpaceDown(event);
       return;
     }
@@ -1847,6 +1863,9 @@ function getSelectedIdAfterDelete(
  */
 function shouldUseNativeCopy(event: KeyboardEvent) {
   const target = event.target;
+  const searchField = getSearchField(target);
+  if (searchField) return searchFieldHasSelection(searchField);
+
   if (target instanceof HTMLElement) {
     const tagName = target.tagName.toLowerCase();
     if (target.isContentEditable) return true;
