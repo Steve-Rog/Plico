@@ -76,6 +76,7 @@ import {
   isSpaceKey,
   useClipboardPreviewController,
 } from "../hooks/useClipboardPreviewController";
+import { useShelfSelection } from "../hooks/useShelfSelection";
 import {
   getCurrentGroupName,
   getEmptyDescription,
@@ -92,14 +93,7 @@ import {
   countLeadingPinnedItems,
   shouldRefreshCurrentGroup,
 } from "../lib/listQuery";
-import {
-  extendMultiIds,
-  getNextKeyboardIndex,
-  getRangeIds,
-  getSelectedIdAfterDelete,
-  toggleMultiId,
-  withoutMultiId,
-} from "../lib/selection";
+import { getNextKeyboardIndex } from "../lib/selection";
 import ClipboardCard from "./cards/ClipboardCard";
 import ShelfCard from "./cards/ShelfCard";
 import NoteModal from "./NoteModal";
@@ -129,10 +123,6 @@ interface ClipboardMenuActionPayload {
  */
 const List: FC = () => {
   const { t } = useTranslation("clipboard");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  // Multi-select (Ctrl/Cmd+click toggles, Shift+click selects a range), in selection order.
-  const [multiIds, setMultiIds] = useState<string[]>([]);
-  const [firstVisibleIndex, setFirstVisibleIndex] = useState(0);
   const [isModifierPressed, setIsModifierPressed] = useState(false);
   // Shift state: on Windows the shelf has no focus, so the keyboard hook reports it.
   const [isShiftPressed, setIsShiftPressed] = useState(false);
@@ -191,6 +181,21 @@ const List: FC = () => {
     sort,
     typeFilter: category ?? void 0,
   });
+  const {
+    clearMultiSelection,
+    extendMultiSelection,
+    firstVisibleIndex,
+    forgetMultiId,
+    getActiveItem,
+    isActiveIndex,
+    multiIds,
+    selectAfterDelete,
+    selectedId,
+    selectRangeTo,
+    setFirstVisibleIndex,
+    setSelectedId,
+    toggleMultiSelected,
+  } = useShelfSelection({ findItemById, getItem, getItemIndexById, total });
   const topItemCount = countLeadingPinnedItems(getItem);
   const {
     closeHoverPreviewForScroll,
@@ -391,9 +396,7 @@ const List: FC = () => {
    */
   const removeItem = (id: string) => {
     removeItemById(id);
-    setMultiIds((current) => {
-      return withoutMultiId(current, id);
-    });
+    forgetMultiId(id);
   };
 
   const patchItem = (id: string, patch: Partial<ClipboardItem>) => {
@@ -571,19 +574,6 @@ const List: FC = () => {
   });
 
   /**
-   * The selected item. Without an explicit selection, the first item of the visible range.
-   */
-  function getActiveItem() {
-    if (total === 0) return null;
-
-    if (selectedId === null) {
-      return getItem(firstVisibleIndex) ?? getItem(0);
-    }
-
-    return findItemById(selectedId);
-  }
-
-  /**
    * Registers the DOM node of a virtual list item; the preview uses it to read the anchor rect.
    */
   const registerItemElement = (id: string) => {
@@ -616,15 +606,7 @@ const List: FC = () => {
 
     if (!deleted) return;
 
-    setSelectedId(
-      getSelectedIdAfterDelete(
-        getItem,
-        getItemIndexById,
-        firstVisibleIndex,
-        selectedId,
-        id,
-      ),
-    );
+    selectAfterDelete(id);
     removeItem(id);
   };
 
@@ -1366,10 +1348,7 @@ const List: FC = () => {
     );
     const visibleQuickActions = getAllowedItemActions(quickActions, deletable);
 
-    const isItemSelected =
-      selectedId === null
-        ? index === firstVisibleIndex
-        : item.id === selectedId;
+    const isItemSelected = isActiveIndex(index, item.id);
 
     if (isShelf) {
       return (
@@ -1403,11 +1382,7 @@ const List: FC = () => {
           availableActions={availableActions}
           hintKey={hintKey}
           isLinkActive={isModifierPressed}
-          isSelected={
-            selectedId === null
-              ? index === firstVisibleIndex
-              : item.id === selectedId
-          }
+          isSelected={isItemSelected}
           item={item}
           onAuxClick={handleAuxClick}
           onDoubleClick={handleDoubleClick}
@@ -1488,51 +1463,12 @@ const List: FC = () => {
   }
 
   /**
-   * Adds the item to the multi-selection, or removes it when already selected. The first toggle
-   * also takes in the currently highlighted card so Ctrl+click extends that selection.
-   */
-  function toggleMultiSelected(id: string) {
-    setMultiIds((current) => {
-      return toggleMultiId(current, id, selectedId);
-    });
-  }
-
-  /**
-   * Shift+arrow: starts (or grows) the multi-selection with the highlighted card and the one moved
-   * to; moving back over the last added card shrinks it.
-   */
-  function extendMultiSelection(fromId: string | null, toId: string) {
-    setMultiIds((current) => {
-      return extendMultiIds(current, fromId, toId);
-    });
-  }
-
-  /**
-   * Shift+click: selects every loaded card between the highlighted one and `index`.
-   */
-  function selectRangeTo(index: number, id: string) {
-    const anchorIndex =
-      selectedId === null ? firstVisibleIndex : getItemIndexById(selectedId);
-
-    setMultiIds(getRangeIds(getItem, anchorIndex, index, id));
-  }
-
-  /**
-   * Drops the multi-selection; skips the state update (and the render) when it is already empty.
-   */
-  function clearMultiSelection() {
-    setMultiIds((current) => {
-      return current.length === 0 ? current : [];
-    });
-  }
-
-  /**
    * Enter with a multi-selection: paste all selected cards, then clear the selection.
    */
   function pasteMultiSelection(plain: boolean) {
     const ids = multiIds;
 
-    setMultiIds([]);
+    clearMultiSelection();
     closePreview("multiPaste");
     void pasteClipboardItems(ids, plain);
   }
@@ -1547,7 +1483,7 @@ const List: FC = () => {
     }
 
     if (multiIds.length > 0) {
-      setMultiIds([]);
+      clearMultiSelection();
       return;
     }
 
