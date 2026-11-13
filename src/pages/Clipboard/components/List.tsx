@@ -5,7 +5,7 @@ import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
 } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   type TopItemListProps,
@@ -13,11 +13,7 @@ import {
   type VirtuosoHandle,
 } from "react-virtuoso";
 import { useSnapshot } from "valtio";
-import {
-  hideWindow,
-  restoreDeletedClipboardItem,
-  toggleClipboardItemFavorite,
-} from "@/commands";
+import { toggleClipboardItemFavorite } from "@/commands";
 import VirtuosoScroller, {
   type VirtuosoScrollerChildrenProps,
 } from "@/components/VirtuosoScroller";
@@ -31,7 +27,6 @@ import {
 import { WINDOW_LABEL } from "@/constants/windows";
 import { useClipboardGroups } from "@/hooks/useClipboardGroups";
 import { useClipboardItems } from "@/hooks/useClipboardItems";
-import { useKeyboardEvent } from "@/hooks/useKeyboardEvent";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardStatsState } from "@/stores/clipboardStats";
 import { clipboardViewState } from "@/stores/clipboardView";
@@ -40,16 +35,9 @@ import type { ClipboardItem, ClipboardKind } from "@/types/clipboard";
 import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
-import { isEditableElement } from "@/utils/editableTarget";
 import { getMessageApi } from "@/utils/feedback";
 import { isMac, isWin } from "@/utils/is";
 import { prefersReducedMotion, SHELF_CARDS_ENTER_MS } from "@/utils/motion";
-import {
-  getSearchField,
-  isCompositionKey,
-  searchFieldHasSelection,
-  searchFieldHasText,
-} from "@/utils/typeToSearch";
 import {
   CARD_DROPPED_EVENT,
   type CardDroppedDetail,
@@ -58,11 +46,9 @@ import {
   findDropTarget,
 } from "../dropTarget";
 import type { WindowVisibilityPayload } from "../hooks/previewController";
-import {
-  isSpaceKey,
-  useClipboardPreviewController,
-} from "../hooks/useClipboardPreviewController";
+import { useClipboardPreviewController } from "../hooks/useClipboardPreviewController";
 import { useItemActions } from "../hooks/useItemActions";
+import { useShelfKeyboard } from "../hooks/useShelfKeyboard";
 import { useShelfSelection } from "../hooks/useShelfSelection";
 import {
   getCurrentGroupName,
@@ -73,14 +59,12 @@ import {
   getAllowedClipboardActions,
   getAllowedItemActions,
   getItemPinboards,
-  getOpenClipboardAction,
 } from "../lib/itemActions";
 import {
   composeSearchKeyword,
   countLeadingPinnedItems,
   shouldRefreshCurrentGroup,
 } from "../lib/listQuery";
-import { getNextKeyboardIndex } from "../lib/selection";
 import ClipboardCard from "./cards/ClipboardCard";
 import ShelfCard from "./cards/ShelfCard";
 import NoteModal from "./NoteModal";
@@ -104,9 +88,6 @@ interface ClipboardUpdatedPayload {
  */
 const List: FC = () => {
   const { t } = useTranslation("clipboard");
-  const [isModifierPressed, setIsModifierPressed] = useState(false);
-  // Shift state: on Windows the shelf has no focus, so the keyboard hook reports it.
-  const [isShiftPressed, setIsShiftPressed] = useState(false);
   const customGroups = useClipboardGroups();
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const isAtTopRef = useRef(true);
@@ -161,9 +142,14 @@ const List: FC = () => {
     sort,
     typeFilter: category ?? void 0,
   });
+  const selection = useShelfSelection({
+    findItemById,
+    getItem,
+    getItemIndexById,
+    total,
+  });
   const {
     clearMultiSelection,
-    extendMultiSelection,
     firstVisibleIndex,
     forgetMultiId,
     getActiveItem,
@@ -175,7 +161,7 @@ const List: FC = () => {
     setFirstVisibleIndex,
     setSelectedId,
     toggleMultiSelected,
-  } = useShelfSelection({ findItemById, getItem, getItemIndexById, total });
+  } = selection;
   const topItemCount = countLeadingPinnedItems(getItem);
   const {
     closeHoverPreviewForScroll,
@@ -192,24 +178,7 @@ const List: FC = () => {
     itemElementMapRef,
     onHoverSelect: setSelectedId,
   });
-  const {
-    applyFavorite,
-    closeNote,
-    copy,
-    handleNoteSaved,
-    moveToGroup,
-    noteTarget,
-    open,
-    openLink,
-    openNote,
-    openTextEdit,
-    paste,
-    pasteMany,
-    remove,
-    runQuickAction,
-    toggleFavorite,
-    togglePinned,
-  } = useItemActions({
+  const actions = useItemActions({
     canDeleteItem,
     closePreview,
     findItemById,
@@ -222,6 +191,33 @@ const List: FC = () => {
     removeItemById,
     selectAfterDelete,
   });
+  const {
+    applyFavorite,
+    closeNote,
+    copy,
+    handleNoteSaved,
+    moveToGroup,
+    noteTarget,
+    openLink,
+    paste,
+    runQuickAction,
+  } = actions;
+  const { isModifierPressed, isShiftPressed, resetModifiers } =
+    useShelfKeyboard({
+      actions,
+      closePreview,
+      getItem,
+      getItemIndexById,
+      handleKeyboardPreviewMove,
+      handlePreviewSpaceDown,
+      isShelf,
+      keyword,
+      loadRange,
+      previewSession,
+      selection,
+      total,
+      virtuosoRef,
+    });
   closePreviewRef.current = closePreview;
   reloadCurrentRangeRef.current = reloadCurrentRange;
 
@@ -346,9 +342,8 @@ const List: FC = () => {
 
     clipboardWindowVisibleRef.current = visible;
     clearMultiSelection();
-    setIsShiftPressed(false);
     // Ctrl+digit pastes and hides the shelf while Ctrl is still down: its keyup may never arrive.
-    setIsModifierPressed(false);
+    resetModifiers();
     if (!visible) return;
 
     // The cards are still entering for a moment: place the selection ring once they have settled.
@@ -483,225 +478,6 @@ const List: FC = () => {
       itemElementMapRef.current.delete(id);
     };
   };
-
-  const handleKeyDown = (event: KeyboardEvent) => {
-    // Keys of an IME / dead-key composition belong to the search box (Enter commits, arrows pick).
-    if (isCompositionKey(event)) return;
-
-    if (event.key === "Shift") {
-      setIsShiftPressed(true);
-
-      return;
-    }
-
-    // An open editor owns the keyboard: Enter must not paste, Esc must not hide the shelf.
-    if (noteTarget) return;
-
-    const eventModifierPressed = isMac ? event.metaKey : event.ctrlKey;
-
-    setIsModifierPressed(eventModifierPressed);
-
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeTopEscapeLayer();
-
-      return;
-    }
-
-    // ⌘Z / Ctrl+Z: undo the last delete (works even when the list is now empty). Inside a text field it
-    // stays the native text undo, so a deleted item is never resurrected by accident.
-    if (eventModifierPressed && event.key.toLowerCase() === "z") {
-      const target = event.target;
-      const searchField = getSearchField(target);
-      const isTextField = isEditableElement(target);
-
-      // The empty search box is focused only for type-to-search: ⌘Z there still undoes a delete.
-      if (isTextField && (!searchField || searchFieldHasText(searchField)))
-        return;
-
-      event.preventDefault();
-      void restoreDeletedClipboardItem();
-
-      return;
-    }
-
-    if (total === 0) return;
-
-    if (event.key === "Enter") {
-      event.preventDefault();
-
-      const activeItem = getActiveItem();
-
-      if (multiIds.length > 0) {
-        pasteMultiSelection(eventModifierPressed || event.shiftKey);
-
-        return;
-      }
-
-      if (!activeItem) return;
-
-      // Paste-style: Shift+Enter (or Ctrl+Enter) pastes as plain text.
-      paste(
-        activeItem.id,
-        eventModifierPressed || event.shiftKey,
-        "enterPaste",
-      );
-
-      return;
-    }
-
-    // While searching, Space types into the query (type-to-search) instead of previewing.
-    const searchField = getSearchField(event.target);
-    const isTypingQuery =
-      keyword.length > 0 || (searchField && searchFieldHasText(searchField));
-
-    if (isSpaceKey(event) && !isTypingQuery) {
-      handlePreviewSpaceDown(event);
-      return;
-    }
-
-    if (
-      eventModifierPressed &&
-      (event.key === "Backspace" || event.key === "Delete")
-    ) {
-      event.preventDefault();
-
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      remove(activeItem.id);
-
-      return;
-    }
-
-    if (
-      eventModifierPressed &&
-      event.key.toLowerCase() === "c" &&
-      !shouldUseNativeCopy(event)
-    ) {
-      event.preventDefault();
-
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      copy(activeItem.id, false, "shortcutCopy");
-
-      return;
-    }
-
-    if (eventModifierPressed && event.key.toLowerCase() === "o") {
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      const openAction = getOpenClipboardAction(activeItem.availableActions);
-
-      if (!openAction) return;
-
-      event.preventDefault();
-      void open(activeItem, openAction);
-
-      return;
-    }
-
-    if (eventModifierPressed && event.key.toLowerCase() === "d") {
-      event.preventDefault();
-
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      toggleFavorite(activeItem.id);
-
-      return;
-    }
-
-    if (eventModifierPressed && event.key.toLowerCase() === "t") {
-      event.preventDefault();
-
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      togglePinned(activeItem.id);
-
-      return;
-    }
-
-    if (eventModifierPressed && event.key.toLowerCase() === "e") {
-      event.preventDefault();
-
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      void openTextEdit(activeItem, "shortcutEditText");
-
-      return;
-    }
-
-    if (eventModifierPressed && event.key.toLowerCase() === "m") {
-      event.preventDefault();
-
-      const activeItem = getActiveItem();
-
-      if (!activeItem) return;
-
-      openNote(activeItem, "shortcutNote");
-
-      return;
-    }
-
-    // In the shelf, Left/Right move between cards (mapped onto the list's Up/Down logic).
-    const navEvent =
-      isShelf && (event.key === "ArrowLeft" || event.key === "ArrowRight")
-        ? new KeyboardEvent("keydown", {
-            key: event.key === "ArrowLeft" ? "ArrowUp" : "ArrowDown",
-          })
-        : event;
-
-    if (navEvent.key !== "ArrowUp" && navEvent.key !== "ArrowDown") return;
-
-    event.preventDefault();
-
-    const next = getNextKeyboardTarget(navEvent);
-
-    if (!next) return;
-
-    // Shift+arrow extends the multi-selection from the card that was highlighted.
-    // A plain arrow goes back to a single selection, as in Paste.
-    if (isShelf && (event.shiftKey || isShiftPressed)) {
-      extendMultiSelection(getActiveItem()?.id ?? null, next.item.id);
-    } else {
-      clearMultiSelection();
-    }
-
-    setSelectedId(next.item.id);
-    virtuosoRef.current?.scrollIntoView({
-      behavior: "smooth",
-      index: next.index,
-    });
-
-    handleKeyboardPreviewMove(next.item);
-  };
-
-  useKeyboardEvent("keydown", handleKeyDown);
-
-  const handleKeyUp = (event: KeyboardEvent) => {
-    if (event.key === "Shift") {
-      setIsShiftPressed(false);
-
-      return;
-    }
-
-    const eventModifierPressed = isMac ? event.metaKey : event.ctrlKey;
-
-    setIsModifierPressed(eventModifierPressed);
-  };
-
-  useKeyboardEvent("keyup", handleKeyUp);
 
   const handleRangeChanged = ({
     endIndex,
@@ -1105,26 +881,6 @@ const List: FC = () => {
   }
 
   /**
-   * The next item for an arrow key.
-   */
-  function getNextKeyboardTarget(event: KeyboardEvent) {
-    const nextIndex = getNextKeyboardIndex(
-      getItemIndexById,
-      firstVisibleIndex,
-      selectedId,
-      total,
-      event.key,
-    );
-    const item = getItem(nextIndex);
-    if (!item) {
-      loadRange(nextIndex, nextIndex);
-      return null;
-    }
-
-    return { index: nextIndex, item };
-  }
-
-  /**
    * Whether the item may be deleted: favorites / pinned items follow their own protection switch.
    */
   function canDeleteItem(item: ClipboardItem) {
@@ -1135,64 +891,7 @@ const List: FC = () => {
       inFavoriteRange: range === "favorite",
     });
   }
-
-  /**
-   * Enter with a multi-selection: paste all selected cards, then clear the selection.
-   */
-  function pasteMultiSelection(plain: boolean) {
-    const ids = multiIds;
-
-    clearMultiSelection();
-    void pasteMany(ids, plain);
-  }
-
-  /**
-   * ESC closes one layer at a time: preview, then pinboard, then category, then the window.
-   */
-  function closeTopEscapeLayer() {
-    if (previewSession !== null) {
-      closePreview("escape");
-      return;
-    }
-
-    if (multiIds.length > 0) {
-      clearMultiSelection();
-      return;
-    }
-
-    if (clipboardViewState.groupId !== null) {
-      clipboardViewState.groupId = null;
-      return;
-    }
-
-    if (clipboardViewState.category !== null) {
-      clipboardViewState.category = null;
-      return;
-    }
-
-    if (clipboardViewState.appFilter !== null) {
-      clipboardViewState.appFilter = null;
-      return;
-    }
-
-    void hideWindow(WINDOW_LABEL.CLIPBOARD);
-  }
 };
-
-/**
- * Whether Cmd/Ctrl+C should be left to the browser's own copy (inputs or a text selection).
- */
-function shouldUseNativeCopy(event: KeyboardEvent) {
-  const target = event.target;
-  const searchField = getSearchField(target);
-  if (searchField) return searchFieldHasSelection(searchField);
-
-  if (isEditableElement(target)) return true;
-
-  const selection = window.getSelection();
-
-  return Boolean(selection && !selection.isCollapsed);
-}
 
 const computeItemKey = (index: number, item?: ClipboardItem) => {
   return item?.id ?? `placeholder-${index}`;

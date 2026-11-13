@@ -10,12 +10,12 @@ import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
 import type { ClipboardItem } from "@/types/clipboard";
 import { log } from "@/utils/log";
+import { isSpaceKey } from "../lib/shelfKeymap";
 import {
   clearHoverTimer,
   closeClipboardPreviewSilently,
   HOVER_DELAY_MS,
   HOVER_HIDE_BUFFER_MS,
-  isSpaceKey,
   type PreviewSession,
   type PreviewTrigger,
   type UseClipboardPreviewControllerOptions,
@@ -590,4 +590,3 @@ function isPreviewRectStable(
 /**
  * Whether this is the Space key.
  */
-export { isSpaceKey } from "./previewController";

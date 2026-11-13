@@ -30,18 +30,6 @@ export interface UseClipboardPreviewControllerOptions {
 }
 
 /**
- * Whether this is the Space key, including old WebKit's "Spacebar" name.
- */
-export function isSpaceKey(event: KeyboardEvent) {
-  return (
-    event.key === " " ||
-    event.key === "Space" ||
-    event.key === "Spacebar" ||
-    event.code === "Space"
-  );
-}
-
-/**
  * Clears the pending hover delay.
  */
 export function clearHoverTimer(timerRef: { current: number | null }) {

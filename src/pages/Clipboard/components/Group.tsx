@@ -60,6 +60,7 @@ import {
   parseMoreMenuGroupId,
   selectAdjacentCustomGroup,
 } from "../lib/groupNavigation";
+import { resolveGroupKey } from "../lib/shelfKeymap";
 
 type GroupModalMode = "create" | "edit";
 type MoreMenuAction = "manageGroups" | "newGroup";
@@ -370,44 +371,35 @@ const Group: FC = () => {
    * cycles through the visible pinboards only.
    */
   const handleKeyDown = (event: KeyboardEvent) => {
-    // Typing in a text field (search, note or text editor) never switches range, type or pinboard.
     const target = event.target;
-    if (
-      target instanceof HTMLTextAreaElement ||
-      (target instanceof HTMLInputElement &&
-        !target.dataset.allowGlobalKeyboard)
-    ) {
-      return;
-    }
-
-    const eventModifierPressed = event.metaKey || event.ctrlKey;
-
-    if (eventModifierPressed && event.key.toLowerCase() === "q") {
-      event.preventDefault();
-      toggleRange();
-
-      return;
-    }
-
-    if (
-      !isShelf &&
-      (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
-      !isEditableElement(event.target)
-    ) {
-      event.preventDefault();
-      selectAdjacentCategory(event.key === "ArrowLeft" ? -1 : 1);
-
-      return;
-    }
-
-    if (event.key !== "Tab") return;
+    const action = resolveGroupKey(event, {
+      editableTarget: isEditableElement(target),
+      // Typing in a text field (note or text editor) never switches range, type or pinboard; the
+      // shelf search box is the exception.
+      ignoredTarget:
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLInputElement &&
+          !target.dataset.allowGlobalKeyboard),
+      isShelf,
+    });
+    if (!action) return;
 
     event.preventDefault();
+
+    if (action.id === "toggleRange") {
+      toggleRange();
+      return;
+    }
+
+    if (action.id === "switchCategory") {
+      selectAdjacentCategory(action.direction);
+      return;
+    }
 
     const nextGroupId = selectAdjacentCustomGroup(
       visibleCustomGroups,
       groupId,
-      event.shiftKey,
+      action.reverse,
     );
 
     if (!nextGroupId) return;
