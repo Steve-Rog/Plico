@@ -1,4 +1,4 @@
-import { useMount, useUnmount } from "ahooks";
+import { useUnmount } from "ahooks";
 import type { TFunction } from "i18next";
 import type {
   CSSProperties,
@@ -15,7 +15,6 @@ import { useSnapshot } from "valtio";
 import {
   createClipboardGroup,
   deleteClipboardGroup,
-  listClipboardGroups,
   openPreferenceWithHighlight,
   updateClipboardGroup,
 } from "@/commands";
@@ -30,6 +29,7 @@ import {
   TYPE_FILTER_OPTIONS,
   type TypeFilterOption,
 } from "@/constants/typeFilters";
+import { useClipboardGroups } from "@/hooks/useClipboardGroups";
 import { useKeyboardEvent } from "@/hooks/useKeyboardEvent";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardViewState } from "@/stores/clipboardView";
@@ -135,7 +135,6 @@ const Group: FC = () => {
   const isShelf =
     useSnapshot(settingsState).clipboard.window.position === "bottom";
 
-  const [customGroups, setCustomGroups] = useState<ClipboardGroupRecord[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   // Pinboard tab (or Preferiti) under a card being dragged; highlighted while the drag runs.
   const [dropHoverKey, setDropHoverKey] = useState<string | null>(null);
@@ -156,24 +155,11 @@ const Group: FC = () => {
   const contextGroupRef = useRef<ClipboardGroupRecord | null>(null);
   const deleteGroupRef = useRef<ClipboardGroupRecord | null>(null);
 
-  const visibleCustomGroups = customGroups.filter((record) => {
-    return !record.isHidden;
-  });
-  const inlineCustomGroups = visibleCustomGroups.slice(
-    0,
-    visibleCustomGroupCount,
-  );
-  const overflowCustomGroups = visibleCustomGroups.slice(
-    visibleCustomGroupCount,
-  );
-
   /**
-   * Fetches the custom pinboards from Rust.
+   * After each pinboard load: measure the overflow once the DOM has the new tabs, and leave a
+   * pinboard that no longer exists.
    */
-  const loadGroups = async () => {
-    const groups = await listClipboardGroups();
-
-    setCustomGroups(groups);
+  const handleGroupsLoaded = (groups: ClipboardGroupRecord[]) => {
     scheduleVisibleCustomGroupCountUpdate(
       toolbarRef,
       customGroupAnchorRef,
@@ -185,21 +171,18 @@ const Group: FC = () => {
     ensureSelectedGroupStillExists(groups);
   };
 
-  /**
-   * Fetches the pinboards on first mount.
-   */
-  useMount(() => {
-    void loadGroups();
+  const customGroups = useClipboardGroups(handleGroupsLoaded);
+
+  const visibleCustomGroups = customGroups.filter((record) => {
+    return !record.isHidden;
   });
-
-  /**
-   * Refreshes the local list after another window or a command changed the pinboards.
-   */
-  const handleGroupsUpdated = () => {
-    void loadGroups();
-  };
-
-  useTauriListen(TAURI_EVENT.CLIPBOARD_GROUPS_UPDATED, handleGroupsUpdated);
+  const inlineCustomGroups = visibleCustomGroups.slice(
+    0,
+    visibleCustomGroupCount,
+  );
+  const overflowCustomGroups = visibleCustomGroups.slice(
+    visibleCustomGroupCount,
+  );
 
   /**
    * Measures the overflow again when the container size changes.

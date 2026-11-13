@@ -1,4 +1,4 @@
-import { useEventListener, useMount } from "ahooks";
+import { useEventListener } from "ahooks";
 import { Empty, Spin } from "antd";
 import type {
   FC,
@@ -16,7 +16,6 @@ import { useSnapshot } from "valtio";
 import {
   deleteClipboardItem,
   hideWindow,
-  listClipboardGroups,
   openClipboardItemLink,
   openTextEditor,
   pasteClipboardItem,
@@ -40,6 +39,7 @@ import {
   WINDOW_OPEN_SELECTION_PRESERVE,
 } from "@/constants/windowOpenSelection";
 import { WINDOW_LABEL } from "@/constants/windows";
+import { useClipboardGroups } from "@/hooks/useClipboardGroups";
 import { useClipboardItems } from "@/hooks/useClipboardItems";
 import { useKeyboardEvent } from "@/hooks/useKeyboardEvent";
 import { useTauriListen } from "@/hooks/useTauriListen";
@@ -48,7 +48,6 @@ import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import type {
   ClipboardAction,
-  ClipboardGroupRecord,
   ClipboardItem,
   ClipboardKind,
 } from "@/types/clipboard";
@@ -137,7 +136,7 @@ const List: FC = () => {
   const [isModifierPressed, setIsModifierPressed] = useState(false);
   // Shift state: on Windows the shelf has no focus, so the keyboard hook reports it.
   const [isShiftPressed, setIsShiftPressed] = useState(false);
-  const [customGroups, setCustomGroups] = useState<ClipboardGroupRecord[]>([]);
+  const customGroups = useClipboardGroups();
   const [noteTarget, setNoteTarget] = useState<ClipboardItem | null>(null);
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const isAtTopRef = useRef(true);
@@ -237,31 +236,6 @@ const List: FC = () => {
     closePreviewRef.current("displaySettingChange");
     reloadCurrentRangeRef.current();
   }, [fileMaxCount, redactSecrets]);
-
-  /**
-   * Fetches the custom pinboards from Rust, for the empty state's pinboard name.
-   */
-  const loadGroups = async () => {
-    const groups = await listClipboardGroups();
-
-    setCustomGroups(groups);
-  };
-
-  /**
-   * Fetches the pinboard names on first mount.
-   */
-  useMount(() => {
-    void loadGroups();
-  });
-
-  /**
-   * Refreshes the pinboard names for the empty state after pinboards change.
-   */
-  const handleGroupsUpdated = () => {
-    void loadGroups();
-  };
-
-  useTauriListen(TAURI_EVENT.CLIPBOARD_GROUPS_UPDATED, handleGroupsUpdated);
 
   /**
    * On a clipboard update: refresh only when the list is at the start; otherwise wait until the
