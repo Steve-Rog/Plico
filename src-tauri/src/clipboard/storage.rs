@@ -101,9 +101,9 @@ impl ImageStore {
     /// Makes sure the thumbnail exists and returns its absolute path: returned as is when present,
     /// otherwise read original → decode → scale → encode PNG → write.
     ///
-    /// Called by `attach_image_thumbnail_path` when a card lists. Making it on the read side moves the
-    /// work off the copy path and, since the file exists before the path is returned, the frontend
-    /// never loads a half-written file.
+    /// Called through `view::ensure_list_thumbnail` when a listed card has no thumbnail yet. Making
+    /// it on the read side moves the work off the copy path and, since the file exists before the
+    /// path is returned, the frontend never loads a half-written file.
     pub fn ensure_thumbnail(&self, file_name: &str) -> Result<PathBuf> {
         let thumb_path = self.thumbnail_path(file_name);
         if thumb_path.exists() {

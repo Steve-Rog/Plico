@@ -74,6 +74,18 @@ export const listClipboardItems = (query: ClipboardItemQuery) => {
 };
 
 /**
+ * Makes the missing thumbnail of a listed image card; resolves with its path, or `null` when it
+ * cannot be made. `fileName` is the item's `content`.
+ */
+export const ensureImageThumbnail = (fileName: string) => {
+  return call<string | null>(
+    TAURI_COMMAND.ENSURE_IMAGE_THUMBNAIL,
+    "commands:labels.loadClipboardList",
+    { fileName },
+  );
+};
+
+/**
  * Lists the custom pinboards; callers decide whether to filter hidden ones.
  */
 export const listClipboardGroups = () => {

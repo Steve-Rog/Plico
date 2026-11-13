@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listClipboardItems } from "@/commands";
+import { ensureImageThumbnail, listClipboardItems } from "@/commands";
 import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
 
 /**
@@ -39,6 +39,7 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
     end: PAGE_SIZE - 1,
     start: 0,
   });
+  const thumbnailRequestsRef = useRef(new Set<string>());
 
   const [items, setItems] = useState(() => {
     return new Map<number, ClipboardItem>();
@@ -79,6 +80,46 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
     });
     setLoadingRangeCount(loadingRangesRef.current.length);
   }, []);
+
+  /**
+   * Asks Rust for the thumbnails of image cards listed without one and patches each card when its
+   * file is ready, so a card never loads the original. One at a time, so a page of large images is
+   * not scaled all at once; each item is asked once. A card the cache dropped meanwhile gets the
+   * path from its next fetch.
+   */
+  const requestMissingThumbnails = useCallback(
+    async (list: ClipboardItem[]) => {
+      const missing = list.filter((item) => {
+        return (
+          item.kind === "image" &&
+          !item.imageThumbnailPath &&
+          !thumbnailRequestsRef.current.has(item.id)
+        );
+      });
+
+      for (const item of missing) {
+        thumbnailRequestsRef.current.add(item.id);
+
+        let path: string | null = null;
+        try {
+          path = await ensureImageThumbnail(item.content);
+        } catch {
+          // The command wrapper already logged + toasted.
+        }
+        if (!path) continue;
+
+        for (const [index, current] of itemsRef.current) {
+          if (current.id !== item.id) continue;
+
+          const nextItems = new Map(itemsRef.current);
+          nextItems.set(index, { ...current, imageThumbnailPath: path });
+          commitItems(nextItems);
+          break;
+        }
+      }
+    },
+    [commitItems],
+  );
 
   const fetchRange = useCallback(
     async (
@@ -124,6 +165,7 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
         commitItems(nextItems);
         commitTotal(nextTotal);
         commitLoadedInitial(true);
+        void requestMissingThumbnails(page.list);
       } catch {
         // The command wrapper already logged + toasted; this only avoids staying in loading after
         // a failed first request.
@@ -148,6 +190,7 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
       commitLoadedInitial,
       commitTotal,
       removeLoadingRange,
+      requestMissingThumbnails,
     ],
   );
 

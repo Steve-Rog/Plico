@@ -263,6 +263,16 @@ pub async fn list_clipboard_items(
     })
 }
 
+/// Makes the thumbnail of a listed image card that has none yet and returns its path; `None` when
+/// it cannot be made. `file_name` is the item's `content` (`<hash>.png`), validated before use.
+#[tauri::command]
+pub async fn ensure_image_thumbnail(
+    image_store: State<'_, ImageStore>,
+    file_name: String,
+) -> Result<Option<String>> {
+    Ok(view::ensure_list_thumbnail(&image_store, file_name).await)
+}
+
 /// Loads one item in the list view (text content cut like the list query) with the display
 /// fields attached; `None` when it is gone. Used to return the card after a text edit.
 async fn get_clipboard_item(
