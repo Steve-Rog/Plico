@@ -5,8 +5,8 @@
 //! ```text
 //! <app_local_data>/resources/clipboard-images/
 //!   origin/<hash[..2]>/<hash>.png       original (PNG), written on copy
-//!   thumbnails/<hash[..2]>/<hash>.png   thumbnail (PNG, longest side <= THUMBNAIL_MAX), made on
-//!                                       first preview
+//!   thumbnails/<hash[..2]>/<hash>.png   thumbnail (PNG, longest side <= THUMBNAIL_MAX), made
+//!                                       when a list card first asks for it
 //! ```
 //! The file name is the blake3 of the PNG bytes: copying the same image again → same bytes → same
 //! name, so writing is idempotent, and it matches the dedup fingerprint (an image's
@@ -81,7 +81,7 @@ impl ImageStore {
     /// Writes the original and returns a [`StoredImage`]. Existing files are skipped (idempotent).
     ///
     /// The thumbnail is **not made here**: it is off the copy hot path and made on demand by
-    /// [`Self::ensure_thumbnail`] on the first preview. Copying only hashes and writes the
+    /// [`Self::ensure_thumbnail`] when a list card first asks for it. Copying only hashes and writes the
     /// original, so big images never stall.
     pub fn store(&self, image: &ImagePayload) -> Result<StoredImage> {
         let content_digest = blake3_hex(&image.bytes);
@@ -101,9 +101,9 @@ impl ImageStore {
     /// Makes sure the thumbnail exists and returns its absolute path: returned as is when present,
     /// otherwise read original → decode → scale → encode PNG → write.
     ///
-    /// Called by `attach_image_thumbnail_path` when a card lists. Making it on the read side moves the
-    /// work off the copy path and, since the file exists before the path is returned, the frontend
-    /// never loads a half-written file.
+    /// Called through `view::ensure_list_thumbnail` when a listed card has no thumbnail yet. Making
+    /// it on the read side moves the work off the copy path and, since the file exists before the
+    /// path is returned, the frontend never loads a half-written file.
     pub fn ensure_thumbnail(&self, file_name: &str) -> Result<PathBuf> {
         let thumb_path = self.thumbnail_path(file_name);
         if thumb_path.exists() {

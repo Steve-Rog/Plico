@@ -53,7 +53,7 @@ impl<'a> ListView<'a> {
     /// entries (and the asset scope for an image file preview), link preview, color, display date,
     /// redaction of sensitive text and the available context-menu actions.
     pub async fn decorate(&self, item: &mut ClipboardItem) -> Result<()> {
-        attach_image_thumbnail_path(self.image_store, item).await?;
+        attach_image_thumbnail_path(self.image_store, item);
         attach_source_app_icon_path(self.app_icon_store, item);
         attach_file_entries(self.pool, self.file_icon_store, item, self.file_entry_limit).await?;
         allow_file_image_preview(self.app, item);
@@ -129,41 +129,76 @@ fn allow_file_image_preview(app: &AppHandle, item: &ClipboardItem) {
 }
 
 /// Adds the thumbnail's absolute path to image items, ready for the frontend to render.
-/// Old bad data (not `<hash>.png`) or a failed thumbnail gives `None`, the list still returns.
-async fn attach_image_thumbnail_path(store: &ImageStore, item: &mut ClipboardItem) -> Result<()> {
+///
+/// A thumbnail not made yet gives `None`, never the original: a card would decode the full image
+/// in the webview (an 8K original is ~130 MB of bitmap) and the list cache would keep that path.
+/// The frontend asks for the missing thumbnail with [`ensure_list_thumbnail`] and patches the card.
+/// Old bad data (not `<hash>.png`) gives `None` too.
+fn attach_image_thumbnail_path(store: &ImageStore, item: &mut ClipboardItem) {
     if item.kind != ClipboardKind::Image {
-        return Ok(());
+        return;
     }
 
+    item.image_thumbnail_path = None;
     if validate_image_file_name(&item.content).is_err() {
-        item.image_thumbnail_path = None;
-        return Ok(());
+        return;
     }
 
-    let file_name = item.content.clone();
-    let thumb_path = store.thumbnail_path(&file_name);
-    let thumb_exists = thumb_path.exists();
+    let thumb_path = store.thumbnail_path(&item.content);
+    if thumb_path.exists() {
+        item.image_thumbnail_path = thumb_path.to_str().map(str::to_owned);
+    }
+}
 
-    let immediate_path = if thumb_exists {
-        thumb_path
-    } else {
-        store.origin_path(&file_name)
+/// Makes the list thumbnail of the image item `id` when missing and returns its absolute path, once
+/// the file is fully written. The file name comes from the DB row, never from the caller.
+///
+/// An item that is gone or not an image, a stored name that is not `<hash>.png`, or a thumbnail
+/// that cannot be made (original gone, undecodable) gives `None`: the card stays without an image.
+pub async fn ensure_list_thumbnail(
+    pool: &SqlitePool,
+    store: &ImageStore,
+    id: &str,
+) -> Result<Option<String>> {
+    let Some(item) = crate::db::items::find_item_by_id(pool, id).await? else {
+        return Ok(None);
+    };
+    if item.kind != ClipboardKind::Image {
+        return Ok(None);
+    }
+
+    Ok(make_list_thumbnail(store, item.content).await)
+}
+
+/// Scales the thumbnail of `file_name` on the blocking pool, so a big image never holds the async
+/// runtime or the list query; failures are logged and give `None`.
+async fn make_list_thumbnail(store: &ImageStore, file_name: String) -> Option<String> {
+    if validate_image_file_name(&file_name).is_err() {
+        return None;
+    }
+
+    let store = store.clone();
+    let task_file_name = file_name.clone();
+    let result =
+        tauri::async_runtime::spawn_blocking(move || store.ensure_thumbnail(&task_file_name)).await;
+
+    let path = match result {
+        Ok(Ok(path)) => path,
+        Ok(Err(err)) => {
+            log::warn!("ensure image thumbnail failed for {file_name:?}: {err}");
+            return None;
+        }
+        Err(err) => {
+            log::warn!("image thumbnail task failed for {file_name:?}: {err}");
+            return None;
+        }
     };
 
-    item.image_thumbnail_path = immediate_path.to_str().map(str::to_owned);
-
-    // A missing thumbnail is warmed up in the background, so scaling a big image never delays the
-    // list / single-item query.
-    if !thumb_exists {
-        let store = store.clone();
-        tauri::async_runtime::spawn_blocking(move || {
-            if let Err(err) = store.ensure_thumbnail(&file_name) {
-                log::warn!("ensure image thumbnail failed for {:?}: {err}", file_name);
-            }
-        });
+    let path = path.to_str().map(str::to_owned);
+    if path.is_none() {
+        log::warn!("image thumbnail path of {file_name:?} is not UTF-8");
     }
-
-    Ok(())
+    path
 }
 
 /// Resolves `clipboard_apps.icon_file` to an absolute path in
@@ -790,5 +825,68 @@ mod tests {
                 "should reject: {bad:?}"
             );
         }
+    }
+
+    /// An image store in a fresh temp folder, with a small original stored as `abcdef0123.png`.
+    fn store_with_original() -> (std::path::PathBuf, ImageStore) {
+        let root = std::env::temp_dir().join(format!("plico-view-{}", uuid::Uuid::new_v4()));
+        let store = ImageStore::for_test(root.join("clipboard-images"));
+        let origin = store.origin_path("abcdef0123.png");
+        std::fs::create_dir_all(origin.parent().unwrap()).unwrap();
+        image::RgbaImage::from_pixel(640, 480, image::Rgba([10, 20, 30, 255]))
+            .save_with_format(&origin, image::ImageFormat::Png)
+            .unwrap();
+
+        (root, store)
+    }
+
+    #[test]
+    fn image_card_never_gets_the_original_path() {
+        let (root, store) = store_with_original();
+        let mut item = image_item();
+
+        attach_image_thumbnail_path(&store, &mut item);
+        assert_eq!(item.image_thumbnail_path, None);
+
+        let made =
+            tauri::async_runtime::block_on(make_list_thumbnail(&store, item.content.clone()));
+        let thumb = store.thumbnail_path(&item.content);
+        assert_eq!(made.as_deref(), thumb.to_str());
+
+        attach_image_thumbnail_path(&store, &mut item);
+        assert_eq!(item.image_thumbnail_path.as_deref(), thumb.to_str());
+
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn bad_image_names_get_no_thumbnail() {
+        let (root, store) = store_with_original();
+        let mut item = image_item();
+        item.content = "../abcdef0123.png".to_owned();
+
+        attach_image_thumbnail_path(&store, &mut item);
+        assert_eq!(item.image_thumbnail_path, None);
+
+        let made =
+            tauri::async_runtime::block_on(make_list_thumbnail(&store, item.content.clone()));
+        assert_eq!(made, None);
+
+        std::fs::remove_dir_all(root).ok();
+    }
+
+    #[test]
+    fn missing_original_gets_no_thumbnail() {
+        let (root, store) = store_with_original();
+        std::fs::remove_file(store.origin_path("abcdef0123.png")).unwrap();
+
+        let made = tauri::async_runtime::block_on(make_list_thumbnail(
+            &store,
+            "abcdef0123.png".to_owned(),
+        ));
+        assert_eq!(made, None);
+        assert!(!store.thumbnail_path("abcdef0123.png").exists());
+
+        std::fs::remove_dir_all(root).ok();
     }
 }

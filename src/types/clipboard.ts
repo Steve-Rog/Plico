@@ -79,7 +79,10 @@ export interface ClipboardItem {
   sourceAppName?: string;
   sourceAppIconFile?: string;
   sourceAppIconPath?: string;
-  /** Thumbnail absolute path of an image item (prepared by the backend). */
+  /**
+   * Thumbnail absolute path of an image item (prepared by the backend). Missing while the
+   * thumbnail is not made yet: the list asks for it with `ensureImageThumbnail`, never the original.
+   */
   imageThumbnailPath?: string;
   /** Prepared entries of a files item (same order as the paths in content, cut by Rust to the
    * configured count). */

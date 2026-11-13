@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { listClipboardItems } from "@/commands";
+import { ensureImageThumbnail, listClipboardItems } from "@/commands";
 import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
 
 /**
@@ -39,6 +39,9 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
     end: PAGE_SIZE - 1,
     start: 0,
   });
+  const thumbnailRequestsRef = useRef(new Set<string>());
+  const thumbnailQueueRef = useRef<string[]>([]);
+  const thumbnailWorkingRef = useRef(false);
 
   const [items, setItems] = useState(() => {
     return new Map<number, ClipboardItem>();
@@ -79,6 +82,80 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
     });
     setLoadingRangeCount(loadingRangesRef.current.length);
   }, []);
+
+  /**
+   * Makes the thumbnail of one queued card and patches the cached item; a card the cache dropped
+   * meanwhile is skipped and asked again by its next fetch.
+   */
+  const fillThumbnail = useCallback(
+    async (id: string) => {
+      if (findCachedIndex(itemsRef.current, id) === null) {
+        thumbnailRequestsRef.current.delete(id);
+        return;
+      }
+
+      const path = await ensureImageThumbnail(id);
+      if (!path) return;
+
+      thumbnailRequestsRef.current.delete(id);
+      const index = findCachedIndex(itemsRef.current, id);
+      if (index === null) return;
+
+      const current = itemsRef.current.get(index);
+      if (!current) return;
+
+      const nextItems = new Map(itemsRef.current);
+      nextItems.set(index, { ...current, imageThumbnailPath: path });
+      commitItems(nextItems);
+    },
+    [commitItems],
+  );
+
+  /**
+   * Fills in the thumbnails of image cards listed without one, so a card never loads the
+   * original: one request at a time across all pages (each scales a full image in Rust), the
+   * newest listed first. Ids stay in the Set while queued and after a failure, so a card is not
+   * asked twice; a success drops it, so a slower fetch that wiped the patch asks again.
+   */
+  const drainThumbnailQueue = useCallback(async () => {
+    if (thumbnailWorkingRef.current) return;
+
+    thumbnailWorkingRef.current = true;
+    try {
+      let id = thumbnailQueueRef.current.shift();
+      while (id !== void 0) {
+        await fillThumbnail(id);
+        id = thumbnailQueueRef.current.shift();
+      }
+    } finally {
+      thumbnailWorkingRef.current = false;
+    }
+  }, [fillThumbnail]);
+
+  const requestMissingThumbnails = useCallback(
+    (list: ClipboardItem[]) => {
+      const missing = list.filter((item) => {
+        return (
+          item.kind === "image" &&
+          !item.imageThumbnailPath &&
+          !thumbnailRequestsRef.current.has(item.id)
+        );
+      });
+      if (missing.length === 0) return;
+
+      for (const item of missing) {
+        thumbnailRequestsRef.current.add(item.id);
+      }
+      thumbnailQueueRef.current = [
+        ...missing.map((item) => {
+          return item.id;
+        }),
+        ...thumbnailQueueRef.current,
+      ];
+      void drainThumbnailQueue();
+    },
+    [drainThumbnailQueue],
+  );
 
   const fetchRange = useCallback(
     async (
@@ -124,6 +201,7 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
         commitItems(nextItems);
         commitTotal(nextTotal);
         commitLoadedInitial(true);
+        requestMissingThumbnails(page.list);
       } catch {
         // The command wrapper already logged + toasted; this only avoids staying in loading after
         // a failed first request.
@@ -148,6 +226,7 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
       commitLoadedInitial,
       commitTotal,
       removeLoadingRange,
+      requestMissingThumbnails,
     ],
   );
 
@@ -344,6 +423,17 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
     total,
   };
 };
+
+/**
+ * Cache index of the item `id`, or `null` when the cache does not hold it.
+ */
+function findCachedIndex(items: Map<number, ClipboardItem>, id: string) {
+  for (const [index, item] of items) {
+    if (item.id === id) return index;
+  }
+
+  return null;
+}
 
 function normalizeFetchRange(
   rawStartIndex: number,
