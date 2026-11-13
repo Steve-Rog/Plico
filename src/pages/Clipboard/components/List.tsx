@@ -14,19 +14,9 @@ import {
 } from "react-virtuoso";
 import { useSnapshot } from "valtio";
 import {
-  deleteClipboardItem,
   hideWindow,
-  openClipboardItemLink,
-  openTextEditor,
-  pasteClipboardItem,
-  pasteClipboardItems,
   restoreDeletedClipboardItem,
-  revealClipboardItem,
-  saveClipboardImageToFile,
   toggleClipboardItemFavorite,
-  toggleClipboardItemGroup,
-  toggleClipboardItemPinned,
-  writeToClipboard,
 } from "@/commands";
 import VirtuosoScroller, {
   type VirtuosoScrollerChildrenProps,
@@ -46,11 +36,7 @@ import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardStatsState } from "@/stores/clipboardStats";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
-import type {
-  ClipboardAction,
-  ClipboardItem,
-  ClipboardKind,
-} from "@/types/clipboard";
+import type { ClipboardItem, ClipboardKind } from "@/types/clipboard";
 import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
@@ -76,6 +62,7 @@ import {
   isSpaceKey,
   useClipboardPreviewController,
 } from "../hooks/useClipboardPreviewController";
+import { useItemActions } from "../hooks/useItemActions";
 import { useShelfSelection } from "../hooks/useShelfSelection";
 import {
   getCurrentGroupName,
@@ -111,12 +98,6 @@ interface ClipboardUpdatedPayload {
   restored?: string;
 }
 
-interface ClipboardMenuActionPayload {
-  action: ClipboardAction;
-  groupId?: string;
-  itemId: string;
-}
-
 /**
  * Clipboard history list: virtual scrolling + cards per type + paged loading of the visible range,
  * searching by the keyword (already debounced by Header).
@@ -127,7 +108,6 @@ const List: FC = () => {
   // Shift state: on Windows the shelf has no focus, so the keyboard hook reports it.
   const [isShiftPressed, setIsShiftPressed] = useState(false);
   const customGroups = useClipboardGroups();
-  const [noteTarget, setNoteTarget] = useState<ClipboardItem | null>(null);
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const isAtTopRef = useRef(true);
   const itemElementMapRef = useRef(new Map<string, HTMLDivElement>());
@@ -211,6 +191,36 @@ const List: FC = () => {
     getActiveItem,
     itemElementMapRef,
     onHoverSelect: setSelectedId,
+  });
+  const {
+    applyFavorite,
+    closeNote,
+    copy,
+    handleNoteSaved,
+    moveToGroup,
+    noteTarget,
+    open,
+    openLink,
+    openNote,
+    openTextEdit,
+    paste,
+    pasteMany,
+    remove,
+    runQuickAction,
+    toggleFavorite,
+    togglePinned,
+  } = useItemActions({
+    canDeleteItem,
+    closePreview,
+    findItemById,
+    groupId,
+    inFavoriteRange: range === "favorite",
+    onItemRemoved: forgetMultiId,
+    patchItemById,
+    previewSession,
+    reloadCurrentRange,
+    removeItemById,
+    selectAfterDelete,
   });
   closePreviewRef.current = closePreview;
   reloadCurrentRangeRef.current = reloadCurrentRange;
@@ -390,119 +400,6 @@ const List: FC = () => {
   );
 
   /**
-   * Delete / favorite / note commands do not broadcast clipboard://updated, so the local mirror
-   * is changed in place,
-   * without a page reload that would lose scroll and selection.
-   */
-  const removeItem = (id: string) => {
-    removeItemById(id);
-    forgetMultiId(id);
-  };
-
-  const patchItem = (id: string, patch: Partial<ClipboardItem>) => {
-    patchItemById(id, patch);
-  };
-
-  /**
-   * After a favorite toggle: in the favorites view an unfavorited item leaves the list at once;
-   * elsewhere only the flag changes.
-   */
-  const handleFavoriteToggled = (id: string, isFavorite: boolean) => {
-    if (range === "favorite" && !isFavorite) {
-      removeItem(id);
-      return;
-    }
-
-    patchItem(id, { isFavorite });
-  };
-
-  /**
-   * Syncs the local mirror after a note is saved; the backend may also favorite it (autoFavorite),
-   * so that is copied too.
-   */
-  const handleNoteSaved = (
-    id: string,
-    note: string | null,
-    autoFavorited: boolean,
-  ) => {
-    patchItem(id, autoFavorited ? { isFavorite: true, note } : { note });
-  };
-
-  const handleCloseNote = () => {
-    setNoteTarget(null);
-  };
-
-  /**
-   * Opens the item's note editor; if the item is being previewed, the preview closes first so
-   * the windows do not cover each other.
-   */
-  const handleOpenNote = (item: ClipboardItem, reason: string) => {
-    if (previewSession?.itemId === item.id) closePreview(reason);
-
-    setNoteTarget(item);
-  };
-
-  /**
-   * Opens the text editor window above the shelf for a text item, closing its preview first (the
-   * shortcut also works while the preview is open). A refusal (masked sensitive item) was already
-   * shown by `call`.
-   */
-  const handleOpenTextEdit = async (item: ClipboardItem, reason: string) => {
-    if (!item.availableActions?.includes("editText")) return;
-    if (previewSession) closePreview(reason);
-
-    try {
-      await openTextEditor(item.id);
-    } catch {
-      // `call` already reported the reason.
-    }
-  };
-
-  /**
-   * The editor window saved a text: patch the card in place and confirm the save here, where the
-   * user sees it (the editor window closes right after).
-   */
-  const handleTextEdited = (event: { payload: ClipboardItem }) => {
-    const updated = event.payload;
-
-    patchItem(updated.id, updated);
-    getMessageApi().success(t("commands:messages.textSaved"));
-  };
-
-  useTauriListen<ClipboardItem>(
-    TAURI_EVENT.CLIPBOARD_TEXT_EDITED,
-    handleTextEdited,
-  );
-
-  /**
-   * Syncs the local mirror after the context menu moved an item to a pinboard; in a pinboard view
-   * an item moved elsewhere is removed.
-   */
-  const handleMoveToGroup = async (
-    item: ClipboardItem,
-    targetGroupId: string,
-    quiet = false,
-  ) => {
-    if (previewSession?.itemId === item.id) closePreview("moveToGroup");
-
-    // Paste-style pinboards: the menu toggles membership; an item can be in several.
-    const member = await toggleClipboardItemGroup(item.id, targetGroupId, {
-      quiet,
-    });
-
-    if (!member && groupId === targetGroupId) {
-      removeItem(item.id);
-      return;
-    }
-
-    const nextIds = new Set(getItemGroupIds(item));
-    if (member) nextIds.add(targetGroupId);
-    else nextIds.delete(targetGroupId);
-
-    patchItem(item.id, { groupIds: [...nextIds].join(",") || void 0 });
-  };
-
-  /**
    * A card was dropped on the shelf itself: on a pinboard tab it joins that pinboard, on Preferiti it
    * becomes a favorite. Dropping it where it already belongs only says so.
    */
@@ -534,7 +431,7 @@ const List: FC = () => {
       const next = await toggleClipboardItemFavorite(item.id, true, {
         quiet: true,
       });
-      handleFavoriteToggled(item.id, next);
+      applyFavorite(item.id, next);
       message.success(t("shelf.dropFavorited"));
 
       return;
@@ -551,7 +448,7 @@ const List: FC = () => {
       return;
     }
 
-    await handleMoveToGroup(item, target.groupId, true);
+    await moveToGroup(item, target.groupId, true);
     message.success(t("shelf.dropAddedToPinboard", { name }));
   };
 
@@ -586,162 +483,6 @@ const List: FC = () => {
       itemElementMapRef.current.delete(id);
     };
   };
-
-  /**
-   * Delete from a shortcut: reuses the confirmation built into `deleteClipboardItem`,
-   * and syncs the local mirror only when the user confirmed and Rust deleted it.
-   */
-  const handleShortcutDelete = async (id: string) => {
-    const target = findItemById(id);
-
-    if (!target || !canDeleteItem(target)) return;
-
-    if (previewSession?.itemId === id) closePreview("delete");
-
-    const deleted = await deleteClipboardItem(
-      id,
-      target.isFavorite,
-      target.isPinned,
-    );
-
-    if (!deleted) return;
-
-    selectAfterDelete(id);
-    removeItem(id);
-  };
-
-  /**
-   * Favorite toggle from a shortcut: the next state comes from the item's isFavorite,
-   * and with the real state from Rust it goes through `handleFavoriteToggled` (removed in the
-   * favorites view when unfavorited).
-   */
-  const handleShortcutToggleFavorite = async (id: string) => {
-    const current = findItemById(id);
-
-    if (!current) return;
-
-    const next = await toggleClipboardItemFavorite(id, !current.isFavorite);
-
-    handleFavoriteToggled(id, next);
-  };
-
-  /**
-   * Toggles pinned; pinning changes the order, so the current range is reloaded to keep trusting
-   * the backend order.
-   */
-  const handleTogglePinned = async (id: string) => {
-    const current = findItemById(id);
-
-    if (!current) return;
-
-    const next = await toggleClipboardItemPinned(id, !current.isPinned);
-
-    patchItem(id, { isPinned: next });
-    reloadCurrentRange();
-  };
-
-  /**
-   * Runs "open" from the actions the backend declares for the item: link / email / reveal file
-   * share Cmd/Ctrl+O.
-   */
-  const handleShortcutOpen = async (
-    item: ClipboardItem,
-    action: ClipboardAction,
-  ) => {
-    if (previewSession?.itemId === item.id) closePreview("shortcutOpen");
-
-    switch (action) {
-      case "openLink":
-        await openClipboardItemLink(item.id, false);
-        return;
-      case "sendEmail":
-        await openClipboardItemLink(item.id, true);
-        return;
-      case "revealInFinder":
-      case "revealInExplorer":
-        await revealClipboardItem(item.id);
-        return;
-      default:
-        return;
-    }
-  };
-
-  /**
-   * Rust context-menu click event: carries `{action, itemId}`.
-   * A ref always points at the current render's dispatcher, because `useTauriListen` captures
-   * the closure only once on mount
-   * and would see stale state (same approach as `handleClipboardUpdated`).
-   */
-  const handleMenuActionRef = useRef<
-    (payload: ClipboardMenuActionPayload) => void
-  >(() => {});
-  handleMenuActionRef.current = (payload) => {
-    const { action, groupId: targetGroupId, itemId } = payload;
-    const target = findItemById(itemId);
-
-    if (!target) return;
-
-    switch (action) {
-      case "paste":
-        closePreview("paste");
-        pasteClipboardItem(target.id, false);
-        return;
-      case "pasteAsPlainText":
-      case "pasteAsPath":
-        closePreview("pastePlain");
-        pasteClipboardItem(target.id, true);
-        return;
-      case "copy":
-        if (previewSession?.itemId === target.id) closePreview("copy");
-        writeToClipboard(target.id, false);
-        return;
-      case "saveImage":
-        if (previewSession?.itemId === target.id) closePreview("saveImage");
-        saveClipboardImageToFile(target.id);
-        return;
-      case "openLink":
-        if (previewSession?.itemId === target.id) closePreview("openLink");
-        openClipboardItemLink(target.id, false);
-        return;
-      case "sendEmail":
-        if (previewSession?.itemId === target.id) closePreview("sendEmail");
-        openClipboardItemLink(target.id, true);
-        return;
-      case "revealInFinder":
-      case "revealInExplorer":
-        if (previewSession?.itemId === target.id) closePreview("reveal");
-        revealClipboardItem(target.id);
-        return;
-      case "toggleFavorite":
-        handleShortcutToggleFavorite(target.id);
-        return;
-      case "togglePinned":
-        handleTogglePinned(target.id);
-        return;
-      case "moveToGroup":
-        if (!targetGroupId) return;
-
-        void handleMoveToGroup(target, targetGroupId);
-        return;
-      case "editText":
-        void handleOpenTextEdit(target, "editText");
-        return;
-      case "editNote":
-        handleOpenNote(target, "editNote");
-        return;
-      case "delete":
-        if (!canDeleteItem(target)) return;
-
-        handleShortcutDelete(target.id);
-        return;
-    }
-  };
-
-  const handleMenuActionEvent = (event: { payload: unknown }) => {
-    handleMenuActionRef.current(event.payload as ClipboardMenuActionPayload);
-  };
-
-  useTauriListen(TAURI_EVENT.CLIPBOARD_MENU_ACTION, handleMenuActionEvent);
 
   const handleKeyDown = (event: KeyboardEvent) => {
     // Keys of an IME / dead-key composition belong to the search box (Enter commits, arrows pick).
@@ -799,9 +540,12 @@ const List: FC = () => {
 
       if (!activeItem) return;
 
-      closePreview("enterPaste");
       // Paste-style: Shift+Enter (or Ctrl+Enter) pastes as plain text.
-      pasteClipboardItem(activeItem.id, eventModifierPressed || event.shiftKey);
+      paste(
+        activeItem.id,
+        eventModifierPressed || event.shiftKey,
+        "enterPaste",
+      );
 
       return;
     }
@@ -826,7 +570,7 @@ const List: FC = () => {
 
       if (!activeItem) return;
 
-      handleShortcutDelete(activeItem.id);
+      remove(activeItem.id);
 
       return;
     }
@@ -842,10 +586,7 @@ const List: FC = () => {
 
       if (!activeItem) return;
 
-      if (previewSession?.itemId === activeItem.id)
-        closePreview("shortcutCopy");
-
-      writeToClipboard(activeItem.id, false);
+      copy(activeItem.id, false, "shortcutCopy");
 
       return;
     }
@@ -860,7 +601,7 @@ const List: FC = () => {
       if (!openAction) return;
 
       event.preventDefault();
-      void handleShortcutOpen(activeItem, openAction);
+      void open(activeItem, openAction);
 
       return;
     }
@@ -872,7 +613,7 @@ const List: FC = () => {
 
       if (!activeItem) return;
 
-      handleShortcutToggleFavorite(activeItem.id);
+      toggleFavorite(activeItem.id);
 
       return;
     }
@@ -884,7 +625,7 @@ const List: FC = () => {
 
       if (!activeItem) return;
 
-      handleTogglePinned(activeItem.id);
+      togglePinned(activeItem.id);
 
       return;
     }
@@ -896,7 +637,7 @@ const List: FC = () => {
 
       if (!activeItem) return;
 
-      void handleOpenTextEdit(activeItem, "shortcutEditText");
+      void openTextEdit(activeItem, "shortcutEditText");
 
       return;
     }
@@ -908,7 +649,7 @@ const List: FC = () => {
 
       if (!activeItem) return;
 
-      handleOpenNote(activeItem, "shortcutNote");
+      openNote(activeItem, "shortcutNote");
 
       return;
     }
@@ -1133,7 +874,7 @@ const List: FC = () => {
 
       <NoteModal
         item={noteTarget}
-        onClose={handleCloseNote}
+        onClose={closeNote}
         onSaved={handleNoteSaved}
       />
     </div>
@@ -1181,74 +922,15 @@ const List: FC = () => {
         : void 0;
 
     const handleQuickPaste = () => {
-      closePreview("quickPaste");
-      pasteClipboardItem(item.id, false);
+      paste(item.id, false, "quickPaste");
     };
 
     const handleOpenLink = () => {
-      closePreview("openLink");
-      openClipboardItemLink(item.id, item.subKind === "email");
+      openLink(item.id, item.subKind === "email", "openLink", true);
     };
 
-    const handleEditNote = () => {
-      handleOpenNote(item, "editNote");
-    };
-
-    const handleQuickAction = async (action: ItemAction) => {
-      if (action === "delete" && !canDeleteItem(item)) return;
-
-      switch (action) {
-        case "paste":
-          closePreview("quickPaste");
-          await pasteClipboardItem(item.id, false);
-          return;
-        case "pastePlain":
-          closePreview("quickPastePlain");
-          await pasteClipboardItem(item.id, true);
-          return;
-        case "pastePath":
-          closePreview("quickPastePath");
-          await pasteClipboardItem(item.id, true);
-          return;
-        case "copy":
-          if (previewSession?.itemId === item.id) closePreview("quickCopy");
-          await writeToClipboard(item.id, false);
-          return;
-        case "copyPlain":
-          if (previewSession?.itemId === item.id) {
-            closePreview("quickCopyPlain");
-          }
-          await writeToClipboard(item.id, true);
-          return;
-        case "openLink":
-          if (previewSession?.itemId === item.id) {
-            closePreview("quickOpenLink");
-          }
-          await openClipboardItemLink(item.id, false);
-          return;
-        case "sendEmail":
-          if (previewSession?.itemId === item.id) {
-            closePreview("quickSendEmail");
-          }
-          await openClipboardItemLink(item.id, true);
-          return;
-        case "reveal":
-          if (previewSession?.itemId === item.id) closePreview("quickReveal");
-          await revealClipboardItem(item.id);
-          return;
-        case "note":
-          handleEditNote();
-          return;
-        case "pinItem":
-          await handleTogglePinned(item.id);
-          return;
-        case "star":
-          await handleShortcutToggleFavorite(item.id);
-          return;
-        case "delete":
-          await handleShortcutDelete(item.id);
-          return;
-      }
+    const handleQuickAction = (action: ItemAction) => {
+      return runQuickAction(item, action);
     };
 
     const handleMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -1278,29 +960,25 @@ const List: FC = () => {
 
         if (middleClick === "singleClickPaste") {
           setSelectedId(item.id);
-          closePreview("middleClickPaste");
-          pasteClipboardItem(item.id, false);
+          paste(item.id, false, "middleClickPaste");
           return;
         }
 
         if (middleClick === "singleClickPastePlain") {
           setSelectedId(item.id);
-          closePreview("middleClickPastePlain");
-          pasteClipboardItem(item.id, true);
+          paste(item.id, true, "middleClickPastePlain");
           return;
         }
 
         if (middleClick === "singleClickCopy") {
           setSelectedId(item.id);
-          closePreview("middleClickCopy");
-          writeToClipboard(item.id, false);
+          copy(item.id, false, "middleClickCopy", true);
           return;
         }
 
         if (middleClick === "singleClickCopyPlain") {
           setSelectedId(item.id);
-          closePreview("middleClickCopyPlain");
-          writeToClipboard(item.id, true);
+          copy(item.id, true, "middleClickCopyPlain", true);
         }
 
         return;
@@ -1311,14 +989,12 @@ const List: FC = () => {
       setSelectedId(item.id);
 
       if (autoPaste === "singleClickPaste") {
-        closePreview("singleClickPaste");
-        pasteClipboardItem(item.id, false);
+        paste(item.id, false, "singleClickPaste");
         return;
       }
 
       if (autoPaste === "singleClickCopy") {
-        closePreview("singleClickCopy");
-        writeToClipboard(item.id, false);
+        copy(item.id, false, "singleClickCopy", true);
       }
     };
 
@@ -1330,14 +1006,12 @@ const List: FC = () => {
 
     const handleDoubleClick = () => {
       if (autoPaste === "doubleClickPaste") {
-        closePreview("doubleClickPaste");
-        pasteClipboardItem(item.id, false);
+        paste(item.id, false, "doubleClickPaste");
         return;
       }
 
       if (autoPaste === "doubleClickCopy") {
-        closePreview("doubleClickCopy");
-        writeToClipboard(item.id, false);
+        copy(item.id, false, "doubleClickCopy", true);
       }
     };
 
@@ -1469,8 +1143,7 @@ const List: FC = () => {
     const ids = multiIds;
 
     clearMultiSelection();
-    closePreview("multiPaste");
-    void pasteClipboardItems(ids, plain);
+    void pasteMany(ids, plain);
   }
 
   /**
