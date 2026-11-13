@@ -3,8 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-13 (Mac, frontend architecture refactor of the shelf list and tab bar,
-branch `claude/frontend-architecture-7850d1`).
+Last updated: 2026-11-13 (Mac, UI polish audit and slice 1, branch `claude/ui-polish-bd36de`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -98,6 +97,21 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+
+## UI polish, Apple-level craft (2026-11-13, Mac, branch `claude/ui-polish-bd36de`)
+
+Audit: `docs/UI-POLISH.md` (shelf, Space preview, text editor, context menu, Preferences,
+onboarding; ~45 defects ranked P0/P1/P2 and 8 slices), made against a mocked Tauri in the browser
+(`scripts/qa/mock-tauri/`, vite dev only). Trellis task `11-11-design-polish`.
+
+- Slice 1 (S1): `uno.config.ts` scans every `.ts` under `src/`. A class used only in a `.ts`
+  file was dropped from the build: in the release CSS that was the last onboarding step's icon
+  (`i-lucide:badge-check`, blank) and the storage meter's warning color / width in Preferences.
+  The 20 px top-bar pills seen in the mocked preview were a dev-server effect (lazy routes), not a
+  release bug: the release CSS had those classes from other `.tsx` files. Checked by grepping
+  `dist/assets/*.css` before / after.
+
+Windows checks for the PC: none beyond the CI build (CSS generation only).
 
 ## Frontend architecture refactor (2026-11-13, Mac, branch `claude/frontend-architecture-7850d1`)
 

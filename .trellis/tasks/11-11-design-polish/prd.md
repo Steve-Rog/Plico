@@ -34,3 +34,8 @@
 - [x] User happy with the look (variant C, 2026-11-11).
 - [x] Variant C checked over a colorful wallpaper, in light mode and while dragging (user, macOS,
   release build of `3574109`, 2026-11-13).
+
+## Apple-level polish pass (2026-11-13)
+- Audit of every surface in `docs/UI-POLISH.md`, worked through in slices the user looks at one
+  by one (light and dark, macOS release build).
+- Slice 1: UnoCSS scans `src/**/*.ts` (onboarding icon and storage meter colors were missing).

@@ -51,12 +51,16 @@ className={cn("rounded-2 border border-ant-border-secondary", {
 Do not concatenate class strings manually or add arbitrary pixel utilities when
 Wind4 numeric spacing works.
 
-### UnoCSS icons outside `.tsx`
+### UnoCSS classes outside `.tsx`
 
-UnoCSS only scans `.tsx` (and similar) files for class names. An icon class kept in a plain `.ts`
-module (option lists in `src/constants/`, settings schemas) gets no CSS unless the file starts with
-`/* @unocss-include */`: the button renders, the icon is blank. Gotcha met with
-`src/constants/typeFilters.ts` (2026-11-10).
+By default UnoCSS scans only `.tsx` (and similar) files for class names, so a class that appeared
+only in a plain `.ts` module got no CSS: blank icons (`src/constants/typeFilters.ts`, 2026-11-10;
+`Onboarding/steps.ts` `i-lucide:badge-check` and the storage meter's `bg-ant-warning`, found
+2026-11-13). `uno.config.ts` now adds every `.ts` under `src/` to `content.pipeline.include`; the
+old `/* @unocss-include */` markers are harmless. In `vite dev` each window only gets the CSS of
+the modules it loaded (routes are lazy), so a class can look missing in dev and be present in the
+release build: check `dist/assets/*.css` before calling it a bug. A class built at runtime from
+pieces (`` `size-${n}` ``) is never generated: write whole class names.
 
 ### Modals inside the shelf own the keyboard
 

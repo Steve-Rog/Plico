@@ -9,7 +9,7 @@ short interruptible motion, reduced motion, light / dark parity, AA contrast, vi
 ## How it was looked at
 
 The pages were rendered in the built-in browser against a mocked Tauri
-(`scripts/qa/mock-tauri/`, see its `setup.ts`): fake cards of every type, pinboards, apps; light and
+(`scripts/qa/mock-tauri/`, see its `setup.ts`; dev server, so a page only gets the CSS of the modules it loaded: check class-generation findings against `dist/`): fake cards of every type, pinboards, apps; light and
 dark; macOS and Windows platform flag; over a desktop-like gradient so the glass reads. Sizes and
 colors below were **measured in the DOM** (`getBoundingClientRect` / computed style), contrast
 computed with the WCAG formula. Limits: no native vibrancy / acrylic, no real window motion, no
@@ -32,7 +32,7 @@ state, **P2** detail work. Effort S / M / L.
 
 | # | Defect | Where | Why it is off | Fix | Effort |
 |---|---|---|---|---|---|
-| S1 | **Top-bar pills and icon buttons lost their size since PR #21.** Pinboard pills render 20 px high with no padding (should be 32 px, `px-3.5`); icon buttons 16 px (should be 28 px, `size-7`, `rounded-2`). | `components/Group/classes.ts` | The class strings moved to a `.ts` file; UnoCSS only scans `.ts` files that start with `/* @unocss-include */`, so `h-8`, `size-7`, `px-3.5`, `gap-2`, `rounded-2` are never generated. Hit targets fall under 24 px, the selected pill's glass has no room, tabs look cramped. | Add `/* @unocss-include */` (and check the other `.ts` class files: `Preference/config/tabs/*.ts`, `Onboarding/steps.ts`, `Preference/utils/storageUsage.ts` render today only because the same classes exist in a `.tsx`). Add a small test or QA script that fails when a `.ts` file holding class strings lacks the marker. | S |
+| S1 | ✅ slice 1 · **Classes kept only in `.ts` files are not generated.** Seen first as a top bar with 20 px pills and 16 px buttons in the dev preview, but that was **dev only**: the release CSS already had those classes from other `.tsx` files. In the release build three classes were really missing: `i-lucide:badge-check` (last onboarding step icon blank), `bg-ant-warning` and `w-3/5` (storage meter in Preferences). | `uno.config.ts`, `Group/classes.ts`, `Onboarding/steps.ts`, `Preference/utils/storageUsage.ts` | UnoCSS scans only `.tsx`-like files unless a `.ts` file carries `/* @unocss-include */`. | `uno.config.ts` scans every `.ts` under this checkout's `src/`. | S |
 | S2 | **Three coral rims mean three different things.** Pinned card = coral border + glow; multi-selected = 3 px coral outline flush on the card; highlighted = coral ring 5 px outside. A pinned card at rest reads as "selected", and a pinned + highlighted card shows two rings. | `.shelf-card-pinned`, `ShelfCard` `outline-ant-primary`, `.shelf-ring` | One accent must have one meaning. | Selection owns coral: the ring (single) and the same ring shape per card (multi, with the check badge). Pinned drops the coral rim and keeps only the pin badge (or a neutral hairline). | S |
 | S3 | **First card is 20 px narrower than the others** (264 vs 284 px). | `List/index.tsx` slot `w-75 … pl-5` for index 0 (also `ListPlaceholder`) | The leading inset is taken out of the card instead of being added to the slot, so the first card, the most looked at, is a different shape. | First slot `w-80` (300 + 20) or a Virtuoso `Header` spacer of `w-5`; same in the placeholder. | S |
 | S4 | **Card footer text fails contrast**: `text-ant-tertiary` measured 2.9:1 (light) / 3.8:1 (dark) on the card glass; needs 4.5:1 at 12 px. Search placeholder ("Cerca...") ~1.7:1. | `ShelfCard` footer, `SearchInput` | WCAG AA. | Footer `text-ant-secondary` (5.4 / 6.1:1); placeholder one step darker through the input's `classNames` slot. | S |
@@ -124,7 +124,7 @@ state, **P2** detail work. Effort S / M / L.
 
 ## Proposed slices (one commit each, user looks after each)
 
-1. **Fix the broken top bar** (S1) + guard against `.ts` class files without the marker.
+1. ✅ **UnoCSS scans `src/**/*.ts`** (S1): onboarding icon and storage meter colors.
 2. **One meaning for coral** (S2, S6, S12): selection ring language for single and multi, pinned
    badge only, count pill moved.
 3. **Card geometry and contrast** (S3, S4, S9, S10, S11, S13).
