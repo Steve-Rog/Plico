@@ -244,9 +244,13 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
 
   if (item.kind === "files") {
     const entries = item.fileEntries ?? [];
-    if (item.filesPreviewKind === "imagePreview" && entries[0]) {
+    // Until its thumbnail is made, a one-image files card shows the file icon below.
+    if (item.filesPreviewKind === "imagePreview" && item.imageThumbnailPath) {
       return (
-        <AssetImage className="size-full object-cover" src={entries[0].path} />
+        <AssetImage
+          className="size-full object-cover"
+          src={item.imageThumbnailPath}
+        />
       );
     }
 

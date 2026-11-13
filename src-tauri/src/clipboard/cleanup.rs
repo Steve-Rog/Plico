@@ -22,7 +22,8 @@ const SCHEDULER_TICK_INTERVAL: Duration = Duration::from_secs(60);
 /// inserting the row.
 const ORPHAN_MIN_AGE: Duration = Duration::from_secs(10 * 60);
 
-/// Once per launch: removes image files left behind by a crash during the undo window of a delete.
+/// Once per launch: removes image files left behind by a crash during the undo window of a delete,
+/// and file thumbnails no files item uses any more.
 async fn sweep_orphan_images(app: &AppHandle) {
     let Some(db) = app.try_state::<crate::db::DatabaseState>() else {
         return;
@@ -46,6 +47,20 @@ async fn sweep_orphan_images(app: &AppHandle) {
             log::info!("orphan image sweep: removed {files} files, freed {bytes} bytes");
         }
         Err(err) => log::warn!("orphan image sweep failed: {err}"),
+    }
+
+    sweep_file_thumbnails(app, &pool, ORPHAN_MIN_AGE).await;
+}
+
+/// Removes the file thumbnails no files item uses any more; only logged, like the image sweep.
+async fn sweep_file_thumbnails(app: &AppHandle, pool: &sqlx::SqlitePool, min_age: Duration) {
+    let store = app.state::<ImageStore>();
+    match super::file_thumbnail::sweep(pool, &store, min_age).await {
+        Ok((0, _)) => {}
+        Ok((files, bytes)) => {
+            log::info!("file thumbnail sweep: removed {files} files, freed {bytes} bytes");
+        }
+        Err(err) => log::warn!("file thumbnail sweep failed: {err}"),
     }
 }
 
@@ -92,6 +107,7 @@ async fn run_once(app: &AppHandle) {
         Ok(outcome) if outcome.removed == 0 => {}
         Ok(outcome) => {
             remove_images(app, &outcome.image_files);
+            sweep_file_thumbnails(app, &pool, Duration::ZERO).await;
             super::link_preview::prune(app, &pool).await;
             log::info!("history cleanup removed {} item(s)", outcome.removed);
             if let Err(err) = app.emit(
@@ -105,8 +121,8 @@ async fn run_once(app: &AppHandle) {
     }
 }
 
-/// Clears the history (favorites / pinned only when asked), deletes the image files and link
-/// previews of the removed items, then broadcasts a list refresh. Returns how many were removed.
+/// Clears the history (favorites / pinned only when asked), deletes the image files, file
+/// thumbnails and link previews of the removed items, then broadcasts a list refresh. Returns how many were removed.
 pub async fn clear(
     app: &AppHandle,
     pool: &sqlx::SqlitePool,
@@ -116,6 +132,7 @@ pub async fn clear(
     let outcome = clear_items(pool, delete_favorites, delete_pinned).await?;
 
     remove_images(app, &outcome.image_files);
+    sweep_file_thumbnails(app, pool, Duration::ZERO).await;
     super::link_preview::prune(app, pool).await;
 
     if let Err(err) = app.emit(

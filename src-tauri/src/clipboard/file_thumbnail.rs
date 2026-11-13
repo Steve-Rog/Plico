@@ -1,0 +1,401 @@
+//! Thumbnails of the image file a files item points at, so a files card with an image preview
+//! never decodes the user's original in the webview.
+//!
+//! Only a files item with exactly one path gets one, and the path always comes from the item's DB
+//! row. The source must be a regular file under [`MAX_SOURCE_BYTES`] with an extension the decoder
+//! supports. Formats the decoder does not have (HEIC, AVIF, SVG) keep loading the original.
+//!
+//! Layout: `<images_root>/file-thumbnails/<p[..2]>/<p>-<v>.png`. `p` hashes the path as stored in
+//! the DB, so deleting an item or sweeping orphans reads only the DB and Plico's own folder, never
+//! the user's file. `v` hashes the resolved path, modification time and size of the source: an
+//! edited or replaced file gets a new thumbnail, and writing it removes the older versions.
+//!
+//! Errors never carry the user's path or file bytes: callers log them with the item id only.
+
+use std::collections::HashSet;
+use std::fs::{File, Metadata};
+use std::io::{BufReader, Cursor};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::UNIX_EPOCH;
+
+use anyhow::{bail, Context};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
+use sqlx::SqlitePool;
+
+use super::blob::write_if_absent;
+use super::storage::{ImageStore, THUMBNAIL_MAX};
+use crate::core::Result;
+
+/// Bigger source files are not read at all; the card keeps its file icon.
+const MAX_SOURCE_BYTES: u64 = 256 * 1024 * 1024;
+
+/// Bigger images (pixels) are not decoded: a 64 MP RGBA bitmap is 256 MiB, and some decoders
+/// need about as much again for their own buffers.
+const MAX_PIXELS: u64 = 64_000_000;
+
+/// Allocation limit handed to the decoder, a backstop for formats with wide pixels.
+const MAX_DECODE_ALLOC: u64 = 512 * 1024 * 1024;
+
+/// Extensions the `image` features of this crate decode (see `Cargo.toml`).
+const SUPPORTED_EXTENSIONS: &[&str] = &[
+    "png", "apng", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff",
+];
+
+/// One decode at a time across the app: the shelf and the main window each have a request queue,
+/// and two big decodes at once would double the peak memory.
+static DECODE_GATE: Mutex<()> = Mutex::new(());
+
+/// Whether the extension of `path` is one the thumbnail decoder handles (case-insensitive).
+pub(super) fn is_supported(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| SUPPORTED_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+}
+
+/// The only path of a files item's newline-separated content; `None` for zero or several paths.
+pub(super) fn single_path(content: &str) -> Option<&str> {
+    let mut paths = content.split('\n').filter(|path| !path.is_empty());
+    let first = paths.next()?;
+
+    paths.next().is_none().then_some(first)
+}
+
+/// The thumbnail of `path` when it is already on disk for the file's current version; a missing,
+/// changed or unsupported source gives `None`. Blocking: stats the source.
+pub(super) fn cached_path(store: &ImageStore, path: &str) -> Option<PathBuf> {
+    if !is_supported(path) {
+        return None;
+    }
+    let resolved = resolve(path).ok()?;
+    let metadata = std::fs::metadata(&resolved).ok()?;
+    check_source(&metadata).ok()?;
+    let thumb = store.file_thumbnail_path(&file_name(path, &resolved, &metadata));
+
+    thumb.exists().then_some(thumb)
+}
+
+/// Makes the thumbnail of `path` when missing and returns its path once fully written; older
+/// versions of the same path are removed. Blocking: reads and decodes the whole source, one call
+/// at a time, so callers run it on the blocking pool.
+pub(super) fn ensure(store: &ImageStore, path: &str) -> anyhow::Result<PathBuf> {
+    if !is_supported(path) {
+        bail!("unsupported image file type");
+    }
+    let resolved = resolve(path)?;
+    // Checked before opening: opening a FIFO or device would block or have side effects.
+    check_source(&std::fs::metadata(&resolved).context("source file unavailable")?)?;
+    let file = File::open(&resolved).context("source file unavailable")?;
+    let metadata = file.metadata().context("source file unreadable")?;
+    check_source(&metadata)?;
+
+    let name = file_name(path, &resolved, &metadata);
+    let thumb = store.file_thumbnail_path(&name);
+    if thumb.exists() {
+        return Ok(thumb);
+    }
+
+    let _gate = DECODE_GATE
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let bytes = encode_thumbnail(file, &resolved)?;
+    write_if_absent(&thumb, &bytes, "file thumbnail")?;
+    store.remove_file_thumbnails(&path_key(path), Some(&name))?;
+    Ok(thumb)
+}
+
+/// Removes every thumbnail version of `path`; reads only Plico's folder.
+pub(super) fn remove(store: &ImageStore, path: &str) -> Result<()> {
+    store.remove_file_thumbnails(&path_key(path), None)
+}
+
+/// Deletes the file thumbnails no files item uses any more (deleted or changed item, cleared
+/// history) once older than `min_age`. Reads the DB and Plico's folder, never the user's files.
+/// Returns (files removed, bytes freed).
+pub async fn sweep(
+    pool: &SqlitePool,
+    store: &ImageStore,
+    min_age: std::time::Duration,
+) -> Result<(usize, u64)> {
+    let referenced: HashSet<String> = crate::db::items::files_contents(pool)
+        .await?
+        .iter()
+        .filter_map(|content| single_path(content))
+        .filter(|path| is_supported(path))
+        .map(path_key)
+        .collect();
+    let store = store.clone();
+
+    tauri::async_runtime::spawn_blocking(move || store.sweep_file_thumbnails(&referenced, min_age))
+        .await
+        .context("file thumbnail sweep task failed")?
+}
+
+/// The file-name stem shared by every version of one path's thumbnail: blake3 of the path as
+/// stored in the DB, so it can be found without touching the file.
+fn path_key(path: &str) -> String {
+    blake3::hash(path.as_bytes()).to_hex()[..32].to_owned()
+}
+
+/// `<path key>-<version>.png`: the version hashes the resolved path, modification time and size.
+fn file_name(path: &str, resolved: &Path, metadata: &Metadata) -> String {
+    let modified = metadata
+        .modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |duration| duration.as_nanos());
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(resolved.as_os_str().as_encoded_bytes());
+    hasher.update(&[0]);
+    hasher.update(&modified.to_le_bytes());
+    hasher.update(&metadata.len().to_le_bytes());
+    let version = hasher.finalize().to_hex();
+
+    format!("{}-{}.png", path_key(path), &version[..16])
+}
+
+/// The canonical path; some Windows volumes (RAM disks, some network redirectors) cannot be
+/// canonicalised, so the absolute path stands in there.
+fn resolve(path: &str) -> anyhow::Result<PathBuf> {
+    std::fs::canonicalize(path)
+        .or_else(|_| std::path::absolute(path))
+        .context("source file unavailable")
+}
+
+/// A thumbnail source must be a regular file of an accepted size.
+fn check_source(metadata: &Metadata) -> anyhow::Result<()> {
+    if !metadata.is_file() {
+        bail!("source is not a regular file");
+    }
+    if metadata.len() > MAX_SOURCE_BYTES {
+        bail!("source file too large ({} bytes)", metadata.len());
+    }
+    Ok(())
+}
+
+/// Decodes the first frame of the open source (format from its bytes, extension as fallback),
+/// scales it to fit [`THUMBNAIL_MAX`], applies the EXIF orientation and encodes PNG.
+fn encode_thumbnail(file: File, resolved: &Path) -> anyhow::Result<Vec<u8>> {
+    let mut reader = ImageReader::new(BufReader::new(file));
+    if let Ok(format) = ImageFormat::from_path(resolved) {
+        reader.set_format(format);
+    }
+    let mut reader = reader
+        .with_guessed_format()
+        .context("failed to read source file")?;
+    let mut limits = image::Limits::default();
+    limits.max_alloc = Some(MAX_DECODE_ALLOC);
+    reader.limits(limits);
+
+    let mut decoder = reader.into_decoder().context("unsupported image")?;
+    let (width, height) = decoder.dimensions();
+    if u64::from(width) * u64::from(height) > MAX_PIXELS {
+        bail!("image too large to decode ({width} x {height})");
+    }
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let image = DynamicImage::from_decoder(decoder).context("failed to decode image")?;
+
+    // Scaled first (the bound is square, so the result is the same), then turned: rotating the
+    // full bitmap would allocate a second one.
+    let mut thumb = image.thumbnail(THUMBNAIL_MAX, THUMBNAIL_MAX);
+    drop(image);
+    thumb.apply_orientation(orientation);
+    let thumb = if thumb.color().has_alpha() {
+        DynamicImage::ImageRgba8(thumb.into_rgba8())
+    } else {
+        DynamicImage::ImageRgb8(thumb.into_rgb8())
+    };
+    let mut out = Cursor::new(Vec::new());
+    thumb
+        .write_to(&mut out, ImageFormat::Png)
+        .context("failed to encode thumbnail")?;
+
+    Ok(out.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> Self {
+            let path =
+                std::env::temp_dir().join(format!("plico-filethumb-{}", uuid::Uuid::new_v4()));
+            std::fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).ok();
+        }
+    }
+
+    fn setup() -> (TempDir, ImageStore) {
+        let dir = TempDir::new();
+        let store = ImageStore::for_test(dir.0.join("clipboard-images"));
+        (dir, store)
+    }
+
+    fn write_image(path: &Path, width: u32, height: u32, format: ImageFormat) {
+        let buffer = image::RgbImage::from_pixel(width, height, image::Rgb([200, 10, 10]));
+        DynamicImage::ImageRgb8(buffer)
+            .save_with_format(path, format)
+            .unwrap();
+    }
+
+    fn as_str(path: &Path) -> &str {
+        path.to_str().unwrap()
+    }
+
+    fn thumbnails_dir(dir: &TempDir) -> PathBuf {
+        dir.0.join("clipboard-images").join("file-thumbnails")
+    }
+
+    fn count_thumbnails(dir: &TempDir) -> usize {
+        walk(&thumbnails_dir(dir))
+    }
+
+    fn walk(dir: &Path) -> usize {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return 0;
+        };
+        entries
+            .flatten()
+            .map(|entry| {
+                if entry.path().is_dir() {
+                    walk(&entry.path())
+                } else {
+                    1
+                }
+            })
+            .sum()
+    }
+
+    #[test]
+    fn single_path_accepts_only_one_path() {
+        assert_eq!(single_path("/a.png"), Some("/a.png"));
+        assert_eq!(single_path("/a.png\n"), Some("/a.png"));
+        assert_eq!(single_path("/a.png\n/b.png"), None);
+        assert_eq!(single_path(""), None);
+    }
+
+    #[test]
+    fn supported_extensions_are_case_insensitive() {
+        assert!(is_supported("/x/Photo.JPG"));
+        assert!(is_supported("/x/a.webp"));
+        assert!(!is_supported("/x/a.heic"));
+        assert!(!is_supported("/x/a.svg"));
+        assert!(!is_supported("/x/noext"));
+    }
+
+    #[test]
+    fn makes_a_scaled_thumbnail_and_caches_it() {
+        let (dir, store) = setup();
+        let source = dir.0.join("photo.jpg");
+        write_image(&source, 1200, 600, ImageFormat::Jpeg);
+
+        assert_eq!(cached_path(&store, as_str(&source)), None);
+        let thumb = ensure(&store, as_str(&source)).unwrap();
+        assert!(thumb.starts_with(thumbnails_dir(&dir)));
+        assert_eq!(image::image_dimensions(&thumb).unwrap(), (300, 150));
+        assert_eq!(cached_path(&store, as_str(&source)), Some(thumb.clone()));
+        assert_eq!(ensure(&store, as_str(&source)).unwrap(), thumb);
+    }
+
+    #[test]
+    fn a_changed_source_replaces_its_thumbnail() {
+        let (dir, store) = setup();
+        let source = dir.0.join("photo.png");
+        write_image(&source, 40, 40, ImageFormat::Png);
+        let first = ensure(&store, as_str(&source)).unwrap();
+
+        write_image(&source, 80, 20, ImageFormat::Png);
+        assert_eq!(cached_path(&store, as_str(&source)), None);
+        let second = ensure(&store, as_str(&source)).unwrap();
+        assert_ne!(first, second);
+        assert!(!first.exists(), "the old version is removed");
+        assert_eq!(image::image_dimensions(&second).unwrap(), (300, 75));
+        assert_eq!(count_thumbnails(&dir), 1);
+    }
+
+    #[test]
+    fn missing_folder_and_non_image_sources_fail_without_a_file() {
+        let (dir, store) = setup();
+        let missing = dir.0.join("gone.png");
+        assert!(ensure(&store, as_str(&missing)).is_err());
+
+        let folder = dir.0.join("folder.png");
+        std::fs::create_dir_all(&folder).unwrap();
+        assert!(ensure(&store, as_str(&folder)).is_err());
+
+        let fake = dir.0.join("notes.png");
+        std::fs::write(&fake, b"not an image at all").unwrap();
+        assert!(ensure(&store, as_str(&fake)).is_err());
+
+        let heic = dir.0.join("photo.heic");
+        std::fs::write(&heic, b"whatever").unwrap();
+        assert!(ensure(&store, as_str(&heic)).is_err());
+
+        assert_eq!(count_thumbnails(&dir), 0);
+    }
+
+    #[test]
+    fn error_messages_do_not_carry_the_path() {
+        let (dir, store) = setup();
+        let fake = dir.0.join("secret-name.png");
+        std::fs::write(&fake, b"not an image").unwrap();
+
+        let err = ensure(&store, as_str(&fake)).unwrap_err();
+        assert!(!format!("{err:#}").contains("secret-name"));
+        let err = ensure(&store, as_str(&dir.0.join("secret-gone.png"))).unwrap_err();
+        assert!(!format!("{err:#}").contains("secret-gone"));
+    }
+
+    #[test]
+    fn a_renamed_format_is_decoded_from_its_bytes() {
+        let (dir, store) = setup();
+        let source = dir.0.join("actually-png.jpg");
+        write_image(&source, 30, 60, ImageFormat::Png);
+
+        let thumb = ensure(&store, as_str(&source)).unwrap();
+        assert_eq!(image::image_dimensions(&thumb).unwrap(), (150, 300));
+    }
+
+    #[test]
+    fn remove_and_sweep_need_no_access_to_the_source() {
+        let (dir, store) = setup();
+        let kept = dir.0.join("kept.png");
+        let dropped = dir.0.join("dropped.png");
+        write_image(&kept, 10, 10, ImageFormat::Png);
+        write_image(&dropped, 12, 10, ImageFormat::Png);
+        let kept_thumb = ensure(&store, as_str(&kept)).unwrap();
+        let dropped_thumb = ensure(&store, as_str(&dropped)).unwrap();
+
+        // The source is gone: the thumbnail is still found by the stored path.
+        std::fs::remove_file(&dropped).unwrap();
+        remove(&store, as_str(&dropped)).unwrap();
+        assert!(!dropped_thumb.exists());
+        assert!(kept_thumb.exists());
+
+        write_image(&dropped, 12, 10, ImageFormat::Png);
+        let orphan = ensure(&store, as_str(&dropped)).unwrap();
+        let referenced: HashSet<String> = [path_key(as_str(&kept))].into_iter().collect();
+        let (removed, _) = store
+            .sweep_file_thumbnails(&referenced, std::time::Duration::from_secs(600))
+            .unwrap();
+        assert_eq!(removed, 0);
+        let (removed, freed) = store
+            .sweep_file_thumbnails(&referenced, std::time::Duration::ZERO)
+            .unwrap();
+        assert_eq!(removed, 1);
+        assert!(freed > 0);
+        assert!(!orphan.exists());
+        assert!(kept_thumb.exists());
+    }
+}

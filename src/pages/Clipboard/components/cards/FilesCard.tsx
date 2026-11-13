@@ -9,16 +9,16 @@ import ImageCard from "./ImageCard";
 
 /**
  * Files card: `fileEntries` and `filesPreviewKind` are prepared by the Rust commands,
- * the frontend only branches on the kind: `imagePreview` shows one image, `list` the file list;
- * entries whose path is gone (`exists = false`) always use list, with the name struck out.
+ * the frontend only branches on the kind: `imagePreview` shows the thumbnail of the one image
+ * file (`imageThumbnailPath`), `list` the file list; entries whose path is gone
+ * (`exists = false`) always use list, with the name struck out.
  */
 const FilesCard: FC<ClipboardItem> = (props) => {
   const entries = props.fileEntries ?? [];
   const { keyword } = useSnapshot(clipboardViewState);
 
   if (props.filesPreviewKind === "imagePreview") {
-    const [first] = entries;
-    return <ImageCard {...props} imageThumbnailPath={first?.path} />;
+    return <ImageCard {...props} />;
   }
 
   return (

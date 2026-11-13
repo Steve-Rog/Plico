@@ -31,6 +31,11 @@ pub(super) fn write_if_absent(path: &Path, bytes: &[u8], what: &str) -> Result<(
     std::fs::write(&tmp, bytes).with_context(|| format!("failed to write {what} {tmp:?}"))?;
     if let Err(err) = std::fs::rename(&tmp, path) {
         std::fs::remove_file(&tmp).ok();
+        // Another writer put the same content in place first; on Windows the rename over a file
+        // someone has open fails, but the file is already there.
+        if path.exists() {
+            return Ok(());
+        }
         return Err(anyhow::Error::new(err)
             .context(format!("failed to move {what} into place {path:?}"))
             .into());
