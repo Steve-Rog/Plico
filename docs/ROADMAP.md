@@ -42,7 +42,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | M1 | Fork cleanup | ✅ | it-IT default; CSP + `asset:` scope; Plico rebrand (name, icons, identifier `app.plico`, data migration) on both platforms; English comments; i18n errors; crate `plico`; upstream workflows / docs / AI tool copies removed | tray glyph on a light Windows taskbar; old `EcoPasteAdmin` task (needs an admin terminal) |
 | M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item | date filter (P2); read pool separate from write pool; Windows check of the raw DIB capture (see "Raw image capture") |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive; mixed-DPI multi-monitor (M6) |
-| M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search, Space preview, filter chips, selection ring, pinned cards | IME / dead keys in type-to-search (P1) |
+| M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search (dead keys / ⌥ / IME on macOS), Space preview, filter chips, selection ring, pinned cards | IME / dead keys in type-to-search on Windows (P1) |
 | M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: editable shelf shortcuts (read-only list ✅) · P2: Paste Stack, date filter, OCR |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac) | WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
 | M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
@@ -54,7 +54,12 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    the smoke test (shelf, paste, context-menu webviews, drag ghost labels, backup import). Then slide the shelf window
    on Windows (TODO in `window/windows.rs`) and split `List.tsx` (keyboard paths need the PC).
    The open macOS checks of the shelf motion are still listed in "Resume here — Mac".
-2. **IME / dead keys in type-to-search.** (P1, risk)
+2. **IME / dead keys in type-to-search on Windows.** (P1, risk) macOS done 2026-11-13, see "Dead keys,
+   ⌥ characters and IME in type-to-search". On the PC: the hook's `typed_text` drops dead keys and
+   IME text (TODO in `keyboard/windows.rs`); options are keeping the dead key and combining it with
+   the next key, or letting the shelf take focus while searching. Also check there: `SearchInput`
+   still writes the hook's query with a plain `input.value`, which antd's next render can reset
+   (box empty while the list is filtered, seen on macOS before `replaceInputValue`).
 3. **Shelf shortcuts in Preferences.** Read-only part done 2026-11-11 (cloud session, branch
    `claude/nice-tesla-xn339j`, Trellis task `11-11-shelf-shortcuts-preferences`): Preferences →
    Scorciatoie → "Nella barra in basso" lists 21 keys with platform symbols, found by the
@@ -87,7 +92,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 
 - **Windows:** the Mac work since 2026-11-11 night compiles and passes tests on Windows in CI, but
   nobody has used it on the PC yet (shelf, paste, keyboard hook, drag).
-- IME / dead keys not handled by type-to-search (keyboard hook path).
+- IME / dead keys not handled by type-to-search on Windows (keyboard hook path); macOS fixed.
 - WebView2 memory: ~190 MB private at idle; fewer preloaded webviews / light mode in M6.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
@@ -137,6 +142,45 @@ The user picked a separate editor window (Paste edits in its large preview above
 - Known limits: both windows stay on screen while editing, also when the user switches app (by
   design: the edit is not lost); the monospace choice is not remembered; no line-number gutter
   (kept out for 1 MB texts).
+
+## Dead keys, ⌥ characters and IME in type-to-search (2026-11-13, Mac, branch `claude/ime-dead-keys-b8c726`)
+
+Root cause (reproduced on the user's release build): on the macOS shelf no text field had focus
+while typing, and `Header.tsx` copied `event.key` into the query by hand. Without a focused field
+WebKit gives keys no text input context, so macOS never composes: ⌥E then E searched "e", and IME
+input (Pinyin, Japanese) arrived as Latin letters. ⌥ characters (⌥8 → •, the ⌥ keys of the
+Italian layout) were dropped outright because the handler skipped `altKey`. With the search box
+focused (⌘F) all of them already worked.
+
+Fix (macOS shelf only, `isShelf && !isWinClipboardWindow()`):
+- the search box is focused "quietly" when the shelf shows (unless "focus search on open" is on):
+  no antd focus outline, no caret while empty (`.shelf-search-quiet`); a click or ⌘F gives the
+  normal focused look. `useQuietSearchRefocus` puts focus back after a click on a card (on
+  `pointerup` / `dragend`, only when focus fell to the page body or a card and no text is
+  selected);
+- on the mac shelf the query applies on every change (no 200 ms debounce), so Enter right after
+  typing pastes from the filtered list, as with the old manual path;
+- the old manual path stays as a fallback (now with ⌥ characters) and focuses the box again; it
+  writes the box through a real `input` event (`replaceInputValue`), because antd keeps its own
+  value and its next render wiped a plain `input.value` write (box empty while the list was
+  filtered — found in the release build after a click on a card);
+- `List.tsx` ignores composition keys (`isCompositionKey`: `isComposing`, WebKit's `keyCode` 229
+  on the Enter that commits, `Process`, `Dead`), so Enter / arrows / Esc inside an IME do not
+  paste, move or close; Space previews only with an empty box; ⌘Z in an empty box still undoes a
+  delete; ⌘C copies the card unless text in the box is selected. `useKeyboardEvent` does not hand
+  composition keys over from a field (Windows, when the box was clicked).
+- Helpers and tests: `src/utils/typeToSearch.ts` (+ `typeToSearch.test.ts`).
+
+Checked: biome, tsc, `pnpm test` 34 passed, i18n check; Rust only gained a TODO comment
+(`cargo fmt --check`). Release build on a throwaway data copy, real keystrokes sent by the agent:
+idle search box looks as before (no focus outline, no caret), "é" from ⌥E E (U.S. layout) as the
+first key after opening and after a click on a card, "•" from ⌥8, the Italian-Pro ⌥ character;
+box and list filter stay in step (the "no item found for …" text matches the box). The user
+checked letters, ←/→, Enter pasting into TextEdit, Esc and Space preview on the release build (one
+build before the card-click fix, which only touched the typing fallback).
+Known edge: ⌘Z in an empty search box restores a deleted card instead of undoing text the user
+just erased. Not verified: Windows (the composition hand-off change only runs there, CI builds
+it); IME needs an input source the Mac does not have installed.
 
 ## Image file names and backup import hardened (2026-11-13, Mac, branch `claude/backup-hardening`)
 
