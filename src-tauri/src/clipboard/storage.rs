@@ -215,9 +215,10 @@ impl ImageStore {
     }
 
     /// Absolute path of the thumbnail of a copied image file from its file name
-    /// `<path key>-<version>.png` (see `file_thumbnail`).
+    /// `<path key>-<version>.png` (see `file_thumbnail`). The name is always built by Plico from
+    /// hashes, never read from stored `content`, so it skips the image-name check.
     pub(super) fn file_thumbnail_path(&self, file_name: &str) -> PathBuf {
-        self.shard_path(FILE_THUMBNAILS_DIR, file_name, file_name)
+        self.shard_join(FILE_THUMBNAILS_DIR, file_name)
     }
 
     /// Absolute path of the original from the file name (shard from its first 2 chars). For
@@ -237,11 +238,15 @@ impl ImageStore {
     fn shard_path(&self, kind_dir: &str, file_name: &str) -> Result<PathBuf> {
         validate_image_file_name(file_name)?;
 
-        Ok(self
-            .images_root()
+        Ok(self.shard_join(kind_dir, file_name))
+    }
+
+    /// `<root>/<kind_dir>/<shard>/<file_name>` with no check: only for names Plico built itself.
+    fn shard_join(&self, kind_dir: &str, file_name: &str) -> PathBuf {
+        self.images_root()
             .join(kind_dir)
             .join(shard_dir(shard_key(file_name)))
-            .join(file_name))
+            .join(file_name)
     }
 
     fn images_root(&self) -> PathBuf {
