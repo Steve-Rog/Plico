@@ -3,8 +3,8 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-13 (Mac, text editor window above the shelf, branch
-`claude/text-edit-modal-9691b7`).
+Last updated: 2026-11-13 (Mac, frontend architecture refactor of the shelf list and tab bar,
+branch `claude/frontend-architecture-7850d1`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -51,8 +51,9 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 
 1. **Windows smoke test of the Mac work since 2026-11-11 night.** It compiles: the `CI` workflow
    builds and tests Windows on every PR and push to `main` (green up to PR #17). Left, on the PC:
-   the smoke test (shelf, paste, context-menu webviews, drag ghost labels, backup import). Then slide the shelf window
-   on Windows (TODO in `window/windows.rs`) and split `List.tsx` (keyboard paths need the PC).
+   the smoke test (shelf, paste, context-menu webviews, drag ghost labels, backup import), the
+   shelf keyboard and drag checks of the frontend refactor (see "Frontend architecture refactor"),
+   then slide the shelf window on Windows (TODO in `window/windows.rs`).
    The open macOS checks of the shelf motion are still listed in "Resume here — Mac".
 2. **IME / dead keys in type-to-search on Windows.** (P1, risk) macOS done 2026-11-13, see "Dead keys,
    ⌥ characters and IME in type-to-search". On the PC: the hook's `typed_text` drops dead keys and
@@ -97,6 +98,32 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+
+## Frontend architecture refactor (2026-11-13, Mac, branch `claude/frontend-architecture-7850d1`)
+
+Plan and audit: `docs/ARCHITECTURE-REVIEW.md` (slices A–H done, I/J and R1–R3 left). Behaviour
+unchanged; one commit per slice:
+- `List.tsx` 1955 lines → `components/List/index.tsx` 416 + hooks `useShelfSelection`,
+  `useItemActions` (one verb per action for context menu, quick actions, keys and mouse),
+  `useShelfKeyboard`, `useListRefresh`, `useCardDrop`, `useSelectionRing`, `useItemMouse`, and
+  `ListEmpty` / `ListPlaceholder`.
+- Keys: `lib/shelfKeymap.ts` turns a key press into a `CLIPBOARD_SHORTCUTS` id
+  (`resolveListKey` / `resolveGroupKey`); the macOS DOM path and the Windows `keyboard://nav`
+  path already met in `useKeyboardEvent`, so the Windows hook is untouched. A test checks every
+  bound id has a row in the shortcut table (the base for editable shortcuts).
+- `Group.tsx` 1189 → `components/Group/index.tsx` 624 + `menus.tsx`, `FilterButton`,
+  `PinboardTab`, hooks `usePinboardDropTargets`, `usePinboardOverflow`.
+- Shared: `utils/editableTarget.ts` (five copies of the text-field check), `useClipboardGroups`
+  (pinboard loading in List and Group). Pure logic in `pages/Clipboard/lib/` with Vitest
+  (25 → 93 tests).
+
+Checked: biome, tsc, i18n, Vitest 93/93; Rust untouched. VERIFY-PLACEHOLDER
+
+Windows checks for the PC (pure moves, compiled by CI, never run): through the keyboard hook ←/→,
+⇧←/→, Ctrl+1…9, Enter, ⇧Enter, Enter on a multi-selection, Space, Ctrl+⌫ then Ctrl+Z, Ctrl+C,
+Ctrl+O, Ctrl+D, Ctrl+T, Ctrl+E, Ctrl+M, Ctrl+Q, Tab / ⇧Tab, Esc layer by layer, type-to-search;
+Ctrl+click / Shift+click multi-select (modifiers from the hook); drag a card onto a pinboard tab
+and onto Preferiti (DOM drag handlers on the tabs).
 
 ## Text editor window above the shelf (2026-11-13, Mac, branch `claude/text-edit-modal-9691b7`)
 

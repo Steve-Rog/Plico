@@ -249,3 +249,19 @@ every key decision covered by a table test.
 
 Behaviour fixes and UI changes found while reading (modifier inconsistencies in §2, vertical-list
 drag not lighting drop targets) are listed for the UI round, not fixed inside a refactor.
+
+## 7. Status (2026-11-13)
+
+Slices A–H done on `claude/frontend-architecture-7850d1`, one commit each; I, J and R1–R3 open.
+Differences from the plan above:
+- E (selection) landed before D (item actions): actions need `selectAfterDelete` and
+  `forgetMultiId` from the selection hook.
+- No `ListItem` component: with `useItemMouse` the item renderer is short enough, and a
+  component would only forward ~20 props to the two cards.
+- `Group/index.tsx` is 624 lines, not ~350: the pinboard menus, modal and delete confirmation
+  stay there. A `usePinboardMenus` hook is the next cut if it grows.
+- B found a fifth copy of the text-field check in `useClipboardWindowEditableFocus.ts`; the
+  checks in `Header.tsx` (input / textarea only, no contenteditable) are different and stay.
+- Removed while moving: the write-only `keywordRef` in `List.tsx`, the redundant
+  `handleMenuActionRef` (`useTauriListen` already calls the latest handler), and the duplicated
+  `deduplicated` branch of the clipboard-update handler (same code as the default branch).
