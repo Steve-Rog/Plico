@@ -32,4 +32,5 @@
 - [x] Shelf and Preferences show the Plico colors in dark mode (checked by eye, 2026-11-11).
 - [x] Light mode looked at (2026-11-11): paper/white surfaces, deep coral accents, type colors readable.
 - [x] User happy with the look (variant C, 2026-11-11).
-- [ ] Variant C checked over a colorful wallpaper, in light mode and while dragging (agent could only see it over a black desktop).
+- [x] Variant C checked over a colorful wallpaper, in light mode and while dragging (user, macOS,
+  release build of `3574109`, 2026-11-13).

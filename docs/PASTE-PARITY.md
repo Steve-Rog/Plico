@@ -17,7 +17,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Large previews: text, image, color swatch, link, files | ✅ | `ShelfCard.tsx` (links with image + title when the link preview is fetched) | — |
 | Translucent panel (acrylic) + rounded corners + slide-up entrance | ✅ | `apply_shelf_backdrop`, `.shelf-panel`; verify acrylic stays blurred while the window is inactive | P1 |
 | Pinboards as named tabs with color dots in the top bar | ✅ | `Group.tsx` shelf tabs + `clipboard_groups.color` (migration 0002); empty starter pinboard "Appunti utili" created once | — |
-| Light / dark theme | ✅ | Plico identity: coral / deep-coral accent on ink / paper, tinted glass cards per type, glass pills; checked on macOS and on the Windows acrylic 2026-11-11; the shelf light theme is still to finish (ROADMAP Next) | — |
+| Light / dark theme | ✅ | Plico identity: coral / deep-coral accent on ink / paper, tinted glass cards per type, glass pills; checked on macOS and on the Windows acrylic 2026-11-11; shelf light theme checked by the user on macOS 2026-11-13 (colorful wallpaper, pinned card, drag onto a pinboard) | — |
 | Card hover actions hidden, context menu on right click | ✅ | native menu from EcoPaste | — |
 | Number badges 1–9 while holding Ctrl | ✅ | large badge over the app icon (`ShelfCard.tsx`); checked on Windows 2026-11-11 | — |
 
