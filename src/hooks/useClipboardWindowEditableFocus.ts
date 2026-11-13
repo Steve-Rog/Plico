@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { setClipboardWindowEditing } from "@/commands";
+import { findEditableElement } from "@/utils/editableTarget";
 import { isWinClipboardWindow } from "@/utils/is";
 
 const EDITABLE_BLUR_RESTORE_DELAY_MS = 80;
@@ -96,26 +97,3 @@ export const useClipboardWindowEditableFocus = () => {
     };
   }, []);
 };
-
-function findEditableElement(target: EventTarget | null): HTMLElement | null {
-  if (!(target instanceof Element)) return null;
-
-  let element: Element | null = target;
-  while (element) {
-    if (element instanceof HTMLElement && isEditableElement(element)) {
-      return element;
-    }
-
-    element = element.parentElement;
-  }
-
-  return null;
-}
-
-function isEditableElement(element: HTMLElement) {
-  if (element.isContentEditable) return true;
-
-  const tagName = element.tagName.toLowerCase();
-
-  return tagName === "input" || tagName === "textarea";
-}

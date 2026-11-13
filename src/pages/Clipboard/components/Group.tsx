@@ -43,6 +43,7 @@ import type {
   ClipboardTypeFilter,
 } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
+import { isEditableElement } from "@/utils/editableTarget";
 import { getModalApi } from "@/utils/feedback";
 import { isWin } from "@/utils/is";
 import {
@@ -408,7 +409,7 @@ const Group: FC = () => {
     if (
       !isShelf &&
       (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
-      !shouldUseNativeHorizontalNavigation(event)
+      !isEditableElement(event.target)
     ) {
       event.preventDefault();
       selectAdjacentCategory(event.key === "ArrowLeft" ? -1 : 1);
@@ -1112,19 +1113,6 @@ function isRangeGroup(value: unknown): value is ClipboardRange {
   return RANGE_GROUP_OPTIONS.some((option) => {
     return option.value === value;
   });
-}
-
-/**
- * Whether left/right should be left to an input's native caret movement.
- */
-function shouldUseNativeHorizontalNavigation(event: KeyboardEvent) {
-  const target = event.target;
-  if (!(target instanceof HTMLElement)) return false;
-
-  const tagName = target.tagName.toLowerCase();
-  if (target.isContentEditable) return true;
-
-  return tagName === "input" || tagName === "textarea";
 }
 
 /**

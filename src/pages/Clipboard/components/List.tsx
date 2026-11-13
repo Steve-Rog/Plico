@@ -55,6 +55,7 @@ import type {
 import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
+import { isEditableElement } from "@/utils/editableTarget";
 import { getMessageApi } from "@/utils/feedback";
 import { isMac, isWin } from "@/utils/is";
 import { prefersReducedMotion, SHELF_CARDS_ENTER_MS } from "@/utils/motion";
@@ -815,10 +816,7 @@ const List: FC = () => {
     if (eventModifierPressed && event.key.toLowerCase() === "z") {
       const target = event.target;
       const searchField = getSearchField(target);
-      const isTextField =
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        (target instanceof HTMLElement && target.isContentEditable);
+      const isTextField = isEditableElement(target);
 
       // The empty search box is focused only for type-to-search: ⌘Z there still undoes a delete.
       if (isTextField && (!searchField || searchFieldHasText(searchField)))
@@ -1606,11 +1604,7 @@ function shouldUseNativeCopy(event: KeyboardEvent) {
   const searchField = getSearchField(target);
   if (searchField) return searchFieldHasSelection(searchField);
 
-  if (target instanceof HTMLElement) {
-    const tagName = target.tagName.toLowerCase();
-    if (target.isContentEditable) return true;
-    if (tagName === "input" || tagName === "textarea") return true;
-  }
+  if (isEditableElement(target)) return true;
 
   const selection = window.getSelection();
 
