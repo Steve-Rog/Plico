@@ -822,7 +822,7 @@ mod tests {
             content_hash(ClipboardKind::Image, &item.content)
         );
         // The original image really is on disk.
-        assert!(s.origin_path(&item.content).exists());
+        assert!(s.origin_path(&item.content).unwrap().exists());
     }
 
     #[test]
@@ -856,7 +856,7 @@ mod tests {
 
         assert_eq!(item.kind, ClipboardKind::Image);
         assert_eq!((item.width, item.height), (Some(20), Some(10)));
-        assert!(s.origin_path(&item.content).exists());
+        assert!(s.origin_path(&item.content).unwrap().exists());
         // Same pixels, same PNG encoding: the same image deduplicates whichever format it came in.
         assert_eq!(item.content_hash, png_item.content_hash);
     }
@@ -938,6 +938,7 @@ mod tests {
         assert!(item.is_none());
         assert!(!s
             .origin_path(&format!("{}.png", blake3::hash(&bytes).to_hex()))
+            .unwrap()
             .exists());
     }
 

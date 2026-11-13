@@ -9,6 +9,7 @@ use serde::Serialize;
 use sqlx::SqlitePool;
 use tauri::{AppHandle, Manager};
 
+use super::storage::validate_image_file_name;
 use super::{sanitize_css_color, AppIconStore, FileIconStore, ImageStore};
 use crate::core::{AppError, Result};
 use crate::db::models::{
@@ -140,11 +141,9 @@ fn attach_image_thumbnail_path(store: &ImageStore, item: &mut ClipboardItem) {
     }
 
     item.image_thumbnail_path = None;
-    if validate_image_file_name(&item.content).is_err() {
+    let Ok(thumb_path) = store.thumbnail_path(&item.content) else {
         return;
-    }
-
-    let thumb_path = store.thumbnail_path(&item.content);
+    };
     if thumb_path.exists() {
         item.image_thumbnail_path = thumb_path.to_str().map(str::to_owned);
     }
@@ -432,8 +431,7 @@ pub async fn preview_payload(
             text = Some(preview_text(&item, redact_sensitive));
         }
         ClipboardKind::Image => {
-            validate_image_file_name(&item.content)?;
-            let path = image_store.origin_path(&item.content);
+            let path = image_store.origin_path(&item.content)?;
             image_exists = path.exists();
             image_path = Some(path_to_string(&path, "image path")?);
         }
@@ -617,22 +615,6 @@ async fn resolve_file_icon_path(
 
     let icon_path = file_icon_store.icon_path(&icon_file);
     Ok((icon_path.to_str().map(str::to_owned), exists))
-}
-
-/// Checks an image file name: a single-level `<name>.png`, no path separators / parent references.
-pub fn validate_image_file_name(file_name: &str) -> Result<()> {
-    let invalid = file_name.is_empty()
-        || file_name.contains('/')
-        || file_name.contains('\\')
-        || file_name.contains("..")
-        || !file_name.ends_with(".png");
-
-    if invalid {
-        return Err(AppError::Clipboard(format!(
-            "invalid image file name: {file_name:?}"
-        )));
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -831,7 +813,7 @@ mod tests {
     fn store_with_original() -> (std::path::PathBuf, ImageStore) {
         let root = std::env::temp_dir().join(format!("plico-view-{}", uuid::Uuid::new_v4()));
         let store = ImageStore::for_test(root.join("clipboard-images"));
-        let origin = store.origin_path("abcdef0123.png");
+        let origin = store.origin_path("abcdef0123.png").unwrap();
         std::fs::create_dir_all(origin.parent().unwrap()).unwrap();
         image::RgbaImage::from_pixel(640, 480, image::Rgba([10, 20, 30, 255]))
             .save_with_format(&origin, image::ImageFormat::Png)
@@ -850,7 +832,7 @@ mod tests {
 
         let made =
             tauri::async_runtime::block_on(make_list_thumbnail(&store, item.content.clone()));
-        let thumb = store.thumbnail_path(&item.content);
+        let thumb = store.thumbnail_path(&item.content).unwrap();
         assert_eq!(made.as_deref(), thumb.to_str());
 
         attach_image_thumbnail_path(&store, &mut item);
@@ -878,14 +860,14 @@ mod tests {
     #[test]
     fn missing_original_gets_no_thumbnail() {
         let (root, store) = store_with_original();
-        std::fs::remove_file(store.origin_path("abcdef0123.png")).unwrap();
+        std::fs::remove_file(store.origin_path("abcdef0123.png").unwrap()).unwrap();
 
         let made = tauri::async_runtime::block_on(make_list_thumbnail(
             &store,
             "abcdef0123.png".to_owned(),
         ));
         assert_eq!(made, None);
-        assert!(!store.thumbnail_path("abcdef0123.png").exists());
+        assert!(!store.thumbnail_path("abcdef0123.png").unwrap().exists());
 
         std::fs::remove_dir_all(root).ok();
     }

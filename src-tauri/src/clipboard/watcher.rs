@@ -659,8 +659,8 @@ mod tests {
         assert!(item.content.ends_with(".png"));
         assert!(item.width.unwrap() > 0 && item.height.unwrap() > 0);
         // The copy hot path only stores the original; the thumbnail is lazy and not there yet.
-        assert!(store.origin_path(&item.content).exists());
-        assert!(!store.thumbnail_path(&item.content).exists());
+        assert!(store.origin_path(&item.content).unwrap().exists());
+        assert!(!store.thumbnail_path(&item.content).unwrap().exists());
         // Like the frontend's first image request: the thumbnail is made on demand.
         assert!(store.ensure_thumbnail(&item.content).unwrap().exists());
 

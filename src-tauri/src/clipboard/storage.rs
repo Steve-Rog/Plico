@@ -87,7 +87,7 @@ impl ImageStore {
         let content_digest = blake3_hex(&image.bytes);
         let file_name = format!("{content_digest}.png");
 
-        let origin_path = self.shard_path(ORIGIN_DIR, &content_digest, &file_name);
+        let origin_path = self.shard_path(ORIGIN_DIR, &file_name)?;
         write_if_absent(&origin_path, &image.bytes, "image")?;
 
         Ok(StoredImage {
@@ -105,12 +105,12 @@ impl ImageStore {
     /// it on the read side moves the work off the copy path and, since the file exists before the
     /// path is returned, the frontend never loads a half-written file.
     pub fn ensure_thumbnail(&self, file_name: &str) -> Result<PathBuf> {
-        let thumb_path = self.thumbnail_path(file_name);
+        let thumb_path = self.thumbnail_path(file_name)?;
         if thumb_path.exists() {
             return Ok(thumb_path);
         }
 
-        let origin_path = self.origin_path(file_name);
+        let origin_path = self.origin_path(file_name)?;
         let origin_bytes = std::fs::read(&origin_path)
             .with_context(|| format!("failed to read origin image {origin_path:?}"))?;
         let thumb_bytes = encode_thumbnail(&origin_bytes)?;
@@ -125,9 +125,18 @@ impl ImageStore {
     /// Precondition: the DB holds at most one row for the image (the dedup fingerprint comes from
     /// the PNG bytes and the file name is that hash), so once the row is gone the file is an
     /// orphan and can go, no reference count. Other IO errors go up for the caller to log.
+    ///
+    /// A name that is not `<hex hash>.png` (bad or hostile data, e.g. from an imported backup)
+    /// deletes nothing: it is logged and counts as success, so it never reaches the filesystem.
     pub fn remove(&self, file_name: &str) -> Result<()> {
-        let origin = self.origin_path(file_name);
-        let thumb = self.thumbnail_path(file_name);
+        let (Ok(origin), Ok(thumb)) = (self.origin_path(file_name), self.thumbnail_path(file_name))
+        else {
+            log::warn!(
+                "skip removing image with an invalid file name ({} bytes)",
+                file_name.len()
+            );
+            return Ok(());
+        };
         remove_if_present(&origin)?;
         remove_if_present(&thumb)?;
         // A shard folder may be shared with other images of the same prefix: remove_dir only
@@ -190,21 +199,27 @@ impl ImageStore {
     }
 
     /// Absolute path of the original from the file name (shard from its first 2 chars). For
-    /// writeback/paste.
-    pub fn origin_path(&self, file_name: &str) -> PathBuf {
-        self.shard_path(ORIGIN_DIR, shard_key(file_name), file_name)
+    /// writeback/paste. A name that is not `<hex hash>.png` is refused, so stored `content` can
+    /// never point outside the image folder.
+    pub fn origin_path(&self, file_name: &str) -> Result<PathBuf> {
+        self.shard_path(ORIGIN_DIR, file_name)
     }
 
-    /// Absolute path of the thumbnail from the file name. For frontend previews.
-    pub fn thumbnail_path(&self, file_name: &str) -> PathBuf {
-        self.shard_path(THUMBNAILS_DIR, shard_key(file_name), file_name)
+    /// Absolute path of the thumbnail from the file name. For frontend previews. Refuses the same
+    /// names as [`Self::origin_path`].
+    pub fn thumbnail_path(&self, file_name: &str) -> Result<PathBuf> {
+        self.shard_path(THUMBNAILS_DIR, file_name)
     }
 
-    fn shard_path(&self, kind_dir: &str, shard_src: &str, file_name: &str) -> PathBuf {
-        self.images_root()
+    /// `<root>/<kind_dir>/<shard>/<file_name>` for a validated image file name.
+    fn shard_path(&self, kind_dir: &str, file_name: &str) -> Result<PathBuf> {
+        validate_image_file_name(file_name)?;
+
+        Ok(self
+            .images_root()
             .join(kind_dir)
-            .join(shard_dir(shard_src))
-            .join(file_name)
+            .join(shard_dir(shard_key(file_name)))
+            .join(file_name))
     }
 
     fn images_root(&self) -> PathBuf {
@@ -215,14 +230,32 @@ impl ImageStore {
     }
 }
 
+/// Longest accepted file name stem; real names are 64 hex chars (blake3).
+const MAX_IMAGE_STEM_LEN: usize = 128;
+
+/// Checks an image file name: `<hex hash>.png`, the only shape [`ImageStore::store`] writes (the
+/// hash is the blake3 of the PNG bytes). Anything else (separators, parent references, absolute
+/// paths, other characters) is refused before it can reach the filesystem.
+pub fn validate_image_file_name(file_name: &str) -> Result<()> {
+    let valid = file_name.strip_suffix(".png").is_some_and(|stem| {
+        !stem.is_empty()
+            && stem.len() <= MAX_IMAGE_STEM_LEN
+            && stem.bytes().all(|byte| byte.is_ascii_hexdigit())
+    });
+
+    if !valid {
+        log::warn!("invalid image file name ({} bytes)", file_name.len());
+        return Err(AppError::Clipboard(
+            crate::i18n::text(crate::i18n::commands::Key::DragImageMissing).to_owned(),
+        ));
+    }
+    Ok(())
+}
+
 /// Shard folder name: the first 2 characters of the source (a hash is always hex, so 2 exist);
 /// an abnormally short string falls back to `00`, so there is always one shard level.
 fn shard_dir(src: &str) -> &str {
-    if src.len() >= 2 {
-        &src[..2]
-    } else {
-        "00"
-    }
+    src.get(..2).unwrap_or("00")
 }
 
 /// The shard source (the hash itself) from the file name `<hash>.png`.
@@ -304,16 +337,16 @@ mod tests {
             .sweep_orphans(&referenced, std::time::Duration::from_secs(600))
             .unwrap();
         assert_eq!(removed, 0);
-        assert!(store.origin_path(&orphan.file_name).exists());
+        assert!(store.origin_path(&orphan.file_name).unwrap().exists());
 
         let (removed, freed) = store
             .sweep_orphans(&referenced, std::time::Duration::ZERO)
             .unwrap();
         assert_eq!(removed, 2);
         assert!(freed > 0);
-        assert!(!store.origin_path(&orphan.file_name).exists());
-        assert!(!store.thumbnail_path(&orphan.file_name).exists());
-        assert!(store.origin_path(&kept.file_name).exists());
+        assert!(!store.origin_path(&orphan.file_name).unwrap().exists());
+        assert!(!store.thumbnail_path(&orphan.file_name).unwrap().exists());
+        assert!(store.origin_path(&kept.file_name).unwrap().exists());
     }
 
     #[test]
@@ -333,8 +366,8 @@ mod tests {
         assert!(stored.size > 0);
 
         // The original sits in <first 2>/<file_name>; no thumbnail yet (off the hot path).
-        let origin = store.origin_path(&stored.file_name);
-        let thumb = store.thumbnail_path(&stored.file_name);
+        let origin = store.origin_path(&stored.file_name).unwrap();
+        let thumb = store.thumbnail_path(&stored.file_name).unwrap();
         assert!(origin.exists(), "origin should exist: {origin:?}");
         assert!(
             !thumb.exists(),
@@ -361,7 +394,7 @@ mod tests {
         // First call: the thumbnail is made from the original and its path returned.
         let thumb = store.ensure_thumbnail(&stored.file_name).unwrap();
         assert!(thumb.exists(), "thumbnail should be generated: {thumb:?}");
-        assert_eq!(thumb, store.thumbnail_path(&stored.file_name));
+        assert_eq!(thumb, store.thumbnail_path(&stored.file_name).unwrap());
         let first_bytes = std::fs::read(&thumb).unwrap();
         assert!(!first_bytes.is_empty());
 
@@ -405,8 +438,8 @@ mod tests {
         let stored = store.store(&payload).unwrap();
         store.ensure_thumbnail(&stored.file_name).unwrap();
 
-        let origin = store.origin_path(&stored.file_name);
-        let thumb = store.thumbnail_path(&stored.file_name);
+        let origin = store.origin_path(&stored.file_name).unwrap();
+        let thumb = store.thumbnail_path(&stored.file_name).unwrap();
         assert!(origin.exists() && thumb.exists());
 
         store.remove(&stored.file_name).unwrap();
@@ -437,6 +470,7 @@ mod tests {
         let stored = store.store(&payload).unwrap();
         let shard = store
             .origin_path(&stored.file_name)
+            .unwrap()
             .parent()
             .unwrap()
             .to_path_buf();
@@ -447,7 +481,7 @@ mod tests {
 
         store.remove(&stored.file_name).unwrap();
         // The target image is gone but the shard folder is not empty → kept, sibling untouched.
-        assert!(!store.origin_path(&stored.file_name).exists());
+        assert!(!store.origin_path(&stored.file_name).unwrap().exists());
         assert!(shard.exists(), "non-empty shard dir must be kept");
         assert!(sibling.exists(), "sibling image must survive");
     }
@@ -462,9 +496,9 @@ mod tests {
         };
         let stored = store.store(&payload).unwrap();
         // Only the original was written, no thumbnail; remove must not fail because it is missing.
-        assert!(!store.thumbnail_path(&stored.file_name).exists());
+        assert!(!store.thumbnail_path(&stored.file_name).unwrap().exists());
         store.remove(&stored.file_name).unwrap();
-        assert!(!store.origin_path(&stored.file_name).exists());
+        assert!(!store.origin_path(&stored.file_name).unwrap().exists());
     }
 
     #[test]
@@ -472,7 +506,7 @@ mod tests {
         let (_dir, store) = temp_store();
         let file_name = "abcdef0123456789.png";
         assert_eq!(
-            store.origin_path(file_name),
+            store.origin_path(file_name).unwrap(),
             store
                 .images_root()
                 .join("origin")
@@ -480,13 +514,68 @@ mod tests {
                 .join(file_name)
         );
         assert_eq!(
-            store.thumbnail_path(file_name),
+            store.thumbnail_path(file_name).unwrap(),
             store
                 .images_root()
                 .join("thumbnails")
                 .join("ab")
                 .join(file_name)
         );
+    }
+
+    /// Names that are not `<hex hash>.png`, including absolute, traversal and multibyte ones.
+    const BAD_NAMES: [&str; 15] = [
+        "abc.PNG",
+        "ab.png:x",
+        "\\\\?\\C:\\a.png",
+        "",
+        ".png",
+        "evil.txt",
+        "../secret.png",
+        "..\\secret.png",
+        "sub/dir.png",
+        "/etc/passwd",
+        "/abs.png",
+        "C:\\Windows\\win.ini",
+        "éé.png",
+        "abc.def.png",
+        "abcg.png",
+    ];
+
+    #[test]
+    fn path_builders_refuse_invalid_names() {
+        let (_dir, store) = temp_store();
+        for bad in BAD_NAMES {
+            assert!(store.origin_path(bad).is_err(), "origin: {bad:?}");
+            assert!(store.thumbnail_path(bad).is_err(), "thumbnail: {bad:?}");
+            assert!(store.ensure_thumbnail(bad).is_err(), "ensure: {bad:?}");
+        }
+        let long = format!("{}.png", "a".repeat(MAX_IMAGE_STEM_LEN + 1));
+        assert!(store.origin_path(&long).is_err());
+        assert!(store.origin_path("ABCDEF01.png").is_ok());
+    }
+
+    #[test]
+    fn remove_with_invalid_name_touches_nothing() {
+        let (dir, store) = temp_store();
+        let victim = dir.path().join("victim.png");
+        std::fs::write(&victim, b"keep").unwrap();
+
+        let absolute = victim.to_str().unwrap().to_owned();
+        store.remove(&absolute).unwrap();
+        store.remove("../../victim.png").unwrap();
+        for bad in BAD_NAMES {
+            store.remove(bad).unwrap();
+        }
+        assert!(victim.exists(), "a file outside the store must survive");
+    }
+
+    #[test]
+    fn shard_dir_falls_back_on_short_names() {
+        assert_eq!(shard_dir("abcdef"), "ab");
+        assert_eq!(shard_dir("ab"), "ab");
+        assert_eq!(shard_dir("a"), "00");
+        assert_eq!(shard_dir(""), "00");
     }
 
     /// Minimal self-cleaning temp dir (no tempfile dependency).

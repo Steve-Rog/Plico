@@ -152,12 +152,15 @@ fn resolve_drag_payload(
             Ok(DragPayload::Files(paths))
         }
         ClipboardKind::Image => {
-            let path = store.origin_path(&item.content);
-            if !path.exists() {
+            let path = store
+                .origin_path(&item.content)
+                .ok()
+                .filter(|path| path.exists());
+            let Some(path) = path else {
                 return Err(AppError::Clipboard(
                     crate::i18n::commands::label(lang, Key::DragImageMissing).to_string(),
                 ));
-            }
+            };
             Ok(DragPayload::Files(vec![path]))
         }
         ClipboardKind::Text => {
@@ -306,7 +309,7 @@ fn shrink_drag_preview(bytes: Vec<u8>) -> Vec<u8> {
 /// then None makes the caller use the icon fallback. Do not make it here synchronously (decoding
 /// a big image would stall the drag start).
 fn read_image_thumbnail(store: &ImageStore, file_name: &str) -> Option<Vec<u8>> {
-    let path = store.thumbnail_path(file_name);
+    let path = store.thumbnail_path(file_name).ok()?;
     match std::fs::read(&path) {
         Ok(b) => Some(b),
         Err(err) => {

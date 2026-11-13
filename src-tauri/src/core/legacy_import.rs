@@ -2,6 +2,7 @@
 //! `history` table are read, never written): finds the old data folder (default and custom
 //! storage locations), reports what it holds and copies the chosen rows into Plico's history.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -629,6 +630,10 @@ fn map_legacy_row_to_item(
             let Some(images_dir) = legacy_images_dir else {
                 return Ok(None);
             };
+            // A single file name only: an absolute path or `..` would read a file from anywhere.
+            if Path::new(file_name).file_name() != Some(OsStr::new(file_name)) {
+                return Ok(None);
+            }
             let path = images_dir.join(file_name);
             if !path.exists() {
                 return Ok(None);
