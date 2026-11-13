@@ -228,21 +228,37 @@ async fn merge_into_existing(
     Ok(())
 }
 
-/// Commits a deletion: removes the image file unless another item now uses the same content, and
-/// a link's preview unless another item still has the link.
+/// Commits a deletion: removes the image file (or a files item's image thumbnail) unless another
+/// item now uses the same content, and a link's preview unless another item still has the link.
 async fn finalize(app: &AppHandle, pool: &SqlitePool, item: &ClipboardItem) {
     if item.sub_kind == Some(ClipboardSubKind::Url) {
         super::link_preview::forget(app, pool, &item.content).await;
         return;
     }
-    if item.kind != ClipboardKind::Image {
-        return;
+    let file_thumbnail = (item.kind == ClipboardKind::Files)
+        .then(|| super::file_thumbnail::single_path(&item.content))
+        .flatten()
+        .filter(|path| super::file_thumbnail::is_supported(path));
+    match item.kind {
+        ClipboardKind::Text => return,
+        ClipboardKind::Files if file_thumbnail.is_none() => return,
+        _ => {}
     }
 
     match find_item_by_content_hash(pool, &item.content_hash).await {
         Ok(Some(_)) => {}
-        Ok(None) => remove_image_file(app, &item.content),
-        Err(err) => log::warn!("check image reuse before delete failed: {err}"),
+        Ok(None) => match file_thumbnail {
+            Some(path) => remove_file_thumbnail(app, &item.id, path),
+            None => remove_image_file(app, &item.content),
+        },
+        Err(err) => log::warn!("check content reuse before delete failed: {err}"),
+    }
+}
+
+/// Removes the thumbnails of a deleted files item's image file; reads only Plico's folder.
+fn remove_file_thumbnail(app: &AppHandle, id: &str, path: &str) {
+    if let Err(err) = super::file_thumbnail::remove(&app.state::<ImageStore>(), path) {
+        log::warn!("remove file thumbnail of deleted item {id} failed: {err}");
     }
 }
 

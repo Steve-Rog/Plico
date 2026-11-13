@@ -121,6 +121,14 @@ pub async fn clean_resource_cache(
         &image_files,
         &mut removed,
     )?;
+    let (files, bytes) = crate::clipboard::file_thumbnail::sweep(
+        &pool,
+        &app.state::<crate::clipboard::ImageStore>(),
+        std::time::Duration::ZERO,
+    )
+    .await?;
+    removed.files += files as u64;
+    removed.bytes += bytes;
     clean_flat_files(
         &resources_dir.join("app-icons"),
         &app_icon_files,

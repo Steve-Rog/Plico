@@ -155,11 +155,20 @@ pub(super) fn add_dir_contents<W: Write + Seek>(
         let relative = path
             .strip_prefix(root)
             .with_context(|| format!("failed to strip root {root:?} from {path:?}"))?;
+        if is_file_thumbnail(relative) {
+            continue;
+        }
         let archive_name = archive_path(archive_root, relative)?;
         add_file(zip, path, &archive_name, options)?;
     }
 
     Ok(())
+}
+
+/// Thumbnails of copied image files (`clipboard-images/file-thumbnails/…` under the resources
+/// root) stay out of backups: a cache made from files outside the history, rebuilt on demand.
+fn is_file_thumbnail(relative: &Path) -> bool {
+    relative.starts_with(Path::new("clipboard-images").join(crate::clipboard::FILE_THUMBNAILS_DIR))
 }
 
 pub(super) fn archive_path(prefix: &str, relative: &Path) -> Result<String> {

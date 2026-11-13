@@ -112,10 +112,11 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
   );
 
   /**
-   * Fills in the thumbnails of image cards listed without one, so a card never loads the
-   * original: one request at a time across all pages (each scales a full image in Rust), the
-   * newest listed first. Ids stay in the Set while queued and after a failure, so a card is not
-   * asked twice; a success drops it, so a slower fetch that wiped the patch asks again.
+   * Fills in the thumbnails of image (and one-image files) cards listed without one, so a card
+   * never loads the original: one request at a time across all pages (each scales a full image
+   * in Rust), the newest listed first. Ids stay in the Set while queued and after a failure, so a
+   * card is not asked twice; a success drops it, so a slower fetch that wiped the patch asks
+   * again.
    */
   const drainThumbnailQueue = useCallback(async () => {
     if (thumbnailWorkingRef.current) return;
@@ -136,7 +137,7 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
     (list: ClipboardItem[]) => {
       const missing = list.filter((item) => {
         return (
-          item.kind === "image" &&
+          hasThumbnailPreview(item) &&
           !item.imageThumbnailPath &&
           !thumbnailRequestsRef.current.has(item.id)
         );
@@ -423,6 +424,14 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
     total,
   };
 };
+
+/**
+ * Whether a card shows a thumbnail Rust makes on request: an image item, or a files item whose
+ * one image file is its preview.
+ */
+function hasThumbnailPreview(item: ClipboardItem) {
+  return item.kind === "image" || item.filesPreviewKind === "imagePreview";
+}
 
 /**
  * Cache index of the item `id`, or `null` when the cache does not hold it.

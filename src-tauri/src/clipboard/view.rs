@@ -51,13 +51,13 @@ impl<'a> ListView<'a> {
     }
 
     /// Fills the display-only fields of one list item: thumbnail path, source app icon, file
-    /// entries (and the asset scope for an image file preview), link preview, color, display date,
+    /// entries (and the thumbnail of an image file preview), link preview, color, display date,
     /// redaction of sensitive text and the available context-menu actions.
     pub async fn decorate(&self, item: &mut ClipboardItem) -> Result<()> {
         attach_image_thumbnail_path(self.image_store, item);
         attach_source_app_icon_path(self.app_icon_store, item);
         attach_file_entries(self.pool, self.file_icon_store, item, self.file_entry_limit).await?;
-        allow_file_image_preview(self.app, item);
+        attach_file_image_preview(self.app, self.image_store, item).await;
         super::link_preview::attach(self.app, self.pool, item).await;
         attach_color_preview(item);
         attach_display_created_at(item, &self.now);
@@ -104,12 +104,13 @@ pub struct ClipboardPreviewFileEntry {
     pub icon_path: Option<String>,
 }
 
-/// Lets the webview load the image file a single-image files card shows as its preview.
+/// Gives a single-image files card the path its preview loads, in `image_thumbnail_path`.
 ///
-/// The asset protocol only serves Plico's resources dir. A copied image file lives anywhere on
-/// disk, so it is allowed one file at a time, and only once the user copied it into the history
-/// and the card is about to show it; the rest of the disk stays closed.
-fn allow_file_image_preview(app: &AppHandle, item: &ClipboardItem) {
+/// A format the thumbnailer decodes gets its cached thumbnail, or `None` while it is not made
+/// yet: the frontend asks for it with [`ensure_list_thumbnail`], like an image card. Other formats
+/// (HEIC, AVIF, SVG) load the original: the asset protocol only serves Plico's resources dir, so
+/// that one file is allowed, and only once the user copied it and the card is about to show it.
+async fn attach_file_image_preview(app: &AppHandle, store: &ImageStore, item: &mut ClipboardItem) {
     if item.files_preview_kind != Some(crate::db::models::FilesPreviewKind::ImagePreview) {
         return;
     }
@@ -124,9 +125,26 @@ fn allow_file_image_preview(app: &AppHandle, item: &ClipboardItem) {
         return;
     }
 
+    if super::file_thumbnail::is_supported(&entry.path) {
+        let store = store.clone();
+        let path = entry.path.clone();
+        // Stats the user's file: off the async runtime, a stalled network volume blocks only a
+        // blocking-pool thread.
+        let cached = tauri::async_runtime::spawn_blocking(move || {
+            super::file_thumbnail::cached_path(&store, &path)
+        })
+        .await
+        .ok()
+        .flatten();
+        item.image_thumbnail_path = cached.and_then(|path| path.to_str().map(str::to_owned));
+        return;
+    }
+
     if let Err(err) = app.asset_protocol_scope().allow_file(&entry.path) {
         log::warn!("allow image preview for a copied file failed: {err}");
+        return;
     }
+    item.image_thumbnail_path = Some(entry.path.clone());
 }
 
 /// Adds the thumbnail's absolute path to image items, ready for the frontend to render.
@@ -149,11 +167,13 @@ fn attach_image_thumbnail_path(store: &ImageStore, item: &mut ClipboardItem) {
     }
 }
 
-/// Makes the list thumbnail of the image item `id` when missing and returns its absolute path, once
-/// the file is fully written. The file name comes from the DB row, never from the caller.
+/// Makes the list thumbnail of the item `id` when missing and returns its absolute path, once the
+/// file is fully written: the image of an image item, or the single image file of a files item.
+/// The file name or path comes from the DB row, never from the caller.
 ///
-/// An item that is gone or not an image, a stored name that is not `<hash>.png`, or a thumbnail
-/// that cannot be made (original gone, undecodable) gives `None`: the card stays without an image.
+/// An item that is gone or of another kind, a stored name that is not `<hash>.png`, or a
+/// thumbnail that cannot be made (source gone, too big, undecodable) gives `None`: the card keeps
+/// its placeholder.
 pub async fn ensure_list_thumbnail(
     pool: &SqlitePool,
     store: &ImageStore,
@@ -162,11 +182,42 @@ pub async fn ensure_list_thumbnail(
     let Some(item) = crate::db::items::find_item_by_id(pool, id).await? else {
         return Ok(None);
     };
-    if item.kind != ClipboardKind::Image {
-        return Ok(None);
+
+    match item.kind {
+        ClipboardKind::Image => Ok(make_list_thumbnail(store, item.content).await),
+        ClipboardKind::Files => Ok(make_file_thumbnail(store, id, &item.content).await),
+        ClipboardKind::Text => Ok(None),
+    }
+}
+
+/// Makes the thumbnail of a files item's only image file on the blocking pool; anything else
+/// (several paths, a folder, an unsupported or broken file) gives `None`. Logs the item id, never
+/// the user's path.
+async fn make_file_thumbnail(store: &ImageStore, id: &str, content: &str) -> Option<String> {
+    let path = super::file_thumbnail::single_path(content)?;
+    if !super::file_thumbnail::is_supported(path) {
+        return None;
     }
 
-    Ok(make_list_thumbnail(store, item.content).await)
+    let store = store.clone();
+    let path = path.to_owned();
+    let result =
+        tauri::async_runtime::spawn_blocking(move || super::file_thumbnail::ensure(&store, &path))
+            .await;
+
+    let path = match result {
+        Ok(Ok(path)) => path,
+        Ok(Err(err)) => {
+            log::warn!("file thumbnail of item {id} not made: {err:#}");
+            return None;
+        }
+        Err(err) => {
+            log::warn!("file thumbnail task of item {id} failed: {err}");
+            return None;
+        }
+    };
+
+    path.to_str().map(str::to_owned)
 }
 
 /// Scales the thumbnail of `file_name` on the blocking pool, so a big image never holds the async
@@ -403,8 +454,11 @@ async fn attach_file_entries(
     }
 
     item.file_entries = Some(entries);
+    // The whole content must hold one path, not only the entries cut to the configured count: a
+    // card showing one image of several files would hide the others.
+    let single = super::file_thumbnail::single_path(&item.content).is_some();
     item.files_preview_kind = Some(match item.file_entries.as_deref() {
-        Some([only]) if only.is_image && only.exists => {
+        Some([only]) if single && only.is_image && only.exists => {
             crate::db::models::FilesPreviewKind::ImagePreview
         }
         _ => crate::db::models::FilesPreviewKind::List,

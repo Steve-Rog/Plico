@@ -70,9 +70,8 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    an effect; `/update` route; per-card `backdrop-filter` cost (measure first). Done in the
    2026-11-12 cleanup: `paste_clipboard_items` logic moved to `clipboard/paste.rs`,
    `preferenceSchema.ts` split per tab. Cleanup follow-ups left: see "Code cleanup round 2".
-7. M0 compatibility matrix + M6 leftovers (file cards with an image preview still load the
-   original file, see "Image cards never load the original"); M7 prep (signing, release workflow,
-   updater decision).
+7. M0 compatibility matrix + M6 leftovers (HEIC / AVIF / SVG file cards still load the original,
+   see "File cards get thumbnails too"); M7 prep (signing, release workflow, updater decision).
 
 ## Needs the user
 
@@ -224,6 +223,54 @@ Possible fixes (each needs its own change and a check by eye):
   cache can be cleared, through `WKWebsiteDataStore`); destroying the shelf after a long idle, like
   Preferences, costs the fast first open.
 
+## File cards get thumbnails too (2026-11-13, Mac, branch `claude/file-card-thumbnails-52a148`)
+
+A files card with one image file (`filesPreviewKind = imagePreview`) used to load the user's
+original through a per-file asset-scope grant, so a 24 MP photo was decoded in the webview. Now:
+- `clipboard/file_thumbnail.rs`: a 300 px PNG made on the blocking pool, one decode at a time, from
+  the path in the item's DB row only (`ensure_image_thumbnail(id)` handles files items too). The
+  source must be a regular file ≤ 256 MiB and ≤ 64 MP; it is stat'ed, then opened once and read
+  from that handle; EXIF orientation applied after scaling. Cached as
+  `resources/clipboard-images/file-thumbnails/<p[..2]>/<p>-<v>.png`: `p` hashes the stored path, so
+  delete / sweeps never touch the user's files; `v` hashes the resolved path, mtime and size, so an
+  edited file gets a new thumbnail and the old one is removed. Atomic write (`blob.rs`, which now
+  also accepts a rename that loses to an identical file, for Windows).
+- Formats without a decoder (HEIC, AVIF, SVG) keep the old behaviour (original + `allow_file`);
+  `image` gains the `jpeg`, `gif`, `webp`, `ico` features. Errors and logs carry the item id only.
+- `ImagePreview` now needs exactly one path in the content, not one entry after the
+  `fileMaxCount` cut (a 1-entry limit used to turn a multi-file card into one image).
+- Cleanup: an undo-window delete removes the item's thumbnails; history cleanup, "Svuota
+  cronologia" and "Pulisci cache" sweep the unreferenced ones at once; launch sweeps orphans older
+  than 10 min. Backups leave the folder out (a cache of files outside the history).
+- Frontend: shelf and list use `imageThumbnailPath` for files cards too, with the file icon while
+  it is made or when it cannot be (too big, broken, gone); the thumbnail queue takes them.
+  `ImageCard` (vertical list) reserves its box before the thumbnail exists or loads: stored
+  width / height scaled like Rust (`THUMBNAIL_MAX_SIDE`) and capped at `imageMaxHeight`, never
+  0 px; files cards (no stored size) reserve the max height. Checkerboard behind it, as in the shelf.
+
+Measured on a throwaway `HOME` (`/tmp/plico-ft`, fresh data dir, the real data never opened;
+2,000 seeded items + 22 one-file cards on top: 12 × 24 MP JPEG, 4000 × 3000 PNGs, an 8000 × 1000
+panorama, a HEIC, a fake `.png`, a 300 MB file, a moved and a deleted file). Shelf open, then
+`ArrowRight` through every file card; WebContent and Plico `footprint -p`:
+
+| | Before (user's `main` bundle) | Branch |
+|---|---|---|
+| WebContent after the walk | 90 → 286 MB (peak 440) | 118 MB (peak 167) |
+| WebContent after `lowMemory` | 206 MB | 87 MB |
+| Plico process | 338 MB | 130 MB |
+
+19 thumbnails, 636 KB in all (the 300 MB file, the fake `.png` and the HEIC have none; the logs
+name the item id and the reason only). Checked by eye in the signed build: shelf cards show the
+thumbnails, the too-big file its icon, a moved / deleted file the struck-out name; the vertical
+list rows kept their height while thumbnails arrived (user looked too).
+
+Not done / open:
+- HEIC / AVIF / SVG still load the original: needs ImageIO (macOS) / WIC (Windows) thumbnails.
+- `canonicalize` fallback, rename-over-open-file and verbatim paths: Windows code path not built
+  or run on the PC (CI only).
+- Launch / clean-cache sweeps never stat user files any more; the list still stats each listed
+  one-image file (now on the blocking pool), as it already did for the file icon.
+
 ## Image cards never load the original (2026-11-13, Mac, branch `claude/pending-image-thumbnails`)
 
 An image card whose thumbnail did not exist yet was listed with the original's path, and the list
@@ -260,10 +307,8 @@ the local QA harness (never committed), WebContent `footprint -p`:
   thumbnail ("Adesso", 7680 × 4320), no `origin/` in the DOM.
 
 Not done / open:
-- A files card with an image preview (`filesPreviewKind = imagePreview`) still loads the original
-  file from disk; it needs thumbnails for external files.
-- The vertical list (`ImageCard`) has no reserved height while a thumbnail is pending, so the row
-  grows when it arrives (as it did when the original loaded).
+- **Done 2026-11-13**, see "File cards get thumbnails too": files cards with an image preview and
+  the reserved height in the vertical list.
 - Windows: same code path, not built or run on the PC.
 
 ## Raw image capture off the watcher thread (2026-11-13, Mac, branch `claude/raw-image-worker`)

@@ -7,6 +7,8 @@
 //!   origin/<hash[..2]>/<hash>.png       original (PNG), written on copy
 //!   thumbnails/<hash[..2]>/<hash>.png   thumbnail (PNG, longest side <= THUMBNAIL_MAX), made
 //!                                       when a list card first asks for it
+//!   file-thumbnails/<p[..2]>/<p>-<v>.png thumbnail of a copied image file (files item), see
+//!                                       `file_thumbnail`
 //! ```
 //! The file name is the blake3 of the PNG bytes: copying the same image again → same bytes → same
 //! name, so writing is idempotent, and it matches the dedup fingerprint (an image's
@@ -27,13 +29,17 @@ use tauri::AppHandle;
 use super::payload::ImagePayload;
 use crate::core::{AppError, Result};
 
-/// Longest thumbnail side in pixels. Only for list previews: sharp enough is enough.
-const THUMBNAIL_MAX: u32 = 300;
+/// Longest thumbnail side in pixels. Only for list previews: sharp enough is enough. Smaller
+/// images are scaled up to it; the vertical list reserves a card's height from this
+/// (`THUMBNAIL_MAX_SIDE` in `src/constants/`).
+pub(super) const THUMBNAIL_MAX: u32 = 300;
 
 /// Clipboard image folder name, under `core::paths::resources_dir` (next to `app-icons`).
 const IMAGES_DIR: &str = "clipboard-images";
 const ORIGIN_DIR: &str = "origin";
 const THUMBNAILS_DIR: &str = "thumbnails";
+/// Thumbnails of copied image files; a cache the backup leaves out (see `backup::container`).
+pub const FILE_THUMBNAILS_DIR: &str = "file-thumbnails";
 
 /// The result of storing one image, used by ingest to fill the `ClipboardItem`.
 pub struct StoredImage {
@@ -158,44 +164,60 @@ impl ImageStore {
         min_age: std::time::Duration,
     ) -> Result<(usize, u64)> {
         let root = self.images_root();
-        let now = std::time::SystemTime::now();
         let mut removed = 0usize;
         let mut freed = 0u64;
-
         for kind_dir in [ORIGIN_DIR, THUMBNAILS_DIR] {
-            let Ok(shards) = std::fs::read_dir(root.join(kind_dir)) else {
-                continue;
-            };
-            for shard in shards.flatten() {
-                let shard_path = shard.path();
-                if !shard_path.is_dir() {
-                    continue;
-                }
-                let files = std::fs::read_dir(&shard_path)
-                    .with_context(|| format!("failed to read {shard_path:?}"))?;
-                for file in files.flatten() {
-                    let name = file.file_name().to_string_lossy().into_owned();
-                    let Ok(meta) = file.metadata() else { continue };
-                    if !meta.is_file() || referenced.contains(&name) {
-                        continue;
-                    }
-                    let age = meta
-                        .modified()
-                        .ok()
-                        .and_then(|modified| now.duration_since(modified).ok());
-                    if age.is_none_or(|age| age < min_age) {
-                        continue;
-                    }
-
-                    remove_if_present(&file.path())?;
-                    removed += 1;
-                    freed += meta.len();
-                }
-                remove_dir_if_empty(Some(&shard_path));
-            }
+            let (files, bytes) = sweep_unreferenced(
+                &root.join(kind_dir),
+                |name| referenced.contains(name),
+                min_age,
+            )?;
+            removed += files;
+            freed += bytes;
         }
 
         Ok((removed, freed))
+    }
+
+    /// Deletes file thumbnails whose path key (the name before `-`) is not in `referenced` and
+    /// that are older than `min_age`. Returns (files, bytes).
+    pub(super) fn sweep_file_thumbnails(
+        &self,
+        referenced: &std::collections::HashSet<String>,
+        min_age: std::time::Duration,
+    ) -> Result<(usize, u64)> {
+        sweep_unreferenced(
+            &self.images_root().join(FILE_THUMBNAILS_DIR),
+            |name| referenced.contains(file_thumbnail_key(name)),
+            min_age,
+        )
+    }
+
+    /// Deletes the thumbnails of a copied image file whose name starts with `<path_key>-`, except
+    /// `keep`, and the shard folder when left empty; nothing there is a success.
+    pub(super) fn remove_file_thumbnails(&self, path_key: &str, keep: Option<&str>) -> Result<()> {
+        let shard = self
+            .images_root()
+            .join(FILE_THUMBNAILS_DIR)
+            .join(shard_dir(path_key));
+        let Ok(entries) = std::fs::read_dir(&shard) else {
+            return Ok(());
+        };
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if file_thumbnail_key(&name) != path_key || keep == Some(name.as_str()) {
+                continue;
+            }
+            remove_if_present(&entry.path())?;
+        }
+        remove_dir_if_empty(Some(&shard));
+        Ok(())
+    }
+
+    /// Absolute path of the thumbnail of a copied image file from its file name
+    /// `<path key>-<version>.png` (see `file_thumbnail`).
+    pub(super) fn file_thumbnail_path(&self, file_name: &str) -> PathBuf {
+        self.shard_path(FILE_THUMBNAILS_DIR, file_name, file_name)
     }
 
     /// Absolute path of the original from the file name (shard from its first 2 chars). For
@@ -258,9 +280,60 @@ fn shard_dir(src: &str) -> &str {
     src.get(..2).unwrap_or("00")
 }
 
+/// The path key of a file thumbnail name `<path key>-<version>.png`.
+fn file_thumbnail_key(file_name: &str) -> &str {
+    file_name.split('-').next().unwrap_or(file_name)
+}
+
 /// The shard source (the hash itself) from the file name `<hash>.png`.
 fn shard_key(file_name: &str) -> &str {
     file_name.split('.').next().unwrap_or(file_name)
+}
+
+/// Deletes the files of the shard folders under `dir` that `is_referenced` rejects and that were
+/// last modified more than `min_age` ago; shard folders left empty go too. Returns (files
+/// removed, bytes freed); a missing `dir` is nothing to do.
+fn sweep_unreferenced(
+    dir: &Path,
+    is_referenced: impl Fn(&str) -> bool,
+    min_age: std::time::Duration,
+) -> Result<(usize, u64)> {
+    let now = std::time::SystemTime::now();
+    let mut removed = 0usize;
+    let mut freed = 0u64;
+
+    let Ok(shards) = std::fs::read_dir(dir) else {
+        return Ok((0, 0));
+    };
+    for shard in shards.flatten() {
+        let shard_path = shard.path();
+        if !shard_path.is_dir() {
+            continue;
+        }
+        let files = std::fs::read_dir(&shard_path)
+            .with_context(|| format!("failed to read {shard_path:?}"))?;
+        for file in files.flatten() {
+            let name = file.file_name().to_string_lossy().into_owned();
+            let Ok(meta) = file.metadata() else { continue };
+            if !meta.is_file() || is_referenced(&name) {
+                continue;
+            }
+            let age = meta
+                .modified()
+                .ok()
+                .and_then(|modified| now.duration_since(modified).ok());
+            if age.is_none_or(|age| age < min_age) {
+                continue;
+            }
+
+            remove_if_present(&file.path())?;
+            removed += 1;
+            freed += meta.len();
+        }
+        remove_dir_if_empty(Some(&shard_path));
+    }
+
+    Ok((removed, freed))
 }
 
 /// Deletes a file; a missing file is a silent success (idempotent); other IO errors go up.
