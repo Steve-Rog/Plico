@@ -37,7 +37,7 @@ rather than hand-sorting in a different style.
 - Call Tauri only through wrappers in `src/commands/index.ts`.
 - Use `async`/`await` and `try`/`catch`; avoid `.then()` chains in new code.
 - Use `void 0` for intentionally absent optional fields when matching local
-  style, as in `Clipboard/List.tsx`.
+  style, as in `Clipboard/components/List/index.tsx`.
 - Keep i18n in both `src/locales/zh-CN/` and `src/locales/en-US/`.
 - Use `getCurrentWebviewWindow()` for the current window.
 - Use `cn` for conditional classes.

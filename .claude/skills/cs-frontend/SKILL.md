@@ -24,9 +24,9 @@ When unsure, prefer Paste's behavior over the original EcoPaste behavior, but ke
 |---|---|
 | Shelf layout + entrance animation | `src/pages/Clipboard/index.tsx`, `.shelf-panel` in `src/styles/global.scss` |
 | Cards | `src/pages/Clipboard/components/cards/ShelfCard.tsx`, `src/hooks/useAppColor.ts` |
-| List / keyboard / paste | `src/pages/Clipboard/components/List.tsx` (Virtuoso `horizontalDirection` when shelf) |
+| List / keyboard / paste | `src/pages/Clipboard/components/List/index.tsx` (Virtuoso `horizontalDirection` when shelf) wiring the hooks in `pages/Clipboard/hooks/` (`useShelfKeyboard`, `useItemActions`, `useShelfSelection`, ...); key map in `lib/shelfKeymap.ts` |
 | Search + type-to-search | `Header.tsx`, `SearchInput.tsx` (`typedValue`) |
-| Pinboard tabs | `Group.tsx` (`SHELF_TAB_CLASS`), `components/ClipboardGroupModal` |
+| Pinboard tabs | `components/Group/` (`PinboardTab.tsx`, `classes.ts` `SHELF_TAB_CLASS`), `components/ClipboardGroupModal` |
 | Settings UI | `src/pages/Preference/config/preferenceSchema.ts` |
 
 ## Rules

@@ -27,6 +27,6 @@ or storage persistence.
 - Command wrapper boundary: `src/commands/index.ts`
 - Settings mirror: `src/stores/settings.ts`
 - Clipboard UI state: `src/stores/clipboardView.ts`
-- Virtualized list: `src/pages/Clipboard/components/List.tsx`
+- Virtualized list: `src/pages/Clipboard/components/List/index.tsx`
 - Preference schema: `src/pages/Preference/config/preferenceSchema.ts`
 - User-provided SVG sanitizing: `src/components/ClipboardGroupIcon/index.tsx`

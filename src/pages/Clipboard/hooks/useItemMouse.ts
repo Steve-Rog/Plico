@@ -36,6 +36,9 @@ export const useItemMouse = (options: UseItemMouseOptions) => {
     selection,
   } = options;
 
+  /**
+   * Middle click: selects the card and pastes or copies it, as the "middle click" preference says.
+   */
   const handleMiddleClick = (item: ClipboardItem) => {
     if (middleClick === "singleClickPaste") {
       selection.setSelectedId(item.id);
@@ -61,6 +64,11 @@ export const useItemMouse = (options: UseItemMouseOptions) => {
     }
   };
 
+  /**
+   * Mouse down on a card: ⌘/Ctrl+click toggles it in the multi-selection, Shift+click selects the
+   * range to it, a middle click runs its preference, a plain click selects it alone and may paste
+   * or copy it ("auto paste" preference).
+   */
   const handleItemMouseDown = (
     item: ClipboardItem,
     index: number,

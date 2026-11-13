@@ -117,7 +117,11 @@ unchanged; one commit per slice:
   (pinboard loading in List and Group). Pure logic in `pages/Clipboard/lib/` with Vitest
   (25 → 93 tests).
 
-Checked: biome, tsc, i18n, Vitest 93/93; Rust untouched. VERIFY-PLACEHOLDER
+Checked: biome, tsc, i18n, Vitest 93/93; Rust untouched. `cs-react-reviewer`: no Blocker / High,
+the doc / comment nits fixed. Signed release build on a throwaway data copy, tried by the user on
+macOS: ←/→, ⇧←/→, ⌘1…9, Enter, ⇧Enter, multi-selection paste, Space, ⌘⌫ / ⌘Z (also in the search
+box), ⌘C, ⌘O, ⌘D, ⌘T, ⌘E, ⌘M, ⌘Q, Tab / ⇧Tab, Esc layers, type-to-search with a dead key,
+⌘click / ⇧click, the context menu, drag onto a pinboard and onto Preferiti: all as before.
 
 Windows checks for the PC (pure moves, compiled by CI, never run): through the keyboard hook ←/→,
 ⇧←/→, Ctrl+1…9, Enter, ⇧Enter, Enter on a multi-selection, Space, Ctrl+⌫ then Ctrl+Z, Ctrl+C,

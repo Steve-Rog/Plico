@@ -92,6 +92,7 @@ const Group: FC = () => {
   );
   const contextGroupRef = useRef<ClipboardGroupRecord | null>(null);
   const deleteGroupRef = useRef<ClipboardGroupRecord | null>(null);
+  // `handleGroupsLoaded` runs only after an awaited load, when `scheduleCountUpdate` below exists.
   const customGroups = useClipboardGroups(handleGroupsLoaded);
   const visibleCustomGroups = customGroups.filter((record) => {
     return !record.isHidden;

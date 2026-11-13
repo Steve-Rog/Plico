@@ -106,6 +106,10 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     return pasteClipboardItems(ids, plain);
   };
 
+  /**
+   * Copies the item. `closeAny` closes whatever preview is open (mouse copy); otherwise only a
+   * preview of this item closes.
+   */
   const copy = (
     id: string,
     plain: boolean,
@@ -118,6 +122,10 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     return writeToClipboard(id, plain);
   };
 
+  /**
+   * Opens the item's link, or a mail to its address with `mailto`. `closeAny` closes whatever
+   * preview is open (the vertical list's link click); otherwise only a preview of this item closes.
+   */
   const openLink = (
     id: string,
     mailto: boolean,

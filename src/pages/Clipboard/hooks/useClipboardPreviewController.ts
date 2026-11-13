@@ -586,7 +586,3 @@ function isPreviewRectStable(
     Math.abs(prev.height - next.height) <= epsilon
   );
 }
-
-/**
- * Whether this is the Space key.
- */

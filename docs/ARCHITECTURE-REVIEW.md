@@ -258,6 +258,9 @@ Differences from the plan above:
   `forgetMultiId` from the selection hook.
 - No `ListItem` component: with `useItemMouse` the item renderer is short enough, and a
   component would only forward ~20 props to the two cards.
+- Names as built: `Group/menus.tsx` (menus render JSX, so not in `lib/`), `useSelectionRing`
+  (a hook, the ring stays one `div` in the list), `usePinboardOverflow` (was `useOverflowCount`),
+  `ListEmpty` / `ListPlaceholder`, plus `useItemMouse` and `Group/classes.ts`.
 - `Group/index.tsx` is 624 lines, not ~350: the pinboard menus, modal and delete confirmation
   stay there. A `usePinboardMenus` hook is the next cut if it grows.
 - B found a fifth copy of the text-field check in `useClipboardWindowEditableFocus.ts`; the

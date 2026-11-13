@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef } from "react";
 import type { VirtuosoHandle } from "react-virtuoso";
+import type { Snapshot } from "valtio";
 import { TAURI_EVENT } from "@/constants/events";
 import {
   parseWindowOpenGroupId,
@@ -30,8 +31,8 @@ interface UseListRefreshOptions {
   closePreview: (reason: string) => void;
   /** Display setting that changes the list payload: a change reloads the visible range. */
   fileMaxCount: number;
-  /** The filter snapshot: any change resets selection and preview. */
-  filters: object;
+  /** The valtio filter snapshot: a new one (any filter change) resets selection and preview. */
+  filterSnapshot: Snapshot<typeof clipboardViewState>;
   loadedInitial: boolean;
   placeRingAfterOpen: () => void;
   /** Display setting that changes the list payload: a change reloads the visible range. */
@@ -64,7 +65,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     clearMultiSelection,
     closePreview,
     fileMaxCount,
-    filters,
+    filterSnapshot,
     loadedInitial,
     placeRingAfterOpen,
     redactSecrets,
@@ -101,7 +102,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     clearMultiSelection();
     deferredReloadRef.current = false;
     closePreview("filterChange");
-  }, [filters]);
+  }, [filterSnapshot]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reload only on display settings that change the list payload; functions are read through refs
   useEffect(() => {

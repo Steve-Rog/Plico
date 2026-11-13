@@ -24,9 +24,9 @@ resubscribe on every render just to avoid stale closures.
 `useLatest` so Windows `keyboard://nav` events call the newest handler while the
 subscription remains stable.
 
-In complex components such as `Clipboard/List.tsx`, refs store scroll position,
-pending reload state, current reload function, and preview close callbacks so
-event handlers can make decisions without re-subscribing.
+In the clipboard list hooks (`useListRefresh`, `useSelectionRing`), refs store
+scroll position, pending reload state, the current reload function and preview
+close callbacks so event handlers can make decisions without re-subscribing.
 
 ## Data Fetching
 
@@ -43,7 +43,7 @@ derived mirror, such as `clipboardStatsState.total` for the Footer.
 Use `useTauriListen` for component-level event subscriptions. Type the payload
 near the consumer:
 
-- `ClipboardUpdatedPayload` in `Clipboard/List.tsx`.
+- `ClipboardUpdatedPayload` in `Clipboard/hooks/useListRefresh.ts`.
 - Keyboard payloads in `useKeyboardEvent`.
 - Window visibility payloads in clipboard preview hooks.
 

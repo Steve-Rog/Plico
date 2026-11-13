@@ -165,7 +165,7 @@ const List: FC = () => {
     clearMultiSelection: selection.clearMultiSelection,
     closePreview,
     fileMaxCount: display.fileMaxCount,
-    filters: snapshot,
+    filterSnapshot: snapshot,
     loadedInitial,
     placeRingAfterOpen,
     redactSecrets: sensitive.redactSecrets,
