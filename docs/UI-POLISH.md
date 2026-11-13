@@ -33,7 +33,7 @@ state, **P2** detail work. Effort S / M / L.
 | # | Defect | Where | Why it is off | Fix | Effort |
 |---|---|---|---|---|---|
 | S1 | ✅ slice 1 · **Classes kept only in `.ts` files are not generated.** Seen first as a top bar with 20 px pills and 16 px buttons in the dev preview, but that was **dev only**: the release CSS already had those classes from other `.tsx` files. In the release build three classes were really missing: `i-lucide:badge-check` (last onboarding step icon blank), `bg-ant-warning` and `w-3/5` (storage meter in Preferences). | `uno.config.ts`, `Group/classes.ts`, `Onboarding/steps.ts`, `Preference/utils/storageUsage.ts` | UnoCSS scans only `.tsx`-like files unless a `.ts` file carries `/* @unocss-include */`. | `uno.config.ts` scans every `.ts` under this checkout's `src/`. | S |
-| S2 | **Three coral rims mean three different things.** Pinned card = coral border + glow; multi-selected = 3 px coral outline flush on the card; highlighted = coral ring 5 px outside. A pinned card at rest reads as "selected", and a pinned + highlighted card shows two rings. | `.shelf-card-pinned`, `ShelfCard` `outline-ant-primary`, `.shelf-ring` | One accent must have one meaning. | Selection owns coral: the ring (single) and the same ring shape per card (multi, with the check badge). Pinned drops the coral rim and keeps only the pin badge (or a neutral hairline). | S |
+| S2 | ✅ slice 2 · **Three coral rims mean three different things.** Pinned card = coral border + glow; multi-selected = 3 px coral outline flush on the card; highlighted = coral ring 5 px outside. A pinned card at rest reads as "selected", and a pinned + highlighted card shows two rings. | `.shelf-card-pinned`, `ShelfCard` `outline-ant-primary`, `.shelf-ring` | One accent must have one meaning. | Selection owns coral: the ring (single) and the same ring shape per card (multi, with the check badge). Pinned drops the coral rim and keeps only the pin badge (or a neutral hairline). | S |
 | S3 | **First card is 20 px narrower than the others** (264 vs 284 px). | `List/index.tsx` slot `w-75 … pl-5` for index 0 (also `ListPlaceholder`) | The leading inset is taken out of the card instead of being added to the slot, so the first card, the most looked at, is a different shape. | First slot `w-80` (300 + 20) or a Virtuoso `Header` spacer of `w-5`; same in the placeholder. | S |
 | S4 | **Card footer text fails contrast**: `text-ant-tertiary` measured 2.9:1 (light) / 3.8:1 (dark) on the card glass; needs 4.5:1 at 12 px. Search placeholder ("Cerca...") ~1.7:1. | `ShelfCard` footer, `SearchInput` | WCAG AA. | Footer `text-ant-secondary` (5.4 / 6.1:1); placeholder one step darker through the input's `classNames` slot. | S |
 
@@ -42,13 +42,13 @@ state, **P2** detail work. Effort S / M / L.
 | # | Defect | Where | Why | Fix | Effort |
 |---|---|---|---|---|---|
 | S5 | Empty state is antd's generic `Empty` image: a dark grey blob on dark glass, off-brand; the text gives no next step. | `List/ListEmpty.tsx` | Empty states are first impressions. | Own glyph (lucide `clipboard`, `text-ant-secondary`, 32 px) + title "Nessun elemento" + hint "Copia qualcosa con ⌘C: comparirà qui" (Ctrl+C on Windows); search / filter variants keep their own text plus a "Cancella filtri" link. i18n ×3. | S |
-| S6 | Multi-select count pill sits on top of the card footers (`bottom-1`), covers "1600 × 1040", appears with no transition, is solid coral unlike the glass pills. | `List/index.tsx` | Overlaps content; different material. | Put it in the top bar (right of the tabs, glass pill) or float it centered above the cards with 8 px clearance; 150 ms fade/scale, `motion-reduce` none. | S |
+| S6 | ✅ slice 2 · Multi-select count pill sits on top of the card footers (`bottom-1`), covers "1600 × 1040", appears with no transition, is solid coral unlike the glass pills. | `List/index.tsx` | Overlaps content; different material. | Put it in the top bar (right of the tabs, glass pill) or float it centered above the cards with 8 px clearance; 150 ms fade/scale, `motion-reduce` none. | S |
 | S7 | Top bar overflows hard when narrow: type icons and pinboards are clipped mid-glyph, no fade or "more". | `Group/index.tsx` center strip | Clipped glyphs look broken on 13" screens / scaled displays. | Mask the edges with a 16 px fade (`mask-image`) and keep the existing overflow menu visible; re-check after S1, which makes the strip wider. | M |
 | S8 | Loading state is a centered antd `Spin` that is replaced by cards (layout jump). | `List/index.tsx` | No layout shift on open. | Render 4–6 `ListPlaceholder` cards (already exists) instead of `Spin`, with a soft shimmer that respects reduced motion. | S |
 | S9 | Header icon sits 4 px from the card's right edge (`pr-2` + `translate-x-1`) while the title sits 12 px from the left; pin badge pokes outside the icon. | `ShelfCard` header | Optical asymmetry. | Same 12 px inset both sides (`px-3`, drop the translate); badge inside the icon's bounds (`-top-1 -right-1`). | S |
 | S10 | Email card: host in bold 16 px + address in coral 12 px; coral reads as a link / error and is the selection color. | `ShelfCardBody` url/email branch | Accent overuse. | Address `text-ant-text` `text-sm`, host `text-ant-secondary`; same layout as link cards without preview (top aligned, not vertically centered). | S |
 | S11 | Cards are 284 × 270, not square (PRD says square). | slot `w-75`, shelf 340 px | 14 px off reads as "almost square". | Either card width 270 (`w-71.5` slot) or accept and update the PRD; user decides by eye. | S |
-| S12 | Number badges (⌘ held) cover the app icon with a 36 px coral tile; the 9 badges + header shortcut chips appear at once with no transition. | `KeyHint` in `ShelfCard` | Heavy; Paste uses a small badge on the corner. | 20 px pill on the icon's corner (like the pin badge), 120 ms fade. **(eye)** | S |
+| S12 | ✅ slice 2 · Number badges (⌘ held) cover the app icon with a 36 px coral tile; the 9 badges + header shortcut chips appear at once with no transition. | `KeyHint` in `ShelfCard` | Heavy; Paste uses a small badge on the corner. | 20 px pill on the icon's corner (like the pin badge), 120 ms fade. **(eye)** | S |
 
 ### P2
 
@@ -125,7 +125,7 @@ state, **P2** detail work. Effort S / M / L.
 ## Proposed slices (one commit each, user looks after each)
 
 1. ✅ **UnoCSS scans `src/**/*.ts`** (S1): onboarding icon and storage meter colors.
-2. **One meaning for coral** (S2, S6, S12): selection ring language for single and multi, pinned
+2. ✅ **One meaning for coral** (S2, S6, S12): selection ring language for single and multi, pinned
    badge only, count pill moved.
 3. **Card geometry and contrast** (S3, S4, S9, S10, S11, S13).
 4. **Empty and loading states** (S5, S8, V1).

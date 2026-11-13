@@ -106,8 +106,8 @@
     "files_one": "{{count}} file",
     "files_other": "{{count}} file",
     "justNow": "Adesso",
-    "multiSelected_one": "{{count}} selezionato · Invio per incollare · Esc per annullare",
-    "multiSelected_other": "{{count}} selezionati · Invio per incollare · Esc per annullare",
+    "multiSelected_one": "{{count}} selezionato · Invio incolla",
+    "multiSelected_other": "{{count}} selezionati · Invio incolla",
     "pinned": "Fissato in cima"
   },
   "shortcuts": {

@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-13 (Mac, UI polish audit and slice 1, branch `claude/ui-polish-bd36de`).
+Last updated: 2026-11-13 (Mac, UI polish slices 1–2, branch `claude/ui-polish-bd36de`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -111,7 +111,15 @@ onboarding; ~45 defects ranked P0/P1/P2 and 8 slices), made against a mocked Tau
   release bug: the release CSS had those classes from other `.tsx` files. Checked by grepping
   `dist/assets/*.css` before / after.
 
-Windows checks for the PC: none beyond the CI build (CSS generation only).
+- Slice 2, one meaning for coral (S2, S6, S12): pinned cards keep only the pin badge (no coral
+  rim or glow); each multi-selected card gets a ring with the sliding ring's size and gap
+  (outline 2 px, offset 3 px); the multi-selection count moved from over the card footers to the
+  top bar (glass pill, `role="status"`, new store `stores/shelfSelection.ts`), the vertical list
+  keeps its own pill; ⌘/Ctrl number badges are 20 px round badges on the app icon's corner
+  (`KeyHint placement="corner"`) instead of a tile covering it. Shorter count text in 3 locales.
+
+Windows checks for the PC: slice 2 under acrylic (multi-select rings not clipped, Ctrl number
+badges on the icon corner, count pill in the top bar).
 
 ## Frontend architecture refactor (2026-11-13, Mac, branch `claude/frontend-architecture-7850d1`)
 

@@ -39,3 +39,5 @@
 - Audit of every surface in `docs/UI-POLISH.md`, worked through in slices the user looks at one
   by one (light and dark, macOS release build).
 - Slice 1: UnoCSS scans `src/**/*.ts` (onboarding icon and storage meter colors were missing).
+- Slice 2: coral means selection only (pinned = badge, multi-select rings, count in the top bar,
+  number badges on the icon corner).

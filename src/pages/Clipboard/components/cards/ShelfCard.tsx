@@ -135,13 +135,13 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     <div
       aria-selected={isSelected || isMultiSelected}
       className={cn(
-        "shelf-card relative flex h-full flex-col overflow-hidden rounded-4 outline-3 outline-solid outline-transparent transition-[outline-color,transform,opacity] duration-150 ease-out motion-reduce:transition-none",
+        "shelf-card relative flex h-full flex-col overflow-hidden rounded-4 outline-2 outline-solid outline-transparent outline-offset-3 transition-[outline-color,transform,opacity] duration-150 ease-out motion-reduce:transition-none",
         {
-          // The highlighted card is marked by the sliding ring in the list; only the multi-selection
-          // keeps a per-card outline.
+          // The highlighted card is marked by the sliding ring in the list; each card of the
+          // multi-selection gets a ring of the same size and gap (outline 2 + offset 3 = the
+          // ring's 5 px), without its glow, so the moving one still stands out.
           "outline-ant-primary": isMultiSelected,
           "scale-95 opacity-45": isDragSource,
-          "shelf-card-pinned": item.isPinned,
         },
       )}
       draggable
@@ -193,9 +193,10 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
         <div className="relative shrink-0 translate-x-1">
           {hintKey ? (
             <KeyHint
-              className="size-9 rounded-2.5 bg-ant-primary text-ant-bg-base text-lg shadow-md"
+              className="bg-ant-primary text-ant-bg-base shadow-md"
               hintKey={hintKey}
               onKeyPress={onQuickPaste}
+              placement="corner"
             >
               {appIcon}
             </KeyHint>
