@@ -1,6 +1,6 @@
 use anyhow::Context;
 use blake3::Hasher;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
 use crate::core::Result;
@@ -75,12 +75,17 @@ fn kind_tag(kind: ClipboardKind) -> &'static str {
 }
 
 /// Main insert entry: deduplicated by `item.content_hash`.
-/// An existing record → [`increment_item_use_count`] bumps it and refreshes `updated_at`, no new
-/// row;
+/// An existing record → [`increment_item_use_count`] bumps it and sets `updated_at` to `used_at`
+/// (when the content was copied: an image converted later still sorts where it was copied), no
+/// new row;
 /// otherwise [`insert_item`] inserts it. Returns the row id in effect and whether it was a dedup.
-pub async fn upsert_item(pool: &SqlitePool, item: &ClipboardItem) -> Result<UpsertResult> {
+pub async fn upsert_item(
+    pool: &SqlitePool,
+    item: &ClipboardItem,
+    used_at: DateTime<Utc>,
+) -> Result<UpsertResult> {
     if let Some(existing) = find_item_by_content_hash(pool, &item.content_hash).await? {
-        increment_item_use_count(pool, &existing.id).await?;
+        increment_item_use_count(pool, &existing.id, used_at).await?;
         return Ok(UpsertResult {
             id: existing.id,
             deduplicated: true,
@@ -293,12 +298,18 @@ pub async fn update_item_text(
     Ok(())
 }
 
-/// `use_count + 1` and refreshes `updated_at` (on a dedup hit).
-pub async fn increment_item_use_count(pool: &SqlitePool, id: &str) -> Result<()> {
+/// `use_count + 1` and moves `updated_at` forward to `used_at` (on a dedup hit or a paste); an
+/// earlier `used_at` (an image converted late, after a newer use) leaves it as it is.
+pub async fn increment_item_use_count(
+    pool: &SqlitePool,
+    id: &str,
+    used_at: DateTime<Utc>,
+) -> Result<()> {
     sqlx::query(
-        "UPDATE clipboard_items SET use_count = use_count + 1, updated_at = ? WHERE id = ?",
+        "UPDATE clipboard_items SET use_count = use_count + 1, \
+         updated_at = MAX(updated_at, ?) WHERE id = ?",
     )
-    .bind(Utc::now())
+    .bind(used_at)
     .bind(id)
     .execute(pool)
     .await
@@ -804,7 +815,9 @@ mod tests {
     #[tokio::test]
     async fn upsert_inserts_when_content_is_new() {
         let pool = memory_pool().await;
-        let result = upsert_item(&pool, &sample_item("a")).await.unwrap();
+        let result = upsert_item(&pool, &sample_item("a"), Utc::now())
+            .await
+            .unwrap();
         assert_eq!(
             result,
             UpsertResult {
@@ -826,13 +839,13 @@ mod tests {
     async fn upsert_dedups_same_content_bumping_use_count() {
         let pool = memory_pool().await;
         let first = sample_item("first");
-        upsert_item(&pool, &first).await.unwrap();
+        upsert_item(&pool, &first, Utc::now()).await.unwrap();
 
         // Different id, same content → same content_hash → dedup hit, no new row.
         let mut dup = sample_item("second");
         dup.content = first.content.clone();
         dup.content_hash = first.content_hash.clone();
-        let result = upsert_item(&pool, &dup).await.unwrap();
+        let result = upsert_item(&pool, &dup, Utc::now()).await.unwrap();
 
         assert_eq!(
             result,
@@ -851,10 +864,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn upsert_dedup_moves_updated_at_to_the_copy_time_never_back() {
+        let pool = memory_pool().await;
+        let first = sample_item("first");
+        upsert_item(&pool, &first, Utc::now()).await.unwrap();
+        let updated_at = |pool: SqlitePool| async move {
+            let item = find_item_by_id(&pool, "first").await.unwrap().unwrap();
+            item.updated_at.timestamp_millis()
+        };
+
+        // An image converted late: its copy time is earlier than now, later than the last use.
+        let copied_at = Utc::now() - chrono::Duration::seconds(5);
+        upsert_item(&pool, &first, copied_at).await.unwrap();
+        assert_eq!(updated_at(pool.clone()).await, copied_at.timestamp_millis());
+
+        // A copy time older than the last use does not move the item back.
+        let older = copied_at - chrono::Duration::seconds(60);
+        upsert_item(&pool, &first, older).await.unwrap();
+        assert_eq!(updated_at(pool.clone()).await, copied_at.timestamp_millis());
+    }
+
+    #[tokio::test]
     async fn upsert_keeps_distinct_content_separate() {
         let pool = memory_pool().await;
-        upsert_item(&pool, &sample_item("a")).await.unwrap();
-        upsert_item(&pool, &sample_item("b")).await.unwrap();
+        upsert_item(&pool, &sample_item("a"), Utc::now())
+            .await
+            .unwrap();
+        upsert_item(&pool, &sample_item("b"), Utc::now())
+            .await
+            .unwrap();
 
         let all = query_items(&pool, &ClipboardItemQuery::default())
             .await
@@ -1453,7 +1491,9 @@ mod tests {
             .unwrap();
         toggle_item_pinned(&pool, "a").await.unwrap();
         toggle_item_favorite(&pool, "a").await.unwrap();
-        increment_item_use_count(&pool, "a").await.unwrap();
+        increment_item_use_count(&pool, "a", Utc::now())
+            .await
+            .unwrap();
 
         assert_eq!(
             ids(&query_items(&pool, &search("supplier")).await.unwrap()),
@@ -1478,7 +1518,9 @@ mod tests {
         let original_updated_at = item.updated_at;
         insert_item(&pool, &item).await.unwrap();
 
-        increment_item_use_count(&pool, "a").await.unwrap();
+        increment_item_use_count(&pool, "a", Utc::now())
+            .await
+            .unwrap();
 
         let after = find_item_by_id(&pool, "a").await.unwrap().unwrap();
         assert_eq!(after.use_count, 2);

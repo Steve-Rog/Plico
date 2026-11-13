@@ -6,6 +6,7 @@ mod detect;
 mod file_icon_store;
 mod guard;
 mod icon;
+mod image_convert;
 pub(crate) mod ingest;
 pub(crate) mod link_preview;
 pub(crate) mod paste;
