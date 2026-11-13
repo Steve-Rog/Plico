@@ -52,6 +52,16 @@ Screenshots: windows are layered/transparent, so capture with `BitBlt` + `CAPTUR
 
 Idle RAM/CPU: `tree.ps1` → `Get-TreeStats <pid>` (sum over the process tree, incl. WebView2).
 
-## 4. Report
+## 4. Clean up (always, before the report)
 
-Table of check → result → evidence; list anything skipped and why.
+Delete everything the checks created that is not committed: seeded / copied databases, the
+throwaway `HOME` or data dir, test images and files in `/tmp`, QA-only patches, and build output
+you no longer need (`target/` of a finished worktree; `src-tauri/target/debug` if the disk is
+low). Never touch the user's real data dir or the build they are running (check with
+`ps -axo command | grep -i plico`). Run `df -h /` before and after; restore the user's clipboard,
+settings and windows; relaunch their Plico if you quit it.
+
+## 5. Report
+
+Table of check → result → evidence; list anything skipped and why; one line on the clean-up
+(what was deleted, disk free before → after).
