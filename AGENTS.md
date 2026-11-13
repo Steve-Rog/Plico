@@ -22,6 +22,12 @@ Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).
 - **Respect a dirty worktree**: never revert or overwrite changes you did not make in this round;
   read a modified file carefully before touching it.
 - **Commits and pushes**: the default branch is `main`. Commit and push only when the user asks.
+- **Clean up after test runs**: any activity that creates test data or big build output (seeded
+  databases, throwaway `HOME` / data copies, test images and files in `/tmp`, extra `target/`
+  folders in worktrees, `src-tauri/target/debug` when the disk is low) ends by deleting what is no
+  longer needed. Keep only what is committed (scripts, docs). Check free disk space (`df -h /`)
+  before and after and say how much was freed; never delete the user's real data or the build the
+  user is running.
 
 ## Tech stack
 

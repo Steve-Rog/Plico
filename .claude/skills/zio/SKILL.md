@@ -39,7 +39,7 @@ Load the skill with the Skill tool when the slice starts, not from memory.
 
 ## 4. Close every slice (no exceptions)
 
-1. `cs-verify`: static gates, release build, and the change checked in the running app. Motion
+1. `cs-verify`: static gates, release build, the change checked in the running app, then clean-up. Motion
    and visual feel are judged by the user's eye: page-side timings are not proof (see the shelf
    slide in ROADMAP); ask the user to look before calling it done.
 2. `cs-review`, with the review agents in parallel as relevant: `cs-rust-reviewer`,
@@ -57,7 +57,10 @@ question.
 
 ## Standing rules
 
-- Test data created during checks is removed afterwards, and the user's clipboard, settings and
-  windows are left as they were.
+- Every activity that creates test data or big build output ends with the clean-up step of
+  `cs-verify` (seeded DBs, throwaway `HOME` / data copies, `/tmp` test files, `target/` folders of
+  finished worktrees, `target/debug` when the disk is low), with `df -h /` before → after in the
+  report. The user's real data, clipboard, settings, windows and running build stay as they were.
+  Every brief for another session or subagent that will seed data or build repeats this rule.
 - Never claim "fatto" without the evidence from `cs-verify`.
 - If the user corrects the approach, save the lesson in memory so the next session starts from it.
