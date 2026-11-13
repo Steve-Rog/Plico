@@ -705,6 +705,12 @@ mod tests {
         fs::write(root.join("window-state.json"), b"skip").unwrap();
         fs::write(root.join("settings.json.bak"), b"skip").unwrap();
         fs::write(resources.join("clipboard-images/origin/demo.png"), b"image").unwrap();
+        fs::create_dir_all(resources.join("clipboard-images/file-thumbnails/ab")).unwrap();
+        fs::write(
+            resources.join("clipboard-images/file-thumbnails/ab/abcd.png"),
+            b"thumb",
+        )
+        .unwrap();
 
         let payload = root.join("payload.zip");
         let target = root.join("backup.plicobak");

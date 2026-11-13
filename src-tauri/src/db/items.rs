@@ -266,6 +266,16 @@ pub async fn image_file_names(pool: &SqlitePool) -> Result<std::collections::Has
     Ok(names.into_iter().collect())
 }
 
+/// The content (newline-separated paths) of every files item, for the file-thumbnail sweeps.
+pub async fn files_contents(pool: &SqlitePool) -> Result<Vec<String>> {
+    let contents = sqlx::query_scalar("SELECT content FROM clipboard_items WHERE kind = ?")
+        .bind(ClipboardKind::Files)
+        .fetch_all(pool)
+        .await
+        .context("failed to list files item contents")?;
+    Ok(contents)
+}
+
 /// Replaces the text of a text item after the user edited it. `updated_at` and all metadata
 /// (favorite, pinned, pinboards, note, source app) stay as they are; FTS follows via trigger.
 /// A secret typed in marks the item sensitive; a sensitive item stays sensitive.
