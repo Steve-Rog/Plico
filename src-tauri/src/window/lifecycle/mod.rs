@@ -2,8 +2,8 @@
 //!
 //! Holds every window's phase / generation and funnels show / hide / toggle / close /
 //! destroy-and-rebuild
-//! through here. Besides `window://visibility` it broadcasts a single `window://lifecycle` event
-//! (with a `phase` field), which the frontend mirrors per window.
+//! through here. Phases are not broadcast (no frontend listens): the diagnostics in Preferences
+//! read them with `get_window_lifecycle_snapshot`; `window://visibility` carries the visible flag.
 //!
 //! Destroy policy: a `DestroyWhenIdle` window (now Preferences and clipboard-preview) starts an
 //! idle timer when hidden;
@@ -162,20 +162,7 @@ impl RuntimeState {
     }
 }
 
-/// Lifecycle event name. Next to `window://visibility`: visibility is only a visible flag,
-/// lifecycle carries the full phase.
-const WINDOW_LIFECYCLE_EVENT: &str = "window://lifecycle";
 const WINDOW_BEFORE_DESTROY_EVENT: &str = "window://before-destroy";
-
-#[derive(Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-struct LifecyclePayload<'a> {
-    label: &'a str,
-    phase: LifecyclePhase,
-    generation: u64,
-    reason: &'a str,
-    visible: bool,
-}
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -220,11 +207,11 @@ impl WindowLifecycleManager {
         f(&mut guard)
     }
 
-    /// Moves a window to a new phase: updates the state, broadcasts `window://lifecycle`, and
-    /// starts the idle destroy timer when needed.
+    /// Moves a window to a new phase: updates the state and starts the idle destroy timer when
+    /// needed.
     ///
     /// `reason` says what triggered the transition (`"show"` / `"hide"` / `"ready"` /
-    /// `"idle-destroy"`, ...), only for logs and frontend debugging, never for logic.
+    /// `"idle-destroy"`, ...), only for logs, never for logic.
     fn transition(&self, app: &AppHandle, label: &str, phase: LifecyclePhase, reason: &str) {
         let Some(descriptor) = descriptor_for(label) else {
             return;
@@ -268,24 +255,6 @@ impl WindowLifecycleManager {
             && lightweight_mode_enabled(app)
         {
             schedule_clipboard_dormant(app, label, generation);
-        }
-
-        if !descriptor.emits_lifecycle {
-            return;
-        }
-
-        let visible = matches!(phase, LifecyclePhase::Visible);
-        if let Err(err) = app.emit(
-            WINDOW_LIFECYCLE_EVENT,
-            LifecyclePayload {
-                label,
-                phase,
-                generation,
-                reason,
-                visible,
-            },
-        ) {
-            log::error!("emit window lifecycle failed for {label}: {err:?}");
         }
     }
 }

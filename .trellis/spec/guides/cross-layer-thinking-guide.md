@@ -62,7 +62,7 @@ effects for tray/shortcuts/autostart/taskbar, and both locale files.
 show/hide command or native close
   -> window module
   -> platform show/hide
-  -> window://visibility and window://lifecycle
+  -> window://visibility (and window://before-destroy before an idle destroy)
   -> frontend mirrors/deferred work
 ```
 

@@ -58,7 +58,7 @@ Current high-value events:
 | `clipboard-groups://updated` | `commands/clipboard.rs` | Group lists and empty state labels |
 | `settings://updated` | `settings::emit_updated` (constant in `settings/mod.rs`) | `src/stores/settings.ts` mirror |
 | `window://visibility` | `window/mod.rs` | Clipboard focus/search and dormant refresh gates |
-| `window://lifecycle` and `window://before-destroy` | `window/lifecycle/mod.rs` | Window lifecycle mirror and destroy protection |
+| `window://before-destroy` | `window/lifecycle/mod.rs` | Destroy protection (phases are not broadcast; diagnostics read `get_window_lifecycle_snapshot`) |
 | `keyboard://nav` | `keyboard/windows.rs` | `useKeyboardEvent` on Windows clipboard window |
 | `backup://received` | `backup/mod.rs` | Preference backup import flow |
 

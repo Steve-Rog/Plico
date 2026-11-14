@@ -43,8 +43,6 @@ impl RetainPolicy {
 pub struct WindowDescriptor {
     /// Tauri window label.
     pub label: &'static str,
-    /// Whether lifecycle events (`window://lifecycle`) are broadcast to the frontend.
-    pub emits_lifecycle: bool,
     /// Keep / destroy policy.
     pub retain_policy: RetainPolicy,
     /// Rebuild function. A destroyed `DestroyWhenIdle` window is rebuilt with it by its opening
@@ -57,51 +55,43 @@ pub struct WindowDescriptor {
 static DESCRIPTORS: &[WindowDescriptor] = &[
     WindowDescriptor {
         label: CLIPBOARD_WINDOW_LABEL,
-        emits_lifecycle: true,
         retain_policy: RetainPolicy::Permanent,
         build: None,
     },
     WindowDescriptor {
         label: PREFERENCE_WINDOW_LABEL,
-        emits_lifecycle: true,
         retain_policy: RetainPolicy::DestroyWhenIdle,
         build: Some(build_preference_window),
     },
     WindowDescriptor {
         label: ONBOARDING_WINDOW_LABEL,
-        emits_lifecycle: true,
         retain_policy: RetainPolicy::DestroyWhenIdle,
         build: Some(build_onboarding_window),
     },
     WindowDescriptor {
         label: UPDATE_WINDOW_LABEL,
-        emits_lifecycle: true,
         retain_policy: RetainPolicy::DestroyWhenIdle,
         build: Some(build_update_window),
     },
     WindowDescriptor {
         label: CLIPBOARD_PREVIEW_WINDOW_LABEL,
-        emits_lifecycle: true,
         retain_policy: RetainPolicy::DestroyWhenIdle,
         build: Some(preview::build_clipboard_preview_window),
     },
     WindowDescriptor {
         label: text_editor::TEXT_EDITOR_WINDOW_LABEL,
-        emits_lifecycle: true,
         retain_policy: RetainPolicy::DestroyWhenIdle,
         build: Some(text_editor::build_text_editor_window),
     },
     #[cfg(target_os = "windows")]
     WindowDescriptor {
         label: CONTEXT_MENU_WINDOW_LABEL,
-        emits_lifecycle: true,
         retain_policy: RetainPolicy::DestroyWhenIdle,
         build: Some(build_context_menu_window),
     },
     #[cfg(target_os = "windows")]
     WindowDescriptor {
         label: CONTEXT_SUBMENU_WINDOW_LABEL,
-        emits_lifecycle: true,
         retain_policy: RetainPolicy::DestroyWhenIdle,
         build: Some(build_context_submenu_window),
     },
