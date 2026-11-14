@@ -138,7 +138,6 @@
       "about": {
         "checkUpdates": {
           "controlLabel": "Check",
-          "description": "Check whether a new Plico version is available.",
           "title": "Check for Updates"
         },
         "github": {
@@ -156,11 +155,10 @@
           "title": "Confirm Favorite Deletes"
         },
         "deleteFavoriteItems": {
-          "description": "When off, favorited records hide delete actions and ignore delete shortcuts.",
+          "description": "Show the delete action on favorites and let shortcuts delete them.",
           "title": "Allow Favorite Deletes"
         },
         "deleteFavoriteItemsOnlyInFavoriteGroup": {
-          "description": "When on, favorited records hide delete actions outside Favorites; regular records are unaffected.",
           "title": "Delete Favorites Only in Favorites"
         },
         "deletePinnedConfirm": {
@@ -168,7 +166,7 @@
           "title": "Confirm Pinned Deletes"
         },
         "deletePinnedItems": {
-          "description": "When off, pinned records hide delete actions and ignore delete shortcuts.",
+          "description": "Show the delete action on pinned records and let shortcuts delete them.",
           "title": "Allow Pinned Deletes"
         },
         "visible": {
@@ -187,7 +185,6 @@
           "title": "Maximum Image Height"
         },
         "language": {
-          "description": "Switch the Plico interface language.",
           "options": {
             "en-US": "English",
             "it-IT": "Italiano",
@@ -204,7 +201,6 @@
           "title": "Maximum Text Lines"
         },
         "theme": {
-          "description": "Use light mode, dark mode, or follow the system appearance.",
           "options": {
             "auto": "Follow system",
             "dark": "Dark",
@@ -227,15 +223,12 @@
       },
       "capture": {
         "files": {
-          "description": "When off, copied files and folders are not saved to history.",
           "title": "Files and Folders"
         },
         "html": {
-          "description": "When off, rich text with HTML format is not saved to history.",
           "title": "HTML Content"
         },
         "image": {
-          "description": "When off, clipboard images are not saved to history.",
           "title": "Image"
         },
         "maxImageMb": {
@@ -252,36 +245,28 @@
           "title": "Capture Order"
         },
         "rtf": {
-          "description": "When off, rich text with RTF format is not saved to history.",
           "title": "RTF Content"
         },
         "text": {
-          "description": "When off, copied plain text is not saved to history.",
           "title": "Plain Text"
         }
       },
       "control": {
         "autoStart": {
-          "description": "Start Plico automatically after logging in.",
           "macos": {
-            "description": "Start Plico automatically after login.",
             "title": "Launch at Login"
           },
           "title": "Launch at Login",
           "windows": {
-            "description": "Start Plico automatically after login.",
             "title": "Launch at Startup"
           }
         },
         "dockIcon": {
-          "description": "Show the Plico icon in the system desktop bar.",
           "macos": {
-            "description": "Show the Plico icon in the Dock.",
             "title": "Dock Icon"
           },
           "title": "Desktop Bar Icon",
           "windows": {
-            "description": "Show the Plico icon in the taskbar.",
             "title": "Taskbar Icon"
           }
         },
@@ -291,14 +276,11 @@
           "title": "Reopen Onboarding"
         },
         "trayIcon": {
-          "description": "Show the Plico icon in the system status area.",
           "macos": {
-            "description": "Show the Plico icon in the menu bar.",
             "title": "Menu Bar Icon"
           },
           "title": "Status Area Icon",
           "windows": {
-            "description": "Show the Plico icon in the system tray.",
             "title": "System Tray Icon"
           }
         }
@@ -425,7 +407,6 @@
       },
       "paste": {
         "autoPaste": {
-          "description": "Choose what happens when clicking a history record with the left mouse button.",
           "options": {
             "disabled": "Disabled",
             "doubleClickCopy": "Double-click to copy",
@@ -440,7 +421,6 @@
           "title": "Paste File Paths by Default"
         },
         "middleClick": {
-          "description": "Choose what happens when clicking a history record with the middle mouse button.",
           "options": {
             "disabled": "Disabled",
             "singleClickCopy": "Copy",
@@ -476,7 +456,6 @@
       },
       "preview": {
         "delay": {
-          "description": "Set how long to hover before the preview appears.",
           "options": {
             "ms300": "300ms",
             "ms500": "500ms",
@@ -485,11 +464,9 @@
           "title": "Hover Delay"
         },
         "hover": {
-          "description": "Show a full-content preview when hovering over a record.",
           "title": "Hover Preview"
         },
         "space": {
-          "description": "Hold Space to preview the currently selected record.",
           "title": "Space Preview"
         }
       },
@@ -503,7 +480,6 @@
           "title": "Focus Search on Window Open"
         },
         "sort": {
-          "description": "Choose the default order for history records when no search is active.",
           "options": {
             "createdAtDesc": "Created Time",
             "updatedAtDesc": "Updated Time",
@@ -560,15 +536,12 @@
       },
       "updates": {
         "autoCheck": {
-          "description": "Periodically check whether a new Plico version is available.",
           "title": "Automatically Check for Updates"
         },
         "beta": {
-          "description": "Receive beta test versions when checking for updates.",
           "title": "Receive Beta Updates"
         },
         "frequency": {
-          "description": "Set how often Plico checks for updates.",
           "options": {
             "daily": "Daily",
             "monthly": "Monthly",
@@ -577,7 +550,6 @@
           "title": "Update Check Frequency"
         },
         "nightly": {
-          "description": "Receive nightly versions when checking for updates.",
           "title": "Receive Nightly Updates"
         }
       },
@@ -591,7 +563,6 @@
           "title": "Lightweight Mode"
         },
         "position": {
-          "description": "Choose where the clipboard window opens each time.",
           "options": {
             "bottom": "Bottom Shelf",
             "center": "Center of Screen",
@@ -601,11 +572,9 @@
           "title": "Open Position"
         },
         "scrollToTopOnOpen": {
-          "description": "Return to the newest items at the top whenever the clipboard window opens.",
           "title": "Return to Top on Open"
         },
         "selectCategoryOnOpen": {
-          "description": "Choose which content category to switch to whenever the clipboard window opens.",
           "options": {
             "all": "All",
             "files": "Files",
@@ -616,7 +585,6 @@
           "title": "Select Category on Open"
         },
         "selectGroupOnOpen": {
-          "description": "Choose which custom group to switch to whenever the clipboard window opens.",
           "options": {
             "all": "All",
             "missingGroup": "Deleted Group",
@@ -625,7 +593,6 @@
           "title": "Select Group on Open"
         },
         "selectRangeOnOpen": {
-          "description": "Choose which history range to switch to whenever the clipboard window opens.",
           "options": {
             "all": "All",
             "favorite": "Favorites",

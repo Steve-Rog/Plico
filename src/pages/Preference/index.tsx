@@ -97,9 +97,6 @@ const Preference: FC = () => {
   const searchResults = useMemo(() => {
     return searchPreferenceSettings(searchQuery, t);
   }, [searchQuery, t]);
-  const totalSettings = activeTab.sections.reduce((total, section) => {
-    return total + section.settings.length;
-  }, 0);
   const activeSection =
     activeTab.sections.find((section) => {
       return section.id === activeSectionId;
@@ -368,7 +365,6 @@ const Preference: FC = () => {
             searchQuery={searchQuery}
             searchResults={searchResults}
             shouldReduceMotion={reduceMotion}
-            totalSettings={totalSettings}
           />
 
           <ScrollArea

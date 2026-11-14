@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-14 (Mac, UI polish slices 1–5, branch `claude/ui-polish-bd36de`).
+Last updated: 2026-11-14 (Mac, UI polish slices 1–6, branch `claude/ui-polish-bd36de`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -164,6 +164,12 @@ onboarding; ~45 defects ranked P0/P1/P2 and 8 slices), made against a mocked Tau
   folders say "Cartella"; `×` and locale decimals (`formatBytes(bytes, locale)`, also the storage
   meter); text wraps at words, monospace only for real code (`pages/Preview/text.ts`, tested);
   row estimate counts CJK as wide; reduced motion makes the springs jump.
+
+- Slice 6, calmer Preferences (P1–P4, P6), branch `claude/ui-polish-preview`: every control is
+  named by its row title (`aria-labelledby`, also the language select and shortcut recorders);
+  no setting counters, no section card header (the tab bar names it), no row icons, no coral
+  bar in the sidebar; 34 captions that repeated their title removed in 3 locales (title-only rows
+  44 px); search also matches option labels ("scuro" finds Tema).
 
 Windows checks for the PC: the new copy sound through rodio on Windows; slice 2 under acrylic (multi-select rings not clipped, Ctrl number
 badges on the icon corner, count pill in the top bar).

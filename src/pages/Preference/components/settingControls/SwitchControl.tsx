@@ -20,7 +20,7 @@ interface SwitchControlProps extends ControlProps {
  */
 const SwitchControl: FC<SwitchControlProps> = (props) => {
   const { t } = useTranslation("preferences");
-  const { disabled, onChange, setting, value } = props;
+  const { disabled, labelId, onChange, setting, value } = props;
   const canPreviewSound = setting.id === COPY_SOUND_SETTING_ID;
 
   const handleChange = async (checked: boolean) => {
@@ -34,7 +34,12 @@ const SwitchControl: FC<SwitchControlProps> = (props) => {
   return (
     <ControlFrame>
       <Space size={0}>
-        <Switch checked={value} disabled={disabled} onChange={handleChange} />
+        <Switch
+          aria-labelledby={labelId}
+          checked={value}
+          disabled={disabled}
+          onChange={handleChange}
+        />
         {canPreviewSound ? (
           <>
             <Divider orientation="vertical" />

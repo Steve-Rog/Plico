@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   useEffect,
+  useId,
   useRef,
   useState,
 } from "react";
@@ -31,6 +32,8 @@ interface ShortcutRecorderProps {
   className?: string;
   conflicts?: readonly ShortcutRecorderConflict[];
   disabled?: boolean;
+  /** Id of the element naming the field for screen readers (`aria-labelledby`). */
+  labelId?: string;
   onChange?: (value: string) => void | Promise<void>;
   placeholder?: string;
   value?: string;
@@ -46,6 +49,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
     className,
     conflicts = [],
     disabled = false,
+    labelId,
     onChange,
     placeholder,
     value = "",
@@ -89,6 +93,8 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
       ? placeholder
       : t("shortcutRecorder.click");
   const fieldText = displayValue || inputPlaceholder;
+  // The Input's own value is empty (the shortcut is drawn on top), so screen readers get it here.
+  const valueId = useId();
 
   /**
    * Submits the recorded value; a ref makes sure finishing the keys and blur do not both save.
@@ -326,6 +332,9 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
       onKeyDown={handleKeyDown}
       onKeyUp={handleKeyUp}
     >
+      <span className="sr-only" id={valueId}>
+        {fieldText}
+      </span>
       <span
         aria-hidden
         className="invisible block h-8 min-w-32 whitespace-pre px-3 text-center font-bold text-sm"
@@ -333,6 +342,8 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
         {displayValue}
       </span>
       <Input
+        aria-describedby={valueId}
+        aria-labelledby={labelId}
         className="absolute inset-0 w-full min-w-0"
         classNames={{
           input: "text-transparent caret-transparent",

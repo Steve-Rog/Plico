@@ -138,7 +138,6 @@
       "about": {
         "checkUpdates": {
           "controlLabel": "Controlla",
-          "description": "Verifica se è disponibile una nuova versione.",
           "title": "Controlla aggiornamenti"
         },
         "github": {
@@ -156,11 +155,10 @@
           "title": "Conferma eliminazione preferiti"
         },
         "deleteFavoriteItems": {
-          "description": "Se disattivato, i preferiti non mostrano l'azione di eliminazione e ignorano le scorciatoie di eliminazione.",
+          "description": "Mostra l'azione Elimina sui preferiti e permette di eliminarli con le scorciatoie.",
           "title": "Consenti eliminazione preferiti"
         },
         "deleteFavoriteItemsOnlyInFavoriteGroup": {
-          "description": "Se attivo, i preferiti si possono eliminare solo dalla vista Preferiti; gli elementi normali non cambiano.",
           "title": "Elimina preferiti solo da Preferiti"
         },
         "deletePinnedConfirm": {
@@ -168,7 +166,7 @@
           "title": "Conferma eliminazione fissati"
         },
         "deletePinnedItems": {
-          "description": "Se disattivato, gli elementi fissati non mostrano l'azione di eliminazione e ignorano le scorciatoie di eliminazione.",
+          "description": "Mostra l'azione Elimina sugli elementi fissati e permette di eliminarli con le scorciatoie.",
           "title": "Consenti eliminazione fissati"
         },
         "visible": {
@@ -187,7 +185,6 @@
           "title": "Altezza massima immagini"
         },
         "language": {
-          "description": "Lingua dell'interfaccia.",
           "options": {
             "en-US": "English",
             "it-IT": "Italiano",
@@ -204,7 +201,6 @@
           "title": "Righe di testo al massimo"
         },
         "theme": {
-          "description": "Tema chiaro, scuro o come il sistema.",
           "options": {
             "auto": "Come il sistema",
             "dark": "Scuro",
@@ -227,15 +223,12 @@
       },
       "capture": {
         "files": {
-          "description": "Se disattivato, file e cartelle copiati non vengono salvati nella cronologia.",
           "title": "File e cartelle"
         },
         "html": {
-          "description": "Se disattivato, il testo formattato in HTML non viene salvato nella cronologia.",
           "title": "Contenuto HTML"
         },
         "image": {
-          "description": "Se disattivato, le immagini copiate non vengono salvate nella cronologia.",
           "title": "Immagini"
         },
         "maxImageMb": {
@@ -252,36 +245,28 @@
           "title": "Ordine di cattura"
         },
         "rtf": {
-          "description": "Se disattivato, il testo formattato in RTF non viene salvato nella cronologia.",
           "title": "Contenuto RTF"
         },
         "text": {
-          "description": "Se disattivato, il testo semplice copiato non viene salvato nella cronologia.",
           "title": "Testo semplice"
         }
       },
       "control": {
         "autoStart": {
-          "description": "Avvia l'app automaticamente all'accesso.",
           "macos": {
-            "description": "Avvia l'app automaticamente all'accesso.",
             "title": "Avvia all'accesso"
           },
           "title": "Avvia all'accesso",
           "windows": {
-            "description": "Avvia l'app automaticamente all'accesso a Windows.",
             "title": "Avvio automatico"
           }
         },
         "dockIcon": {
-          "description": "Mostra l'icona dell'app nella barra del desktop.",
           "macos": {
-            "description": "Mostra l'icona dell'app nel Dock.",
             "title": "Icona nel Dock"
           },
           "title": "Icona nella barra",
           "windows": {
-            "description": "Mostra l'icona dell'app sulla barra delle applicazioni.",
             "title": "Icona sulla barra delle applicazioni"
           }
         },
@@ -291,14 +276,11 @@
           "title": "Riapri la configurazione iniziale"
         },
         "trayIcon": {
-          "description": "Mostra l'icona dell'app nell'area di stato.",
           "macos": {
-            "description": "Mostra l'icona dell'app nella barra dei menu.",
             "title": "Icona nella barra dei menu"
           },
           "title": "Icona nell'area di stato",
           "windows": {
-            "description": "Mostra l'icona dell'app nell'area di notifica.",
             "title": "Icona nell'area di notifica"
           }
         }
@@ -425,7 +407,6 @@
       },
       "paste": {
         "autoPaste": {
-          "description": "Cosa succede facendo clic su un elemento con il tasto sinistro.",
           "options": {
             "disabled": "Nulla",
             "doubleClickCopy": "Doppio clic per copiare",
@@ -440,7 +421,6 @@
           "title": "Incolla i percorsi dei file"
         },
         "middleClick": {
-          "description": "Cosa succede facendo clic su un elemento con il tasto centrale.",
           "options": {
             "disabled": "Nulla",
             "singleClickCopy": "Copia",
@@ -476,7 +456,6 @@
       },
       "preview": {
         "delay": {
-          "description": "Quanto tenere il mouse su un elemento prima che compaia l'anteprima.",
           "options": {
             "ms300": "300 ms",
             "ms500": "500 ms",
@@ -485,11 +464,9 @@
           "title": "Ritardo anteprima"
         },
         "hover": {
-          "description": "Mostra l'anteprima completa passando il mouse su un elemento.",
           "title": "Anteprima al passaggio del mouse"
         },
         "space": {
-          "description": "Tieni premuto Spazio per vedere l'anteprima dell'elemento selezionato.",
           "title": "Anteprima con Spazio"
         }
       },
@@ -503,7 +480,6 @@
           "title": "Seleziona la ricerca all'apertura"
         },
         "sort": {
-          "description": "Ordine predefinito della cronologia quando non stai cercando.",
           "options": {
             "createdAtDesc": "Data di copia",
             "updatedAtDesc": "Ultimo utilizzo",
@@ -560,15 +536,12 @@
       },
       "updates": {
         "autoCheck": {
-          "description": "Controlla periodicamente se è disponibile una nuova versione.",
           "title": "Controlla automaticamente"
         },
         "beta": {
-          "description": "Ricevi anche le versioni beta.",
           "title": "Versioni beta"
         },
         "frequency": {
-          "description": "Ogni quanto controllare gli aggiornamenti.",
           "options": {
             "daily": "Ogni giorno",
             "monthly": "Ogni mese",
@@ -577,7 +550,6 @@
           "title": "Frequenza di controllo"
         },
         "nightly": {
-          "description": "Ricevi anche le versioni nightly.",
           "title": "Versioni nightly"
         }
       },
@@ -591,7 +563,6 @@
           "title": "Modalità leggera"
         },
         "position": {
-          "description": "Dove si apre la finestra degli appunti.",
           "options": {
             "bottom": "Barra in basso",
             "center": "Al centro dello schermo",
@@ -601,11 +572,9 @@
           "title": "Posizione"
         },
         "scrollToTopOnOpen": {
-          "description": "A ogni apertura torna agli elementi più recenti.",
           "title": "Torna all'inizio all'apertura"
         },
         "selectCategoryOnOpen": {
-          "description": "Categoria di contenuto da selezionare a ogni apertura.",
           "options": {
             "all": "Tutti",
             "files": "File",
@@ -616,7 +585,6 @@
           "title": "Categoria all'apertura"
         },
         "selectGroupOnOpen": {
-          "description": "Raccolta da selezionare a ogni apertura.",
           "options": {
             "all": "Tutti",
             "missingGroup": "Raccolta eliminata",
@@ -625,7 +593,6 @@
           "title": "Raccolta all'apertura"
         },
         "selectRangeOnOpen": {
-          "description": "Vista da selezionare a ogni apertura.",
           "options": {
             "all": "Cronologia",
             "favorite": "Preferiti",

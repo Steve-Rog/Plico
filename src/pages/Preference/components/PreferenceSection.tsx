@@ -14,7 +14,6 @@ import type {
   SettingValue,
 } from "../types/preferences";
 import { translatePreferenceSection } from "../utils/preferenceI18n";
-import PreferenceCountTag from "./PreferenceCountTag";
 import PreferenceSettingRow from "./PreferenceSettingRow";
 import SourceAppsTransfer from "./SourceAppsTransfer";
 
@@ -35,10 +34,6 @@ interface PreferenceSectionProps {
   onChange: (setting: PreferenceSetting, value: SettingValue) => Promise<void>;
 }
 
-interface SectionVisual {
-  icon: string;
-}
-
 /**
  * One section of the Preferences main content.
  */
@@ -54,7 +49,6 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
     onActionComplete,
     onChange,
   } = props;
-  const visual = resolveSectionVisual(section.id);
   const sourceAppsSettings = resolveSourceAppsSettings(section.settings);
 
   if (sourceAppsSettings) {
@@ -89,23 +83,10 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
         ease: "easeOut",
       }}
     >
-      <div className="relative flex items-center justify-between gap-4 border-ant-split border-b bg-ant-container px-4 py-3.5">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center text-ant-primary text-xl">
-            <i aria-hidden="true" className={visual.icon} />
-          </span>
-
-          <div className="min-w-0">
-            <h2 className="m-0 truncate font-semibold text-ant-text text-sm leading-tight">
-              {translatePreferenceSection(t, section, "title")}
-            </h2>
-          </div>
-        </div>
-
-        <PreferenceCountTag>
-          {t("common:units.items", { count: section.settings.length })}
-        </PreferenceCountTag>
-      </div>
+      {/* The tab bar above already names the section; the heading stays for screen readers. */}
+      <h2 className="sr-only">
+        {translatePreferenceSection(t, section, "title")}
+      </h2>
 
       <div>
         {section.settings.map((setting) => {
@@ -129,123 +110,6 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
 };
 
 export default PreferenceSection;
-
-/**
- * Picks a small icon from the section's meaning, the same size as the setting row icons.
- */
-function resolveSectionVisual(id: string): SectionVisual {
-  const normalizedId = id.toLowerCase();
-
-  if (normalizedId.includes("about")) {
-    return {
-      icon: "i-lucide:info",
-    };
-  }
-
-  if (normalizedId.includes("capture")) {
-    return {
-      icon: "i-lucide:clipboard-plus",
-    };
-  }
-
-  if (normalizedId.includes("source")) {
-    return {
-      icon: "i-lucide:panels-top-left",
-    };
-  }
-
-  if (
-    normalizedId.includes("sensitive") ||
-    normalizedId.includes("diagnostics") ||
-    normalizedId.includes("permissions")
-  ) {
-    return {
-      icon: "i-lucide:shield-check",
-    };
-  }
-
-  if (normalizedId.includes("history") || normalizedId.includes("localdata")) {
-    return {
-      icon: "i-lucide:database",
-    };
-  }
-
-  if (normalizedId.includes("organizing")) {
-    return {
-      icon: "i-lucide:star",
-    };
-  }
-
-  if (normalizedId.includes("groups")) {
-    return {
-      icon: "i-lucide:folder-tree",
-    };
-  }
-
-  if (normalizedId.includes("search")) {
-    return {
-      icon: "i-lucide:search",
-    };
-  }
-
-  if (normalizedId.includes("shortcuts")) {
-    return {
-      icon: "i-lucide:keyboard",
-    };
-  }
-
-  if (normalizedId.includes("paste") || normalizedId.includes("actions")) {
-    return {
-      icon: "i-lucide:mouse-pointer-click",
-    };
-  }
-
-  if (normalizedId.includes("copy")) {
-    return {
-      icon: "i-lucide:copy",
-    };
-  }
-
-  if (normalizedId.includes("window")) {
-    return {
-      icon: "i-lucide:panel-left",
-    };
-  }
-
-  if (normalizedId.includes("preview")) {
-    return {
-      icon: "i-lucide:eye",
-    };
-  }
-
-  if (normalizedId.includes("appearance")) {
-    return {
-      icon: "i-lucide:paintbrush",
-    };
-  }
-
-  if (normalizedId.includes("control")) {
-    return {
-      icon: "i-lucide:monitor",
-    };
-  }
-
-  if (normalizedId.includes("backup")) {
-    return {
-      icon: "i-lucide:refresh-cw",
-    };
-  }
-
-  if (normalizedId.includes("updates")) {
-    return {
-      icon: "i-lucide:refresh-cw",
-    };
-  }
-
-  return {
-    icon: "i-lucide:clipboard-list",
-  };
-}
 
 /**
  * Finds the settings the source-app section needs; when missing, falls back to generic rows.

@@ -94,12 +94,12 @@ state, **P2** detail work. Effort S / M / L.
 
 | # | P | Defect | Fix | Effort |
 |---|---|---|---|---|
-| P1 | P0 | Switches have no accessible name (screen readers read "switch, on"). | `aria-labelledby` on each control pointing to its row title. | S |
-| P2 | P1 | Selected sidebar item has a coral bar on its **right** edge inside the pill. | Fill only (tinted coral at 12 %, text `text-ant-text`), no bar. | S |
-| P3 | P1 | Noise: "12 impostazioni" pill in the header, "8 elementi" pill in every group header, the group title repeats the tab name, one 16 px icon per row. | Drop the counters, drop the group header when a tab has one group, drop row icons (keep the sidebar ones). | M |
-| P4 | P1 | Every row has a caption, most saying "Se disattivato, …". | Keep captions only where the effect is not obvious; rewrite the rest (cs-i18n, ×3 locales). | M |
+| ✅ slice 6 · P1 | ✅ slice 6 · P0 | Switches have no accessible name (screen readers read "switch, on"). | `aria-labelledby` on each control pointing to its row title. | S |
+| ✅ slice 6 · P2 | ✅ slice 6 · P1 | Selected sidebar item has a coral bar on its **right** edge inside the pill. | Fill only (tinted coral at 12 %, text `text-ant-text`), no bar. | S |
+| P3 | ✅ slice 6 · P1 | Noise: "12 impostazioni" pill in the header, "8 elementi" pill in every group header, the group title repeats the tab name, one 16 px icon per row. | Drop the counters, drop the group header when a tab has one group, drop row icons (keep the sidebar ones). | M |
+| P4 | ✅ slice 6 · P1 | Every row has a caption, most saying "Se disattivato, …". | Keep captions only where the effect is not obvious; rewrite the rest (cs-i18n, ×3 locales). | M |
 | P5 | P2 | Unit addons mix case ("Giorni", "elementi", "ore") and widths. | Lowercase units, same input width. | S |
-| P6 | P2 | Icon-only buttons in Dati (open / change / reset folder) have no visible label. | Tooltip on each; reset as text button. | S |
+| P6 | ✅ slice 6 · P2 | Icon-only buttons in Dati (open / change / reset folder) have no visible label. | Tooltip on each; reset as text button. | S |
 | P7 | P2 | Storage meter "341 MB / 1.0 GB": decimal point in Italian, and the 1 GB scale is arbitrary. | Locale number; show only the used size + a bar relative to the disk or no bar. | S |
 | P8 | P2 | The page fades in slowly (still at ~50 % after 2–3 s in the browser pane). **(eye)** | Check on the release build; target ≤ 200 ms. | S |
 | P9 | P2 | Sidebar logo top-left may sit under the traffic lights. **(eye)** | Check on macOS. | S |
@@ -131,7 +131,7 @@ state, **P2** detail work. Effort S / M / L.
 3. ✅ **Card geometry and contrast** (S3, S4, S9, S10, S13; S11 square cards: user decides by eye) + a softer copy sound (user request).
 4. ✅ **Empty and loading states** (S5, S8, V1).
 5. ✅ **Preview window** (V2–V6, V8; P7's decimal mark too).
-6. **Preferences calm-down** (P1–P7) — larger, copy changes need cs-i18n.
+6. ✅ **Preferences calm-down** (P1–P4, P6; P7 decimals in slice 5; P5 unit case left).
 7. **Editor + onboarding + menu details** (E1–E3, O1–O2, M1).
 8. **Focus rings and hairlines** (S16, S17, S18).
 
