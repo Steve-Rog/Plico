@@ -13,7 +13,18 @@ describe("formatBytes", () => {
     expect(formatBytes(1.2 * 1024 ** 3)).toBe("1.2 GB");
   });
 
+  it("picks the unit and decimals after rounding", () => {
+    expect(formatBytes(10 * 1024 - 1)).toBe("10 KB");
+    expect(formatBytes(9.94 * 1024)).toBe("9.9 KB");
+    expect(formatBytes(9.96 * 1024)).toBe("10 KB");
+    expect(formatBytes(1024 ** 2 - 1)).toBe("1.0 MB");
+    expect(formatBytes(1023.4 * 1024)).toBe("1023 KB");
+    expect(formatBytes(1024 ** 3 - 1)).toBe("1.0 GB");
+    expect(formatBytes(1024 ** 2)).toBe("1.0 MB");
+  });
+
   it("stops at terabytes", () => {
+    expect(formatBytes(1024 ** 5 - 1)).toBe("1024 TB");
     expect(formatBytes(2048 * 1024 ** 4)).toBe("2048 TB");
   });
 
