@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use objc2::sel;
+use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{AppHandle, Manager};
 use tauri_nspanel::{
     tauri_panel, CollectionBehavior, ManagerExt, PanelLevel, StyleMask, WebviewWindowExt,
@@ -20,6 +21,10 @@ use crate::core::Result;
 use crate::settings::{SettingsStore, WindowPosition};
 
 const CLIPBOARD_PANEL_SHOW_DELAY: Duration = Duration::from_millis(16);
+
+/// Corner radius of the shelf window and of its native material; matches `rounded-4` on
+/// `.shelf-panel`.
+const CLIPBOARD_PANEL_CORNER_RADIUS: f64 = 16.0;
 
 /// How long the bottom shelf stays on screen after a hide request while it slides down
 /// ([`macos_slide::CLOSE_DURATION`] plus a frame).
@@ -65,7 +70,7 @@ pub fn setup_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
         .to_panel::<MainPanel>()
         .map_err(|e| anyhow::anyhow!("to_panel failed: {e:?}"))?;
 
-    panel.set_corner_radius(16.0);
+    panel.set_corner_radius(CLIPBOARD_PANEL_CORNER_RADIUS);
     panel.set_level(PanelLevel::Dock.value());
     panel.set_style_mask(StyleMask::empty().resizable().nonactivating_panel().into());
     prevent_activation(panel.as_panel());
@@ -95,7 +100,31 @@ pub fn setup_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
 
     panel.set_event_handler(Some(handler.as_ref()));
 
+    apply_clipboard_panel_material(&clipboard_window);
+
     Ok(())
+}
+
+/// Native glass behind the shelf (docs/SHELF-GLASS.md): an `NSVisualEffectView` that blurs what
+/// lies behind the window, below the transparent WebView. CSS `backdrop-filter` only blurs the
+/// page itself, never the desktop behind the window.
+///
+/// The state is forced to active: the shelf belongs to an app that is never active and gives up
+/// key status around pastes, and the default (follow the window's active state) would turn the
+/// material flat and grey then. The material follows the window's light / dark appearance, which
+/// the frontend sets with `setTheme`. Applied once: Tauri cannot remove it on macOS
+/// (`set_effects(None)` is a no-op there) and a second call would stack another view; the other
+/// positions draw an opaque page over it.
+fn apply_clipboard_panel_material(window: &tauri::WebviewWindow) {
+    let effects = EffectsBuilder::new()
+        .effect(Effect::HudWindow)
+        .state(EffectState::Active)
+        .radius(CLIPBOARD_PANEL_CORNER_RADIUS)
+        .build();
+
+    if let Err(err) = window.set_effects(effects) {
+        log::warn!("apply shelf material failed: {err}");
+    }
 }
 
 /// Stops a click on the shelf from activating the app.
