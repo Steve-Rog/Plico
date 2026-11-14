@@ -307,7 +307,8 @@ fn build_clipboard_app_view(store: &AppIconStore, app: ClipboardApp) -> Clipboar
     let icon_path = app
         .icon_file
         .as_deref()
-        .and_then(|name| store.icon_path(name).to_str().map(str::to_owned));
+        .and_then(|name| store.icon_path(name))
+        .and_then(|path| path.to_str().map(str::to_owned));
 
     ClipboardAppView {
         id: app.id,

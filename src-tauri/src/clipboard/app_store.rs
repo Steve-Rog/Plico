@@ -57,8 +57,15 @@ impl AppIconStore {
         Ok(file_name)
     }
 
-    pub fn icon_path(&self, file_name: &str) -> PathBuf {
-        self.root().join(file_name)
+    /// Path of a stored icon; `None` for a name that is not `<hash>.png` (a crafted backup or a
+    /// tampered row), so it never reaches the filesystem.
+    pub fn icon_path(&self, file_name: &str) -> Option<PathBuf> {
+        if !super::blob::is_hash_png_name(file_name) {
+            log::warn!("invalid app icon file name ({} bytes)", file_name.len());
+            return None;
+        }
+
+        Some(self.root().join(file_name))
     }
 
     fn root(&self) -> PathBuf {
@@ -89,11 +96,20 @@ mod tests {
         assert_eq!(a, b, "same bytes -> same file name");
         assert!(a.ends_with(".png"));
 
-        let path = store.icon_path(&a);
+        let path = store.icon_path(&a).unwrap();
         assert!(path.exists());
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         // Flat: files sit directly under root, no shard subfolders.
         assert_eq!(path, store.root().join(&a));
+    }
+
+    #[test]
+    fn icon_path_refuses_names_the_store_never_writes() {
+        let (_d, store) = temp_store();
+        for bad in crate::clipboard::blob::INVALID_PNG_NAMES {
+            assert_eq!(store.icon_path(bad), None, "{bad:?}");
+        }
+        assert!(store.icon_path("ABCDEF01.png").is_some());
     }
 
     struct TempDir(PathBuf);

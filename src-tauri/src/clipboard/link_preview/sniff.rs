@@ -1,6 +1,9 @@
 //! Image type from the file's first bytes. Sites can send anything with any content type; only
 //! formats the WebView shows as plain images are kept (no SVG: it can carry scripts and links).
 
+/// Every extension [`image_extension`] returns; stored preview file names end in one of these.
+pub const EXTENSIONS: [&str; 5] = ["png", "jpg", "gif", "webp", "ico"];
+
 /// File extension for a supported image, or `None`.
 pub fn image_extension(bytes: &[u8]) -> Option<&'static str> {
     if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {

@@ -7,6 +7,23 @@ use anyhow::Context;
 
 use crate::core::Result;
 
+/// Longest accepted hash stem; real names are 64 hex chars (blake3).
+pub(crate) const MAX_HASH_STEM_LEN: usize = 128;
+
+/// Whether `stem` has the shape of a stored content hash: 1..=128 ASCII hex digits.
+pub(crate) fn is_hash_stem(stem: &str) -> bool {
+    !stem.is_empty()
+        && stem.len() <= MAX_HASH_STEM_LEN
+        && stem.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// Whether `file_name` is `<hash>.png`, the only name the image, app-icon and file-icon stores
+/// write. Names read from the database are checked with this before they are joined to a folder,
+/// so a crafted backup or a tampered row cannot point outside it.
+pub fn is_hash_png_name(file_name: &str) -> bool {
+    file_name.strip_suffix(".png").is_some_and(is_hash_stem)
+}
+
 /// blake3 of `bytes` as lowercase hex, used as the stored file name stem.
 pub(super) fn blake3_hex(bytes: &[u8]) -> String {
     blake3::hash(bytes).to_hex().to_string()
@@ -41,4 +58,42 @@ pub(super) fn write_if_absent(path: &Path, bytes: &[u8], what: &str) -> Result<(
             .into());
     }
     Ok(())
+}
+
+/// Names that are not `<hex hash>.png`, including absolute, traversal and multibyte ones.
+#[cfg(test)]
+pub(super) const INVALID_PNG_NAMES: [&str; 15] = [
+    "abc.PNG",
+    "ab.png:x",
+    "\\\\?\\C:\\a.png",
+    "",
+    ".png",
+    "evil.txt",
+    "../secret.png",
+    "..\\secret.png",
+    "sub/dir.png",
+    "/etc/passwd",
+    "/abs.png",
+    "C:\\Windows\\win.ini",
+    "éé.png",
+    "abc.def.png",
+    "abcg.png",
+];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hash_png_name_accepts_only_what_the_stores_write() {
+        let written = format!("{}.png", blake3_hex(b"icon"));
+        assert!(is_hash_png_name(&written));
+        assert!(is_hash_png_name("ABCDEF01.png"));
+
+        for bad in INVALID_PNG_NAMES {
+            assert!(!is_hash_png_name(bad), "{bad:?}");
+        }
+        let long = format!("{}.png", "a".repeat(MAX_HASH_STEM_LEN + 1));
+        assert!(!is_hash_png_name(&long));
+    }
 }

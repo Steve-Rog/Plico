@@ -11,7 +11,7 @@ pub mod policy;
 pub mod sniff;
 
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use chrono::{Duration as ChronoDuration, Utc};
@@ -48,6 +48,28 @@ pub fn previews_dir(app: &AppHandle) -> crate::core::Result<PathBuf> {
     Ok(crate::core::paths::resources_dir(app)?.join(PREVIEWS_DIR))
 }
 
+/// Whether `name` has the shape [`fetch_and_store`] writes: `<url hash>.<ext>` for the page image,
+/// `<url hash>-icon.<ext>` for its icon. Names come from the database, so anything else (a path,
+/// `..`, another folder) is refused before it is joined to the previews folder.
+fn is_preview_file_name(name: &str) -> bool {
+    let Some((stem, extension)) = name.rsplit_once('.') else {
+        return false;
+    };
+    let hash = stem.strip_suffix("-icon").unwrap_or(stem);
+
+    sniff::EXTENSIONS.contains(&extension) && super::blob::is_hash_stem(hash)
+}
+
+/// Absolute path of a stored preview file, or `None` for a name that is not a preview file name.
+fn preview_file_path(dir: &Path, name: &str) -> Option<String> {
+    if !is_preview_file_name(name) {
+        log::warn!("invalid link preview file name ({} bytes)", name.len());
+        return None;
+    }
+
+    Some(dir.join(name).to_string_lossy().into_owned())
+}
+
 /// Link items that may get a preview: plain links, not sensitive.
 fn wants_preview(item: &ClipboardItem) -> bool {
     item.kind == ClipboardKind::Text
@@ -61,8 +83,14 @@ fn previews_enabled(app: &AppHandle) -> bool {
 }
 
 /// Attaches the stored preview to a link item; when there is none (or an old failure), queues a
-/// fetch. Never fails the caller: problems are logged.
-pub async fn attach(app: &AppHandle, pool: &SqlitePool, item: &mut ClipboardItem) {
+/// fetch. `dir` is [`previews_dir`], resolved once by the caller for a whole list; without it the
+/// card keeps its title but no image or icon. Never fails the caller: problems are logged.
+pub async fn attach(
+    app: &AppHandle,
+    pool: &SqlitePool,
+    dir: Option<&Path>,
+    item: &mut ClipboardItem,
+) {
     if !wants_preview(item) {
         return;
     }
@@ -78,11 +106,10 @@ pub async fn attach(app: &AppHandle, pool: &SqlitePool, item: &mut ClipboardItem
 
     match row {
         Some(row) if row.status == "ok" => {
-            let dir = previews_dir(app).ok();
             let path = |file: &Option<String>| {
-                file.as_ref()
-                    .zip(dir.as_ref())
-                    .map(|(file, dir)| dir.join(file).to_string_lossy().into_owned())
+                file.as_deref()
+                    .zip(dir)
+                    .and_then(|(file, dir)| preview_file_path(dir, file))
             };
             item.link_preview = Some(LinkPreviewView {
                 title: row.title.clone(),
@@ -228,9 +255,9 @@ fn remove_files(app: &AppHandle, files: &[String]) {
         }
     };
     for name in files {
-        // Names come from the database: only a plain file name inside the previews folder.
-        if std::path::Path::new(name).file_name() != Some(std::ffi::OsStr::new(name)) {
-            log::warn!("skip unexpected link preview file name {name:?}");
+        // Names come from the database: only the shapes `fetch_and_store` writes.
+        if !is_preview_file_name(name) {
+            log::warn!("skip invalid link preview file name ({} bytes)", name.len());
             continue;
         }
         match std::fs::remove_file(dir.join(name)) {
@@ -279,5 +306,46 @@ pub async fn sweep(app: &AppHandle, pool: &SqlitePool) {
     }
     if removed > 0 {
         log::info!("link preview sweep: removed {removed} files");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_file_names_match_what_fetch_writes() {
+        let hash = link_previews::url_hash("https://example.com/");
+        for extension in sniff::EXTENSIONS {
+            assert!(is_preview_file_name(&format!("{hash}.{extension}")));
+            assert!(is_preview_file_name(&format!("{hash}-icon.{extension}")));
+        }
+
+        for bad in crate::clipboard::blob::INVALID_PNG_NAMES {
+            assert!(!is_preview_file_name(bad), "{bad:?}");
+        }
+        for bad in [
+            format!("{hash}.svg"),
+            format!("{hash}-logo.png"),
+            format!("{hash}-icon-icon.png"),
+            format!("../{hash}.png"),
+            format!("{hash}.png/x"),
+            "-icon.png".to_owned(),
+        ] {
+            assert!(!is_preview_file_name(&bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn preview_file_path_joins_only_valid_names() {
+        let dir = Path::new("previews");
+        let name = format!("{}.jpg", link_previews::url_hash("https://example.com/"));
+
+        assert_eq!(
+            preview_file_path(dir, &name),
+            Some(dir.join(&name).to_string_lossy().into_owned())
+        );
+        assert_eq!(preview_file_path(dir, "/etc/passwd"), None);
+        assert_eq!(preview_file_path(dir, "../x.png"), None);
     }
 }

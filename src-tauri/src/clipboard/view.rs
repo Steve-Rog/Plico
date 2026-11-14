@@ -2,7 +2,7 @@
 //! link preview, display date, redaction, context-menu actions) and the preview window payload.
 //! Commands load the rows and call into here.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use chrono::{DateTime, Datelike, Local, Utc};
 use serde::Serialize;
@@ -24,6 +24,7 @@ pub struct ListView<'a> {
     image_store: &'a ImageStore,
     app_icon_store: &'a AppIconStore,
     file_icon_store: &'a FileIconStore,
+    previews_dir: Option<PathBuf>,
     file_entry_limit: usize,
     redact_sensitive: bool,
     now: DateTime<Local>,
@@ -44,6 +45,7 @@ impl<'a> ListView<'a> {
             image_store,
             app_icon_store,
             file_icon_store,
+            previews_dir: super::link_preview::previews_dir(app).ok(),
             file_entry_limit: settings.clipboard.display.file_entry_limit(),
             redact_sensitive: settings.clipboard.sensitive.redact_secrets,
             now: Local::now(),
@@ -58,7 +60,7 @@ impl<'a> ListView<'a> {
         attach_source_app_icon_path(self.app_icon_store, item);
         attach_file_entries(self.pool, self.file_icon_store, item, self.file_entry_limit).await?;
         attach_file_image_preview(self.app, self.image_store, item).await;
-        super::link_preview::attach(self.app, self.pool, item).await;
+        super::link_preview::attach(self.app, self.pool, self.previews_dir.as_deref(), item).await;
         attach_color_preview(item);
         attach_display_created_at(item, &self.now);
         redact_sensitive_list_item(item, self.redact_sensitive);
@@ -258,7 +260,8 @@ fn attach_source_app_icon_path(store: &AppIconStore, item: &mut ClipboardItem) {
     item.source_app_icon_path = item
         .source_app_icon_file
         .as_deref()
-        .and_then(|name| store.icon_path(name).to_str().map(str::to_owned));
+        .and_then(|name| store.icon_path(name))
+        .and_then(|path| path.to_str().map(str::to_owned));
 }
 
 /// Only for `sub_kind = Color`: normalizes `summary` (or `content`) to a trusted CSS color
@@ -643,9 +646,10 @@ async fn resolve_file_icon_path(
     // the <hash>.png row is a dead reference and convertFileSrc would 404. Missing → treated as a
     // miss and extracted again.
     if let Some(icon_file) = crate::db::file_icons::get_icon(pool, &cache_key, platform).await? {
-        let icon_path = file_icon_store.icon_path(&icon_file);
-        if icon_path.exists() {
-            return Ok((icon_path.to_str().map(str::to_owned), exists));
+        if let Some(icon_path) = file_icon_store.icon_path(&icon_file) {
+            if icon_path.exists() {
+                return Ok((icon_path.to_str().map(str::to_owned), exists));
+            }
         }
     }
 
@@ -668,7 +672,10 @@ async fn resolve_file_icon_path(
     crate::db::file_icons::upsert_icon(pool, &cache_key, platform, &icon_file).await?;
 
     let icon_path = file_icon_store.icon_path(&icon_file);
-    Ok((icon_path.to_str().map(str::to_owned), exists))
+    Ok((
+        icon_path.and_then(|path| path.to_str().map(str::to_owned)),
+        exists,
+    ))
 }
 
 #[cfg(test)]
