@@ -5,7 +5,7 @@
  * - `route`: hash route of the page (`/`, `/preference`, `/preview`, `/text-editor`, ...)
  * - `label`: window label (defaults from the route)
  * - `theme`: `light` | `dark`; `platform`: `macos` | `windows`; `lang`: `it-IT` | `en-US` | `zh-CN`
- * - `empty=1`: no items (empty state); `ctrl=1`: number badges held; `select=<id>`.
+ * - `empty=1`: no items (empty state); `slow=1`: items and preview payload arrive after 3 s.
  */
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import {
@@ -211,7 +211,29 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
 };
 
 mockWindows(label);
-mockIPC(handle, { shouldMockEvents: true });
+/** Commands that wait with `slow=1`, to look at loading states. */
+const SLOW_COMMANDS = new Set([
+  "get_clipboard_preview_payload",
+  "list_clipboard_items",
+]);
+
+/**
+ * Answers like `handle`, three seconds late for the slow commands when `slow=1`.
+ */
+const handleMaybeSlow = async (
+  cmd: string,
+  args: Record<string, unknown> | undefined,
+) => {
+  if (params.get("slow") === "1" && SLOW_COMMANDS.has(cmd)) {
+    await new Promise((resolve) => {
+      setTimeout(resolve, 3000);
+    });
+  }
+
+  return handle(cmd, args);
+};
+
+mockIPC(handleMaybeSlow, { shouldMockEvents: true });
 
 const internals = window as unknown as Record<string, Record<string, unknown>>;
 

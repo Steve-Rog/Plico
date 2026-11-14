@@ -41,10 +41,10 @@ state, **P2** detail work. Effort S / M / L.
 
 | # | Defect | Where | Why | Fix | Effort |
 |---|---|---|---|---|---|
-| S5 | Empty state is antd's generic `Empty` image: a dark grey blob on dark glass, off-brand; the text gives no next step. | `List/ListEmpty.tsx` | Empty states are first impressions. | Own glyph (lucide `clipboard`, `text-ant-secondary`, 32 px) + title "Nessun elemento" + hint "Copia qualcosa con ⌘C: comparirà qui" (Ctrl+C on Windows); search / filter variants keep their own text plus a "Cancella filtri" link. i18n ×3. | S |
+| S5 | ✅ slice 4 · Empty state is antd's generic `Empty` image: a dark grey blob on dark glass, off-brand; the text gives no next step. | `List/ListEmpty.tsx` | Empty states are first impressions. | Own glyph (lucide `clipboard`, `text-ant-secondary`, 32 px) + title "Nessun elemento" + hint "Copia qualcosa con ⌘C: comparirà qui" (Ctrl+C on Windows); search / filter variants keep their own text plus a "Cancella filtri" link. i18n ×3. | S |
 | S6 | ✅ slice 2 · Multi-select count pill sits on top of the card footers (`bottom-1`), covers "1600 × 1040", appears with no transition, is solid coral unlike the glass pills. | `List/index.tsx` | Overlaps content; different material. | Put it in the top bar (right of the tabs, glass pill) or float it centered above the cards with 8 px clearance; 150 ms fade/scale, `motion-reduce` none. | S |
 | S7 | Top bar overflows hard when narrow: type icons and pinboards are clipped mid-glyph, no fade or "more". | `Group/index.tsx` center strip | Clipped glyphs look broken on 13" screens / scaled displays. | Mask the edges with a 16 px fade (`mask-image`) and keep the existing overflow menu visible; re-check after S1, which makes the strip wider. | M |
-| S8 | Loading state is a centered antd `Spin` that is replaced by cards (layout jump). | `List/index.tsx` | No layout shift on open. | Render 4–6 `ListPlaceholder` cards (already exists) instead of `Spin`, with a soft shimmer that respects reduced motion. | S |
+| S8 | ✅ slice 4 · Loading state is a centered antd `Spin` that is replaced by cards (layout jump). | `List/index.tsx` | No layout shift on open. | Render 4–6 `ListPlaceholder` cards (already exists) instead of `Spin`, with a soft shimmer that respects reduced motion. | S |
 | S9 | ✅ slice 3 · Header icon sits 4 px from the card's right edge (`pr-2` + `translate-x-1`) while the title sits 12 px from the left; pin badge pokes outside the icon. | `ShelfCard` header | Optical asymmetry. | Same 12 px inset both sides (`px-3`, drop the translate); badge inside the icon's bounds (`-top-1 -right-1`). | S |
 | S10 | ✅ slice 3 · Email card: host in bold 16 px + address in coral 12 px; coral reads as a link / error and is the selection color. | `ShelfCardBody` url/email branch | Accent overuse. | Address `text-ant-text` `text-sm`, host `text-ant-secondary`; same layout as link cards without preview (top aligned, not vertically centered). | S |
 | S11 | Cards are 284 × 270, not square (PRD says square). | slot `w-75`, shelf 340 px | 14 px off reads as "almost square". | Either card width 270 (`w-71.5` slot) or accept and update the PRD; user decides by eye. | S |
@@ -65,12 +65,13 @@ state, **P2** detail work. Effort S / M / L.
 
 | # | P | Defect | Fix | Effort |
 |---|---|---|---|---|
-| V1 | P0 | While loading it shows "Caricamento / Visualizzatore" **and** the empty state "Nessun contenuto da mostrare" with the empty-box image at the same time. | Loading = header skeleton + content shimmer; empty text only when the payload really is empty. | S |
+| V1 | ✅ slice 4 · P0 | While loading it shows "Caricamento / Visualizzatore" **and** the empty state "Nessun contenuto da mostrare" with the empty-box image at the same time. | Loading = header skeleton + content shimmer; empty text only when the payload really is empty. | S |
 | V2 | P1 | Material differs from the shelf: opaque `bg-ant-container/95`, 8 px radius, antd border; the shelf and cards are glass with 16 px radii. | Same glass recipe as `.shelf-panel` (dark / light), `rounded-4`, the card's type tint as a 2 px top edge or header wash. **(eye)** | M |
 | V3 | P1 | Image size written "1600 x 1040" (card says "1600 × 1040"); sizes "1.7 MB" with a dot in Italian. | `×` everywhere; `formatBytes` through `Intl.NumberFormat(i18n.language)`. | S |
 | V4 | P1 | Files preview header "2 elementi / 2 elementi caricati" says the same thing twice; folders show a size. | Title = first file name (+ "e altri N"), subtitle = total size; folders show "Cartella". | S |
 | V5 | P1 | The panel motion (motion/react) ignores reduced motion. | `MotionConfig reducedMotion="user"` at the page root. | S |
 | V6 | P2 | Header right tag ("Immagine", "File") repeats the title. | Drop it, or show the source app icon instead. | S |
+| V8 | P1 | Long text in the preview wraps mid-word ("dell / a riunione"): the soft wrap cuts by character count in a monospace font. | Wrap at word boundaries (CSS `overflow-wrap`, not a fixed char count), proportional font for prose. | S |
 | V7 | P2 | Connector curve + two dots between card and panel. **(eye)** | User judges; if kept, 1.5 px stroke and dots 3 px. | S |
 
 ## 3. Text editor window
@@ -128,7 +129,7 @@ state, **P2** detail work. Effort S / M / L.
 2. ✅ **One meaning for coral** (S2, S6, S12): selection ring language for single and multi, pinned
    badge only, count pill moved.
 3. ✅ **Card geometry and contrast** (S3, S4, S9, S10, S13; S11 square cards: user decides by eye) + a softer copy sound (user request).
-4. **Empty and loading states** (S5, S8, V1).
+4. ✅ **Empty and loading states** (S5, S8, V1).
 5. **Preview window** (V2–V6).
 6. **Preferences calm-down** (P1–P7) — larger, copy changes need cs-i18n.
 7. **Editor + onboarding + menu details** (E1–E3, O1–O2, M1).

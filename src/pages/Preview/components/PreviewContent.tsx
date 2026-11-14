@@ -18,10 +18,14 @@ import { isMac } from "@/utils/is";
 import { PREVIEW_TEXT_SOFT_WRAP_CHARS } from "../constants";
 
 export interface PreviewContentProps {
+  /** The payload is on its way: show stand-in lines instead of the empty state. */
+  loading?: boolean;
   payload: ClipboardPreviewPayload | null;
 }
 
 export interface PreviewHeaderProps {
+  /** The payload is on its way: stand-in bars instead of the title. */
+  loading?: boolean;
   payload: ClipboardPreviewPayload | null;
 }
 
@@ -47,12 +51,29 @@ const FILES_VIRTUOSO_COMPONENTS = {
  * Metadata area at the top of the Content Viewer.
  */
 export const PreviewHeader: FC<PreviewHeaderProps> = (props) => {
-  const { payload } = props;
+  const { loading = false, payload } = props;
   const { t } = useTranslation(["preview", "clipboard"]);
-  const title = payload ? previewTitle(t, payload) : t("title.loading");
-  const meta = payload ? previewMeta(t, payload) : t("meta.contentViewer");
-  const typeKey = payload ? (payload.subKind ?? payload.kind) : null;
-  const typeLabel = typeKey ? t(`clipboard:types.${typeKey}`) : "";
+
+  if (!payload && loading) {
+    return (
+      <div
+        aria-busy="true"
+        className="flex h-12 shrink-0 flex-col justify-center gap-1.5 border-ant-border border-b px-4"
+        role="status"
+      >
+        <span className="sr-only">{t("title.loading")}</span>
+        <span className="shelf-skeleton h-3.5 w-40 rounded-1 bg-ant-fill-secondary" />
+        <span className="shelf-skeleton h-2.5 w-24 rounded-1 bg-ant-fill-tertiary" />
+      </div>
+    );
+  }
+
+  // Nothing to describe (the item is gone): the body shows the empty state on its own.
+  if (!payload) return null;
+
+  const title = previewTitle(t, payload);
+  const meta = previewMeta(t, payload);
+  const typeLabel = t(`clipboard:types.${payload.subKind ?? payload.kind}`);
 
   return (
     <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-ant-border border-b px-4">
@@ -61,18 +82,16 @@ export const PreviewHeader: FC<PreviewHeaderProps> = (props) => {
         <div className="truncate text-ant-secondary text-xs">{meta}</div>
       </div>
 
-      {payload && (
-        <span className="flex shrink-0 items-center gap-2">
-          {payload.kind === "text" && (
-            <span className="text-ant-secondary text-xs">
-              {t("editHint", { shortcut: isMac ? "⌘E" : "Ctrl+E" })}
-            </span>
-          )}
-          <span className="rounded-1 bg-ant-fill-secondary px-2 py-0.5 text-ant-secondary text-xs">
-            {typeLabel}
+      <span className="flex shrink-0 items-center gap-2">
+        {payload.kind === "text" && (
+          <span className="text-ant-secondary text-xs">
+            {t("editHint", { shortcut: isMac ? "⌘E" : "Ctrl+E" })}
           </span>
+        )}
+        <span className="rounded-1 bg-ant-fill-secondary px-2 py-0.5 text-ant-secondary text-xs">
+          {typeLabel}
         </span>
-      )}
+      </span>
     </div>
   );
 };
@@ -81,8 +100,18 @@ export const PreviewHeader: FC<PreviewHeaderProps> = (props) => {
  * Dispatches to the basic viewer of the payload kind.
  */
 export const PreviewContent: FC<PreviewContentProps> = (props) => {
-  const { payload } = props;
+  const { loading = false, payload } = props;
   const { t } = useTranslation("preview");
+
+  if (!payload && loading) {
+    return (
+      <div aria-hidden="true" className="flex flex-col gap-2.5 px-4 py-4">
+        <span className="shelf-skeleton h-3 w-11/12 rounded-1 bg-ant-fill-tertiary" />
+        <span className="shelf-skeleton h-3 w-9/12 rounded-1 bg-ant-fill-tertiary" />
+        <span className="shelf-skeleton h-3 w-10/12 rounded-1 bg-ant-fill-tertiary" />
+      </div>
+    );
+  }
 
   if (!payload) {
     return (

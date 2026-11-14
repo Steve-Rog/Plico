@@ -1,4 +1,3 @@
-import { Spin } from "antd";
 import type {
   FC,
   MouseEvent as ReactMouseEvent,
@@ -50,6 +49,8 @@ import ListPlaceholder from "./ListPlaceholder";
 
 /** Shortcut keys of the first 10 items: index 0-8 → 1-9, index 9 → 0 */
 const KEY_HINTS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+/** Stand-in cards shown before the first page arrives: more than fit on a wide screen. */
+const LOADING_PLACEHOLDERS = [0, 1, 2, 3, 4, 5, 6, 7];
 
 /**
  * Clipboard history list: virtual scrolling + cards per type + paged loading of the visible range,
@@ -214,8 +215,20 @@ const List: FC = () => {
 
   if (loading && !loadedInitial) {
     return (
-      <div className="flex flex-1 items-center justify-center">
-        <Spin />
+      // The size of the cards about to arrive, so nothing jumps when they do.
+      <div
+        aria-busy="true"
+        aria-label={t("shelf.loading")}
+        className={cn("flex flex-1 overflow-hidden", {
+          "flex-col": !isShelf,
+        })}
+        role="status"
+      >
+        {LOADING_PLACEHOLDERS.map((index) => {
+          return (
+            <ListPlaceholder index={index} isShelf={isShelf} key={index} />
+          );
+        })}
       </div>
     );
   }
@@ -223,9 +236,11 @@ const List: FC = () => {
   if (loadedInitial && total === 0) {
     return (
       <ListEmpty
+        appFilter={appFilter}
         category={category}
         groupId={groupId}
         groupName={getCurrentGroupName(customGroups, groupId)}
+        isShelf={isShelf}
         keyword={keyword}
         range={range}
       />

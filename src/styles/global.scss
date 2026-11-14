@@ -314,3 +314,21 @@ html body {
     animation: none;
   }
 }
+
+// Loading stand-ins (placeholder cards, preview header): a slow, quiet breath, still when the
+// system asks for less motion.
+.shelf-skeleton {
+  animation: shelf-skeleton 1.6s ease-in-out infinite;
+}
+
+@keyframes shelf-skeleton {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-skeleton {
+    animation: none;
+  }
+}

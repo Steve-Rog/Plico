@@ -16,19 +16,19 @@ const ListPlaceholder: FC<ListPlaceholderProps> = (props) => {
     return (
       <div
         aria-hidden="true"
-        className={cn("h-full py-3 pr-4", {
+        className={cn("h-full shrink-0 py-3 pr-4", {
           "w-75": index !== 0,
           "w-80 pl-5": index === 0,
         })}
       >
-        <div className="size-full rounded-4 bg-ant-fill-quaternary" />
+        <div className="shelf-skeleton size-full rounded-4 bg-ant-fill-quaternary" />
       </div>
     );
   }
 
   return (
     <div aria-hidden="true" className={cn("px-3", { "pt-3": index !== 0 })}>
-      <div className="min-h-24 rounded-2 border border-ant-border-secondary bg-ant-fill-quaternary p-2">
+      <div className="shelf-skeleton min-h-24 rounded-2 border border-ant-border-secondary bg-ant-fill-quaternary p-2">
         <div className="flex items-center gap-1 text-ant-secondary text-xs">
           <span className="size-4 rounded-1 bg-ant-fill-secondary" />
           <span className="h-3 w-16 rounded-1 bg-ant-fill-secondary" />

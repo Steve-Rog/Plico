@@ -17,7 +17,6 @@
   },
   "meta": {
     "characters": "{{count}} characters",
-    "contentViewer": "Content Viewer",
     "filesLoaded": "{{count}} items loaded",
     "unknownSize": "Unknown size"
   },
