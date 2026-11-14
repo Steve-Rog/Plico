@@ -24,6 +24,11 @@ interface KeyHintProps {
    */
   hintKey: string;
   /**
+   * `cover` (default): the badge replaces the content while the modifier is down. `corner`: a
+   * round badge on the bottom-right corner, the content stays visible (shelf card app icons).
+   */
+  placement?: "cover" | "corner";
+  /**
    * Fires on the full combo (macOS: ⌘+key / Windows: Ctrl+key); the event is preventDefault-ed.
    */
   onKeyPress?: (event: KeyboardEvent) => void;
@@ -31,13 +36,20 @@ interface KeyHintProps {
 
 /**
  * Generic shortcut hint wrapper: renders `children` (an icon, ...) by default; while the user
- * holds the modifier
- * it becomes a small black badge showing `hintKey`; the full combo (macOS: ⌘+key / Windows:
- * Ctrl+key)
- * calls `onKeyPress`, so callers need no `useKeyPress` of their own.
+ * holds the modifier a small badge shows `hintKey`, over the content or on its corner
+ * (`placement`). The full combo (macOS: ⌘+key / Windows: Ctrl+key) calls `onKeyPress`, so
+ * callers need no `useKeyPress` of their own.
  */
 const KeyHint: FC<KeyHintProps> = (props) => {
-  const { hintKey, onKeyPress, iconName, children, className } = props;
+  const {
+    hintKey,
+    onKeyPress,
+    iconName,
+    children,
+    className,
+    placement = "cover",
+  } = props;
+  const isCorner = placement === "corner";
 
   const [active, setActive] = useState(false);
   const isWindowsClipboardWindow = isWinClipboardWindow();
@@ -117,7 +129,7 @@ const KeyHint: FC<KeyHintProps> = (props) => {
     <div className="relative">
       <div
         className={cn("flex items-center justify-center", {
-          "opacity-0": active,
+          "opacity-0": active && !isCorner,
         })}
       >
         {iconName ? <i className={cn("text-base", iconName)} /> : children}
@@ -125,8 +137,12 @@ const KeyHint: FC<KeyHintProps> = (props) => {
 
       <span
         className={cn(
-          "-translate-1/2 absolute top-1/2 left-1/2 inline-flex size-4 items-center justify-center rounded-1 bg-ant-bg-spotlight font-bold font-mono text-ant-light-solid text-xs",
+          "absolute inline-flex items-center justify-center font-bold font-mono text-xs",
           {
+            "-right-1 -bottom-1 size-5 rounded-full transition-opacity duration-120 motion-reduce:transition-none":
+              isCorner,
+            "-translate-1/2 top-1/2 left-1/2 size-4 rounded-1 bg-ant-bg-spotlight text-ant-light-solid":
+              !isCorner,
             "opacity-0": !active,
           },
           className,

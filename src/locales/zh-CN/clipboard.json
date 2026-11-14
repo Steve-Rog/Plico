@@ -1,5 +1,6 @@
 {
   "empty": {
+    "app": "暂无来自 {{app}} 的记录",
     "categories": {
       "color": "颜色",
       "files": "文件",
@@ -16,6 +17,7 @@
     "groupFavoriteCategory": "「{{group}}」分组下暂无收藏的{{category}}记录",
     "groupFavorites": "「{{group}}」分组下暂无收藏记录",
     "history": "暂无剪贴板历史记录",
+    "historyHint": "用 {{shortcut}} 复制内容，它会出现在这里。",
     "searchCategory": "未找到与「{{keyword}}」相关的{{category}}记录",
     "searchFavoriteCategory": "收藏中未找到与「{{keyword}}」相关的{{category}}记录",
     "searchFavorites": "未找到「{{keyword}}」相关收藏",
@@ -76,7 +78,7 @@
     "unpin": "取消固定"
   },
   "note": {
-    "placeholder": "为这条记录添加备注...",
+    "placeholder": "为这条记录添加备注…",
     "title": "编辑备注"
   },
   "quickActions": {
@@ -106,8 +108,9 @@
     "files_one": "{{count}} 个文件",
     "files_other": "{{count}} 个文件",
     "justNow": "刚刚",
-    "multiSelected_one": "已选 {{count}} 项 · 回车粘贴 · Esc 取消",
-    "multiSelected_other": "已选 {{count}} 项 · 回车粘贴 · Esc 取消",
+    "loading": "加载中",
+    "multiSelected_one": "已选 {{count}} 项 · 回车粘贴",
+    "multiSelected_other": "已选 {{count}} 项 · 回车粘贴",
     "pinned": "已置顶"
   },
   "shortcuts": {

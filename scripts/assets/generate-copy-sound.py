@@ -1,8 +1,12 @@
-"""Generates Plico's copy sound: a short, soft two-note "pop" (about 120 ms).
+"""Generates Plico's copy sound: one short, soft tick (45 ms, peak -16 dBFS).
 
-Pure synthesis (sine + a quiet octave partial, 1 ms attack, fast exponential decay); no samples.
+Pure synthesis, no samples: a sine gliding slightly down from 1850 to 1700 Hz with a faint octave
+partial, 1.5 ms attack and a 9 ms exponential decay, so it reads as a quiet UI tick rather than a
+note. Chosen by ear by the user (2026-11-14) over a two-note pop and a water drop, both judged
+too loud and too long.
+
 Usage: python3 scripts/assets/generate-copy-sound.py <out.wav>
-then:  lame --quiet -b 96 -m m <out.wav> src-tauri/assets/sounds/plico-copy.mp3
+then:  lame --quiet -m m -b 96 <out.wav> src-tauri/assets/sounds/plico-copy.mp3
 """
 
 import math
@@ -11,28 +15,28 @@ import sys
 import wave
 
 RATE = 44100
+PEAK_DB = -16
 
 
-def tone(freq, start, duration, amplitude):
+def tick(f_start, f_end, duration, tau, attack=0.0015, partial=0.05):
+    """A short tone whose pitch moves linearly from f_start to f_end, decaying with `tau`."""
     samples = []
+    phase = 0.0
     for i in range(int(duration * RATE)):
         t = i / RATE
-        envelope = (1 - math.exp(-t * 900)) * math.exp(-t * 38)
-        wave_value = math.sin(2 * math.pi * freq * t) + 0.25 * math.sin(2 * math.pi * 2 * freq * t)
-        samples.append(amplitude * envelope * wave_value)
-    return int(start * RATE), samples
+        freq = f_start + (f_end - f_start) * min(1.0, t / duration)
+        phase += 2 * math.pi * freq / RATE
+        envelope = min(1.0, t / attack) * math.exp(-t / tau)
+        samples.append(envelope * (math.sin(phase) + partial * math.sin(2 * phase)))
+    return samples
 
 
 def main(out_path):
-    total = int(0.16 * RATE)
-    buffer = [0.0] * total
-    for start, samples in (tone(988, 0.0, 0.12, 0.38), tone(1480, 0.035, 0.12, 0.30)):
-        for i, sample in enumerate(samples):
-            if start + i < total:
-                buffer[start + i] += sample
+    buffer = tick(1850, 1700, 0.045, 0.009)
 
     peak = max(abs(x) for x in buffer)
-    buffer = [x / peak * 0.55 for x in buffer]
+    scale = 10 ** (PEAK_DB / 20) / peak
+    buffer = [x * scale for x in buffer]
 
     with wave.open(out_path, "wb") as out:
         out.setnchannels(1)

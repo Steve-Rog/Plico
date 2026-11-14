@@ -30,9 +30,9 @@
   "status": {
     "available": "A new version of Plico is available!",
     "checkError": "Could not check for updates",
-    "checking": "Checking for updates...",
+    "checking": "Checking for updates…",
     "downloaded": "Ready to install",
-    "downloading": "Downloading update...",
+    "downloading": "Downloading update…",
     "error": "Update failed",
     "idle": "Software Update",
     "latest": "Plico is up to date",

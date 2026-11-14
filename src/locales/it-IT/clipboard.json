@@ -1,5 +1,6 @@
 {
   "empty": {
+    "app": "Nessun elemento da {{app}}",
     "categories": {
       "color": "colore",
       "files": "file",
@@ -16,6 +17,7 @@
     "groupFavoriteCategory": "Nessun preferito di tipo {{category}} in \"{{group}}\"",
     "groupFavorites": "Nessun preferito in \"{{group}}\"",
     "history": "La cronologia degli appunti è vuota",
+    "historyHint": "Copia qualcosa con {{shortcut}}: comparirà qui.",
     "searchCategory": "Nessun elemento di tipo {{category}} trovato per \"{{keyword}}\"",
     "searchFavoriteCategory": "Nessun preferito di tipo {{category}} trovato per \"{{keyword}}\"",
     "searchFavorites": "Nessun preferito trovato per \"{{keyword}}\"",
@@ -106,8 +108,9 @@
     "files_one": "{{count}} file",
     "files_other": "{{count}} file",
     "justNow": "Adesso",
-    "multiSelected_one": "{{count}} selezionato · Invio per incollare · Esc per annullare",
-    "multiSelected_other": "{{count}} selezionati · Invio per incollare · Esc per annullare",
+    "loading": "Caricamento",
+    "multiSelected_one": "{{count}} selezionato · Invio incolla",
+    "multiSelected_other": "{{count}} selezionati · Invio incolla",
     "pinned": "Fissato in cima"
   },
   "shortcuts": {
