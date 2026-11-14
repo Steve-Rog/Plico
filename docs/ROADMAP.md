@@ -3,7 +3,8 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-14 (Mac, UI polish slices 1–7, branch `claude/ui-polish-bd36de`).
+Last updated: 2026-11-14 (Mac, UI polish slice 8 and the Bottle copy sound, branch
+`claude/ui-polish-focus`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -175,8 +176,16 @@ onboarding; ~45 defects ranked P0/P1/P2 and 8 slices), made against a mocked Tau
   editor's Save is enabled only when the text changed; text keeps a ~72ch measure in a wide
   window; onboarding feature cards stack the icon over the title (equal heights) and name their
   controls; Backspace shows as "Backspace" on Windows (context menu "Ctrl + Backspace").
+- Slice 8, focus rings and hairlines (S16–S18), branch `claude/ui-polish-focus`: coral
+  `:focus-visible` ring for keyboard focus only, at zero specificity (`:where`) so the multi-select
+  ring and antd focus styles win; no ring on text fields or the list scroller; card quick actions
+  show keyboard focus as a fill (their wrapper clips outlines); shelf panel and cards keep one
+  hairline edge. Copy sound: macOS plays the system sound "Bottle" through `NSSound` (user's pick
+  by ear); `rodio` is now a Windows-only dependency. Checked: gates, 99 + 276 tests, release build
+  looked at by the user (sound, Tab rings, edges); the review fixes after that change no look.
 
-Windows checks for the PC: the copy tick through rodio; slice 2 under acrylic (multi-select
+Windows checks for the PC: the copy tick through rodio (and pick a Windows sound with the user);
+Tab focus rings in WebView2 (scroll containers, context-menu window); slice 2 under acrylic (multi-select
 rings not clipped, Ctrl number badges on the icon corner, count pill in the top bar); slice 7:
 "Ctrl + Backspace" fits the 220 px context-menu window in it-IT, the editor measure with a
 classic scrollbar.

@@ -78,7 +78,7 @@ const PreferenceSidebar: FC<PreferenceSidebarProps> = (props) => {
             <button
               aria-current={selected ? "page" : void 0}
               className={cn(
-                "group relative flex h-10 w-full cursor-pointer items-center gap-2 rounded-1.75 border-0 bg-transparent px-2 text-left transition-colors focus-visible:ring-1 focus-visible:ring-ant-primary motion-reduce:transition-none",
+                "group relative flex h-10 w-full cursor-pointer items-center gap-2 rounded-1.75 border-0 bg-transparent px-2 text-left transition-colors motion-reduce:transition-none",
                 selected
                   ? meta.activeClass
                   : "text-ant-secondary hover:bg-ant-fill-tertiary hover:text-ant-text",

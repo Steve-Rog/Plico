@@ -12,10 +12,25 @@ html {
       -webkit-user-drag: none;
     }
 
-    * {
-      outline: none;
-    }
   }
+}
+
+// Mouse and programmatic focus stay clean; keyboard focus (Tab) shows a coral ring that follows the
+// element's corners. `:where` keeps these rules at zero specificity, so utility outlines (the
+// multi-select ring, drop zones) and antd's own focus styles always win.
+:where(:focus:not(:focus-visible)) {
+  outline: none;
+}
+
+:where(:focus-visible) {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: 2px;
+}
+
+// Text fields show focus with their caret and border; scroll containers (WebView2 lets Tab land on
+// them) would get a clipped ring.
+:where(input:focus, textarea:focus, [data-virtuoso-scroller]:focus) {
+  outline: none;
 }
 
 .os-scrollbar-handle {
@@ -37,17 +52,14 @@ html body {
   // Tint over the window's native material (macOS NSVisualEffectView, Windows acrylic), which
   // blurs the desktop behind; CSS cannot (docs/SHELF-GLASS.md, variant B).
   background: rgba(246, 243, 239, 0.5);
+  // One edge: the hairline border (an extra inset highlight drew a double line on top).
   border: 1px solid rgba(255, 255, 255, 0.55);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.55),
-    0 12px 40px rgba(20, 21, 25, 0.16);
+  box-shadow: 0 12px 40px rgba(20, 21, 25, 0.16);
 
   html.dark & {
     background: rgba(20, 21, 25, 0.46);
     border-color: rgba(255, 255, 255, 0.14);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.18),
-      0 12px 40px rgba(0, 0, 0, 0.3);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
   }
 
   // Windows: the window is the rounded container, so the panel draws no frame or drop shadow of
@@ -76,9 +88,9 @@ html body {
     transparent 100%
   );
   border: 1px solid color-mix(in srgb, var(--card-tint) 22%, rgba(255, 255, 255, 0.55));
-  // Soft, short shadows (the list clips anything past the card padding) and a thin light edge on top.
+  // Soft, short shadows (the list clips anything past the card padding); the border is the only
+  // edge, so the top does not read as a double line at 2x.
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.7),
     0 1px 2px rgba(20, 21, 25, 0.06),
     0 4px 10px -1px rgba(20, 21, 25, 0.1);
 
@@ -92,7 +104,6 @@ html body {
     );
     border-color: color-mix(in srgb, var(--card-tint) 25%, rgba(255, 255, 255, 0.12));
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.26),
       0 1px 2px rgba(0, 0, 0, 0.25),
       0 5px 11px -1px rgba(0, 0, 0, 0.32);
   }
