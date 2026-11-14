@@ -16,7 +16,10 @@ const ListPlaceholder: FC<ListPlaceholderProps> = (props) => {
     return (
       <div
         aria-hidden="true"
-        className={cn("h-full w-75 py-3 pr-4", { "pl-5": index === 0 })}
+        className={cn("h-full py-3 pr-4", {
+          "w-75": index !== 0,
+          "w-80 pl-5": index === 0,
+        })}
       >
         <div className="size-full rounded-4 bg-ant-fill-quaternary" />
       </div>

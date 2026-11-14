@@ -98,8 +98,8 @@ html body {
 // An iOS-style badge on the corner of the app icon, with the pin tilted like a real one.
 .shelf-pin-badge {
   position: absolute;
-  top: -5px;
-  right: -3px;
+  top: -4px;
+  right: -4px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -268,6 +268,11 @@ html body {
     background: rgba(255, 255, 255, 0.1);
     border-color: rgba(255, 255, 255, 0.14);
   }
+}
+
+// Search placeholder one step darker than antd's (text-quaternary is ~1.7:1 on the glass).
+.shelf-glass input::placeholder {
+  color: var(--ant-color-text-secondary);
 }
 
 // Search box focused only so macOS can compose typed text (dead keys, IME): it keeps the idle

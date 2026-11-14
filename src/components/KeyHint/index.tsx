@@ -139,7 +139,7 @@ const KeyHint: FC<KeyHintProps> = (props) => {
         className={cn(
           "absolute inline-flex items-center justify-center font-bold font-mono text-xs",
           {
-            "-right-0.5 -bottom-1 size-5 rounded-full transition-opacity duration-120 motion-reduce:transition-none":
+            "-right-1 -bottom-1 size-5 rounded-full transition-opacity duration-120 motion-reduce:transition-none":
               isCorner,
             "-translate-1/2 top-1/2 left-1/2 size-4 rounded-1 bg-ant-bg-spotlight text-ant-light-solid":
               !isCorner,
