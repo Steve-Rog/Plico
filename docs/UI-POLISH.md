@@ -57,7 +57,7 @@ state, **P2** detail work. Effort S / M / L.
 | S13 | ✅ slice 3 · "Cerca..." uses three dots, not "…" (all three locales). | Use the ellipsis character. |
 | S14 | Code copied from editors shows in the proportional font, so indentation collapses visually. | Monospace (`font-mono text-xs`) when the text looks like code (≥ 2 lines with leading indentation or `{`/`;` line ends); pure frontend heuristic. |
 | S15 | Type label "HTML" / "RTF" is jargon on the card header. | Show "Testo formattato"; keep HTML / RTF in the preview header. |
-| S16 | `* { outline: none }` in `global.scss` removes the browser focus ring everywhere; Preferences draws its own, the shelf top bar buttons do not (to confirm with Tab on the release build). | Remove the global rule; add `focus-visible:outline-2 outline-ant-primary outline-offset-2` to the shelf buttons (search keeps the quiet look). |
+| S16 | ✅ slice 8 · `* { outline: none }` in `global.scss` removes the browser focus ring everywhere; Preferences draws its own, the shelf top bar buttons do not (to confirm with Tab on the release build). | Remove the global rule; add `focus-visible:outline-2 outline-ant-primary outline-offset-2` to the shelf buttons (search keeps the quiet look). |
 | S17 | Hairlines: panel border 1 px white 55 % plus inset highlight; cards border + inset highlight + 2 shadows. At 2× the top edge reads as a double line. **(eye)** | Keep one: the inset highlight on cards, the border on the panel. |
 | S18 | Pinboard dots in the card header use `ring-1` in white, which glows on dark glass. | Ring in `--ant-color-bg-base` at 60 %. |
 
@@ -133,7 +133,11 @@ state, **P2** detail work. Effort S / M / L.
 5. ✅ **Preview window** (V2–V6, V8; P7's decimal mark too).
 6. ✅ **Preferences calm-down** (P1–P4, P6; P7 decimals in slice 5; P5 unit case left).
 7. ✅ **Editor + onboarding + menu details** (E1, E2, O1, M1; E3 was already there; O2, E4, M2 left).
-8. **Focus rings and hairlines** (S16, S17, S18).
+8. ✅ **Focus rings and hairlines** (S16, S17, S18): coral `:focus-visible` ring for keyboard focus
+   only (none on mouse focus or text fields), single hairline edge on the shelf panel and cards
+   (the inset top highlight drew a double line). Copy sound: macOS plays the system sound
+   "Bottle" through `NSSound` (user's pick by ear, 2026-11-14; no Apple file in the repo); Windows
+   keeps the soft tick until it is picked on the PC.
 
 Windows (acrylic, WebView2, context menu window) cannot be seen on the Mac: slices stay
 platform-neutral; ROADMAP lists what the PC must look at.

@@ -177,7 +177,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
               return (
                 <span
                   aria-label={pinboard.name}
-                  className="size-2 shrink-0 rounded-full bg-ant-light-solid ring-1 ring-ant-light-solid"
+                  className="size-2 shrink-0 rounded-full bg-ant-light-solid ring-1 ring-ant-bg-base"
                   key={pinboard.id}
                   role="img"
                   style={
