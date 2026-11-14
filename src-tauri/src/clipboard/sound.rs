@@ -1,5 +1,5 @@
-//! The copy sound (a soft water drop, made by `scripts/assets/generate-copy-sound.py`). The audio
-//! is compiled into the binary with `include_bytes!`: a ~4 KB mp3 is simpler than a resource path
+//! The copy sound (a short soft tick, made by `scripts/assets/generate-copy-sound.py`). The audio
+//! is compiled into the binary with `include_bytes!`: a ~1 KB mp3 is simpler than a resource path
 //! plus file IO at runtime.
 //!
 //! rodio's `OutputStream` is `!Send` and must live until playback ends, so each play gets

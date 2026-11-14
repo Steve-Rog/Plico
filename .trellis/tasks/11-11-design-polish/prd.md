@@ -41,5 +41,6 @@
 - Slice 1: UnoCSS scans `src/**/*.ts` (onboarding icon and storage meter colors were missing).
 - Slice 2: coral means selection only (pinned = badge, multi-select rings, count in the top bar,
   number badges on the icon corner).
-- Slice 3: card geometry and AA contrast; softer water-drop copy sound (user pick, 2026-11-14).
+- Slice 3: card geometry and AA contrast; copy sound replaced by a short soft tick (user pick by
+  ear, 2026-11-14, after rejecting a water drop).
 - Slice 4: designed empty state, placeholder cards while loading, preview skeleton.

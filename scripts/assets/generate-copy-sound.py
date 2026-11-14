@@ -1,9 +1,9 @@
-"""Generates Plico's copy sound: one soft water drop (about 0.3 s, peak -9 dBFS).
+"""Generates Plico's copy sound: one short, soft tick (45 ms, peak -16 dBFS).
 
-Pure synthesis, no samples: a sine whose pitch glides up from 420 to 980 Hz (the "plop" of a drop),
-a quiet octave partial, 4 ms attack and a 45 ms exponential decay, a one-pole low-pass to round it
-off, and three faint early echoes for the wet tail. Chosen by ear by the user (2026-11-14) over the
-older two-note pop, which sounded too bright.
+Pure synthesis, no samples: a sine gliding slightly down from 1850 to 1700 Hz with a faint octave
+partial, 1.5 ms attack and a 9 ms exponential decay, so it reads as a quiet UI tick rather than a
+note. Chosen by ear by the user (2026-11-14) over a two-note pop and a water drop, both judged
+too loud and too long.
 
 Usage: python3 scripts/assets/generate-copy-sound.py <out.wav>
 then:  lame --quiet -m m -b 96 <out.wav> src-tauri/assets/sounds/plico-copy.mp3
@@ -15,52 +15,24 @@ import sys
 import wave
 
 RATE = 44100
-PEAK_DB = -9
+PEAK_DB = -16
 
 
-def drop(f_start, f_end, sweep, tau, duration):
-    """A droplet: the pitch rises from f_start towards f_end (time constant `sweep`), the level
-    falls with time constant `tau`."""
+def tick(f_start, f_end, duration, tau, attack=0.0015, partial=0.05):
+    """A short tone whose pitch moves linearly from f_start to f_end, decaying with `tau`."""
     samples = []
     phase = 0.0
     for i in range(int(duration * RATE)):
         t = i / RATE
-        freq = f_end - (f_end - f_start) * math.exp(-t / sweep)
+        freq = f_start + (f_end - f_start) * min(1.0, t / duration)
         phase += 2 * math.pi * freq / RATE
-        envelope = min(1.0, t / 0.004) * math.exp(-t / tau)
-        samples.append(envelope * (math.sin(phase) + 0.12 * math.sin(2 * phase)))
-    return samples
-
-
-def low_pass(samples, alpha=0.35):
-    out = []
-    previous = 0.0
-    for value in samples:
-        previous += alpha * (value - previous)
-        out.append(previous)
-    return out
-
-
-def wet_tail(samples, delays=(0.023, 0.037, 0.051), gain=0.18):
-    """A few soft early echoes, so the drop sounds like it falls into water."""
-    out = list(samples) + [0.0] * int(0.08 * RATE)
-    for delay in delays:
-        offset = int(delay * RATE)
-        for i, value in enumerate(samples):
-            out[i + offset] += value * gain
-        gain *= 0.7
-    return out
-
-
-def fade_out(samples, ms=30):
-    count = int(ms / 1000 * RATE)
-    for i in range(count):
-        samples[-1 - i] *= i / count
+        envelope = min(1.0, t / attack) * math.exp(-t / tau)
+        samples.append(envelope * (math.sin(phase) + partial * math.sin(2 * phase)))
     return samples
 
 
 def main(out_path):
-    buffer = fade_out(wet_tail(low_pass(drop(420, 980, 0.018, 0.045, 0.22))))
+    buffer = tick(1850, 1700, 0.045, 0.009)
 
     peak = max(abs(x) for x in buffer)
     scale = 10 ** (PEAK_DB / 20) / peak
