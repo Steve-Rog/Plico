@@ -34,6 +34,7 @@ const DoneStep: FC = () => {
             description={t(`done.cards.${key}.description`)}
             icon={CARD_ICONS[key]}
             key={key}
+            stacked
             title={t(`done.cards.${key}.title`)}
           />
         );

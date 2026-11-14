@@ -355,3 +355,9 @@ html body {
       0 16px 40px -8px rgba(0, 0, 0, 0.5);
   }
 }
+
+// Text editor window: lines stay at a readable measure (about 72 characters) however wide the
+// window is; the text area itself keeps the full width, so it scrolls from the window's edge.
+.text-editor-page textarea {
+  padding-inline: max(1rem, calc((100% - 72ch) / 2));
+}

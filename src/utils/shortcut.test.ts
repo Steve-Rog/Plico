@@ -50,6 +50,7 @@ describe("shortcut helpers on Windows", () => {
     ]);
     expect(shortcut.getShortcutKeyDisplay("Escape")).toBe("Esc");
     expect(shortcut.getShortcutKeyDisplay("Meta")).toBe("Win");
+    expect(shortcut.getShortcutKeyDisplay("Backspace")).toBe("Backspace");
   });
 
   it("strips the Key / Digit prefix of key codes and uppercases letters", () => {
@@ -144,6 +145,7 @@ describe("shortcut helpers on macOS", () => {
       "V",
     ]);
     expect(shortcut.getShortcutKeyDisplay("Control")).toBe("⌃");
+    expect(shortcut.getShortcutKeyDisplay("Backspace")).toBe("⌫");
   });
 
   it("joins a recorded combo without separators", () => {

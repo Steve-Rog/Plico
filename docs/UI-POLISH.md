@@ -78,16 +78,16 @@ state, **P2** detail work. Effort S / M / L.
 
 | # | P | Defect | Fix | Effort |
 |---|---|---|---|---|
-| E1 | P1 | "Salva" is a filled primary button even when nothing changed. | Disabled until the text differs from the original. | S |
-| E2 | P1 | Lines run the full 960 px width (~110 characters). | Max measure ~72ch centered, or 24 px side padding at large widths. | S |
-| E3 | P2 | Monospace toggle `<>` has no pressed state or tooltip. | antd `Tooltip` + selected style (same `shelf-pill-active` language). | S |
+| E1 | ✅ slice 7 · P1 | "Salva" is a filled primary button even when nothing changed. | Disabled until the text differs from the original. | S |
+| E2 | ✅ slice 7 · P1 | Lines run the full 960 px width (~110 characters). | Max measure ~72ch centered, or 24 px side padding at large widths. | S |
+| E3 | ✅ (already there) · P2 | Monospace toggle `<>` has no pressed state or tooltip. | antd `Tooltip` + selected style (same `shelf-pill-active` language). | S |
 | E4 | P2 | Opaque `bg-ant-container`, while it opens over the glass shelf. **(eye)** | Optional: same glass panel as the shelf. | S |
 
 ## 4. Context menu (Windows custom window; macOS uses the native menu)
 
 | # | P | Defect | Fix | Effort |
 |---|---|---|---|---|
-| M1 | P1 | Delete accelerator shows the Mac glyph "⌫" on Windows. | Windows labels: "Canc" / "Backspace" through `formatShortcutDisplay`. | S |
+| M1 | ✅ slice 7 · P1 | Delete accelerator shows the Mac glyph "⌫" on Windows. | Windows labels: "Canc" / "Backspace" through `formatShortcutDisplay`. | S |
 | M2 | P2 | No icons, while the shelf top bar is icon-led; Windows 11 menus have 16 px icons. | Optional lucide icons, 16 px, `text-ant-secondary`. **(eye, PC)** | S |
 
 ## 5. Preferences
@@ -108,7 +108,7 @@ state, **P2** detail work. Effort S / M / L.
 
 | # | P | Defect | Fix | Effort |
 |---|---|---|---|---|
-| O1 | P1 | Feature card titles wrap ("Cattura / automatica", "Ricerca / istantanea") next to their icon while "Riuso veloce" fits: three cards with different title heights and body baselines. | Icon above the title (stacked), titles on one line, equal card heights. | S |
+| O1 | ✅ slice 7 · P1 | Feature card titles wrap ("Cattura / automatica", "Ricerca / istantanea") next to their icon while "Riuso veloce" fits: three cards with different title heights and body baselines. | Icon above the title (stacked), titles on one line, equal card heights. | S |
 | O2 | P2 | Large empty band between the cards and the CTA. | Center the block vertically, or move the CTA under the cards. | S |
 
 ## 7. Cross-cutting
@@ -132,7 +132,7 @@ state, **P2** detail work. Effort S / M / L.
 4. ✅ **Empty and loading states** (S5, S8, V1).
 5. ✅ **Preview window** (V2–V6, V8; P7's decimal mark too).
 6. ✅ **Preferences calm-down** (P1–P4, P6; P7 decimals in slice 5; P5 unit case left).
-7. **Editor + onboarding + menu details** (E1–E3, O1–O2, M1).
+7. ✅ **Editor + onboarding + menu details** (E1, E2, O1, M1; E3 was already there; O2, E4, M2 left).
 8. **Focus rings and hairlines** (S16, S17, S18).
 
 Windows (acrylic, WebView2, context menu window) cannot be seen on the Mac: slices stay

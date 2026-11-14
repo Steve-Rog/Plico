@@ -54,3 +54,4 @@
 - Slice 4: designed empty state, placeholder cards while loading, preview skeleton.
 - Slice 5: Space preview with the shelf's materials, word wrap, localized sizes, honest file meta.
 - Slice 6: calmer Preferences (no counters, row icons or redundant captions; named controls).
+- Slice 7: editor Save only when changed and a readable measure; even onboarding cards.

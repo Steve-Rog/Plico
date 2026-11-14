@@ -65,6 +65,8 @@ const TextEditor: FC = () => {
   const [stats, setStats] = useState<TextStats>(EMPTY_STATS);
   const [monospace, setMonospace] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** The text differs from the item's: Save is enabled only then. */
+  const [changed, setChanged] = useState(false);
 
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
   const sessionIdRef = useRef(0);
@@ -74,7 +76,7 @@ const TextEditor: FC = () => {
   /** A session event arrived: the first-render pull may be older, so it is dropped. */
   const sessionEventSeenRef = useRef(false);
 
-  const canSave = loaded && !stats.blank && !saving;
+  const canSave = loaded && changed && !stats.blank && !saving;
 
   useMount(async () => {
     const current = await getTextEditorSession();
@@ -142,6 +144,8 @@ const TextEditor: FC = () => {
     setSession(next);
     setLoaded(false);
     setSaving(false);
+    setChanged(false);
+    window.clearTimeout(statsTimerRef.current);
     setStats(EMPTY_STATS);
     writeText("");
 
@@ -174,6 +178,7 @@ const TextEditor: FC = () => {
     setSession(null);
     setLoaded(false);
     setSaving(false);
+    setChanged(false);
     setStats(EMPTY_STATS);
   };
 
@@ -209,9 +214,14 @@ const TextEditor: FC = () => {
   };
 
   const handleInput = () => {
+    // Enabled at once; the debounced check below turns it off again if the edit was undone.
+    setChanged(true);
     window.clearTimeout(statsTimerRef.current);
     statsTimerRef.current = window.setTimeout(() => {
-      setStats(measureText(readText()));
+      const text = readText();
+
+      setStats(measureText(text));
+      setChanged(text !== originalTextRef.current);
     }, STATS_DELAY_MS);
   };
 
@@ -345,7 +355,7 @@ const TextEditor: FC = () => {
         autoComplete="off"
         autoCorrect="off"
         className={cn(
-          "min-h-0 flex-1 select-text resize-none bg-transparent px-4 py-3 text-ant-text text-base leading-relaxed",
+          "min-h-0 flex-1 select-text resize-none bg-transparent py-3 text-ant-text text-base leading-relaxed",
           { "font-mono text-sm": monospace },
         )}
         onInput={handleInput}
