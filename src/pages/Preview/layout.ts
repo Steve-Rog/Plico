@@ -18,8 +18,9 @@ import {
   PREVIEW_PANEL_MAX_WIDTH,
   PREVIEW_PANEL_MIN_HEIGHT,
   PREVIEW_PANEL_MIN_WIDTH,
+  PREVIEW_TEXT_CHAR_WIDTH,
   PREVIEW_TEXT_ROW_HEIGHT,
-  PREVIEW_TEXT_SOFT_WRAP_CHARS,
+  PREVIEW_TEXT_ROW_INSET,
   PREVIEW_TEXT_VERTICAL_PADDING,
 } from "./constants";
 import { clamp } from "./geometry";
@@ -211,7 +212,7 @@ function resolveImagePanelSize(
 
 /**
  * The text viewer renders virtual rows and the measuring layer no longer renders the whole text;
- * the panel size is estimated with the same soft line cuts.
+ * the panel size is estimated from how many visual lines the text wraps to.
  */
 function resolveTextPanelSize(
   layout: ClipboardPreviewState["layout"],
@@ -225,7 +226,7 @@ function resolveTextPanelSize(
     PREVIEW_PANEL_MAX_HEIGHT,
     layout.panelRect.height,
   );
-  const rowCount = countTextPreviewRows(text);
+  const rowCount = countTextPreviewRows(text, maxPanelWidth);
   const contentHeight =
     rowCount === 0
       ? PREVIEW_EMPTY_CONTENT_HEIGHT
@@ -276,21 +277,31 @@ function resolveFilesPanelSize(
 }
 
 /**
- * Counts the virtual text rows, with the same soft-cut rule as `TextViewer`.
+ * Estimates the visual lines the text wraps to at this panel width: wide characters (CJK,
+ * full-width) count twice. Only an estimate for the panel height; Virtuoso measures the rows.
  */
-function countTextPreviewRows(text: string) {
+function countTextPreviewRows(text: string, panelWidth: number) {
   if (text.length === 0) return 0;
 
+  const unitsPerRow = Math.max(
+    1,
+    Math.floor((panelWidth - PREVIEW_TEXT_ROW_INSET) / PREVIEW_TEXT_CHAR_WIDTH),
+  );
   let rowCount = 0;
+
   for (const line of text.split("\n")) {
-    rowCount += Math.max(
-      1,
-      Math.ceil(line.length / PREVIEW_TEXT_SOFT_WRAP_CHARS),
-    );
+    const wide = line.match(WIDE_CHARS)?.length ?? 0;
+    const units = line.length + wide;
+
+    rowCount += Math.max(1, Math.ceil(units / unitsPerRow));
   }
 
   return rowCount;
 }
+
+/** CJK ideographs, kana, hangul and full-width forms: about two Latin characters wide. */
+const WIDE_CHARS =
+  /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6]/g;
 
 /**
  * Clamps a rect inside bounds.

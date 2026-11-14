@@ -15,7 +15,7 @@ import VirtuosoScroller, {
 import { cn } from "@/utils/cn";
 import { formatBytes } from "@/utils/format";
 import { isMac } from "@/utils/is";
-import { PREVIEW_TEXT_SOFT_WRAP_CHARS } from "../constants";
+import { buildTextPreviewRows, looksLikeCode } from "../text";
 
 export interface PreviewContentProps {
   /** The payload is on its way: show stand-in lines instead of the empty state. */
@@ -52,13 +52,13 @@ const FILES_VIRTUOSO_COMPONENTS = {
  */
 export const PreviewHeader: FC<PreviewHeaderProps> = (props) => {
   const { loading = false, payload } = props;
-  const { t } = useTranslation(["preview", "clipboard"]);
+  const { t, i18n } = useTranslation("preview");
 
   if (!payload && loading) {
     return (
       <div
         aria-busy="true"
-        className="flex h-12 shrink-0 flex-col justify-center gap-1.5 border-ant-border border-b px-4"
+        className="flex h-12 shrink-0 flex-col justify-center gap-1.5 border-ant-split border-b px-4"
         role="status"
       >
         <span className="sr-only">{t("title.loading")}</span>
@@ -72,26 +72,20 @@ export const PreviewHeader: FC<PreviewHeaderProps> = (props) => {
   if (!payload) return null;
 
   const title = previewTitle(t, payload);
-  const meta = previewMeta(t, payload);
-  const typeLabel = t(`clipboard:types.${payload.subKind ?? payload.kind}`);
+  const meta = previewMeta(t, payload, i18n.language);
 
   return (
-    <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-ant-border border-b px-4">
+    <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-ant-split border-b px-4">
       <div className="min-w-0">
         <div className="truncate font-medium text-sm">{title}</div>
         <div className="truncate text-ant-secondary text-xs">{meta}</div>
       </div>
 
-      <span className="flex shrink-0 items-center gap-2">
-        {payload.kind === "text" && (
-          <span className="text-ant-secondary text-xs">
-            {t("editHint", { shortcut: isMac ? "⌘E" : "Ctrl+E" })}
-          </span>
-        )}
-        <span className="rounded-1 bg-ant-fill-secondary px-2 py-0.5 text-ant-secondary text-xs">
-          {typeLabel}
+      {payload.kind === "text" && (
+        <span className="shrink-0 text-ant-secondary text-xs">
+          {t("editHint", { shortcut: isMac ? "⌘E" : "Ctrl+E" })}
         </span>
-      </span>
+      )}
     </div>
   );
 };
@@ -142,6 +136,9 @@ const TextViewer: FC<PayloadViewerProps> = (props) => {
   const rows = useMemo(() => {
     return buildTextPreviewRows(text);
   }, [text]);
+  const isCode = useMemo(() => {
+    return looksLikeCode(text);
+  }, [text]);
 
   if (text.length === 0) {
     return (
@@ -178,7 +175,15 @@ const TextViewer: FC<PayloadViewerProps> = (props) => {
     const row = rows[index] ?? "";
 
     return (
-      <div className="min-h-5.5 whitespace-pre px-4 font-mono text-xs leading-5.5">
+      <div
+        className={cn(
+          "min-h-5.5 whitespace-pre-wrap break-words px-4 leading-5.5",
+          {
+            "font-mono text-xs": isCode,
+            "text-sm": !isCode,
+          },
+        )}
+      >
         {row.length === 0 ? " " : row}
       </div>
     );
@@ -306,9 +311,12 @@ function PreviewFilesPadding() {
  */
 const FilePreviewRow: FC<FilePreviewRowProps> = (props) => {
   const { file } = props;
-  const { t } = useTranslation("preview");
+  const { t, i18n } = useTranslation("preview");
   const kindLabel = file.isDir ? t("file.folder") : t("file.item");
-  const sizeLabel = file.size === null ? kindLabel : formatBytes(file.size);
+  const sizeLabel =
+    file.isDir || file.size === null
+      ? kindLabel
+      : formatBytes(file.size, i18n.language);
 
   return (
     <div
@@ -346,65 +354,65 @@ const FilePreviewRow: FC<FilePreviewRowProps> = (props) => {
 };
 
 /**
- * Splits long text into virtual rows; very long lines are soft-cut every fixed number of
- * characters.
- */
-function buildTextPreviewRows(text: string) {
-  const rows: string[] = [];
-
-  for (const line of text.split("\n")) {
-    if (line.length === 0) {
-      rows.push("");
-      continue;
-    }
-
-    for (
-      let start = 0;
-      start < line.length;
-      start += PREVIEW_TEXT_SOFT_WRAP_CHARS
-    ) {
-      rows.push(line.slice(start, start + PREVIEW_TEXT_SOFT_WRAP_CHARS));
-    }
-  }
-
-  return rows;
-}
-
-/**
- * Builds the Content Viewer title.
+ * Builds the Content Viewer title: what the item is, or the first file's name.
  */
 function previewTitle(
   t: TFunction<"preview">,
   payload: ClipboardPreviewPayload,
 ) {
   if (payload.kind === "files") {
-    return t("title.files", { count: payload.totalFiles });
+    const [first] = payload.files;
+    if (!first) return t("title.files", { count: payload.totalFiles });
+    if (payload.totalFiles <= 1) return first.name;
+
+    return t("title.filesMore", {
+      count: payload.totalFiles - 1,
+      name: first.name,
+    });
   }
 
   if (payload.kind === "image") {
     return t("title.image");
   }
 
-  return t("title.text");
+  return t(`clipboard:types.${payload.subKind ?? payload.kind}`);
 }
 
 /**
- * Builds the Content Viewer metadata.
+ * Builds the Content Viewer metadata: size, dimensions or length.
  */
 function previewMeta(
   t: TFunction<"preview">,
   payload: ClipboardPreviewPayload,
+  locale: string,
 ) {
   if (payload.kind === "files") {
-    return t("meta.filesLoaded", { count: payload.files.length });
+    const count = t("meta.files", { count: payload.totalFiles });
+    // A total only when every file is loaded and sized: a folder or a cut list would make it lie.
+    const sizes = payload.files.map((file) => {
+      return file.isDir ? null : file.size;
+    });
+    const complete =
+      payload.files.length === payload.totalFiles &&
+      sizes.every((size) => {
+        return size !== null;
+      });
+    if (!complete) return count;
+
+    const fileBytes = sizes.reduce<number>((sum, size) => {
+      return sum + (size ?? 0);
+    }, 0);
+
+    return `${count} · ${formatBytes(fileBytes, locale)}`;
   }
 
   if (payload.kind === "image") {
     const dimensions =
       payload.imageWidth && payload.imageHeight
-        ? `${payload.imageWidth} x ${payload.imageHeight}`
+        ? `${payload.imageWidth} × ${payload.imageHeight}`
         : t("meta.unknownSize");
-    const size = payload.size === null ? "" : ` · ${formatBytes(payload.size)}`;
+    const size =
+      payload.size === null ? "" : ` · ${formatBytes(payload.size, locale)}`;
 
     return `${dimensions}${size}`;
   }

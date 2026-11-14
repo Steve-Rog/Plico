@@ -66,12 +66,12 @@ state, **P2** detail work. Effort S / M / L.
 | # | P | Defect | Fix | Effort |
 |---|---|---|---|---|
 | V1 | ✅ slice 4 · P0 | While loading it shows "Caricamento / Visualizzatore" **and** the empty state "Nessun contenuto da mostrare" with the empty-box image at the same time. | Loading = header skeleton + content shimmer; empty text only when the payload really is empty. | S |
-| V2 | P1 | Material differs from the shelf: opaque `bg-ant-container/95`, 8 px radius, antd border; the shelf and cards are glass with 16 px radii. | Same glass recipe as `.shelf-panel` (dark / light), `rounded-4`, the card's type tint as a 2 px top edge or header wash. **(eye)** | M |
-| V3 | P1 | Image size written "1600 x 1040" (card says "1600 × 1040"); sizes "1.7 MB" with a dot in Italian. | `×` everywhere; `formatBytes` through `Intl.NumberFormat(i18n.language)`. | S |
-| V4 | P1 | Files preview header "2 elementi / 2 elementi caricati" says the same thing twice; folders show a size. | Title = first file name (+ "e altri N"), subtitle = total size; folders show "Cartella". | S |
-| V5 | P1 | The panel motion (motion/react) ignores reduced motion. | `MotionConfig reducedMotion="user"` at the page root. | S |
-| V6 | P2 | Header right tag ("Immagine", "File") repeats the title. | Drop it, or show the source app icon instead. | S |
-| V8 | P1 | Long text in the preview wraps mid-word ("dell / a riunione"): the soft wrap cuts by character count in a monospace font. | Wrap at word boundaries (CSS `overflow-wrap`, not a fixed char count), proportional font for prose. | S |
+| V2 | ✅ slice 5 · P1 | Material differs from the shelf: opaque `bg-ant-container/95`, 8 px radius, antd border; the shelf and cards are glass with 16 px radii. | Same glass recipe as `.shelf-panel` (dark / light), `rounded-4`, the card's type tint as a 2 px top edge or header wash. **(eye)** | M |
+| V3 | ✅ slice 5 · P1 | Image size written "1600 x 1040" (card says "1600 × 1040"); sizes "1.7 MB" with a dot in Italian. | `×` everywhere; `formatBytes` through `Intl.NumberFormat(i18n.language)`. | S |
+| V4 | ✅ slice 5 · P1 | Files preview header "2 elementi / 2 elementi caricati" says the same thing twice; folders show a size. | Title = first file name (+ "e altri N"), subtitle = total size; folders show "Cartella". | S |
+| V5 | ✅ slice 5 · P1 | The panel motion (motion/react) ignores reduced motion. | `MotionConfig reducedMotion="user"` at the page root. | S |
+| V6 | ✅ slice 5 · P2 | Header right tag ("Immagine", "File") repeats the title. | Drop it, or show the source app icon instead. | S |
+| V8 | ✅ slice 5 · P1 | Long text in the preview wraps mid-word ("dell / a riunione"): the soft wrap cuts by character count in a monospace font. | Wrap at word boundaries (CSS `overflow-wrap`, not a fixed char count), proportional font for prose. | S |
 | V7 | P2 | Connector curve + two dots between card and panel. **(eye)** | User judges; if kept, 1.5 px stroke and dots 3 px. | S |
 
 ## 3. Text editor window
@@ -130,7 +130,7 @@ state, **P2** detail work. Effort S / M / L.
    badge only, count pill moved.
 3. ✅ **Card geometry and contrast** (S3, S4, S9, S10, S13; S11 square cards: user decides by eye) + a softer copy sound (user request).
 4. ✅ **Empty and loading states** (S5, S8, V1).
-5. **Preview window** (V2–V6).
+5. ✅ **Preview window** (V2–V6, V8; P7's decimal mark too).
 6. **Preferences calm-down** (P1–P7) — larger, copy changes need cs-i18n.
 7. **Editor + onboarding + menu details** (E1–E3, O1–O2, M1).
 8. **Focus rings and hairlines** (S16, S17, S18).

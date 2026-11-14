@@ -17,11 +17,14 @@
   },
   "meta": {
     "characters": "{{count}} 字符",
-    "filesLoaded": "{{count}} 项已加载",
+    "files_one": "{{count}} 项",
+    "files_other": "{{count}} 项",
     "unknownSize": "未知尺寸"
   },
   "title": {
     "files": "{{count}} 个项目",
+    "filesMore_one": "{{name}} 及另外 {{count}} 项",
+    "filesMore_other": "{{name}} 及另外 {{count}} 项",
     "image": "图片预览",
     "loading": "正在加载",
     "text": "文本预览"

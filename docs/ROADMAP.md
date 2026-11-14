@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-14 (Mac, UI polish slices 1–4, branch `claude/ui-polish-bd36de`).
+Last updated: 2026-11-14 (Mac, UI polish slices 1–5, branch `claude/ui-polish-bd36de`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -157,6 +157,13 @@ onboarding; ~45 defects ranked P0/P1/P2 and 8 slices), made against a mocked Tau
   "Nessun elemento da {{app}}". First load shows placeholder cards (breathing, still with reduced
   motion) instead of a spinner. The Space preview shows skeleton bars while loading instead of
   "Caricamento" with the empty state. `scripts/qa/mock-tauri` gains `slow=1`.
+
+- Slice 5, Space preview (V2–V6, V8), branch `claude/ui-polish-preview`: panel with the shelf's
+  radius and soft shadow (nearly opaque: the preview window has no native blur); title says the
+  type (link, email, color…) or the first file's name ("… e altri N"); total size only when exact;
+  folders say "Cartella"; `×` and locale decimals (`formatBytes(bytes, locale)`, also the storage
+  meter); text wraps at words, monospace only for real code (`pages/Preview/text.ts`, tested);
+  row estimate counts CJK as wide; reduced motion makes the springs jump.
 
 Windows checks for the PC: the new copy sound through rodio on Windows; slice 2 under acrylic (multi-select rings not clipped, Ctrl number
 badges on the icon corner, count pill in the top bar).
