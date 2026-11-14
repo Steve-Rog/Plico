@@ -41,7 +41,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | M0 | Baseline | 🔄 | fork, Windows release build, RAM/CPU/latency measurements (AUDIT §9) | compatibility matrix: Chrome, Edge, VS Code, Office, Terminal, WPS (paste key is Ctrl+V) |
 | M1 | Fork cleanup | ✅ | it-IT default; CSP + `asset:` scope; Plico rebrand (name, icons, identifier `app.plico`, data migration) on both platforms; English comments; i18n errors; crate `plico`; upstream workflows / docs / AI tool copies removed | tray glyph on a light Windows taskbar; old `EcoPasteAdmin` task (needs an admin terminal) |
 | M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item | date filter (P2); read pool separate from write pool; Windows check of the raw DIB capture (see "Raw image capture") |
-| M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive; mixed-DPI multi-monitor (M6) |
+| M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive (fix written 2026-11-14, check on the PC); mixed-DPI multi-monitor (M6) |
 | M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search (dead keys / ⌥ / IME on macOS), Space preview, filter chips, selection ring, pinned cards | IME / dead keys in type-to-search on Windows (P1) |
 | M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: editable shelf shortcuts (read-only list ✅) · P2: Paste Stack, date filter, OCR |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac) | WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
@@ -53,7 +53,8 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    builds and tests Windows on every PR and push to `main` (green up to PR #17). Left, on the PC:
    the smoke test (shelf, paste, context-menu webviews, drag ghost labels, backup import), the
    shelf keyboard and drag checks of the frontend refactor (see "Frontend architecture refactor"),
-   then slide the shelf window on Windows (TODO in `window/windows.rs`).
+   then slide the shelf window on Windows (TODO in `window/windows.rs`), and the shelf acrylic
+   checks of "Shelf glass: native material".
    The open macOS checks of the shelf motion are still listed in "Resume here — Mac".
 2. **IME / dead keys in type-to-search on Windows.** (P1, risk) macOS done 2026-11-13, see "Dead keys,
    ⌥ characters and IME in type-to-search". On the PC: the hook's `typed_text` drops dead keys and
@@ -71,7 +72,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    `List.tsx` / `Group.tsx` reading them instead of the literals).
 4. **P2 features:** Paste Stack, date filter chip, OCR. (M5)
 5. **Review leftovers** (see "Review of `7124d7e..8f8d8a0`", still open): preview rows kept after a
-   delete until restart; previews dir resolved per row; `/update` route; per-card `backdrop-filter` cost (measure first). Done in the
+   delete until restart; previews dir resolved per row; `/update` route (the per-card `backdrop-filter` is gone since "Shelf glass"). Done in the
    2026-11-12 cleanup: `paste_clipboard_items` logic moved to `clipboard/paste.rs`,
    `preferenceSchema.ts` split per tab. Cleanup follow-ups left: see "Code cleanup round 2".
 6. M0 compatibility matrix + M6 leftovers (HEIC / AVIF / SVG file cards still load the original,
@@ -98,6 +99,30 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+
+## Shelf glass: native material (2026-11-14, Mac, branch `claude/shelf-glass-dcee88`)
+
+Problem (user): the shelf "si impasta con quello che c'è sotto", what lies behind the shelf
+bleeds into cards and text. Cause: on macOS no native material, the window was only transparent,
+and CSS `backdrop-filter` never blurs the desktop, so the desktop showed through sharp under a
+42–50 % veil. Research, options and the lab in `docs/SHELF-GLASS.md`; the user picked variant B by
+eye on a release build with a variant lab (removed again).
+
+- macOS: `.hudWindow` `NSVisualEffectView`, state active, radius 16, behind the WebView
+  (`apply_clipboard_panel_material`, once in `setup_clipboard_panel`).
+- Windows: acrylic kept active with `WM_NCACTIVATE(TRUE)` via `DefWindowProcW` after each show
+  (`keep_shelf_backdrop_active`) and after each real deactivation (window subclass
+  `backdrop_subclass_proc`): DWM draws a never-active `WS_EX_NOACTIVATE` window's backdrop as a
+  flat color. Written on the Mac, compiled only by CI.
+- CSS: cards keep the type-tinted glass over an opaque floor (white 72 % / slate 68 %), no CSS blur
+  on cards any more (closes the per-card `backdrop-filter` cost item), dark panel 0.46.
+- Checked: `cs-verify` gates green (biome, tsc, 93 Vitest, i18n, fmt, clippy, 276 Rust tests),
+  `cs-rust-reviewer` + `cs-react-reviewer` findings fixed (subclass instead of guessing the
+  activation order, floor as `--ant-color-bg-elevated`); the user approved B by eye on the macOS
+  release build (busy / white / dark pages). Not checked: the Windows code (CI compiles it).
+- Checks on the PC (`docs/SHELF-GLASS.md` §6): acrylic blurred without a click and after search /
+  paste / text editor, light and dark; readable over busy / white / dark; focus unchanged; no frame
+  flash or accent border.
 
 ## Frontend architecture refactor (2026-11-13, Mac, branch `claude/frontend-architecture-7850d1`)
 

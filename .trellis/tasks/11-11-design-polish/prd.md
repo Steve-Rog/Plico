@@ -28,9 +28,17 @@
   height left by the 340 px shelf; one card fewer fits. An `aspect-square` slot was tried and
   dropped: content widened cards and the virtual list measured them wrong.
 
+- Native glass (user choice 2026-11-14, variant B of docs/SHELF-GLASS.md): the shelf was muddy
+  because nothing blurred the desktop on macOS. Now a native `.hudWindow` material sits behind the
+  panel (Windows: acrylic kept active), cards keep their type-tinted glass over an opaque floor
+  (white 72 % / slate 68 %) and lose their CSS blur.
+
 ## Acceptance Criteria
 - [x] Shelf and Preferences show the Plico colors in dark mode (checked by eye, 2026-11-11).
 - [x] Light mode looked at (2026-11-11): paper/white surfaces, deep coral accents, type colors readable.
 - [x] User happy with the look (variant C, 2026-11-11).
 - [x] Variant C checked over a colorful wallpaper, in light mode and while dragging (user, macOS,
   release build of `3574109`, 2026-11-13).
+- [x] Native glass (variant B) checked by the user on macOS over a busy, a white and a dark page
+  (release build, 2026-11-14).
+- [ ] Windows acrylic of the native glass checked on the PC (docs/SHELF-GLASS.md §6).

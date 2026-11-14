@@ -24,7 +24,7 @@ html {
   --os-handle-bg-active: var(--ant-color-text-secondary);
 }
 
-// Paste-style bottom shelf: translucent panel over the window's acrylic backdrop.
+// Paste-style bottom shelf: translucent panel over the window's native material.
 html,
 html body {
   &:has(.shelf-panel),
@@ -34,7 +34,8 @@ html body {
 }
 
 .shelf-panel {
-  // Liquid glass: light enough that the window's native blur (desktop behind) shows through.
+  // Tint over the window's native material (macOS NSVisualEffectView, Windows acrylic), which
+  // blurs the desktop behind; CSS cannot (docs/SHELF-GLASS.md, variant B).
   background: rgba(246, 243, 239, 0.5);
   border: 1px solid rgba(255, 255, 255, 0.55);
   box-shadow:
@@ -42,7 +43,7 @@ html body {
     0 12px 40px rgba(20, 21, 25, 0.16);
 
   html.dark & {
-    background: rgba(20, 21, 25, 0.42);
+    background: rgba(20, 21, 25, 0.46);
     border-color: rgba(255, 255, 255, 0.14);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.18),
@@ -61,16 +62,19 @@ html body {
   }
 }
 
-// Glass card tinted by its content type (`--card-tint`, set inline from TYPE_HEADER_COLORS):
-// the tint is strongest under the header and fades into clear glass.
+// Glass card tinted by its content type (`--card-tint`, set inline from TYPE_HEADER_COLORS): a
+// translucent floor in the elevated surface color under the whole card keeps the main text
+// readable over the blurred desktop, and the type tint fades out over it from the header down.
+// The floor is its own `background-color`, so it survives an invalid tint. No CSS blur: it would
+// only blur the flat panel; the window's native material already blurs the desktop.
 .shelf-card {
-  background: linear-gradient(
+  background-color: color-mix(in srgb, var(--ant-color-bg-elevated) 72%, transparent);
+  background-image: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--card-tint) 32%, transparent) 0%,
+    color-mix(in srgb, var(--card-tint) 30%, transparent) 0%,
     color-mix(in srgb, var(--card-tint) 10%, transparent) 45%,
-    rgba(255, 255, 255, 0.55) 100%
+    transparent 100%
   );
-  backdrop-filter: blur(18px) saturate(1.4);
   border: 1px solid color-mix(in srgb, var(--card-tint) 22%, rgba(255, 255, 255, 0.55));
   // Soft, short shadows (the list clips anything past the card padding) and a thin light edge on top.
   box-shadow:
@@ -79,11 +83,12 @@ html body {
     0 4px 10px -1px rgba(20, 21, 25, 0.1);
 
   html.dark & {
-    background: linear-gradient(
+    background-color: color-mix(in srgb, var(--ant-color-bg-elevated) 68%, transparent);
+    background-image: linear-gradient(
       180deg,
-      color-mix(in srgb, var(--card-tint) 45%, transparent) 0%,
+      color-mix(in srgb, var(--card-tint) 42%, transparent) 0%,
       color-mix(in srgb, var(--card-tint) 12%, transparent) 45%,
-      rgba(255, 255, 255, 0.05) 100%
+      transparent 100%
     );
     border-color: color-mix(in srgb, var(--card-tint) 25%, rgba(255, 255, 255, 0.12));
     box-shadow:
@@ -125,7 +130,7 @@ html body {
   height: 17px;
   border-radius: 9999px;
   background: var(--ant-color-primary);
-  // A ring in the card's own glass color sets the badge off the icon.
+  // A ring in the paper / graphite surface color sets the badge off the icon.
   box-shadow:
     0 0 0 2px rgba(246, 243, 239, 0.95),
     0 1px 3px rgba(20, 21, 25, 0.25);

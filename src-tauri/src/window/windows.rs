@@ -1,14 +1,17 @@
 //! Windows windows: the shelf is not focusable by default, and becomes focusable for a while
 //! when an input is being edited.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use tauri::{AppHandle, WebviewWindow};
-use windows::Win32::Foundation::HWND;
+use windows::Win32::Foundation::LRESULT;
+use windows::Win32::Foundation::{HWND, LPARAM, WPARAM};
 use windows::Win32::System::Threading::GetCurrentProcessId;
+use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetWindowThreadProcessId, IsWindow, SetForegroundWindow, SetWindowPos,
-    HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    DefWindowProcW, GetForegroundWindow, GetWindowThreadProcessId, IsWindow, SetForegroundWindow,
+    SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WM_NCACTIVATE,
 };
 
 use super::{get_window, CLIPBOARD_WINDOW_LABEL};
@@ -16,6 +19,10 @@ use crate::core::Result;
 use crate::{keyboard, mouse};
 
 static PRE_EDIT_FOREGROUND_HWND: Mutex<Option<isize>> = Mutex::new(None);
+
+/// Whether [`apply_shelf_backdrop`] has requested the acrylic (Tauri applies it later on the main
+/// thread and drops the result); never reset, as the acrylic is never removed.
+static SHELF_BACKDROP_APPLIED: AtomicBool = AtomicBool::new(false);
 
 // TODO(windows): slide the shelf window itself on open and close. The acrylic belongs to the
 // window (DWM), so the page cannot slide: start at the monitor's bottom edge and step the window
@@ -38,6 +45,7 @@ pub fn show_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     if label == CLIPBOARD_WINDOW_LABEL {
         keyboard::enable_navigation_keys(app_handle);
         mouse::enable_outside_click_hide(app_handle);
+        keep_shelf_backdrop_active(&window);
     } else {
         window.set_focus().map_err(|e| anyhow::anyhow!(e))?;
     }
@@ -216,6 +224,9 @@ pub fn apply_shelf_backdrop(app_handle: &AppHandle) -> Result<()> {
     let effects: WindowEffectsConfig = EffectsBuilder::new().effect(Effect::Acrylic).build();
     if let Err(err) = window.set_effects(effects) {
         log::warn!("apply shelf acrylic failed: {err:?}");
+    } else {
+        SHELF_BACKDROP_APPLIED.store(true, Ordering::Relaxed);
+        install_backdrop_subclass(&window);
     }
 
     let raw = window.hwnd().map_err(|e| anyhow::anyhow!(e))?;
@@ -231,4 +242,92 @@ pub fn apply_shelf_backdrop(app_handle: &AppHandle) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Id of the shelf's backdrop subclass ([`backdrop_subclass_proc`]).
+const BACKDROP_SUBCLASS_ID: usize = 1;
+
+/// Keeps the shelf's acrylic blurred (docs/SHELF-GLASS.md). DWM draws a system backdrop as a flat
+/// color while it treats the window as inactive, and the shelf (`WS_EX_NOACTIVATE`) never becomes
+/// active. `WM_NCACTIVATE(TRUE)` marks only the frame and backdrop as active: no focus, no
+/// foreground change. Called after each show; later deactivations (after editing in the shelf,
+/// when the text editor takes focus) are answered by [`backdrop_subclass_proc`]. It goes straight
+/// to `DefWindowProcW` on the window's thread because tao, receiving it as a message, would report
+/// the shelf as focused.
+fn keep_shelf_backdrop_active(window: &WebviewWindow) {
+    if !SHELF_BACKDROP_APPLIED.load(Ordering::Relaxed) {
+        return;
+    }
+
+    let raw = match window.hwnd() {
+        Ok(raw) => raw,
+        Err(err) => {
+            log::warn!("keep shelf acrylic active: no window handle: {err}");
+            return;
+        }
+    };
+    let hwnd = raw.0 as isize;
+
+    let result = window.run_on_main_thread(move || {
+        // SAFETY: plain Win32 call on the thread that owns the window; a stale handle only makes
+        // DefWindowProcW fail.
+        unsafe {
+            let _ = DefWindowProcW(HWND(hwnd), WM_NCACTIVATE, WPARAM(1), LPARAM(0));
+        }
+    });
+    if let Err(err) = result {
+        log::warn!("keep shelf acrylic active failed: {err}");
+    }
+}
+
+/// Installs [`backdrop_subclass_proc`] on the shelf. A subclass must be set from the thread that
+/// owns the window, hence the main thread; setting it again with the same id only updates it.
+fn install_backdrop_subclass(window: &WebviewWindow) {
+    let raw = match window.hwnd() {
+        Ok(raw) => raw,
+        Err(err) => {
+            log::warn!("shelf acrylic subclass: no window handle: {err}");
+            return;
+        }
+    };
+    let hwnd = raw.0 as isize;
+
+    let result = window.run_on_main_thread(move || {
+        // SAFETY: called on the thread that owns the window; the procedure is a plain function
+        // that lives as long as the process.
+        let installed = unsafe {
+            SetWindowSubclass(
+                HWND(hwnd),
+                Some(backdrop_subclass_proc),
+                BACKDROP_SUBCLASS_ID,
+                0,
+            )
+        };
+        if !installed.as_bool() {
+            log::warn!("shelf acrylic subclass not installed");
+        }
+    });
+    if let Err(err) = result {
+        log::warn!("shelf acrylic subclass failed: {err}");
+    }
+}
+
+/// Lets a real deactivation of the shelf through (tao still sees it and reports the focus loss),
+/// then marks the frame and backdrop active again so the acrylic stays blurred.
+unsafe extern "system" fn backdrop_subclass_proc(
+    hwnd: HWND,
+    msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    // Called by the system on the window's own thread with the message it received.
+    let result = DefSubclassProc(hwnd, msg, wparam, lparam);
+
+    if msg == WM_NCACTIVATE && wparam.0 == 0 {
+        let _ = DefWindowProcW(hwnd, WM_NCACTIVATE, WPARAM(1), LPARAM(0));
+    }
+
+    result
 }
