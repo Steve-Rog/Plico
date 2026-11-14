@@ -17,7 +17,7 @@ export const SegmentedSelectControl: FC<SegmentedSelectControlProps> = (
   props,
 ) => {
   const { t } = useTranslation("preferences");
-  const { disabled, onChange, setting, value } = props;
+  const { disabled, labelId, onChange, setting, value } = props;
 
   if (setting.control.type !== "segmented") return null;
 
@@ -31,6 +31,7 @@ export const SegmentedSelectControl: FC<SegmentedSelectControlProps> = (
 
   return (
     <Select
+      aria-labelledby={labelId}
       disabled={disabled}
       onChange={handleChange}
       options={options}
@@ -49,7 +50,7 @@ interface SelectControlProps extends ControlProps {
  */
 export const SelectControl: FC<SelectControlProps> = (props) => {
   const { t } = useTranslation("preferences");
-  const { disabled, onChange, setting, value } = props;
+  const { disabled, labelId, onChange, setting, value } = props;
 
   if (setting.control.type !== "select") return null;
 
@@ -63,6 +64,7 @@ export const SelectControl: FC<SelectControlProps> = (props) => {
 
   return (
     <Select
+      aria-labelledby={labelId}
       disabled={disabled}
       mode={setting.control.mode}
       onChange={handleChange}

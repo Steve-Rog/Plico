@@ -48,12 +48,14 @@ export function translatePreferenceSetting(
     return field === "title" ? t(`clipboard:${setting.control.labelKey}`) : "";
   }
 
+  // Captions are optional: a setting whose title says it all has no description key.
+  const options = field === "description" ? { defaultValue: "" } : void 0;
   const platformField = resolvePlatformPreferenceField(setting, field);
   if (platformField) {
-    return t(platformField);
+    return t(platformField, options);
   }
 
-  return t(`schema.settings.${setting.id}.${field}`);
+  return t(`schema.settings.${setting.id}.${field}`, options);
 }
 
 /**

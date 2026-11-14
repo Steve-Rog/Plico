@@ -18,7 +18,7 @@ interface NumberControlProps extends ControlProps {
  */
 const NumberControl: FC<NumberControlProps> = (props) => {
   const { t } = useTranslation("preferences");
-  const { disabled, onChange, setting, value } = props;
+  const { disabled, labelId, onChange, setting, value } = props;
   const [draft, setDraft] = useState<number | null>(value);
   const dirtyRef = useRef(false);
   const windowLabelRef = useRef(getCurrentWebviewWindow().label);
@@ -74,6 +74,7 @@ const NumberControl: FC<NumberControlProps> = (props) => {
   if (!suffix) {
     return (
       <InputNumber
+        aria-labelledby={labelId}
         disabled={disabled}
         max={control.max}
         min={control.min}
@@ -88,6 +89,7 @@ const NumberControl: FC<NumberControlProps> = (props) => {
   return (
     <Space.Compact>
       <InputNumber
+        aria-labelledby={labelId}
         disabled={disabled}
         max={control.max}
         min={control.min}

@@ -1,6 +1,6 @@
 import { useMount } from "ahooks";
 import { Spin } from "antd";
-import { motion } from "motion/react";
+import { MotionConfig, motion } from "motion/react";
 import { type FC, useRef, useState } from "react";
 import { useSnapshot } from "valtio";
 import {
@@ -135,83 +135,90 @@ const Preview: FC = () => {
   const svgStyle = rectStyle(layout.overlayRect);
 
   return (
-    <div className="fixed inset-0 overflow-hidden bg-transparent">
-      <motion.svg
-        animate={active ? "open" : "closed"}
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-10 overflow-visible"
-        initial="closed"
-        role="presentation"
-        style={svgStyle}
-        transition={PREVIEW_PANEL_TRANSITION}
-        variants={PREVIEW_CONNECTOR_VARIANTS}
-        viewBox={`0 0 ${layout.overlayRect.width} ${layout.overlayRect.height}`}
-      >
-        <motion.path
-          className="stroke-ant-primary"
-          d={motionLayout.path}
-          fill="none"
-          strokeLinecap="round"
-          strokeWidth="2"
-        />
-        <motion.circle
-          className="fill-ant-container stroke-ant-primary"
-          cx={motionLayout.sourceDotX}
-          cy={motionLayout.sourceDotY}
-          r="4"
-          strokeWidth="2.5"
-        />
-        <motion.circle
-          className="fill-ant-container stroke-ant-primary"
-          cx={motionLayout.targetDotX}
-          cy={motionLayout.targetDotY}
-          r="4"
-          strokeWidth="2.5"
-        />
-      </motion.svg>
+    // "user": with less motion asked, scale and slide transitions are skipped (fades stay short);
+    // the panel and connector springs jump instead, in `usePreviewMotion`.
+    <MotionConfig reducedMotion="user">
+      <div className="fixed inset-0 overflow-hidden bg-transparent">
+        <motion.svg
+          animate={active ? "open" : "closed"}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 overflow-visible"
+          initial="closed"
+          role="presentation"
+          style={svgStyle}
+          transition={PREVIEW_PANEL_TRANSITION}
+          variants={PREVIEW_CONNECTOR_VARIANTS}
+          viewBox={`0 0 ${layout.overlayRect.width} ${layout.overlayRect.height}`}
+        >
+          <motion.path
+            className="stroke-ant-primary"
+            d={motionLayout.path}
+            fill="none"
+            strokeLinecap="round"
+            strokeWidth="2"
+          />
+          <motion.circle
+            className="fill-ant-container stroke-ant-primary"
+            cx={motionLayout.sourceDotX}
+            cy={motionLayout.sourceDotY}
+            r="4"
+            strokeWidth="2.5"
+          />
+          <motion.circle
+            className="fill-ant-container stroke-ant-primary"
+            cx={motionLayout.targetDotX}
+            cy={motionLayout.targetDotY}
+            r="4"
+            strokeWidth="2.5"
+          />
+        </motion.svg>
 
-      <div
-        aria-hidden="true"
-        className="pointer-events-none invisible absolute top-0 left-0 z-0 flex w-fit min-w-72 max-w-120 flex-col overflow-visible rounded-2 border border-ant-border bg-ant-container/95 shadow-lg backdrop-blur"
-        ref={panelMeasureRef}
-        style={panelMeasureStyle}
-      >
-        <PreviewHeader loading={isLoading} payload={payload} />
-
-        {shouldRenderMeasuredContent(payload) && (
-          <div className="min-h-0">
-            <PreviewContent loading={isLoading} payload={payload} />
-          </div>
-        )}
-      </div>
-
-      <motion.div
-        animate={active ? "open" : "closed"}
-        className="absolute z-5 flex max-h-120 min-w-72 max-w-120 flex-col overflow-hidden rounded-2 border border-ant-border bg-ant-container/95 shadow-lg backdrop-blur"
-        initial="closed"
-        style={motionLayout.panelStyle}
-        transition={PREVIEW_PANEL_TRANSITION}
-        variants={PREVIEW_PANEL_VARIANTS}
-      >
-        <PreviewContentTransition contentKey={payloadKey}>
+        <div
+          aria-hidden="true"
+          className="preview-panel pointer-events-none invisible absolute top-0 left-0 z-0 flex w-fit min-w-72 max-w-120 flex-col overflow-visible rounded-4"
+          ref={panelMeasureRef}
+          style={panelMeasureStyle}
+        >
           <PreviewHeader loading={isLoading} payload={payload} />
 
-          <div
-            className={cn("min-h-0 flex-1 overflow-hidden transition-opacity", {
-              "opacity-60": isLoading && payload !== null,
-            })}
-          >
-            <PreviewContent loading={isLoading} payload={payload} />
-          </div>
-        </PreviewContentTransition>
+          {shouldRenderMeasuredContent(payload) && (
+            <div className="min-h-0">
+              <PreviewContent loading={isLoading} payload={payload} />
+            </div>
+          )}
+        </div>
 
-        {isLoading && payload !== null && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-ant-mask/10">
-            <Spin size="small" />
-          </div>
-        )}
-      </motion.div>
-    </div>
+        <motion.div
+          animate={active ? "open" : "closed"}
+          className="preview-panel absolute z-5 flex max-h-120 min-w-72 max-w-120 flex-col overflow-hidden rounded-4"
+          initial="closed"
+          style={motionLayout.panelStyle}
+          transition={PREVIEW_PANEL_TRANSITION}
+          variants={PREVIEW_PANEL_VARIANTS}
+        >
+          <PreviewContentTransition contentKey={payloadKey}>
+            <PreviewHeader loading={isLoading} payload={payload} />
+
+            <div
+              className={cn(
+                "min-h-0 flex-1 overflow-hidden transition-opacity",
+                {
+                  "opacity-60": isLoading && payload !== null,
+                },
+              )}
+            >
+              <PreviewContent loading={isLoading} payload={payload} />
+            </div>
+          </PreviewContentTransition>
+
+          {isLoading && payload !== null && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-ant-mask/10">
+              <Spin size="small" />
+            </div>
+          )}
+        </motion.div>
+      </div>
+    </MotionConfig>
   );
 };
 

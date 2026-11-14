@@ -138,7 +138,6 @@
       "about": {
         "checkUpdates": {
           "controlLabel": "检查更新",
-          "description": "检查 Plico 是否有可用的新版本。",
           "title": "检查更新"
         },
         "github": {
@@ -156,11 +155,10 @@
           "title": "收藏条目删除前确认"
         },
         "deleteFavoriteItems": {
-          "description": "关闭后，已收藏记录不会显示删除入口，也不会响应删除快捷操作。",
+          "description": "在收藏记录上显示删除入口并响应删除快捷操作。",
           "title": "允许删除收藏条目"
         },
         "deleteFavoriteItemsOnlyInFavoriteGroup": {
-          "description": "开启后，已收藏记录在其他分组隐藏删除入口；普通记录不受影响。",
           "title": "收藏项仅在收藏分组删除"
         },
         "deletePinnedConfirm": {
@@ -168,7 +166,7 @@
           "title": "置顶条目删除前确认"
         },
         "deletePinnedItems": {
-          "description": "关闭后，已置顶记录不会显示删除入口，也不会响应删除快捷操作。",
+          "description": "在置顶记录上显示删除入口并响应删除快捷操作。",
           "title": "允许删除置顶条目"
         },
         "visible": {
@@ -187,7 +185,6 @@
           "title": "图片最大显示高度"
         },
         "language": {
-          "description": "切换 Plico 的界面语言。",
           "options": {
             "en-US": "English",
             "it-IT": "Italiano",
@@ -204,7 +201,6 @@
           "title": "文本内容最大显示行数"
         },
         "theme": {
-          "description": "选择界面使用浅色、深色，或跟随系统外观。",
           "options": {
             "auto": "跟随系统",
             "dark": "深色",
@@ -227,15 +223,12 @@
       },
       "capture": {
         "files": {
-          "description": "关闭后，复制的文件和文件夹不会进入历史。",
           "title": "文件和文件夹"
         },
         "html": {
-          "description": "关闭后，带 HTML 格式的网页富文本不会进入历史。",
           "title": "HTML 内容"
         },
         "image": {
-          "description": "关闭后，剪贴板中的图片不会进入历史。",
           "title": "图片"
         },
         "maxImageMb": {
@@ -252,36 +245,28 @@
           "title": "采集顺序"
         },
         "rtf": {
-          "description": "关闭后，带 RTF 格式的文档富文本不会进入历史。",
           "title": "RTF 内容"
         },
         "text": {
-          "description": "关闭后，复制的纯文本不会进入历史。",
           "title": "纯文本"
         }
       },
       "control": {
         "autoStart": {
-          "description": "登录系统后自动启动 Plico。",
           "macos": {
-            "description": "登录后自动启动 Plico。",
             "title": "登录时启动"
           },
           "title": "开机启动",
           "windows": {
-            "description": "登录后自动启动 Plico。",
             "title": "开机启动"
           }
         },
         "dockIcon": {
-          "description": "在系统桌面栏显示 Plico 图标。",
           "macos": {
-            "description": "在程序坞显示 Plico 图标。",
             "title": "程序坞图标"
           },
           "title": "桌面栏图标",
           "windows": {
-            "description": "在任务栏显示 Plico 图标。",
             "title": "任务栏图标"
           }
         },
@@ -291,14 +276,11 @@
           "title": "重新打开引导"
         },
         "trayIcon": {
-          "description": "在系统状态栏显示 Plico 图标。",
           "macos": {
-            "description": "在菜单栏显示 Plico 图标。",
             "title": "菜单栏图标"
           },
           "title": "状态栏图标",
           "windows": {
-            "description": "在系统托盘显示 Plico 图标。",
             "title": "系统托盘图标"
           }
         }
@@ -425,7 +407,6 @@
       },
       "paste": {
         "autoPaste": {
-          "description": "选择鼠标左键点击历史记录时执行的动作。",
           "options": {
             "disabled": "禁用",
             "doubleClickCopy": "双击复制",
@@ -440,7 +421,6 @@
           "title": "默认文件路径粘贴"
         },
         "middleClick": {
-          "description": "选择鼠标中键点击历史记录时执行的动作。",
           "options": {
             "disabled": "禁用",
             "singleClickCopy": "复制",
@@ -476,7 +456,6 @@
       },
       "preview": {
         "delay": {
-          "description": "设置鼠标悬停多久后显示预览。",
           "options": {
             "ms300": "300ms",
             "ms500": "500ms",
@@ -485,11 +464,9 @@
           "title": "悬停延迟"
         },
         "hover": {
-          "description": "鼠标悬停在记录上时显示完整内容预览。",
           "title": "悬停预览"
         },
         "space": {
-          "description": "按住空格键时预览当前选中的记录。",
           "title": "空格键预览"
         }
       },
@@ -503,7 +480,6 @@
           "title": "打开窗口时聚焦搜索"
         },
         "sort": {
-          "description": "设置未搜索时历史列表的默认排序方式。",
           "options": {
             "createdAtDesc": "创建时间",
             "updatedAtDesc": "更新时间",
@@ -560,15 +536,12 @@
       },
       "updates": {
         "autoCheck": {
-          "description": "定期检查 Plico 是否有可用的新版本。",
           "title": "自动检查更新"
         },
         "beta": {
-          "description": "检查更新时同时接收测试版。",
           "title": "接收测试版更新"
         },
         "frequency": {
-          "description": "设置自动检查更新的时间间隔。",
           "options": {
             "daily": "每天",
             "monthly": "每月",
@@ -577,7 +550,6 @@
           "title": "自动检查频率"
         },
         "nightly": {
-          "description": "检查更新时同时接收每日构建版本。",
           "title": "接收每日构建更新"
         }
       },
@@ -591,7 +563,6 @@
           "title": "轻量模式"
         },
         "position": {
-          "description": "选择每次打开剪贴板窗口时的位置。",
           "options": {
             "bottom": "底部横条",
             "center": "屏幕中间",
@@ -601,11 +572,9 @@
           "title": "打开位置"
         },
         "scrollToTopOnOpen": {
-          "description": "每次打开剪贴板窗口时，自动回到最新记录所在的顶部。",
           "title": "打开时回到顶部"
         },
         "selectCategoryOnOpen": {
-          "description": "每次打开剪贴板窗口时，选择要切换到的内容分类。",
           "options": {
             "all": "全部",
             "files": "文件",
@@ -616,7 +585,6 @@
           "title": "打开时选中分类"
         },
         "selectGroupOnOpen": {
-          "description": "每次打开剪贴板窗口时，选择要切换到的自定义分组。",
           "options": {
             "all": "全部",
             "missingGroup": "已删除的分组",
@@ -625,7 +593,6 @@
           "title": "打开时选中分组"
         },
         "selectRangeOnOpen": {
-          "description": "每次打开剪贴板窗口时，选择要切换到的历史范围。",
           "options": {
             "all": "全部",
             "favorite": "收藏",

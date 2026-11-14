@@ -1,4 +1,9 @@
-import { useMotionValue, useSpring, useTransform } from "motion/react";
+import {
+  useMotionValue,
+  useReducedMotion,
+  useSpring,
+  useTransform,
+} from "motion/react";
 import { useLayoutEffect, useRef } from "react";
 import { PREVIEW_SPRING } from "./constants";
 import { buildConnectorPath, type PreviewConnector } from "./geometry";
@@ -21,6 +26,8 @@ export function usePreviewMotion(
   panelRect: PreviewPanelRect,
   connector: PreviewConnector,
 ) {
+  // Springs ignore MotionConfig's reducedMotion, so less motion means jumping every time.
+  const reducedMotion = useReducedMotion() ?? false;
   const activeSessionRef = useRef<number | null>(null);
   const jumpUntilMeasuredSessionRef = useRef<number | null>(null);
   const panelX = useMotionValue(panelRect.left);
@@ -66,7 +73,9 @@ export function usePreviewMotion(
 
     const isNewSession = activeSessionRef.current !== sessionId;
     const shouldJump =
-      isNewSession || jumpUntilMeasuredSessionRef.current === sessionId;
+      reducedMotion ||
+      isNewSession ||
+      jumpUntilMeasuredSessionRef.current === sessionId;
 
     const values = [
       [panelX, panelRect.left],
@@ -158,6 +167,7 @@ export function usePreviewMotion(
     panelWidth,
     panelX,
     panelY,
+    reducedMotion,
     sessionId,
     sourceDotX,
     sourceDotXValue,

@@ -54,7 +54,7 @@ const KEY_DISPLAY: Record<string, string> = {
   ArrowUp: "↑",
   Backquote: "`",
   Backslash: "\\",
-  Backspace: "⌫",
+  Backspace: isMac ? "⌫" : "Backspace",
   Cmd: isMac ? "⌘" : "Ctrl",
   CmdOrCtrl: isMac ? "⌘" : "Ctrl",
   Comma: ",",

@@ -1,6 +1,5 @@
 /* @unocss-include */
 interface SettingVisual {
-  tone: string;
   icon: string;
 }
 
@@ -103,18 +102,9 @@ const SETTING_ICON_MAP: Record<string, string> = {
 };
 
 /**
- * Picks the icon and tone from the setting id, so the schema only describes the structure.
+ * Picks the icon from the setting id, so the schema only describes the structure (onboarding
+ * cards show it; Preferences rows have no icons).
  */
 export function resolveSettingVisual(id: string): SettingVisual {
-  return settingVisual(SETTING_ICON_MAP[id] ?? "i-lucide:circle");
-}
-
-/**
- * One look for setting row icons, so semantic colors in the rows do not add visual noise.
- */
-function settingVisual(icon: string): SettingVisual {
-  return {
-    icon,
-    tone: "text-ant-tertiary group-hover:text-ant-secondary",
-  };
+  return { icon: SETTING_ICON_MAP[id] ?? "i-lucide:circle" };
 }

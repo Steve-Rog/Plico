@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-14 (Mac, UI polish slices 1–4, branch `claude/ui-polish-bd36de`).
+Last updated: 2026-11-14 (Mac, UI polish slices 1–7, branch `claude/ui-polish-bd36de`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -158,8 +158,28 @@ onboarding; ~45 defects ranked P0/P1/P2 and 8 slices), made against a mocked Tau
   motion) instead of a spinner. The Space preview shows skeleton bars while loading instead of
   "Caricamento" with the empty state. `scripts/qa/mock-tauri` gains `slow=1`.
 
-Windows checks for the PC: the new copy sound through rodio on Windows; slice 2 under acrylic (multi-select rings not clipped, Ctrl number
-badges on the icon corner, count pill in the top bar).
+- Slice 5, Space preview (V2–V6, V8), branch `claude/ui-polish-preview`: panel with the shelf's
+  radius and soft shadow (nearly opaque: the preview window has no native blur); title says the
+  type (link, email, color…) or the first file's name ("… e altri N"); total size only when exact;
+  folders say "Cartella"; `×` and locale decimals (`formatBytes(bytes, locale)`, also the storage
+  meter); text wraps at words, monospace only for real code (`pages/Preview/text.ts`, tested);
+  row estimate counts CJK as wide; reduced motion makes the springs jump.
+
+- Slice 6, calmer Preferences (P1–P4, P6), branch `claude/ui-polish-preview`: every control is
+  named by its row title (`aria-labelledby`, also the language select and shortcut recorders);
+  no setting counters, no section card header (the tab bar names it), no row icons, no coral
+  bar in the sidebar; 34 captions that repeated their title removed in 3 locales (title-only rows
+  44 px); search also matches option labels ("scuro" finds Tema).
+
+- Slice 7, editor / onboarding / menu (E1, E2, O1, M1), branch `claude/ui-polish-preview`: the
+  editor's Save is enabled only when the text changed; text keeps a ~72ch measure in a wide
+  window; onboarding feature cards stack the icon over the title (equal heights) and name their
+  controls; Backspace shows as "Backspace" on Windows (context menu "Ctrl + Backspace").
+
+Windows checks for the PC: the copy tick through rodio; slice 2 under acrylic (multi-select
+rings not clipped, Ctrl number badges on the icon corner, count pill in the top bar); slice 7:
+"Ctrl + Backspace" fits the 220 px context-menu window in it-IT, the editor measure with a
+classic scrollbar.
 
 ## Frontend architecture refactor (2026-11-13, Mac, branch `claude/frontend-architecture-7850d1`)
 

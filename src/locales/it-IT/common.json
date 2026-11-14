@@ -12,9 +12,5 @@
     "click": "Fai clic per registrare",
     "conflict": "{{shortcut}} è già usata da \"{{label}}\"",
     "press": "Premi la scorciatoia"
-  },
-  "units": {
-    "items": "{{count}} elementi",
-    "settings": "{{count}} impostazioni"
   }
 }

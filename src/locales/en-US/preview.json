@@ -17,11 +17,14 @@
   },
   "meta": {
     "characters": "{{count}} characters",
-    "filesLoaded": "{{count}} items loaded",
+    "files_one": "{{count}} item",
+    "files_other": "{{count}} items",
     "unknownSize": "Unknown size"
   },
   "title": {
     "files": "{{count}} items",
+    "filesMore_one": "{{name}} and 1 more",
+    "filesMore_other": "{{name}} and {{count}} more",
     "image": "Image preview",
     "loading": "Loading",
     "text": "Text preview"

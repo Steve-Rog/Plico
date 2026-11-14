@@ -12,9 +12,5 @@
     "click": "Click to record",
     "conflict": "{{shortcut}} is already used by \"{{label}}\"",
     "press": "Press shortcut"
-  },
-  "units": {
-    "items": "{{count}} items",
-    "settings": "{{count}} settings"
   }
 }

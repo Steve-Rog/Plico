@@ -1,4 +1,4 @@
-import type { FC } from "react";
+import { type FC, useId } from "react";
 import { useTranslation } from "react-i18next";
 import PreferenceSettingControl from "@/pages/Preference/components/settingControls/PreferenceSettingControl";
 import { resolveSettingVisual } from "@/pages/Preference/components/settingControls/settingVisual";
@@ -27,6 +27,7 @@ const OnboardingPreferenceCard: FC<OnboardingPreferenceCardProps> = (props) => {
   const disabled =
     setting.disabled === true || setting.disabledWhen?.(settings) === true;
   const visual = resolveSettingVisual(setting.id);
+  const titleId = useId();
 
   return (
     <OnboardingCard
@@ -34,9 +35,11 @@ const OnboardingPreferenceCard: FC<OnboardingPreferenceCardProps> = (props) => {
       description={translatePreferenceSetting(t, setting, "description")}
       icon={visual.icon}
       title={translatePreferenceSetting(t, setting, "title")}
+      titleId={titleId}
     >
       <PreferenceSettingControl
         disabled={disabled}
+        labelId={titleId}
         onChange={onChange}
         setting={setting}
         settings={settings}

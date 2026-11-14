@@ -17,7 +17,6 @@ import type {
 import { translatePreferenceSetting } from "../utils/preferenceI18n";
 import PreferenceStatusBadge from "./PreferenceStatusBadge";
 import PreferenceSettingControl from "./settingControls/PreferenceSettingControl";
-import { resolveSettingVisual } from "./settingControls/settingVisual";
 
 interface PreferenceSettingRowProps {
   highlighted: boolean;
@@ -56,8 +55,11 @@ const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
   const disabled = setting.disabled === true || parentDisabled;
   const childSetting = setting.parentId !== void 0;
   const collapsed = childSetting && parentDisabled;
-  const visual = resolveSettingVisual(setting.id);
+  const labelId = `preference-setting-${setting.id}`;
   const description = resolveSettingDescription(t, setting, storageLocation);
+  // A title-only row is a 44 px line, like a macOS settings row; a caption makes it taller.
+  const rowMinHeight = description ? "3.875rem" : "2.75rem";
+  const rowPadding = description ? "0.6875rem" : "0.375rem";
   const highlightOpacity = shouldReduceMotion
     ? 0.08
     : [0, 0.1, 0.055, 0.085, 0.045, 0.07, 0.025, 0];
@@ -71,10 +73,10 @@ const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
       animate={{
         borderBottomWidth: collapsed ? 0 : 1,
         height: collapsed ? 0 : "auto",
-        minHeight: collapsed ? 0 : "3.875rem",
+        minHeight: collapsed ? 0 : rowMinHeight,
         opacity: collapsed ? 0 : 1,
-        paddingBottom: collapsed ? 0 : "0.6875rem",
-        paddingTop: collapsed ? 0 : "0.6875rem",
+        paddingBottom: collapsed ? 0 : rowPadding,
+        paddingTop: collapsed ? 0 : rowPadding,
       }}
       className={cn(
         "group relative flex items-center gap-5 overflow-hidden border-ant-split border-b px-4 transition-colors last:border-b-0 hover:bg-ant-fill-quaternary motion-reduce:transition-none",
@@ -100,23 +102,9 @@ const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
         />
       ) : null}
 
-      <span
-        className={cn(
-          "absolute top-3 bottom-3 left-0 w-0.5 rounded-full transition-colors motion-reduce:transition-none",
-          highlighted
-            ? "bg-ant-primary"
-            : "bg-transparent group-hover:bg-ant-primary",
-        )}
-      />
-
-      <span
-        className={cn(
-          "relative flex size-7.5 shrink-0 items-center justify-center text-xl transition-colors motion-reduce:transition-none",
-          disabled ? "text-ant-disabled" : visual.tone,
-        )}
-      >
-        <i aria-hidden="true" className={visual.icon} />
-      </span>
+      {highlighted ? (
+        <span className="absolute top-3 bottom-3 left-0 w-0.5 rounded-full bg-ant-primary" />
+      ) : null}
 
       <div className="relative min-w-0 flex-1">
         <div
@@ -129,6 +117,7 @@ const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
               "truncate font-medium text-sm leading-snug",
               disabled ? "text-ant-secondary" : "text-ant-text",
             )}
+            id={labelId}
           >
             {translatePreferenceSetting(t, setting, "title")}
           </span>
@@ -138,7 +127,7 @@ const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
           <div
             className={cn(
               "mt-0.5 text-xs leading-snug",
-              disabled ? "text-ant-disabled" : "text-ant-tertiary",
+              disabled ? "text-ant-disabled" : "text-ant-secondary",
               { "break-all": setting.id === "localData.dataDirectory" },
             )}
           >
@@ -150,6 +139,7 @@ const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
       <div className="relative flex shrink-0 justify-end opacity-90 transition-opacity group-hover:opacity-100 motion-reduce:transition-none">
         <PreferenceSettingControl
           disabled={disabled}
+          labelId={labelId}
           onActionComplete={onActionComplete}
           onChange={onChange}
           setting={setting}

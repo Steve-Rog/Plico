@@ -11,7 +11,12 @@ export const PREVIEW_PANEL_IMAGE_PADDING_Y = 32;
 export const PREVIEW_EMPTY_CONTENT_HEIGHT = 96;
 export const PREVIEW_TEXT_ROW_HEIGHT = 22;
 export const PREVIEW_TEXT_VERTICAL_PADDING = 32;
-export const PREVIEW_TEXT_SOFT_WRAP_CHARS = 32;
+/** Average width of a Latin character in a text row (14 px proportional, 12 px mono), px. */
+export const PREVIEW_TEXT_CHAR_WIDTH = 7;
+/** Horizontal padding plus border of a text row inside the panel, px. */
+export const PREVIEW_TEXT_ROW_INSET = 34;
+/** Longest piece of a source line one virtual row renders (keeps a row shorter than the panel). */
+export const PREVIEW_TEXT_MAX_ROW_CHARS = 480;
 export const PREVIEW_FILE_ROW_HEIGHT = 40;
 export const PREVIEW_FILE_VERTICAL_PADDING = 16;
 export const PREVIEW_FILE_MORE_FOOTER_HEIGHT = 40;

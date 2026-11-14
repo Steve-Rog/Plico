@@ -34,6 +34,7 @@ const WelcomeStep: FC = () => {
             description={t(`welcome.features.${key}.description`)}
             icon={FEATURE_ICONS[key]}
             key={key}
+            stacked
             title={t(`welcome.features.${key}.title`)}
           />
         );

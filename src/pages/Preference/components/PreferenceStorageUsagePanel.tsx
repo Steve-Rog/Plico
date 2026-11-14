@@ -22,12 +22,14 @@ interface PreferenceStorageUsagePanelProps {
 const PreferenceStorageUsagePanel: FC<PreferenceStorageUsagePanelProps> = (
   props,
 ) => {
-  const { t } = useTranslation("preferences");
+  const { t, i18n } = useTranslation("preferences");
   const { state, storageUsage } = props;
   const isReady = state === "ready" && storageUsage !== null;
-  const totalLabel = storageUsage ? formatBytes(storageUsage.totalBytes) : "--";
+  const totalLabel = storageUsage
+    ? formatBytes(storageUsage.totalBytes, i18n.language)
+    : "--";
   const targetLabel = storageUsage
-    ? formatBytes(storageTargetBytes(storageUsage.totalBytes))
+    ? formatBytes(storageTargetBytes(storageUsage.totalBytes), i18n.language)
     : "--";
   const usageLabel =
     state === "loading"

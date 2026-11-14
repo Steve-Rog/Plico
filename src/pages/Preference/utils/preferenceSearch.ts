@@ -1,5 +1,7 @@
 import { allPreferenceSettings } from "../config/preferenceSchema";
+import type { PreferenceSetting } from "../types/preferences";
 import {
+  translatePreferenceOption,
   translatePreferenceSection,
   translatePreferenceSetting,
   translatePreferenceTab,
@@ -27,6 +29,8 @@ export function searchPreferenceSettings(
         translatePreferenceSection(t, section, "title"),
         translatePreferenceSetting(t, setting, "title"),
         translatePreferenceSetting(t, setting, "description"),
+        // Option labels are translated, so "scuro" finds Tema and "clic" the mouse buttons.
+        ...settingOptionLabels(t, setting),
         ...(setting.keywords ?? []),
       ]
         .join(" ")
@@ -35,4 +39,19 @@ export function searchPreferenceSettings(
       return haystack.includes(normalized);
     })
     .slice(0, 8);
+}
+
+/**
+ * The translated labels of a choice setting's options; empty for other controls.
+ */
+function settingOptionLabels(
+  t: PreferenceSearchTranslator,
+  setting: PreferenceSetting,
+) {
+  const { control } = setting;
+  if (!("options" in control)) return [];
+
+  return control.options.map((option) => {
+    return String(translatePreferenceOption(t, setting, option).label);
+  });
 }

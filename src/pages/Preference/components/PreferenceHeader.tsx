@@ -9,7 +9,6 @@ import {
   translatePreferenceTab,
 } from "../utils/preferenceI18n";
 import type { PreferenceSearchResult } from "../utils/preferenceSearch";
-import PreferenceCountTag from "./PreferenceCountTag";
 import PreferenceSearchResults from "./PreferenceSearchResults";
 
 interface PreferenceHeaderProps {
@@ -18,7 +17,6 @@ interface PreferenceHeaderProps {
   searchQuery: string;
   searchResults: PreferenceSearchResult[];
   shouldReduceMotion: boolean;
-  totalSettings: number;
   onPickSearchResult: (result: PreferenceSearchResult) => void;
   onSearchChange: (event: ChangeEvent<HTMLInputElement>) => void;
   onSectionSelect: (sectionId: string) => void;
@@ -35,7 +33,6 @@ const PreferenceHeader: FC<PreferenceHeaderProps> = (props) => {
     searchQuery,
     searchResults,
     shouldReduceMotion,
-    totalSettings,
     onPickSearchResult,
     onSearchChange,
     onSectionSelect,
@@ -98,7 +95,6 @@ const PreferenceHeader: FC<PreferenceHeaderProps> = (props) => {
         activeSectionId={activeSectionId}
         onSectionSelect={onSectionSelect}
         sections={activeTab.sections}
-        totalSettings={totalSettings}
       />
     </header>
   );
@@ -107,7 +103,6 @@ const PreferenceHeader: FC<PreferenceHeaderProps> = (props) => {
 interface SectionTabsProps {
   activeSectionId: string;
   sections: PreferenceSection[];
-  totalSettings: number;
   onSectionSelect: (sectionId: string) => void;
 }
 
@@ -116,7 +111,7 @@ interface SectionTabsProps {
  */
 const SectionTabs: FC<SectionTabsProps> = (props) => {
   const { t } = useTranslation(["preferences", "common"]);
-  const { activeSectionId, sections, totalSettings, onSectionSelect } = props;
+  const { activeSectionId, sections, onSectionSelect } = props;
 
   const items = sections.map((section) => {
     return {
@@ -135,13 +130,6 @@ const SectionTabs: FC<SectionTabsProps> = (props) => {
       onChange={onSectionSelect}
       size="small"
       styles={{ header: { marginBottom: 0 } }}
-      tabBarExtraContent={{
-        right: (
-          <PreferenceCountTag className="ml-3">
-            {t("common:units.settings", { count: totalSettings })}
-          </PreferenceCountTag>
-        ),
-      }}
       tabBarGutter={20}
     />
   );

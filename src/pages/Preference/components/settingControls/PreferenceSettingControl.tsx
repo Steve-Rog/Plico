@@ -29,6 +29,8 @@ import TextControl from "./TextControl";
 
 interface PreferenceSettingControlProps {
   disabled: boolean;
+  /** Id of the row title that names the control for screen readers. */
+  labelId?: string;
   setting: PreferenceSetting;
   settings: Settings;
   value?: SettingValue;
@@ -50,6 +52,7 @@ interface PreferenceSettingControlProps {
 const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
   const {
     disabled,
+    labelId,
     setting,
     settings,
     storageLocation,
@@ -67,6 +70,7 @@ const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
       return (
         <SwitchControl
           disabled={disabled}
+          labelId={labelId}
           onChange={onChange}
           setting={setting}
           value={Boolean(value)}
@@ -79,6 +83,7 @@ const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
         return (
           <LanguageSwitcher
             disabled={disabled}
+            labelId={labelId}
             onChange={handleLanguageChange}
             value={settings.appearance.language}
           />
@@ -88,6 +93,7 @@ const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
       return (
         <SegmentedSelectControl
           disabled={disabled}
+          labelId={labelId}
           onChange={onChange}
           setting={setting}
           value={String(value ?? "")}
@@ -97,6 +103,7 @@ const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
       return (
         <SelectControl
           disabled={disabled}
+          labelId={labelId}
           onChange={onChange}
           setting={setting}
           value={value}
@@ -106,6 +113,7 @@ const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
       return (
         <ClipboardGroupSelectControl
           disabled={disabled}
+          labelId={labelId}
           onChange={onChange}
           setting={setting}
           value={typeof value === "string" ? value : "preserve"}
@@ -133,6 +141,7 @@ const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
       return (
         <NumberControl
           disabled={disabled}
+          labelId={labelId}
           onChange={onChange}
           setting={setting}
           value={typeof value === "number" ? value : 0}
@@ -142,6 +151,7 @@ const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
       return (
         <RetentionControl
           disabled={disabled}
+          labelId={labelId}
           onChange={onChange}
           setting={setting}
           value={resolveRetentionValue(value)}
@@ -151,6 +161,7 @@ const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
       return (
         <TextControl
           disabled={disabled}
+          labelId={labelId}
           onChange={onChange}
           setting={setting}
           value={typeof value === "string" ? value : ""}
@@ -160,6 +171,7 @@ const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
       return (
         <ShortcutRecorderControl
           disabled={disabled}
+          labelId={labelId}
           onChange={onChange}
           setting={setting}
           settings={settings}
@@ -171,6 +183,7 @@ const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
       return (
         <TextareaControl
           disabled={disabled}
+          labelId={labelId}
           onChange={onChange}
           setting={setting}
           value={Array.isArray(value) ? value : []}

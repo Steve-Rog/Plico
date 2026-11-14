@@ -66,40 +66,40 @@ state, **P2** detail work. Effort S / M / L.
 | # | P | Defect | Fix | Effort |
 |---|---|---|---|---|
 | V1 | ✅ slice 4 · P0 | While loading it shows "Caricamento / Visualizzatore" **and** the empty state "Nessun contenuto da mostrare" with the empty-box image at the same time. | Loading = header skeleton + content shimmer; empty text only when the payload really is empty. | S |
-| V2 | P1 | Material differs from the shelf: opaque `bg-ant-container/95`, 8 px radius, antd border; the shelf and cards are glass with 16 px radii. | Same glass recipe as `.shelf-panel` (dark / light), `rounded-4`, the card's type tint as a 2 px top edge or header wash. **(eye)** | M |
-| V3 | P1 | Image size written "1600 x 1040" (card says "1600 × 1040"); sizes "1.7 MB" with a dot in Italian. | `×` everywhere; `formatBytes` through `Intl.NumberFormat(i18n.language)`. | S |
-| V4 | P1 | Files preview header "2 elementi / 2 elementi caricati" says the same thing twice; folders show a size. | Title = first file name (+ "e altri N"), subtitle = total size; folders show "Cartella". | S |
-| V5 | P1 | The panel motion (motion/react) ignores reduced motion. | `MotionConfig reducedMotion="user"` at the page root. | S |
-| V6 | P2 | Header right tag ("Immagine", "File") repeats the title. | Drop it, or show the source app icon instead. | S |
-| V8 | P1 | Long text in the preview wraps mid-word ("dell / a riunione"): the soft wrap cuts by character count in a monospace font. | Wrap at word boundaries (CSS `overflow-wrap`, not a fixed char count), proportional font for prose. | S |
+| V2 | ✅ slice 5 · P1 | Material differs from the shelf: opaque `bg-ant-container/95`, 8 px radius, antd border; the shelf and cards are glass with 16 px radii. | Same glass recipe as `.shelf-panel` (dark / light), `rounded-4`, the card's type tint as a 2 px top edge or header wash. **(eye)** | M |
+| V3 | ✅ slice 5 · P1 | Image size written "1600 x 1040" (card says "1600 × 1040"); sizes "1.7 MB" with a dot in Italian. | `×` everywhere; `formatBytes` through `Intl.NumberFormat(i18n.language)`. | S |
+| V4 | ✅ slice 5 · P1 | Files preview header "2 elementi / 2 elementi caricati" says the same thing twice; folders show a size. | Title = first file name (+ "e altri N"), subtitle = total size; folders show "Cartella". | S |
+| V5 | ✅ slice 5 · P1 | The panel motion (motion/react) ignores reduced motion. | `MotionConfig reducedMotion="user"` at the page root. | S |
+| V6 | ✅ slice 5 · P2 | Header right tag ("Immagine", "File") repeats the title. | Drop it, or show the source app icon instead. | S |
+| V8 | ✅ slice 5 · P1 | Long text in the preview wraps mid-word ("dell / a riunione"): the soft wrap cuts by character count in a monospace font. | Wrap at word boundaries (CSS `overflow-wrap`, not a fixed char count), proportional font for prose. | S |
 | V7 | P2 | Connector curve + two dots between card and panel. **(eye)** | User judges; if kept, 1.5 px stroke and dots 3 px. | S |
 
 ## 3. Text editor window
 
 | # | P | Defect | Fix | Effort |
 |---|---|---|---|---|
-| E1 | P1 | "Salva" is a filled primary button even when nothing changed. | Disabled until the text differs from the original. | S |
-| E2 | P1 | Lines run the full 960 px width (~110 characters). | Max measure ~72ch centered, or 24 px side padding at large widths. | S |
-| E3 | P2 | Monospace toggle `<>` has no pressed state or tooltip. | antd `Tooltip` + selected style (same `shelf-pill-active` language). | S |
+| E1 | ✅ slice 7 · P1 | "Salva" is a filled primary button even when nothing changed. | Disabled until the text differs from the original. | S |
+| E2 | ✅ slice 7 · P1 | Lines run the full 960 px width (~110 characters). | Max measure ~72ch centered, or 24 px side padding at large widths. | S |
+| E3 | ✅ (already there) · P2 | Monospace toggle `<>` has no pressed state or tooltip. | antd `Tooltip` + selected style (same `shelf-pill-active` language). | S |
 | E4 | P2 | Opaque `bg-ant-container`, while it opens over the glass shelf. **(eye)** | Optional: same glass panel as the shelf. | S |
 
 ## 4. Context menu (Windows custom window; macOS uses the native menu)
 
 | # | P | Defect | Fix | Effort |
 |---|---|---|---|---|
-| M1 | P1 | Delete accelerator shows the Mac glyph "⌫" on Windows. | Windows labels: "Canc" / "Backspace" through `formatShortcutDisplay`. | S |
+| M1 | ✅ slice 7 · P1 | Delete accelerator shows the Mac glyph "⌫" on Windows. | Windows labels: "Canc" / "Backspace" through `formatShortcutDisplay`. | S |
 | M2 | P2 | No icons, while the shelf top bar is icon-led; Windows 11 menus have 16 px icons. | Optional lucide icons, 16 px, `text-ant-secondary`. **(eye, PC)** | S |
 
 ## 5. Preferences
 
 | # | P | Defect | Fix | Effort |
 |---|---|---|---|---|
-| P1 | P0 | Switches have no accessible name (screen readers read "switch, on"). | `aria-labelledby` on each control pointing to its row title. | S |
-| P2 | P1 | Selected sidebar item has a coral bar on its **right** edge inside the pill. | Fill only (tinted coral at 12 %, text `text-ant-text`), no bar. | S |
-| P3 | P1 | Noise: "12 impostazioni" pill in the header, "8 elementi" pill in every group header, the group title repeats the tab name, one 16 px icon per row. | Drop the counters, drop the group header when a tab has one group, drop row icons (keep the sidebar ones). | M |
-| P4 | P1 | Every row has a caption, most saying "Se disattivato, …". | Keep captions only where the effect is not obvious; rewrite the rest (cs-i18n, ×3 locales). | M |
+| ✅ slice 6 · P1 | ✅ slice 6 · P0 | Switches have no accessible name (screen readers read "switch, on"). | `aria-labelledby` on each control pointing to its row title. | S |
+| ✅ slice 6 · P2 | ✅ slice 6 · P1 | Selected sidebar item has a coral bar on its **right** edge inside the pill. | Fill only (tinted coral at 12 %, text `text-ant-text`), no bar. | S |
+| P3 | ✅ slice 6 · P1 | Noise: "12 impostazioni" pill in the header, "8 elementi" pill in every group header, the group title repeats the tab name, one 16 px icon per row. | Drop the counters, drop the group header when a tab has one group, drop row icons (keep the sidebar ones). | M |
+| P4 | ✅ slice 6 · P1 | Every row has a caption, most saying "Se disattivato, …". | Keep captions only where the effect is not obvious; rewrite the rest (cs-i18n, ×3 locales). | M |
 | P5 | P2 | Unit addons mix case ("Giorni", "elementi", "ore") and widths. | Lowercase units, same input width. | S |
-| P6 | P2 | Icon-only buttons in Dati (open / change / reset folder) have no visible label. | Tooltip on each; reset as text button. | S |
+| P6 | ✅ slice 6 · P2 | Icon-only buttons in Dati (open / change / reset folder) have no visible label. | Tooltip on each; reset as text button. | S |
 | P7 | P2 | Storage meter "341 MB / 1.0 GB": decimal point in Italian, and the 1 GB scale is arbitrary. | Locale number; show only the used size + a bar relative to the disk or no bar. | S |
 | P8 | P2 | The page fades in slowly (still at ~50 % after 2–3 s in the browser pane). **(eye)** | Check on the release build; target ≤ 200 ms. | S |
 | P9 | P2 | Sidebar logo top-left may sit under the traffic lights. **(eye)** | Check on macOS. | S |
@@ -108,7 +108,7 @@ state, **P2** detail work. Effort S / M / L.
 
 | # | P | Defect | Fix | Effort |
 |---|---|---|---|---|
-| O1 | P1 | Feature card titles wrap ("Cattura / automatica", "Ricerca / istantanea") next to their icon while "Riuso veloce" fits: three cards with different title heights and body baselines. | Icon above the title (stacked), titles on one line, equal card heights. | S |
+| O1 | ✅ slice 7 · P1 | Feature card titles wrap ("Cattura / automatica", "Ricerca / istantanea") next to their icon while "Riuso veloce" fits: three cards with different title heights and body baselines. | Icon above the title (stacked), titles on one line, equal card heights. | S |
 | O2 | P2 | Large empty band between the cards and the CTA. | Center the block vertically, or move the CTA under the cards. | S |
 
 ## 7. Cross-cutting
@@ -130,9 +130,9 @@ state, **P2** detail work. Effort S / M / L.
    badge only, count pill moved.
 3. ✅ **Card geometry and contrast** (S3, S4, S9, S10, S13; S11 square cards: user decides by eye) + a softer copy sound (user request).
 4. ✅ **Empty and loading states** (S5, S8, V1).
-5. **Preview window** (V2–V6).
-6. **Preferences calm-down** (P1–P7) — larger, copy changes need cs-i18n.
-7. **Editor + onboarding + menu details** (E1–E3, O1–O2, M1).
+5. ✅ **Preview window** (V2–V6, V8; P7's decimal mark too).
+6. ✅ **Preferences calm-down** (P1–P4, P6; P7 decimals in slice 5; P5 unit case left).
+7. ✅ **Editor + onboarding + menu details** (E1, E2, O1, M1; E3 was already there; O2, E4, M2 left).
 8. **Focus rings and hairlines** (S16, S17, S18).
 
 Windows (acrylic, WebView2, context menu window) cannot be seen on the Mac: slices stay

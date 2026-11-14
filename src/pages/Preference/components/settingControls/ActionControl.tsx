@@ -407,6 +407,7 @@ const ActionControl: FC<ActionControlProps> = (props) => {
         <Space.Compact>
           <Tooltip title={t("preferences:storageLocation.open")}>
             <CustomIconButton
+              aria-label={t("preferences:storageLocation.open")}
               disabled={disabled || loading}
               icon={<i aria-hidden="true" className="i-lucide:folder-open" />}
               loading={loading}
@@ -417,6 +418,7 @@ const ActionControl: FC<ActionControlProps> = (props) => {
 
           <Tooltip title={t("preferences:storageLocation.change")}>
             <CustomIconButton
+              aria-label={t("preferences:storageLocation.change")}
               disabled={disabled || loading}
               icon={<i aria-hidden="true" className="i-lucide:folder-sync" />}
               loading={loading}
@@ -427,6 +429,7 @@ const ActionControl: FC<ActionControlProps> = (props) => {
 
           <Tooltip title={t("preferences:storageLocation.reset")}>
             <CustomIconButton
+              aria-label={t("preferences:storageLocation.reset")}
               disabled={disabled || loading || !canReset}
               icon={<i aria-hidden="true" className="i-lucide:rotate-ccw" />}
               loading={loading}

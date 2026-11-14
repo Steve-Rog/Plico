@@ -16,4 +16,9 @@ describe("formatBytes", () => {
   it("stops at terabytes", () => {
     expect(formatBytes(2048 * 1024 ** 4)).toBe("2048 TB");
   });
+
+  it("uses the locale's decimal mark", () => {
+    expect(formatBytes(1536, "it-IT")).toBe("1,5 KB");
+    expect(formatBytes(1023, "it-IT")).toBe("1023 B");
+  });
 });

@@ -16,7 +16,7 @@ interface TextareaControlProps extends ControlProps {
  */
 const TextareaControl: FC<TextareaControlProps> = (props) => {
   const { t } = useTranslation("preferences");
-  const { disabled, onChange, setting, value } = props;
+  const { disabled, labelId, onChange, setting, value } = props;
   const [draft, setDraft] = useState(value.join("\n"));
 
   const placeholder =
@@ -46,6 +46,7 @@ const TextareaControl: FC<TextareaControlProps> = (props) => {
 
   return (
     <Input.TextArea
+      aria-labelledby={labelId}
       disabled={disabled}
       onBlur={handleBlur}
       onChange={handleChange}

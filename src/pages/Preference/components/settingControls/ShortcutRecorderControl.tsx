@@ -21,7 +21,7 @@ interface ShortcutRecorderControlProps extends ControlProps {
  */
 const ShortcutRecorderControl: FC<ShortcutRecorderControlProps> = (props) => {
   const { t } = useTranslation("preferences");
-  const { disabled, onChange, setting, settings, value } = props;
+  const { disabled, labelId, onChange, setting, settings, value } = props;
 
   if (setting.control.type !== "shortcutRecorder") return null;
 
@@ -38,6 +38,7 @@ const ShortcutRecorderControl: FC<ShortcutRecorderControlProps> = (props) => {
     <ShortcutRecorder
       conflicts={conflicts}
       disabled={disabled}
+      labelId={labelId}
       onChange={handleChange}
       placeholder={translatePreferencePlaceholder(t, setting)}
       value={value}

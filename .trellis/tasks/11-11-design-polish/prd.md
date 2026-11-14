@@ -52,3 +52,6 @@
 - Slice 3: card geometry and AA contrast; copy sound replaced by a short soft tick (user pick by
   ear, 2026-11-14, after rejecting a water drop).
 - Slice 4: designed empty state, placeholder cards while loading, preview skeleton.
+- Slice 5: Space preview with the shelf's materials, word wrap, localized sizes, honest file meta.
+- Slice 6: calmer Preferences (no counters, row icons or redundant captions; named controls).
+- Slice 7: editor Save only when changed and a readable measure; even onboarding cards.

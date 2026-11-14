@@ -42,7 +42,7 @@ export function resolveRetentionValue(
  */
 const RetentionControl: FC<RetentionControlProps> = (props) => {
   const { t } = useTranslation("preferences");
-  const { disabled, onChange, setting, value } = props;
+  const { disabled, labelId, onChange, setting, value } = props;
   const [draftValue, setDraftValue] = useState<number | null>(value.value);
 
   useEffect(() => {
@@ -75,6 +75,7 @@ const RetentionControl: FC<RetentionControlProps> = (props) => {
   return (
     <Space.Compact>
       <InputNumber
+        aria-labelledby={labelId}
         disabled={disabled}
         min={0}
         onBlur={handleBlur}

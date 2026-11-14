@@ -12,6 +12,8 @@ import { log } from "@/utils/log";
 interface LanguageSwitcherProps {
   className?: string;
   disabled?: boolean;
+  /** Id of the element naming the select for screen readers (`aria-labelledby`). */
+  labelId?: string;
   size?: SelectProps["size"];
   value?: Language;
   onChange?: (language: Language) => Promise<void> | void;
@@ -108,7 +110,7 @@ interface LanguageSelectProps
 }
 
 const LanguageSelect: FC<LanguageSelectProps> = (props) => {
-  const { className, disabled, size, t, value, onChange } = props;
+  const { className, disabled, labelId, size, t, value, onChange } = props;
   const options = LANGUAGE_OPTIONS.map((option) => {
     return {
       label: t(`schema.settings.appearance.language.options.${option.value}`),
@@ -118,6 +120,7 @@ const LanguageSelect: FC<LanguageSelectProps> = (props) => {
 
   return (
     <Select<Language>
+      aria-labelledby={labelId}
       className={className}
       disabled={disabled}
       onChange={onChange}
