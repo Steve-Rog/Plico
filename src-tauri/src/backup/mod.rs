@@ -972,6 +972,23 @@ mod tests {
         insert_item(&backup, &image("evil", "../../../.ssh/id_rsa"))
             .await
             .unwrap();
+        // Text content is never a path: the same string as a text item is imported.
+        let text = ClipboardItem {
+            kind: ClipboardKind::Text,
+            content_hash: content_hash(ClipboardKind::Text, "../x"),
+            ..image("text", "../x")
+        };
+        insert_item(&backup, &text).await.unwrap();
+        sqlx::query(
+            "INSERT INTO clipboard_items (id, kind, content, content_hash, platform, created_at, \
+             updated_at) VALUES ('odd-kind', 'Image', ?, 'odd-hash', 'macos', ?, ?)",
+        )
+        .bind(&valid_image)
+        .bind(ts)
+        .bind(ts)
+        .execute(&backup)
+        .await
+        .unwrap();
         for (id, icon) in [
             ("app-good", valid_image.as_str()),
             ("app-evil", "/etc/passwd"),
@@ -1002,14 +1019,14 @@ mod tests {
         }
 
         let outcome = merge_history(&current, &backup).await.unwrap();
-        assert_eq!(outcome.imported_items, 1);
+        assert_eq!(outcome.imported_items, 2);
         assert_eq!(outcome.skipped_items, 0, "only duplicates count as skipped");
 
-        let items: Vec<String> = sqlx::query_scalar("SELECT id FROM clipboard_items")
+        let items: Vec<String> = sqlx::query_scalar("SELECT id FROM clipboard_items ORDER BY id")
             .fetch_all(&current)
             .await
             .unwrap();
-        assert_eq!(items, ["good"]);
+        assert_eq!(items, ["good", "text"]);
 
         let apps: Vec<(String, Option<String>)> =
             sqlx::query_as("SELECT id, icon_file FROM clipboard_apps ORDER BY id")

@@ -57,7 +57,8 @@ impl FileIconStore {
     /// tampered row), so it never reaches the filesystem.
     pub fn icon_path(&self, file_name: &str) -> Option<PathBuf> {
         if !super::blob::is_hash_png_name(file_name) {
-            log::warn!("invalid file icon file name ({} bytes)", file_name.len());
+            // `debug`: a tampered database would log this for every row on every list render.
+            log::debug!("invalid file icon file name ({} bytes)", file_name.len());
             return None;
         }
 

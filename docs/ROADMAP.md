@@ -3,8 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-14 (Mac, UI polish slice 8 and the Bottle copy sound, branch
-`claude/ui-polish-focus`).
+Last updated: 2026-11-14 (Mac, review leftovers closed, branch `claude/review-leftovers-10756f`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -71,10 +70,9 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    control, conflict checks against each other and the global ones, the Windows keyboard hook and
    `List.tsx` / `Group.tsx` reading them instead of the literals).
 4. **P2 features:** Paste Stack, date filter chip, OCR. (M5)
-5. **Review leftovers** (see "Review of `7124d7e..8f8d8a0`", still open): preview rows kept after a
-   delete until restart; previews dir resolved per row; `/update` route (the per-card `backdrop-filter` is gone since "Shelf glass"). Done in the
-   2026-11-12 cleanup: `paste_clipboard_items` logic moved to `clipboard/paste.rs`,
-   `preferenceSchema.ts` split per tab. Cleanup follow-ups left: see "Code cleanup round 2".
+5. **Review leftovers:** closed 2026-11-14 (see "Review leftovers closed"), except the split of
+   `List.tsx` (on the PC) and the `/update` route, which stays with the gated updater until the
+   M7 updater decision.
 6. M0 compatibility matrix + M6 leftovers (HEIC / AVIF / SVG file cards still load the original,
    see "File cards get thumbnails too"); M7 prep (signing, release workflow, updater decision).
 
@@ -99,6 +97,40 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+
+## Review leftovers closed (2026-11-14, Mac, branch `claude/review-leftovers-10756f`)
+
+The open items of "Review of `7124d7e..8f8d8a0`", "Code cleanup round 2" and "Image file names and
+backup import hardened", each checked against the code first.
+
+- Already done before this round: link-preview rows are dropped when their item's delete is
+  committed (`link_preview::forget` in `trash::finalize`, `4504f65`) and after bulk deletes
+  (`prune`); an image orphaned by a crash or kill inside the 10 s undo window is removed by the
+  launch sweep (`sweep_orphan_images` → `ImageStore::sweep_orphans`, files no row names and older
+  than 10 min; a newer one goes at the next launch), test `orphan_sweep_removes_only_old_unreferenced_files`.
+- File names from the database: app-icon and file-icon names must be `<hex>.png`
+  (`blob::is_hash_png_name`, the same rule as image files; `icon_path` returns `Option`), link
+  preview names `<hex>[-icon].<png|jpg|gif|webp|ico>` before they are joined to the folder (list
+  asset paths, deletion, the drag preview's `fs::read`). All names in the user's real data fit
+  (checked read-only: 8 app icons, 3 file icons, 4 preview files).
+- Backup merge: an image row whose `content` is not `<hex>.png`, or a row of unknown kind, is not
+  imported (logged, not counted in "duplicati saltati": the toast gives no reason, accepted since
+  only a crafted backup has such rows), an invalid app icon name becomes empty, an invalid
+  file-type icon row is skipped. Overwrite import still relies on the checks at use time.
+- The link-previews folder is resolved once per list, not per row.
+- `window://lifecycle` is no longer emitted (no listener; the diagnostics read
+  `get_window_lifecycle_snapshot`).
+- `formatBytes` picks the unit after rounding: `10 KB` instead of `10.0 KB`, `1.0 MB` instead of
+  `1024 KB`.
+- Updater: the unused `get_update_status` / `getUpdateStatus` removed. The rest (Rust `update.rs`,
+  `/update` page, tray / Preferences entries) stays behind `UPDATES_ENABLED = false`: removing the
+  page alone would break the flag, removing all of it is the M7 updater decision.
+- Checked: biome, tsc, Vitest 100, i18n, rustfmt, clippy `-D warnings`, `cargo test --lib` 282
+  (new: name shapes, icon stores, preview names, backup merge with hostile rows, `formatBytes`
+  edges); `cs-rust-reviewer`, `cs-react-reviewer`, `cs-security-auditor`: approve, nits fixed.
+  No visible change intended, so no release build; Windows by CI only.
+- Left (security, low, older than this round): a merged Files item may name any image file, which
+  the list adds to the asset scope for its thumbnail (`clipboard/view.rs` `allow_file`).
 
 ## Shelf glass: native material (2026-11-14, Mac, branch `claude/shelf-glass-dcee88`)
 
@@ -326,9 +358,8 @@ write or delete files outside `resources/clipboard-images/`.
 - **Not verified:** deleting the hostile card in the running app (no input reached the test
   instance: its DB never changed during the manual check; covered by the unit test only);
   Windows build (CI will).
-- Follow-ups (review, low): app-icon / file-icon / link-preview image names from the DB are joined
-  without the same check (the asset scope blocks them, but `commands/drag.rs` reads the file-icon
-  path with `fs::read`); merge could drop image rows with invalid names at import time.
+- Follow-ups (review, low), done 2026-11-14 (see "Review leftovers closed"): app-icon / file-icon /
+  link-preview names are checked the same way; merge drops image rows with invalid names.
 
 ## Large history performance (2026-11-12, Mac, branch `claude/large-history-perf`)
 
@@ -831,13 +862,13 @@ log `~/Library/Logs/app.plico/Plico.log`.
 
 ### Review of P1 batch 1 (`104238e..7124d7e`, 2026-11-10)
 Gates green; Rust, React and security reviewers: no Blocker, verdict "approve with fixes". Fix before release:
-- ✅ fixed 6825078 **High** `clipboard/trash.rs`: quit inside the 10 s undo window left the image file orphaned. `finalize_pending` now runs on `RunEvent::Exit`. Still open: a crash or kill leaves the orphan; a startup sweep of unreferenced image files would cover it.
+- ✅ fixed 6825078 **High** `clipboard/trash.rs`: quit inside the 10 s undo window left the image file orphaned. `finalize_pending` now runs on `RunEvent::Exit`. A crash or kill leaves the orphan until the next launch, whose orphan sweep removes it.
 - ✅ fixed 6825078 **Medium** `List.tsx` Ctrl+Z handler: now returns early inside input / textarea / contenteditable. Not checked: on Windows the keyboard hook may still consume Ctrl+Z before a focused text field sees it.
 - ✅ fixed (uncommitted) **Medium** `split_app_filters`: text without an `app:` token is passed through untouched; the prefix is case-insensitive (`App:`).
 - ✅ fixed (uncommitted) **Medium** `restore_last`: when the same content was re-copied, pinboards, favorite, pin and note are merged into that copy; dangling source app / pinboard references are cleared up front instead of retrying on any error.
 - ✅ fixed (uncommitted) **Medium** `toggle_item_group`: one transaction, errors for a missing item or pinboard (test added). Open: legacy `clipboard_items.group_id` is still not kept in step.
 - ✅ fixed (uncommitted) **Medium** `merge_item_groups`: memberships are matched by `content_hash`, so deduplicated items keep their pinboards; skipped rows are logged.
-- 🟡 partly fixed (uncommitted) updater leftovers: `download`/`install` are gated by `UPDATES_ENABLED`. Open: the `/update` route and the dead endpoint in `tauri.conf.json` (left alone: plugin config is needed to build).
+- 🟡 partly fixed (uncommitted) updater leftovers: `download`/`install` are gated by `UPDATES_ENABLED`; unused `get_update_status` removed 2026-11-14. Kept with the gated updater until the M7 decision: the `/update` route and the endpoint config in `tauri.conf.json` (plugin config is needed to build).
 - ✅ fixed (uncommitted) **Nit** `ShelfCard` dots have `aria-label` and a cap of 4; `Highlight` const moved above its JSDoc and whitespace collapsed only when an `app:` token was removed; unused `updateClipboardItemGroup` removed.
 
 - ℹ️ Dead keys (e.g. US-International layout): the hook returns nothing for a dead key, so it reaches the app behind the shelf and the next key is not composed. The Italian layout has no dead keys, so this only matters for other layouts. Not fixed (needs a layout to test on).
@@ -876,7 +907,7 @@ Gates green before and after. Rust, React and security reviewers plus a Preferen
 - Rust: an edited text with a secret marks the item sensitive (never downgraded); link previews also refuse IPv4-compatible, NAT64 (incl. local-use), 6to4 with a private IPv4, site-local and Teredo addresses; only the first `<title>` is read, without lowercasing the page; the migration retries a refused rename for ~1 s; drag image calls `GdiFlush`, the overlay frees its DC/bitmap in the right order.
 - Frontend: the selection ring follows cards after pin/unpin and resize (ResizeObserver + MutationObserver, once a frame); the open cascade counts from the first visible card; `TextEditModal` keeps the editor open on a failed save; `.shelf-panel-flush` without `!important` (dark variant kept); the active pill uses the theme accent.
 
-**Still open:** "Chiaro" theme offered before the shelf light theme exists; `/update` route; `preferenceSchema.ts` > 1000 lines; previews dir resolved per row; preview rows kept after delete until restart; per-card `backdrop-filter` cost (measure); `paste_clipboard_items` logic in `commands/`; `TextEditModal` copies `target.text` through an effect (gone 2026-11-13 with the editor window).
+**Still open:** "Chiaro" theme offered before the shelf light theme exists; `/update` route (kept with the gated updater, M7). Done since: `preferenceSchema.ts` split, `paste_clipboard_items` moved (2026-11-12), `TextEditModal` effect gone (2026-11-13), per-card `backdrop-filter` gone ("Shelf glass"), previews dir resolved once and preview rows dropped with their item (2026-11-14).
 
 ### Code cleanup (2026-11-12, Mac, branch `claude/code-cleanup-27dfff`)
 Audit and findings: `docs/CLEANUP-2026-11.md`. Behavior-preserving, one commit per slice, gates green
@@ -904,8 +935,8 @@ after each (biome, tsc, i18n check, rustfmt, clippy `-D warnings`, 245 Rust test
 - Not compiled here: Windows-only code paths (`cfg(target_os = "windows")`) touched by shared helpers
   (`clipboard/paste.rs` `release_shelf` / `restore_pinned_shelf`, `menu/clipboard_item.rs`
   `cfg_attr`); build on the PC first.
-- Follow-ups: done in round 2 except `List.tsx`, `window://lifecycle` and `/update` (see "Code
-  cleanup round 2").
+- Follow-ups: done in round 2 except `List.tsx` and `/update`; `window://lifecycle` dropped
+  2026-11-14.
 
 ### Bundle split (2026-11-12, Mac, branch `claude/bundle-split`)
 - Pages other than the shelf load on demand (`lazy` routes): entry chunk 1.82 MB → 1.33 MB, shelf
@@ -942,9 +973,9 @@ Done (behavior unchanged except where said; each PR: gates, `cs-rust-reviewer` /
 Not checked: **nothing of PRs #2–#7 compiled on Windows**; on macOS not exercised in the app: the
 EcoPaste import, backup export / import, multi-select paste, pinned shelf, drag ghost labels.
 
-Follow-ups left: split `List.tsx` (on the PC); Rust still emits `window://lifecycle` with no
-listener; `getUpdateStatus` / `/update` with the updater decision; `formatBytes` shows `10.0 KB`
-just above 10 KB and `1024 KB` just under 1 MB (rounding edge, found by the Vitest review).
+Follow-ups left: split `List.tsx` (on the PC); `/update` with the updater decision. Done
+2026-11-14: `window://lifecycle` no longer emitted, `getUpdateStatus` removed, `formatBytes`
+rounding edges.
 
 ### Repository cleanup (2026-11-11, user request)
 - AI tools: kept Claude Code (`.claude`) and Codex (`.codex`, `.agents`) with Trellis; removed the

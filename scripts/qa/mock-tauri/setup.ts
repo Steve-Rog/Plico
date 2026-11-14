@@ -182,8 +182,6 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
         defaultPath: "~/Library/Application Support/app.plico/prod",
         isCustom: false,
       };
-    case "get_update_status":
-      return { currentVersion: "1.1.0", update: null };
     case "get_run_as_admin_status":
       return { configured: false, runningAsAdmin: false, taskReady: false };
     case "get_window_lifecycle_snapshot":

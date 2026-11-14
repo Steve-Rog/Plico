@@ -63,7 +63,8 @@ fn is_preview_file_name(name: &str) -> bool {
 /// Absolute path of a stored preview file, or `None` for a name that is not a preview file name.
 fn preview_file_path(dir: &Path, name: &str) -> Option<String> {
     if !is_preview_file_name(name) {
-        log::warn!("invalid link preview file name ({} bytes)", name.len());
+        // `debug`: a tampered database would log this for every row on every list render.
+        log::debug!("invalid link preview file name ({} bytes)", name.len());
         return None;
     }
 

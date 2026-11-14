@@ -331,10 +331,18 @@ pub(super) async fn merge_items(
     let mut skipped_items = 0;
     for row in rows {
         // An image row names its file in `content`; anything but `<hash>.png` could point
-        // outside the image folder, so such a row is not imported at all. Not counted as
-        // skipped: the toast calls those duplicates.
-        if row.kind == "image" && !crate::clipboard::is_hash_png_name(&row.content) {
-            log::warn!("backup image item {} dropped: invalid file name", row.id);
+        // outside the image folder, and an unknown kind would not decode in the list, so such a
+        // row is not imported at all. Not counted as skipped: the toast calls those duplicates.
+        let importable = match row.kind.as_str() {
+            "text" | "files" => true,
+            "image" => crate::clipboard::is_hash_png_name(&row.content),
+            _ => false,
+        };
+        if !importable {
+            log::warn!(
+                "backup item {} dropped: unknown kind or invalid image file name",
+                row.id
+            );
             continue;
         }
         let exists: Option<i64> = sqlx::query_scalar(
