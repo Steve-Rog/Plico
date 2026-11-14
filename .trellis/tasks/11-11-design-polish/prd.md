@@ -42,3 +42,13 @@
 - [x] Native glass (variant B) checked by the user on macOS over a busy, a white and a dark page
   (release build, 2026-11-14).
 - [ ] Windows acrylic of the native glass checked on the PC (docs/SHELF-GLASS.md §6).
+
+## Apple-level polish pass (2026-11-13)
+- Audit of every surface in `docs/UI-POLISH.md`, worked through in slices the user looks at one
+  by one (light and dark, macOS release build).
+- Slice 1: UnoCSS scans `src/**/*.ts` (onboarding icon and storage meter colors were missing).
+- Slice 2: coral means selection only (pinned = badge, multi-select rings, count in the top bar,
+  number badges on the icon corner).
+- Slice 3: card geometry and AA contrast; copy sound replaced by a short soft tick (user pick by
+  ear, 2026-11-14, after rejecting a water drop).
+- Slice 4: designed empty state, placeholder cards while loading, preview skeleton.

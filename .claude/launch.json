@@ -1,0 +1,11 @@
+{
+  "configurations": [
+    {
+      "name": "mock-tauri",
+      "port": 1420,
+      "runtimeArgs": ["exec", "vite", "--port", "1420"],
+      "runtimeExecutable": "pnpm"
+    }
+  ],
+  "version": "0.0.1"
+}

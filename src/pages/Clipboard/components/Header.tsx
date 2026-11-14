@@ -22,6 +22,7 @@ import { WINDOW_LABEL } from "@/constants/windows";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
+import { shelfSelectionState } from "@/stores/shelfSelection";
 import { cn } from "@/utils/cn";
 import { isWinClipboardWindow } from "@/utils/is";
 import { SHELF_CLEAR_AFTER_HIDE_MS } from "@/utils/motion";
@@ -53,6 +54,7 @@ const PREFERENCE_SHORTCUT = formatShortcutDisplay("CmdOrCtrl+,", " ");
 const Header: FC = () => {
   const { t } = useTranslation("clipboard");
   const settings = useSnapshot(settingsState);
+  const { multiCount } = useSnapshot(shelfSelectionState);
   // Bottom shelf: header children join the shared top bar (search left, groups center, actions right).
   const isShelf = settings.clipboard.window.position === "bottom";
   // macOS shelf: keys reach the WebView, and the search box stays (quietly) focused for them.
@@ -380,6 +382,23 @@ const Header: FC = () => {
             "w-80 justify-end": isShelf,
           })}
         >
+          {isShelf && (
+            // Always mounted, so screen readers announce the first count too.
+            <span
+              className={cn(
+                "mr-1 h-6 min-w-0 truncate rounded-full px-2.5 text-ant-text text-xs leading-6",
+                {
+                  hidden: multiCount === 0,
+                  "shelf-glass shelf-pop-in": multiCount > 0,
+                },
+              )}
+              role="status"
+            >
+              {multiCount > 0 &&
+                t("shelf.multiSelected", { count: multiCount })}
+            </span>
+          )}
+
           <Tooltip title={t(pinned ? "header.unpin" : "header.pin")}>
             <CustomIconButton
               icon={

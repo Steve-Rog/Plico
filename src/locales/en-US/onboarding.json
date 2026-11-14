@@ -34,7 +34,7 @@
     "cardDescription": "Plico scans the old EcoPaste data directory in read-only mode and follows custom storage directories recorded by the old settings. It will not modify or import anything here.",
     "cardTitle": "Legacy Data Detection",
     "description": "Keep only the minimum information needed for the import decision, then choose normal items, favorite items, or both.",
-    "detecting": "Detecting legacy data...",
+    "detecting": "Detecting legacy data…",
     "emptyDescription": "No legacy data found",
     "importAction": "Import",
     "importSectionTitle": "Choose what to import",

@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useUnmount } from "ahooks";
+import { useEffect, useState } from "react";
+import { shelfSelectionState } from "@/stores/shelfSelection";
 import type { ClipboardItem } from "@/types/clipboard";
 import {
   extendMultiIds,
@@ -27,6 +29,14 @@ export const useShelfSelection = (options: UseShelfSelectionOptions) => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [multiIds, setMultiIds] = useState<string[]>([]);
   const [firstVisibleIndex, setFirstVisibleIndex] = useState(0);
+
+  useEffect(() => {
+    shelfSelectionState.multiCount = multiIds.length;
+  }, [multiIds]);
+
+  useUnmount(() => {
+    shelfSelectionState.multiCount = 0;
+  });
 
   /**
    * The selected item. Without an explicit selection, the first item of the visible range.

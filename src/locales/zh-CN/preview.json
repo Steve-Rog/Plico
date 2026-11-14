@@ -17,7 +17,6 @@
   },
   "meta": {
     "characters": "{{count}} 字符",
-    "contentViewer": "内容预览器",
     "filesLoaded": "{{count}} 项已加载",
     "unknownSize": "未知尺寸"
   },

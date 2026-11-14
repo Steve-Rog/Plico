@@ -1,4 +1,3 @@
-import { Spin } from "antd";
 import type {
   FC,
   MouseEvent as ReactMouseEvent,
@@ -50,6 +49,8 @@ import ListPlaceholder from "./ListPlaceholder";
 
 /** Shortcut keys of the first 10 items: index 0-8 → 1-9, index 9 → 0 */
 const KEY_HINTS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+/** Stand-in cards shown before the first page arrives: more than fit on a wide screen. */
+const LOADING_PLACEHOLDERS = [0, 1, 2, 3, 4, 5, 6, 7];
 
 /**
  * Clipboard history list: virtual scrolling + cards per type + paged loading of the visible range,
@@ -214,8 +215,20 @@ const List: FC = () => {
 
   if (loading && !loadedInitial) {
     return (
-      <div className="flex flex-1 items-center justify-center">
-        <Spin />
+      // The size of the cards about to arrive, so nothing jumps when they do.
+      <div
+        aria-busy="true"
+        aria-label={t("shelf.loading")}
+        className={cn("flex flex-1 overflow-hidden", {
+          "flex-col": !isShelf,
+        })}
+        role="status"
+      >
+        {LOADING_PLACEHOLDERS.map((index) => {
+          return (
+            <ListPlaceholder index={index} isShelf={isShelf} key={index} />
+          );
+        })}
       </div>
     );
   }
@@ -223,9 +236,11 @@ const List: FC = () => {
   if (loadedInitial && total === 0) {
     return (
       <ListEmpty
+        appFilter={appFilter}
         category={category}
         groupId={groupId}
         groupName={getCurrentGroupName(customGroups, groupId)}
+        isShelf={isShelf}
         keyword={keyword}
         range={range}
       />
@@ -245,8 +260,12 @@ const List: FC = () => {
 
       {isShelf && <div aria-hidden className="shelf-ring" ref={ringRef} />}
 
-      {multiIds.length > 0 && (
-        <div className="pointer-events-none absolute right-5 bottom-1 z-10 rounded-full bg-ant-primary px-3 py-0.5 text-ant-bg-base text-xs shadow-md">
+      {/* The shelf shows the count in its top bar; the narrow vertical list keeps it here. */}
+      {!isShelf && multiIds.length > 0 && (
+        <div
+          className="pointer-events-none absolute right-3 bottom-2 z-10 rounded-full bg-ant-primary px-3 py-0.5 text-ant-bg-base text-xs shadow-md"
+          role="status"
+        >
           {t("shelf.multiSelected", { count: multiIds.length })}
         </div>
       )}
@@ -320,8 +339,14 @@ const List: FC = () => {
     if (isShelf) {
       return (
         // Square cards: the width matches the height the 340 px shelf leaves for a card
-        // (`SHELF_HEIGHT_LOGICAL` in Rust). A fixed width keeps the virtual list's measurements stable.
-        <div className={cn("h-full w-75 py-3 pr-4", { "pl-5": index === 0 })}>
+        // (`SHELF_HEIGHT_LOGICAL` in Rust). A fixed width keeps the virtual list's measurements stable;
+        // the first slot is wider by its leading inset, so every card has the same size.
+        <div
+          className={cn("h-full py-3 pr-4", {
+            "w-75": index !== 0,
+            "w-80 pl-5": index === 0,
+          })}
+        >
           <ShelfCard
             availableActions={availableActions}
             enterOrder={relativeIndex}

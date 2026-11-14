@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Plico (mocked Tauri)</title>
+    <style>
+      /* A desktop wallpaper behind the transparent windows, so glass and shadows can be judged. */
+      html[data-mock-wallpaper="1"]::before {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        content: "";
+        background: linear-gradient(135deg, #3b6f8f 0%, #a86c8a 45%, #e8a46b 100%);
+      }
+      html[data-mock-wallpaper="1"].light::before {
+        background: linear-gradient(135deg, #cfe3ef 0%, #f1d6e2 45%, #fbe2c8 100%);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script src="./setup.ts" type="module"></script>
+  </body>
+</html>

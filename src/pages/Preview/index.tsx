@@ -176,11 +176,11 @@ const Preview: FC = () => {
         ref={panelMeasureRef}
         style={panelMeasureStyle}
       >
-        <PreviewHeader payload={payload} />
+        <PreviewHeader loading={isLoading} payload={payload} />
 
         {shouldRenderMeasuredContent(payload) && (
           <div className="min-h-0">
-            <PreviewContent payload={payload} />
+            <PreviewContent loading={isLoading} payload={payload} />
           </div>
         )}
       </div>
@@ -194,18 +194,18 @@ const Preview: FC = () => {
         variants={PREVIEW_PANEL_VARIANTS}
       >
         <PreviewContentTransition contentKey={payloadKey}>
-          <PreviewHeader payload={payload} />
+          <PreviewHeader loading={isLoading} payload={payload} />
 
           <div
             className={cn("min-h-0 flex-1 overflow-hidden transition-opacity", {
               "opacity-60": isLoading && payload !== null,
             })}
           >
-            <PreviewContent payload={payload} />
+            <PreviewContent loading={isLoading} payload={payload} />
           </div>
         </PreviewContentTransition>
 
-        {isLoading && (
+        {isLoading && payload !== null && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-ant-mask/10">
             <Spin size="small" />
           </div>

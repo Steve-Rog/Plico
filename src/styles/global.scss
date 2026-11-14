@@ -98,31 +98,13 @@ html body {
   }
 }
 
-// Pinned card: a thin glowing edge in the theme accent around the whole card (same light top line
-// and short shadows as `.shelf-card`, kept short because the list clips past the card padding)…
-.shelf-card.shelf-card-pinned {
-  border-color: color-mix(in srgb, var(--ant-color-primary) 70%, transparent);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    0 0 0 1px color-mix(in srgb, var(--ant-color-primary) 22%, transparent),
-    0 0 10px color-mix(in srgb, var(--ant-color-primary) 28%, transparent),
-    0 4px 10px -1px rgba(20, 21, 25, 0.1);
-
-  html.dark & {
-    border-color: color-mix(in srgb, var(--ant-color-primary) 75%, transparent);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.26),
-      0 0 0 1px color-mix(in srgb, var(--ant-color-primary) 28%, transparent),
-      0 0 12px color-mix(in srgb, var(--ant-color-primary) 38%, transparent),
-      0 5px 11px -1px rgba(0, 0, 0, 0.32);
-  }
-}
-
-// …and an iOS-style badge on the corner of the app icon, with the pin tilted like a real one.
+// Pinned card: only the badge below marks it. Coral rims belong to the selection (the sliding ring
+// and the multi-selection rings), so a pinned card at rest never reads as selected.
+// An iOS-style badge on the corner of the app icon, with the pin tilted like a real one.
 .shelf-pin-badge {
   position: absolute;
-  top: -5px;
-  right: -3px;
+  top: -4px;
+  right: -4px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -293,6 +275,11 @@ html body {
   }
 }
 
+// Search placeholder one step darker than antd's (text-quaternary is ~1.7:1 on the glass).
+.shelf-glass input::placeholder {
+  color: var(--ant-color-text-secondary);
+}
+
 // Search box focused only so macOS can compose typed text (dead keys, IME): it keeps the idle
 // look (no antd focus outline), and the caret shows once there is text.
 .shelf-glass.shelf-search-quiet:has(input) {
@@ -313,4 +300,40 @@ html body {
 .shelf-color-chip {
   background: rgba(0, 0, 0, 0.35);
   color: #fff;
+}
+
+// Small top-bar status pills (multi-selection count) appear with a short pop, not a jump.
+.shelf-pop-in {
+  animation: shelf-pop-in 160ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+
+@keyframes shelf-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-pop-in {
+    animation: none;
+  }
+}
+
+// Loading stand-ins (placeholder cards, preview header): a slow, quiet breath, still when the
+// system asks for less motion.
+.shelf-skeleton {
+  animation: shelf-skeleton 1.6s ease-in-out infinite;
+}
+
+@keyframes shelf-skeleton {
+  50% {
+    opacity: 0.55;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shelf-skeleton {
+    animation: none;
+  }
 }

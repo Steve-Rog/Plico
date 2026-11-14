@@ -30,9 +30,9 @@
   "status": {
     "available": "Plico 有新版本可用！",
     "checkError": "检查更新失败",
-    "checking": "正在检查更新...",
+    "checking": "正在检查更新…",
     "downloaded": "可以开始安装了",
-    "downloading": "正在下载更新...",
+    "downloading": "正在下载更新…",
     "error": "更新失败",
     "idle": "软件更新",
     "latest": "Plico 已是最新版本",
