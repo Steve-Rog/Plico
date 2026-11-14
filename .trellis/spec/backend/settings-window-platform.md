@@ -630,7 +630,6 @@ not a frontend-only preference action.
   - Rust `window::UPDATE_WINDOW_LABEL = "update"`
   - TypeScript `WINDOW_LABEL.UPDATE = "update"`
 - Commands:
-  - `get_update_status() -> AppUpdateStatus`
   - `check_for_updates() -> AppUpdateStatus`
   - `download_update(version: String) -> UpdateMetadata`
   - `install_update(version: String) -> ()`

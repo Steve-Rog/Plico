@@ -180,7 +180,6 @@ pub fn run() {
             commands::clean_resource_cache,
             commands::open_preference_directory,
             commands::set_autostart,
-            commands::get_update_status,
             commands::check_for_updates,
             commands::download_update,
             commands::install_update,
