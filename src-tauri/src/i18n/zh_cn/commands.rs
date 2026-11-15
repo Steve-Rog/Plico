@@ -11,6 +11,7 @@ pub fn label(key: Key) -> &'static str {
             "此条目为敏感内容且已遮蔽：请在设置中关闭敏感数据遮蔽后再编辑"
         }
         Key::EditedTextEmpty => "文本不能为空",
+        Key::RecognizedTextMissing => "此图片中未找到文字",
         Key::LegacyMigrationFailed => {
             "Plico 无法导入 EcoPaste 的数据。原有数据未被改动：请退出 EcoPaste 后重新打开 Plico 重试。"
         }

@@ -10,6 +10,7 @@ mod icon;
 mod image_convert;
 pub(crate) mod ingest;
 pub(crate) mod link_preview;
+pub(crate) mod ocr;
 pub(crate) mod paste;
 mod payload;
 mod read;
@@ -41,7 +42,7 @@ pub use trash::{finalize_pending, DeletedItems};
 pub use watcher::{
     init, persist_and_notify, WatcherPause, CLIPBOARD_TEXT_EDITED_EVENT, CLIPBOARD_UPDATED_EVENT,
 };
-pub use write::write_to_clipboard;
+pub use write::{write_plain_text, write_to_clipboard};
 
 #[cfg(test)]
 pub(crate) mod test_lock {

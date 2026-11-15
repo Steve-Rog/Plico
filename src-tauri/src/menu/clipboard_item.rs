@@ -35,6 +35,7 @@ pub enum ClipboardMenuAction {
     PasteAsPlainText,
     PasteAsPath,
     Copy,
+    CopyText,
     SaveImage,
     OpenLink,
     SendEmail,
@@ -65,6 +66,7 @@ impl ClipboardMenuAction {
             Self::PasteAsPlainText => Key::PasteAsPlainText,
             Self::PasteAsPath => Key::PasteAsPath,
             Self::Copy => Key::Copy,
+            Self::CopyText => Key::CopyText,
             Self::SaveImage => Key::SaveImage,
             Self::OpenLink => Key::OpenLink,
             Self::SendEmail => Key::SendEmail,
@@ -106,7 +108,7 @@ impl ClipboardMenuAction {
             Self::Paste => Some("Enter"),
             Self::PasteAsPlainText | Self::PasteAsPath => Some("CmdOrCtrl+Enter"),
             Self::Copy => Some("CmdOrCtrl+C"),
-            Self::SaveImage => None,
+            Self::CopyText | Self::SaveImage => None,
             Self::OpenLink | Self::SendEmail | Self::RevealInFinder | Self::RevealInExplorer => {
                 Some("CmdOrCtrl+O")
             }
@@ -129,6 +131,7 @@ pub(super) const ACTION_GROUPS: &[&[ClipboardMenuAction]] = &[
         ClipboardMenuAction::PasteAsPlainText,
         ClipboardMenuAction::PasteAsPath,
         ClipboardMenuAction::Copy,
+        ClipboardMenuAction::CopyText,
         ClipboardMenuAction::SaveImage,
         ClipboardMenuAction::AddToPasteStack,
     ],
@@ -230,6 +233,7 @@ mod native {
                 Self::PasteAsPlainText => "cim::pasteAsPlainText",
                 Self::PasteAsPath => "cim::pasteAsPath",
                 Self::Copy => "cim::copy",
+                Self::CopyText => "cim::copyText",
                 Self::SaveImage => "cim::saveImage",
                 Self::OpenLink => "cim::openLink",
                 Self::SendEmail => "cim::sendEmail",
@@ -251,6 +255,7 @@ mod native {
                 ClipboardMenuAction::PasteAsPlainText,
                 ClipboardMenuAction::PasteAsPath,
                 ClipboardMenuAction::Copy,
+                ClipboardMenuAction::CopyText,
                 ClipboardMenuAction::SaveImage,
                 ClipboardMenuAction::OpenLink,
                 ClipboardMenuAction::SendEmail,

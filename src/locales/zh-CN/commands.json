@@ -22,6 +22,7 @@
     "closeTextEditor": "关闭编辑器",
     "closeWindow": "关闭窗口",
     "copy": "复制",
+    "copyText": "复制文字",
     "delete": "删除",
     "deleteApps": "删除应用",
     "deleteClipboardGroup": "删除分组",
@@ -116,6 +117,7 @@
     "settingsReset": "偏好已重置",
     "storageLocationChanged": "数据目录已更改",
     "storageLocationReset": "数据目录已还原",
+    "textCopied": "文字已复制",
     "textSaved": "文本已更新"
   }
 }

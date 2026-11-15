@@ -148,6 +148,20 @@ pub struct ClipboardItem {
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link_preview: Option<LinkPreviewView>,
+    /// Text recognized in the image (OCR) and the recognition state (migration 0006). Read by the
+    /// single-item SELECT and written back by `insert_item`, so an undone delete keeps them;
+    /// never sent to the frontend.
+    #[sqlx(default)]
+    #[serde(skip)]
+    pub ocr_text: Option<String>,
+    #[sqlx(default)]
+    #[serde(skip)]
+    pub ocr_status: Option<String>,
+    /// Whether the item has recognized text it may offer to copy (not sensitive); filled by both
+    /// SELECTs.
+    #[sqlx(default)]
+    #[serde(skip)]
+    pub has_ocr_text: bool,
 }
 
 /// Link preview as the card shows it; paths are absolute files under the resources dir.
@@ -177,7 +191,7 @@ pub struct LinkPreviewRow {
 }
 
 /// Kinds of context-menu actions.
-/// The order is defined by `compute_available_actions` in `clipboard/view.rs`.
+/// The order is defined by `available_actions` in `clipboard/view.rs`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum ClipboardAction {
@@ -189,6 +203,9 @@ pub enum ClipboardAction {
     PasteAsPath,
     /// Copy back to the clipboard (always there).
     Copy,
+    /// Copy the text recognized in an image (OCR) as plain text (image / image file items with
+    /// recognized text).
+    CopyText,
     /// Save an image item to a file (`kind = image`).
     SaveImage,
     /// Open a link in the browser (`sub_kind = url`).

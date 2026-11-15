@@ -7,6 +7,7 @@ pub fn label(key: Key) -> &'static str {
         Key::PasteAsPlainText => "Paste as Plain Text",
         Key::PasteAsPath => "Paste as Path",
         Key::Copy => "Copy",
+        Key::CopyText => "Copy Text",
         Key::SaveImage => "Save Image",
         Key::OpenLink => "Open Link",
         Key::SendEmail => "Send Email",

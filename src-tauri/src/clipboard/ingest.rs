@@ -56,6 +56,22 @@ fn files_to_content(files: &[String]) -> String {
     files.join("\n")
 }
 
+/// `search_text` of a files item: the file names, one per line, from its `content`. The text
+/// recognized in an image file is appended to it later by the OCR worker.
+pub(crate) fn files_search_text(content: &str) -> String {
+    content
+        .split('\n')
+        .filter(|path| !path.is_empty())
+        .map(|path| {
+            std::path::Path::new(path)
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or(path)
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// Text payload → draft. The priority comes from the user's settings:
 /// - html: `content` = HTML source (`get_html()` as is, sanitized by DOMPurify in the frontend),
 ///   `sub_kind` = Html;
@@ -280,16 +296,7 @@ pub fn build_item_with_settings(
 
                 // File names go into search_text for FTS; the list name is derived from the paths
                 // in content by the commands, so summary stays empty.
-                let basenames = files
-                    .iter()
-                    .map(|p| {
-                        std::path::Path::new(p)
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .unwrap_or(p.as_str())
-                    })
-                    .collect::<Vec<_>>()
-                    .join("\n");
+                let basenames = files_search_text(&content);
 
                 Some(Draft {
                     kind: ClipboardKind::Files,
@@ -371,6 +378,9 @@ pub fn build_item_with_settings(
         color_preview: None,
         display_created_at: String::new(),
         link_preview: None,
+        ocr_text: None,
+        ocr_status: None,
+        has_ocr_text: false,
     }))
 }
 

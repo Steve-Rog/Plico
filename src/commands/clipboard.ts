@@ -253,6 +253,20 @@ export const saveClipboardImageToFile = async (id: string) => {
 };
 
 /**
+ * Copies the text recognized in an image item as plain text: the context menu's "copy text".
+ * On success it shows the "text copied" toast.
+ */
+export const copyClipboardItemText = async (id: string) => {
+  await call<void>(
+    TAURI_COMMAND.COPY_CLIPBOARD_ITEM_TEXT,
+    "commands:labels.copyText",
+    { id },
+  );
+
+  getMessageApi().success(i18n.t("commands:messages.textCopied"));
+};
+
+/**
  * Writes back to the clipboard (no simulated paste): the context menu's "copy".
  * `plain` is an explicit plain-text action; the default copy format is decided by Rust from the
  * settings and item kind.

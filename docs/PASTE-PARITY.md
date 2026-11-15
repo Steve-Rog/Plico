@@ -49,7 +49,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Pin an item to the top | ✅ | pinned items come first; glowing accent edge + round pin badge on the app icon (Ctrl+T / ⌘T). Checked on Windows 2026-11-11 | — |
 | Drag item out into another app | ✅ | EcoPaste `drag_out` | — |
 | Rich link preview (title, image) | ✅ | image, title, favicon, site name; fetched in Rust with a public-address policy (also after DNS and redirects), size/time limits, no cookies; never for sensitive items, local addresses or links that look like a secret / one-time link (token, code, signature parameters, reset / verify / unsubscribe paths); setting "Anteprima dei link" (on). Checked on macOS; Windows pending | — |
-| Text recognition (OCR) in images, searchable | ❌ | Windows.Media.Ocr, local | P2 |
+| Text recognition (OCR) in images, searchable | ✅ | on the device: macOS Vision, Windows `Windows.Media.Ocr`; background worker at low priority, new copies first, then a resumable newest-first backfill (migration 0006 `ocr_text` / `ocr_status`); text also in `search_text`, so type-to-search finds it; "Copia testo" in the menu of image / one-image-file cards (local files only, decoded by Plico, no HEIC); never for sensitive items (concealed copies recorded anyway are now sensitive), text with a key / token dropped, images over 40 MP / 40 MB skipped; setting "Testo nelle immagini" (on). Checked on macOS; Windows compiled by CI, PC checks in ROADMAP | — |
 
 ## Search
 

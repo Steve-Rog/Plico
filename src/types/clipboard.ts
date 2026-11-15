@@ -26,6 +26,7 @@ export type ClipboardAction =
   | "pasteAsPlainText"
   | "pasteAsPath"
   | "copy"
+  | "copyText"
   | "saveImage"
   | "openLink"
   | "sendEmail"

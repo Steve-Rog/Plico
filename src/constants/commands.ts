@@ -15,6 +15,7 @@ export const TAURI_COMMAND = {
   CLOSE_CLIPBOARD_PREVIEW: "close_clipboard_preview",
   CLOSE_PASTE_STACK: "close_paste_stack",
   CLOSE_TEXT_EDITOR: "close_text_editor",
+  COPY_CLIPBOARD_ITEM_TEXT: "copy_clipboard_item_text",
   CREATE_CLIPBOARD_GROUP: "create_clipboard_group",
   DELETE_CLIPBOARD_GROUP: "delete_clipboard_group",
   DELETE_CLIPBOARD_ITEM: "delete_clipboard_item",

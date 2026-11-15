@@ -294,6 +294,10 @@
           "description": "Per i link copiati scarica dal sito titolo, immagine e icona. Mai per elementi sensibili, indirizzi della rete locale o link con token e codici (reset password, accesso via email, disiscrizione).",
           "title": "Anteprima dei link"
         },
+        "ocr": {
+          "description": "Riconosci il testo nelle immagini copiate, così puoi trovarle cercando una parola e copiarne il testo. Il riconoscimento avviene solo su questo dispositivo e mai per gli elementi sensibili. Se lo disattivi, il testo già trovato resta cercabile.",
+          "title": "Testo nelle immagini"
+        },
         "plainDefault": {
           "description": "Copiando elementi di testo, rimuovi la formattazione HTML/RTF e copia testo semplice.",
           "title": "Copia come testo semplice"

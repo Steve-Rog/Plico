@@ -12,12 +12,13 @@ use crate::db::models::{
 const SELECT_ITEM: &str = "SELECT id, kind, sub_kind, group_id, source_app_id, content, \
      content_hash, search_text, summary, file_types, size, width, height, use_count, is_favorite, is_pinned, \
      is_sensitive, platform, note, created_at, updated_at, \
+     ocr_text, ocr_status, (ocr_text IS NOT NULL AND is_sensitive = 0) AS has_ocr_text, \
      (SELECT group_concat(item_groups.group_id, ',') FROM clipboard_item_groups AS item_groups \
       WHERE item_groups.item_id = clipboard_items.id) AS group_ids \
      FROM clipboard_items";
 
-/// Slim SELECT for list / single-item refreshes: text items get `content` and `search_text`
-/// emptied,
+/// Slim SELECT for list / single-item refreshes: text items get `content` emptied and no item
+/// carries `search_text` (it can hold a whole document or the text recognized in an image),
 /// the frontend renders `summary`. HTML/RTF/long plain text can be huge (a whole document),
 /// and sending it over IPC into the DOM is the most expensive step; for image/files `content`
 /// is a
@@ -31,13 +32,14 @@ const LIST_SELECT_ITEM: &str = "SELECT clipboard_items.id, clipboard_items.kind,
           AND (clipboard_items.sub_kind IS NOT 'url' OR clipboard_items.is_sensitive) THEN '' \
           ELSE clipboard_items.content END AS content, \
      clipboard_items.content_hash, \
-     CASE WHEN clipboard_items.kind = 'text' THEN NULL ELSE clipboard_items.search_text END AS search_text, \
+     NULL AS search_text, \
      clipboard_items.summary, clipboard_items.file_types, clipboard_items.size, \
      clipboard_items.width, clipboard_items.height, clipboard_items.use_count, \
      clipboard_items.is_favorite, clipboard_items.is_pinned, \
      clipboard_items.is_sensitive, \
      clipboard_items.platform, clipboard_items.note, \
      clipboard_items.created_at, clipboard_items.updated_at, \
+     (clipboard_items.ocr_text IS NOT NULL AND clipboard_items.is_sensitive = 0) AS has_ocr_text, \
      clipboard_apps.name AS source_app_name, \
      clipboard_apps.icon_file AS source_app_icon_file, \
      (SELECT group_concat(item_groups.group_id, ',') FROM clipboard_item_groups AS item_groups \
@@ -86,6 +88,9 @@ pub async fn upsert_item(
 ) -> Result<UpsertResult> {
     if let Some(existing) = find_item_by_content_hash(pool, &item.content_hash).await? {
         increment_item_use_count(pool, &existing.id, used_at).await?;
+        if item.is_sensitive && !existing.is_sensitive {
+            mark_item_sensitive(pool, &existing.id).await?;
+        }
         return Ok(UpsertResult {
             id: existing.id,
             deduplicated: true,
@@ -124,8 +129,8 @@ pub async fn insert_item(pool: &SqlitePool, item: &ClipboardItem) -> Result<()> 
         "INSERT INTO clipboard_items \
          (id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
           summary, file_types, size, width, height, use_count, is_favorite, is_pinned, is_sensitive, platform, note, \
-          created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          created_at, updated_at, ocr_text, ocr_status) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(item.id.as_str())
     .bind(item.kind)
@@ -148,6 +153,8 @@ pub async fn insert_item(pool: &SqlitePool, item: &ClipboardItem) -> Result<()> 
     .bind(item.note.as_deref())
     .bind(item.created_at)
     .bind(item.updated_at)
+    .bind(item.ocr_text.as_deref())
+    .bind(item.ocr_status.as_deref())
     .execute(pool)
     .await
     .context("failed to insert clipboard item")?;
@@ -189,7 +196,8 @@ pub async fn find_item_by_id(pool: &SqlitePool, id: &str) -> Result<Option<Clipb
 }
 
 /// The list-view copy of one record by `id`, cut like [`fetch_items`] with [`LIST_SELECT_ITEM`]:
-/// text items get `content` / `search_text` emptied, the frontend renders `summary`.
+/// text items get `content` emptied and no item carries `search_text`; the frontend renders
+/// `summary`.
 /// Used when the frontend fetches one item after `clipboard://updated`, so an event-driven
 /// refresh never refetches the page
 /// with whole HTML/RTF. Writeback / preview, which need the full `content`, use
@@ -330,6 +338,131 @@ pub async fn update_item_text(
         return Err(anyhow::anyhow!("text item {id} not found").into());
     }
     Ok(())
+}
+
+/// A row waiting for text recognition (`ocr_status IS NULL`, migration 0006).
+#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+pub struct OcrCandidate {
+    pub id: String,
+    pub kind: ClipboardKind,
+    /// Image file name (`kind = image`) or the newline-joined paths (`kind = files`).
+    pub content: String,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub is_sensitive: bool,
+}
+
+/// The newest image / files row not looked at by the OCR worker yet; new copies are therefore
+/// recognized before the backfill of older ones goes on.
+pub async fn next_ocr_candidate(pool: &SqlitePool) -> Result<Option<OcrCandidate>> {
+    let row = sqlx::query_as::<_, OcrCandidate>(
+        "SELECT id, kind, content, width, height, is_sensitive FROM clipboard_items \
+         WHERE ocr_status IS NULL AND kind IN ('image', 'files') \
+         ORDER BY created_at DESC LIMIT 1",
+    )
+    .fetch_optional(pool)
+    .await
+    .context("failed to read the next item for text recognition")?;
+    Ok(row)
+}
+
+/// Claims a waiting row for recognition: it is marked `failed` until a result replaces it, so an
+/// image that crashes the engine is not tried again. `false` when the row is gone or taken.
+pub async fn claim_ocr(pool: &SqlitePool, id: &str) -> Result<bool> {
+    let result = sqlx::query(
+        "UPDATE clipboard_items SET ocr_status = 'failed' WHERE id = ? AND ocr_status IS NULL",
+    )
+    .bind(id)
+    .execute(pool)
+    .await
+    .context("failed to claim item for text recognition")?;
+    Ok(result.rows_affected() == 1)
+}
+
+/// Puts a claimed row back in the queue (the engine turned out to be unavailable).
+pub async fn release_ocr_claim(pool: &SqlitePool, id: &str) -> Result<()> {
+    sqlx::query(
+        "UPDATE clipboard_items SET ocr_status = NULL WHERE id = ? AND ocr_status = 'failed' \
+         AND ocr_text IS NULL",
+    )
+    .bind(id)
+    .execute(pool)
+    .await
+    .context("failed to release item for text recognition")?;
+    Ok(())
+}
+
+/// Stores the recognition result of a claimed row: `text` (`None` = the image has no text) and
+/// the `search_text` the search indexes with it. The FTS trigger re-indexes the row;
+/// `updated_at` stays, this is metadata. A row deleted or made sensitive meanwhile is left alone.
+pub async fn store_ocr_text(
+    pool: &SqlitePool,
+    id: &str,
+    text: Option<&str>,
+    search_text: Option<&str>,
+) -> Result<()> {
+    sqlx::query(
+        "UPDATE clipboard_items SET ocr_text = ?, search_text = ?, ocr_status = 'done' \
+         WHERE id = ? AND ocr_status = 'failed' AND is_sensitive = 0",
+    )
+    .bind(text)
+    .bind(search_text)
+    .bind(id)
+    .execute(pool)
+    .await
+    .context("failed to store recognized text")?;
+    Ok(())
+}
+
+/// Records that a claimed row was left without text on purpose (sensitive, too big, not a
+/// local image file, a secret in the text).
+pub async fn mark_ocr_skipped(pool: &SqlitePool, id: &str) -> Result<()> {
+    sqlx::query(
+        "UPDATE clipboard_items SET ocr_status = 'skipped' WHERE id = ? AND ocr_status = 'failed'",
+    )
+    .bind(id)
+    .execute(pool)
+    .await
+    .context("failed to mark item for text recognition")?;
+    Ok(())
+}
+
+/// Marks an item sensitive for good (a password manager's copy matched it) and drops what was
+/// recognized in it: the text, and its part of `search_text` (the file names of a files item
+/// stay).
+pub async fn mark_item_sensitive(pool: &SqlitePool, id: &str) -> Result<()> {
+    let Some(item) = find_item_by_id(pool, id).await? else {
+        return Ok(());
+    };
+    let search_text = match (item.kind, item.ocr_text.is_some()) {
+        (ClipboardKind::Image, true) => None,
+        (ClipboardKind::Files, true) => {
+            Some(crate::clipboard::ingest::files_search_text(&item.content))
+        }
+        _ => item.search_text,
+    };
+    sqlx::query(
+        "UPDATE clipboard_items SET is_sensitive = 1, search_text = ?, ocr_text = NULL, \
+         ocr_status = CASE WHEN kind = 'text' THEN ocr_status ELSE 'skipped' END WHERE id = ?",
+    )
+    .bind(search_text)
+    .bind(id)
+    .execute(pool)
+    .await
+    .context("failed to mark item sensitive")?;
+    Ok(())
+}
+
+/// Text recognized in an item, if any (for "copy text"); never for a sensitive item.
+pub async fn find_ocr_text(pool: &SqlitePool, id: &str) -> Result<Option<String>> {
+    let text: Option<Option<String>> = sqlx::query_scalar(
+        "SELECT ocr_text FROM clipboard_items WHERE id = ? AND is_sensitive = 0",
+    )
+    .bind(id)
+    .fetch_optional(pool)
+    .await
+    .context("failed to read recognized text")?;
+    Ok(text.flatten().filter(|text| !text.trim().is_empty()))
 }
 
 /// `use_count + 1` and moves `updated_at` forward to `used_at` (on a dedup hit or a paste); an
@@ -822,6 +955,9 @@ mod tests {
             color_preview: None,
             display_created_at: String::new(),
             link_preview: None,
+            ocr_text: None,
+            ocr_status: None,
+            has_ocr_text: false,
         }
     }
 
@@ -1441,6 +1577,212 @@ mod tests {
             ["c"]
         );
         assert!(query_items(&pool, &search("zzz")).await.unwrap().is_empty());
+    }
+
+    fn image_row(id: &str, created_secs: i64) -> ClipboardItem {
+        let ts = DateTime::from_timestamp(created_secs, 0).unwrap();
+        let mut item = sample_item(id);
+        item.kind = ClipboardKind::Image;
+        item.content = format!("{id}.png");
+        item.content_hash = content_hash(ClipboardKind::Image, &item.content);
+        item.width = Some(800);
+        item.height = Some(600);
+        item.created_at = ts;
+        item.updated_at = ts;
+        item
+    }
+
+    #[tokio::test]
+    async fn migration_adds_ocr_columns_waiting_for_recognition() {
+        let pool = memory_pool().await;
+        insert_item(&pool, &image_row("img", 1_700_000_000))
+            .await
+            .unwrap();
+
+        let (text, status): (Option<String>, Option<String>) =
+            sqlx::query_as("SELECT ocr_text, ocr_status FROM clipboard_items WHERE id = 'img'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!((text, status), (None, None));
+
+        let bad = sqlx::query("UPDATE clipboard_items SET ocr_status = 'bogus' WHERE id = 'img'")
+            .execute(&pool)
+            .await;
+        assert!(bad.is_err(), "ocr_status is limited to the known values");
+    }
+
+    #[tokio::test]
+    async fn ocr_queue_gives_newest_waiting_images_and_files_first() {
+        let pool = memory_pool().await;
+        insert_item(&pool, &image_row("old", 1_700_000_000))
+            .await
+            .unwrap();
+        insert_item(&pool, &image_row("new", 1_700_000_100))
+            .await
+            .unwrap();
+        let mut text = sample_item("text");
+        text.created_at = DateTime::from_timestamp(1_700_000_200, 0).unwrap();
+        insert_item(&pool, &text).await.unwrap();
+
+        let next = next_ocr_candidate(&pool).await.unwrap().unwrap();
+        assert_eq!(next.id, "new");
+        assert_eq!((next.width, next.height), (Some(800), Some(600)));
+
+        assert!(claim_ocr(&pool, "new").await.unwrap());
+        assert!(
+            !claim_ocr(&pool, "new").await.unwrap(),
+            "a row is claimed once"
+        );
+        mark_ocr_skipped(&pool, "new").await.unwrap();
+        assert_eq!(next_ocr_candidate(&pool).await.unwrap().unwrap().id, "old");
+
+        assert!(claim_ocr(&pool, "old").await.unwrap());
+        assert!(next_ocr_candidate(&pool).await.unwrap().is_none());
+        release_ocr_claim(&pool, "old").await.unwrap();
+        assert_eq!(next_ocr_candidate(&pool).await.unwrap().unwrap().id, "old");
+        assert!(claim_ocr(&pool, "old").await.unwrap());
+        store_ocr_text(&pool, "old", None, None).await.unwrap();
+        assert!(next_ocr_candidate(&pool).await.unwrap().is_none());
+
+        let status: Vec<(String, Option<String>)> =
+            sqlx::query_as("SELECT id, ocr_status FROM clipboard_items ORDER BY id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            status,
+            [
+                ("new".to_owned(), Some("skipped".to_owned())),
+                ("old".to_owned(), Some("done".to_owned())),
+                ("text".to_owned(), None),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn recognized_text_is_searchable_and_keeps_updated_at() {
+        let pool = memory_pool().await;
+        let image = image_row("shot", 1_700_000_000);
+        insert_item(&pool, &image).await.unwrap();
+
+        let text = "Fattura numero 42\nTotale dovuto";
+        assert!(claim_ocr(&pool, "shot").await.unwrap());
+        store_ocr_text(&pool, "shot", Some(text), Some(text))
+            .await
+            .unwrap();
+
+        let search = |kw: &str| ClipboardItemQuery {
+            keyword: Some(kw.to_owned()),
+            ..Default::default()
+        };
+        // FTS (trigram, 3+ characters) and the LIKE fallback (1-2 characters).
+        assert_eq!(
+            ids(&query_items(&pool, &search("fattura")).await.unwrap()),
+            ["shot"]
+        );
+        assert_eq!(
+            ids(&query_items(&pool, &search("42")).await.unwrap()),
+            ["shot"]
+        );
+        let images = ClipboardItemQuery {
+            keyword: Some("dovuto".to_owned()),
+            type_filter: Some(ClipboardTypeFilter::Image),
+            ..Default::default()
+        };
+        assert_eq!(ids(&query_items(&pool, &images).await.unwrap()), ["shot"]);
+
+        let stored = find_item_by_id(&pool, "shot").await.unwrap().unwrap();
+        assert_eq!(stored.updated_at, image.updated_at);
+        assert!(stored.has_ocr_text);
+        let listed = find_item_for_list_by_id(&pool, "shot")
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(listed.has_ocr_text);
+        assert_eq!(listed.search_text, None, "the list never carries the text");
+        assert_eq!(
+            find_ocr_text(&pool, "shot").await.unwrap().as_deref(),
+            Some(text)
+        );
+    }
+
+    #[tokio::test]
+    async fn ocr_result_is_stored_once_and_only_for_a_claimed_row() {
+        let pool = memory_pool().await;
+        insert_item(&pool, &image_row("shot", 1_700_000_000))
+            .await
+            .unwrap();
+        store_ocr_text(&pool, "shot", Some("unclaimed"), Some("unclaimed"))
+            .await
+            .unwrap();
+        assert!(find_ocr_text(&pool, "shot").await.unwrap().is_none());
+
+        assert!(claim_ocr(&pool, "shot").await.unwrap());
+        store_ocr_text(&pool, "shot", Some("first"), Some("first"))
+            .await
+            .unwrap();
+        store_ocr_text(&pool, "shot", Some("second"), Some("second"))
+            .await
+            .unwrap();
+        mark_ocr_skipped(&pool, "shot").await.unwrap();
+
+        assert_eq!(
+            find_ocr_text(&pool, "shot").await.unwrap().as_deref(),
+            Some("first")
+        );
+        assert!(find_ocr_text(&pool, "missing").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_concealed_copy_of_an_item_makes_it_sensitive_and_drops_its_text() {
+        let pool = memory_pool().await;
+        let image = image_row("shot", 1_700_000_000);
+        insert_item(&pool, &image).await.unwrap();
+        assert!(claim_ocr(&pool, "shot").await.unwrap());
+        store_ocr_text(&pool, "shot", Some("Password 1234"), Some("Password 1234"))
+            .await
+            .unwrap();
+
+        let mut concealed = image.clone();
+        concealed.id = "again".to_owned();
+        concealed.is_sensitive = true;
+        let used_at = DateTime::from_timestamp(1_700_000_500, 0).unwrap();
+        let result = upsert_item(&pool, &concealed, used_at).await.unwrap();
+        assert!(result.deduplicated);
+
+        let stored = find_item_by_id(&pool, "shot").await.unwrap().unwrap();
+        assert!(stored.is_sensitive);
+        assert_eq!(stored.ocr_text, None);
+        assert_eq!(stored.ocr_status.as_deref(), Some("skipped"));
+        assert_eq!(stored.search_text, None);
+        assert!(!stored.has_ocr_text);
+        let search = ClipboardItemQuery {
+            keyword: Some("Password".to_owned()),
+            ..Default::default()
+        };
+        assert!(query_items(&pool, &search).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn insert_keeps_recognized_text_for_an_undone_delete() {
+        let pool = memory_pool().await;
+        insert_item(&pool, &image_row("shot", 1_700_000_000))
+            .await
+            .unwrap();
+        assert!(claim_ocr(&pool, "shot").await.unwrap());
+        store_ocr_text(&pool, "shot", Some("Hello"), Some("Hello"))
+            .await
+            .unwrap();
+
+        let deleted = find_item_by_id(&pool, "shot").await.unwrap().unwrap();
+        delete_item(&pool, "shot").await.unwrap();
+        insert_item(&pool, &deleted).await.unwrap();
+
+        let restored = find_item_by_id(&pool, "shot").await.unwrap().unwrap();
+        assert_eq!(restored.ocr_text.as_deref(), Some("Hello"));
+        assert_eq!(restored.ocr_status.as_deref(), Some("done"));
+        assert!(restored.has_ocr_text);
     }
 
     #[tokio::test]

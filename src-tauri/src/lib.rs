@@ -118,6 +118,7 @@ pub fn run() {
             commands::play_copy_sound,
             commands::save_clipboard_image_to_file,
             commands::write_to_clipboard,
+            commands::copy_clipboard_item_text,
             commands::paste_clipboard_item,
             commands::paste_clipboard_items,
             commands::get_paste_stack,

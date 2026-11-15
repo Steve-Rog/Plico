@@ -294,6 +294,10 @@
           "description": "For copied links, fetch the title, image and icon from the site. Never for sensitive items, local network addresses or links with tokens and codes (password reset, sign-in by email, unsubscribe).",
           "title": "Link previews"
         },
+        "ocr": {
+          "description": "Recognize the text in copied images, so you can find them by typing a word and copy their text. Done only on this device, never for sensitive items. Turning it off keeps the text already found searchable.",
+          "title": "Text in images"
+        },
         "plainDefault": {
           "description": "When copying text records, strip HTML/RTF formatting and copy plain text by default.",
           "title": "Copy as Plain Text by Default"

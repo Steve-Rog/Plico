@@ -11,6 +11,7 @@ pub fn label(key: Key) -> &'static str {
             "This item is sensitive and masked: turn off masking of sensitive data in the settings to edit it"
         }
         Key::EditedTextEmpty => "The text cannot be empty",
+        Key::RecognizedTextMissing => "No text found in this image",
         Key::LegacyMigrationFailed => {
             "Plico could not import your EcoPaste data. The original data was not touched: quit EcoPaste and open Plico again to retry."
         }

@@ -11,6 +11,7 @@ pub fn label(key: Key) -> &'static str {
             "Questo elemento è sensibile e mascherato: disattiva il mascheramento dei dati sensibili nelle impostazioni per modificarlo"
         }
         Key::EditedTextEmpty => "Il testo non può essere vuoto",
+        Key::RecognizedTextMissing => "Nessun testo trovato in questa immagine",
         Key::LegacyMigrationFailed => {
             "Plico non è riuscito a importare i dati di EcoPaste. I dati originali non sono stati toccati: chiudi EcoPaste e riapri Plico per riprovare."
         }

@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   addToPasteStack,
+  copyClipboardItemText,
   deleteClipboardItem,
   openClipboardItemLink,
   openTextEditor,
@@ -21,6 +22,11 @@ import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { getMessageApi } from "@/utils/feedback";
 import type { PreviewSession } from "./previewController";
+
+interface ClipboardOcrUpdatedPayload {
+  availableActions: ClipboardAction[];
+  id: string;
+}
 
 interface ClipboardMenuActionPayload {
   action: ClipboardAction;
@@ -124,6 +130,15 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     else closePreviewOf(id, reason);
 
     return writeToClipboard(id, plain);
+  };
+
+  /**
+   * Copies the text recognized in an image item; closes a preview of this item.
+   */
+  const copyText = (id: string, reason: string) => {
+    closePreviewOf(id, reason);
+
+    return copyClipboardItemText(id);
   };
 
   /**
@@ -327,6 +342,21 @@ export const useItemActions = (options: UseItemActionsOptions) => {
   );
 
   /**
+   * Text was recognized in an image in the background: the card gains "copy text" in place,
+   * without reloading the list.
+   */
+  const handleOcrUpdated = (event: { payload: ClipboardOcrUpdatedPayload }) => {
+    const { availableActions, id } = event.payload;
+
+    patchItemById(id, { availableActions });
+  };
+
+  useTauriListen<ClipboardOcrUpdatedPayload>(
+    TAURI_EVENT.CLIPBOARD_OCR_UPDATED,
+    handleOcrUpdated,
+  );
+
+  /**
    * Rust context-menu click: `{ action, itemId, groupId? }`.
    */
   const handleMenuAction = (event: { payload: ClipboardMenuActionPayload }) => {
@@ -345,6 +375,9 @@ export const useItemActions = (options: UseItemActionsOptions) => {
         return;
       case "copy":
         copy(target.id, false, "copy");
+        return;
+      case "copyText":
+        void copyText(target.id, "copyText");
         return;
       case "saveImage":
         saveImage(target.id, "saveImage");
