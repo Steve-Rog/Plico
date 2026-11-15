@@ -170,6 +170,7 @@ pub struct Clipboard {
     pub feedback: Feedback,
     pub filters: Filters,
     pub link_preview: LinkPreview,
+    pub ocr: Ocr,
 }
 
 /// Capture switches per content type. A type turned off is not stored by the watcher or a manual
@@ -670,6 +671,20 @@ pub struct LinkPreview {
 }
 
 impl Default for LinkPreview {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+/// Text recognition in copied images, on the device (macOS Vision / Windows.Media.Ocr). Turning
+/// it off stops new recognition; text already found stays searchable.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Ocr {
+    pub enabled: bool,
+}
+
+impl Default for Ocr {
     fn default() -> Self {
         Self { enabled: true }
     }

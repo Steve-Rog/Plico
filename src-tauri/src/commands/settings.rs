@@ -75,6 +75,8 @@ pub async fn update_settings(app: AppHandle, patch: serde_json::Value) -> Result
         admin::sync_scheduled_task(next.general.run_as_admin);
     }
 
+    // The OCR switch (or the language it recognizes in) may have changed.
+    crate::clipboard::ocr::wake(&app);
     crate::settings::emit_updated(&app, &next);
 
     Ok(next)
@@ -112,6 +114,8 @@ pub async fn reset_settings(app: AppHandle) -> Result<Settings> {
     let next = app.state::<SettingsStore>().reset()?;
 
     apply_reset_side_effects(&app, &next);
+    // The OCR switch (or the language it recognizes in) may have changed.
+    crate::clipboard::ocr::wake(&app);
     crate::settings::emit_updated(&app, &next);
 
     Ok(next)

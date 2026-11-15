@@ -37,7 +37,7 @@ use super::source::{self, FrontmostApp};
 use super::storage::ImageStore;
 use crate::db::apps::upsert_app;
 use crate::db::items::{upsert_item, UpsertResult};
-use crate::db::models::{ClipboardApp, ClipboardItem};
+use crate::db::models::{ClipboardApp, ClipboardItem, ClipboardKind};
 use crate::settings::{Settings, SettingsStore};
 
 /// Clipboard-updated event name. The frontend refreshes / reloads the list on it; matches
@@ -169,6 +169,9 @@ pub async fn persist_and_notify(
     let result = upsert_item(pool, &item_to_write, used_at).await?;
     sound::maybe_play_copy(app);
     super::link_preview::request(app, &item_to_write);
+    if !result.deduplicated && item_to_write.kind != ClipboardKind::Text {
+        super::ocr::wake(app);
+    }
     if let Err(err) = app.emit(
         CLIPBOARD_UPDATED_EVENT,
         json!({
@@ -229,6 +232,7 @@ pub fn init(app: &AppHandle) -> crate::core::Result<()> {
     }
 
     super::cleanup::spawn(app.clone());
+    super::ocr::init(app);
     spawn_watch_thread(app.clone(), guard, store, app_icon_store, registry, pause);
     Ok(())
 }
@@ -314,6 +318,9 @@ struct ClipboardCopy {
     settings: Settings,
     /// When the clipboard was read; the item's `created_at` / `updated_at`.
     copied_at: DateTime<Utc>,
+    /// A password manager marked the copy "do not record" and the user records it anyway: the
+    /// item is stored as sensitive (text masked, no link preview, no text recognition).
+    concealed: bool,
 }
 
 /// Everything needed to turn a [`ClipboardCopy`] into a stored item; shared by the watcher
@@ -335,6 +342,7 @@ impl Ingest {
             source,
             settings,
             copied_at,
+            concealed,
         } = copy;
 
         let mut item = match build_item_with_settings(
@@ -353,6 +361,7 @@ impl Ingest {
         };
         item.created_at = copied_at;
         item.updated_at = copied_at;
+        item.is_sensitive |= concealed;
 
         // A change caused by our own writeback: not stored, no loop. Image writebacks put PNG on
         // the clipboard, so they are checked on the watcher thread, well within the guard's TTL.
@@ -402,7 +411,8 @@ impl ClipboardHandler for ClipboardChangeHandler {
             .try_state::<SettingsStore>()
             .map(|store| store.snapshot().clipboard.sensitive.ignore_concealed)
             .unwrap_or(true);
-        if ignore_concealed && self.reader.is_concealed() {
+        let concealed = self.reader.is_concealed();
+        if ignore_concealed && concealed {
             log::debug!("clipboard watcher: skipped concealed content");
             return;
         }
@@ -458,6 +468,7 @@ impl ClipboardHandler for ClipboardChangeHandler {
             source,
             settings,
             copied_at,
+            concealed,
         };
         if !matches!(copy.payload, ClipboardPayload::RawImage(_)) {
             self.ingest.run(copy);

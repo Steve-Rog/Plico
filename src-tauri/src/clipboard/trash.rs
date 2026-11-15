@@ -308,6 +308,9 @@ mod tests {
             color_preview: None,
             display_created_at: String::new(),
             link_preview: None,
+            ocr_text: None,
+            ocr_status: None,
+            has_ocr_text: false,
         }
     }
 

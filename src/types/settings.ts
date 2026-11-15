@@ -174,6 +174,10 @@ export interface LinkPreviewSettings {
   enabled: boolean;
 }
 
+export interface OcrSettings {
+  enabled: boolean;
+}
+
 export interface Filters {
   excludedAppIds: string[];
 }
@@ -205,6 +209,7 @@ export interface Clipboard {
   feedback: Feedback;
   filters: Filters;
   linkPreview: LinkPreviewSettings;
+  ocr: OcrSettings;
 }
 
 export interface Update {

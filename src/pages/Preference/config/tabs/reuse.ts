@@ -118,6 +118,22 @@ export const reuseTab: PreferenceTab = {
             return settings.clipboard.linkPreview.enabled;
           },
         },
+        {
+          control: { type: "switch" },
+          id: "copy.ocr",
+          keywords: [
+            "ocr",
+            "text",
+            "image",
+            "recognize",
+            "search",
+            "screenshot",
+          ],
+          path: ["clipboard", "ocr", "enabled"],
+          value: (settings) => {
+            return settings.clipboard.ocr.enabled;
+          },
+        },
       ],
     },
     {

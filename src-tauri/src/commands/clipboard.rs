@@ -179,6 +179,40 @@ pub async fn write_to_clipboard(
     Ok(())
 }
 
+/// Copies the text recognized in an image (OCR) as plain text: the context menu's "copy text".
+/// Hides the shelf afterwards when copying does.
+#[tauri::command]
+pub async fn copy_clipboard_item_text(
+    app: AppHandle,
+    db: State<'_, DatabaseState>,
+    guard: State<'_, Arc<WritebackGuard>>,
+    id: String,
+) -> Result<()> {
+    let pool = db.pool().await;
+    let Some(text) = crate::db::items::find_ocr_text(&pool, &id).await? else {
+        return Err(AppError::Clipboard(
+            crate::i18n::commands::label(
+                crate::i18n::current_language(&app),
+                crate::i18n::commands::Key::RecognizedTextMissing,
+            )
+            .to_owned(),
+        ));
+    };
+
+    crate::clipboard::write_plain_text(guard.inner().as_ref(), &text)?;
+
+    if app
+        .state::<SettingsStore>()
+        .snapshot()
+        .clipboard
+        .content
+        .copy_then_hide_window
+    {
+        hide_clipboard_window_after_copy(&app);
+    }
+    Ok(())
+}
+
 /// "Click an item → paste it": write back to the clipboard, hide the shelf, system paste.
 #[tauri::command]
 pub async fn paste_clipboard_item(

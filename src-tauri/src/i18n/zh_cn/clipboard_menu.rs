@@ -7,6 +7,7 @@ pub fn label(key: Key) -> &'static str {
         Key::PasteAsPlainText => "粘贴为纯文本",
         Key::PasteAsPath => "粘贴为路径",
         Key::Copy => "复制",
+        Key::CopyText => "复制文字",
         Key::SaveImage => "保存图片",
         Key::OpenLink => "打开链接",
         Key::SendEmail => "发送邮件",

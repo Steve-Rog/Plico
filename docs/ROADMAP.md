@@ -69,7 +69,8 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    in the real app yet. Left: changing them (a settings field per action with defaults, the recorder
    control, conflict checks against each other and the global ones, the Windows keyboard hook and
    `List.tsx` / `Group.tsx` reading them instead of the literals).
-4. **P2 features:** date filter chip, OCR (Paste Stack done 2026-11-15 on the Mac, see "Paste Stack"; PC checks there). (M5)
+4. **P2 features:** date filter chip. Done on the Mac: Paste Stack 2026-11-15 (see "Paste Stack")
+   and OCR 2026-11-14 (see "OCR"); PC checks in those sections. (M5)
 5. **Review leftovers:** closed 2026-11-14 (see "Review leftovers closed"), except the split of
    `List.tsx` (on the PC) and the `/update` route, which stays with the gated updater until the
    M7 updater decision.
@@ -97,6 +98,55 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+
+## OCR: text in copied images (2026-11-14, Mac, branch `claude/ocr-264c83`)
+
+Trellis task `11-14-ocr` (prd / design / implement). Text in copied images, and in a files item
+that is one local image file, is recognized on the device and found by type-to-search; image
+cards get "Copia testo" in the context menu.
+
+- Rust `clipboard/ocr/`: one worker thread `clipboard-ocr` (macOS QoS utility, Windows below
+  normal), woken by each new image / files copy and by settings changes, 20 s after launch for
+  the backfill; newest waiting row first, so new copies jump the backfill; pause after each image
+  at least as long as the recognition. Engines: macOS Vision `VNRecognizeTextRequest` (accurate,
+  language correction, auto language detection on macOS 13+, languages = app language, system
+  languages, English), Windows `Windows.Media.Ocr` (app language if installed, else the user's
+  profile languages), both fed PNG bytes only.
+- Migration 0006: `ocr_text`, `ocr_status` (NULL = waiting, claimed as `failed` before the engine
+  runs, then `done` / `skipped`) + a partial index on waiting rows. The text also goes into
+  `search_text`, so the 0001 / 0005 FTS triggers index it; `updated_at` untouched. The list
+  SELECT no longer sends `search_text` at all.
+- Privacy: never for sensitive items; a concealed copy recorded with "ignore concealed" off is now
+  sensitive (also on a dedup hit, which drops its OCR text); text with a key / token dropped; user
+  files only when local (no `\\server` path, no iCloud / OneDrive placeholder) and decoded by
+  the `image` crate, not the OS decoders (no HEIC); ≤ 40 MP, ≤ 40 MB; paths never logged.
+- Setting "Testo nelle immagini" (Preferenze → Copia, on); off stops new recognition, text found
+  stays searchable.
+- Backup merge, EcoPaste import: rows come in waiting and are recognized again; undo delete keeps
+  the text (`insert_item` writes the OCR columns).
+
+Checked on the Mac: gates (biome, tsc, 99 Vitest, i18n, fmt, clippy, 297 Rust tests incl.
+migration, queue, search by FTS and LIKE, concealed dedup, undo); Vision on 60 seeded
+screenshot-like images (1024–3840 px, ~1 000 characters each): all read, 315 ms average, 523 ms
+max, ~145 MB peak footprint in the test process; the first request on a Mac waits for macOS to
+prepare its models (minutes, once) and the next requests fail meanwhile, hence the retries.
+Release build on a throwaway data copy (60 seeded images): the backfill read all 60 in ~80 s
+after the 20 s start delay; `Plico` CPU 20–35 % while working (one 113 % sample), 0 % after; RSS
+144 MB idle → 243 MB peak → 228 MB after (Vision keeps its models, ~85 MB). Tried by the user
+(2026-11-15): a copied screenshot is found by a word of it, "Copia testo" pastes its text, the
+seeded images are found by their words. The sensitive / concealed skip is covered by unit tests
+only (no password-manager copy tried by hand).
+The Windows engine was clippy-checked alone for `x86_64-pc-windows-msvc` on the Mac; CI builds
+the whole app.
+
+Left / PC checks (Windows):
+- copy a screenshot with text → after a few seconds type a word of it → the card is found;
+  right-click → "Copia testo" pastes the text; Chinese text without spaces between characters;
+- a PC without an OCR language for the display language: the log says "text recognition
+  unavailable", nothing else breaks;
+- CPU / RAM of `Plico.exe` while the backfill runs over existing images (Task Manager);
+- a file on OneDrive "online only" or on a network share is skipped, not downloaded.
+- Not done: Space preview does not show the text; no shortcut for "Copia testo".
 
 ## Paste Stack (2026-11-15, Mac, branch `claude/paste-stack-826436`)
 

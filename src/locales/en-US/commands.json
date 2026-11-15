@@ -22,6 +22,7 @@
     "closeTextEditor": "Close editor",
     "closeWindow": "Close window",
     "copy": "Copy",
+    "copyText": "Copy text",
     "delete": "Delete",
     "deleteApps": "Delete apps",
     "deleteClipboardGroup": "Delete group",
@@ -116,6 +117,7 @@
     "settingsReset": "Preferences reset",
     "storageLocationChanged": "Data directory changed",
     "storageLocationReset": "Data directory reset",
+    "textCopied": "Text copied",
     "textSaved": "Text updated"
   }
 }

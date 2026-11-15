@@ -47,6 +47,15 @@ pub fn write_to_clipboard(
     Ok(())
 }
 
+/// Writes `text` as plain text (no item behind it: "copy text" of an image). The guard keeps the
+/// watcher from storing it as a new item, like any writeback.
+pub fn write_plain_text(guard: &WritebackGuard, text: &str) -> Result<()> {
+    let ctx = ClipboardContext::new().map_err(AppError::clipboard)?;
+    guard.suppress(content_hash(ClipboardKind::Text, text));
+    ctx.set(vec![ClipboardContent::Text(text.to_owned())])
+        .map_err(AppError::clipboard)
+}
+
 fn write_text(
     ctx: &ClipboardContext,
     guard: &WritebackGuard,
@@ -196,6 +205,9 @@ mod tests {
             color_preview: None,
             display_created_at: String::new(),
             link_preview: None,
+            ocr_text: None,
+            ocr_status: None,
+            has_ocr_text: false,
         }
     }
 
@@ -304,6 +316,9 @@ mod tests {
             color_preview: None,
             display_created_at: String::new(),
             link_preview: None,
+            ocr_text: None,
+            ocr_status: None,
+            has_ocr_text: false,
         };
 
         write_to_clipboard(&store, &guard, &item, false).unwrap();

@@ -64,7 +64,7 @@ impl<'a> ListView<'a> {
         attach_color_preview(item);
         attach_display_created_at(item, &self.now);
         redact_sensitive_list_item(item, self.redact_sensitive);
-        item.available_actions = compute_available_actions(item);
+        item.available_actions = available_actions(item);
 
         Ok(())
     }
@@ -361,8 +361,8 @@ fn attach_display_created_at(item: &mut ClipboardItem, now: &chrono::DateTime<Lo
 
 /// The context-menu actions available for a `kind` / `sub_kind`, in the suggested order.
 /// The frontend only maps each action to `MenuItemOptions` (label + shortcut); rules such as
-/// "can it open a link / can the file be revealed" are decided here.
-fn compute_available_actions(item: &ClipboardItem) -> Vec<ClipboardAction> {
+/// "can it open a link / can the file be revealed / is there recognized text" are decided here.
+pub(crate) fn available_actions(item: &ClipboardItem) -> Vec<ClipboardAction> {
     let mut actions = Vec::with_capacity(10);
 
     actions.push(ClipboardAction::Paste);
@@ -374,6 +374,9 @@ fn compute_available_actions(item: &ClipboardItem) -> Vec<ClipboardAction> {
     }
 
     actions.push(ClipboardAction::Copy);
+    if item.has_ocr_text && item.kind != ClipboardKind::Text {
+        actions.push(ClipboardAction::CopyText);
+    }
     if item.kind == ClipboardKind::Image {
         actions.push(ClipboardAction::SaveImage);
     }
@@ -720,6 +723,9 @@ mod tests {
             color_preview: None,
             display_created_at: String::new(),
             link_preview: None,
+            ocr_text: None,
+            ocr_status: None,
+            has_ocr_text: false,
         }
     }
 
@@ -835,14 +841,30 @@ mod tests {
 
     #[test]
     fn image_actions_include_save_image() {
-        let actions = compute_available_actions(&image_item());
+        let actions = available_actions(&image_item());
 
         assert!(actions.contains(&ClipboardAction::SaveImage));
     }
 
     #[test]
+    fn copy_text_follows_recognized_text() {
+        let mut image = image_item();
+        assert!(!available_actions(&image).contains(&ClipboardAction::CopyText));
+
+        image.has_ocr_text = true;
+        let actions = available_actions(&image);
+        let copy = actions.iter().position(|a| *a == ClipboardAction::Copy);
+        let copy_text = actions.iter().position(|a| *a == ClipboardAction::CopyText);
+        assert_eq!(copy_text, copy.map(|index| index + 1));
+
+        let mut text = text_item(None, false);
+        text.has_ocr_text = true;
+        assert!(!available_actions(&text).contains(&ClipboardAction::CopyText));
+    }
+
+    #[test]
     fn text_actions_do_not_include_save_image() {
-        let actions = compute_available_actions(&text_item(None, false));
+        let actions = available_actions(&text_item(None, false));
 
         assert!(!actions.contains(&ClipboardAction::SaveImage));
     }
