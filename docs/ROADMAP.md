@@ -130,6 +130,12 @@ migration, queue, search by FTS and LIKE, concealed dedup, undo); Vision on 60 s
 screenshot-like images (1024–3840 px, ~1 000 characters each): all read, 315 ms average, 523 ms
 max, ~145 MB peak footprint in the test process; the first request on a Mac waits for macOS to
 prepare its models (minutes, once) and the next requests fail meanwhile, hence the retries.
+Release build on a throwaway data copy (60 seeded images): the backfill read all 60 in ~80 s
+after the 20 s start delay; `Plico` CPU 20–35 % while working (one 113 % sample), 0 % after; RSS
+144 MB idle → 243 MB peak → 228 MB after (Vision keeps its models, ~85 MB). Tried by the user
+(2026-11-15): a copied screenshot is found by a word of it, "Copia testo" pastes its text, the
+seeded images are found by their words. The sensitive / concealed skip is covered by unit tests
+only (no password-manager copy tried by hand).
 The Windows engine was clippy-checked alone for `x86_64-pc-windows-msvc` on the Mac; CI builds
 the whole app.
 
