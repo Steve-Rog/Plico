@@ -513,6 +513,16 @@
           "placeholder": "Alt+X",
           "title": "打开偏好设置窗口"
         },
+        "pasteStack": {
+          "description": "开始队列后，复制的内容会依次排队，再逐项粘贴。",
+          "placeholder": "Alt+Shift+C",
+          "title": "开始或结束粘贴队列"
+        },
+        "pasteStackNext": {
+          "description": "将队列中的第一项粘贴到当前应用并移出队列。仅在队列打开时生效。",
+          "placeholder": "Alt+Shift+N",
+          "title": "粘贴队列中的下一个"
+        },
         "winV": {
           "description": "按 Win+V 唤起 Plico，替代 Windows 系统剪贴板历史面板。",
           "title": "接管 Win+V"
@@ -649,5 +659,6 @@
     "reset": "还原默认目录",
     "resetConfirmContent": "将把当前历史数据库、设置文件和资源缓存迁回默认数据目录，并在迁移成功后删除当前自定义数据目录。",
     "resetConfirmTitle": "还原默认数据目录"
-  }
+  },
+  "systemEditShortcut": "系统剪切、复制和粘贴"
 }

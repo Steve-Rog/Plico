@@ -513,6 +513,16 @@
           "placeholder": "Alt+X",
           "title": "Apri le impostazioni"
         },
+        "pasteStack": {
+          "description": "Avvia la coda: quello che copi si mette in fila, poi lo incolli un elemento alla volta.",
+          "placeholder": "Alt+Shift+C",
+          "title": "Avvia o chiudi la coda di incolla"
+        },
+        "pasteStackNext": {
+          "description": "Incolla nell’app in uso il primo elemento della coda e lo toglie. Attiva solo mentre la coda è aperta.",
+          "placeholder": "Alt+Shift+N",
+          "title": "Incolla il prossimo della coda"
+        },
         "winV": {
           "description": "Con Win+V apri questa app invece della cronologia appunti di Windows.",
           "title": "Usa Win+V"
@@ -649,5 +659,6 @@
     "reset": "Ripristina la cartella predefinita",
     "resetConfirmContent": "Database della cronologia, impostazioni e cache verranno spostati nella cartella dati predefinita; a migrazione riuscita la cartella personalizzata attuale verrà eliminata.",
     "resetConfirmTitle": "Ripristina cartella dati"
-  }
+  },
+  "systemEditShortcut": "Taglia, copia e incolla del sistema"
 }

@@ -29,6 +29,8 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupMissingSettings => "Nel backup manca il file delle impostazioni",
         Key::BackupVersionUnsupported => "Questa versione del formato di backup non è supportata",
         Key::PinboardNameEmpty => "Il nome della raccolta non può essere vuoto",
+        Key::PasteStackAddCount => "Puoi aggiungere da 1 a 500 elementi alla volta alla coda di incolla",
+        Key::PasteStackSystemShortcut => "Taglia, copia e incolla del sistema non possono essere scorciatoie della coda di incolla",
         Key::PinboardNameTooLong => "Il nome della raccolta può avere al massimo 32 caratteri",
         Key::SvgPickFile => "Scegli un file SVG",
         Key::SvgReadFailed => "Impossibile leggere il file SVG",

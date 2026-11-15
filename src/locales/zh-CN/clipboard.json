@@ -70,9 +70,11 @@
   },
   "header": {
     "clearRecords": "清空记录",
+    "endPasteStack": "结束粘贴队列",
     "logoAlt": "Plico 标志",
     "moreActions": "更多操作",
     "openPreference": "偏好设置",
+    "pasteStack": "开始粘贴队列",
     "pin": "固定窗口",
     "searchPlaceholder": "搜索…",
     "unpin": "取消固定"
@@ -80,6 +82,22 @@
   "note": {
     "placeholder": "为这条记录添加备注…",
     "title": "编辑备注"
+  },
+  "pasteStack": {
+    "clear": "清空队列",
+    "clearShort": "清空",
+    "close": "结束队列",
+    "count_one": "{{count}} 项",
+    "count_other": "{{count}} 项",
+    "empty": "队列为空",
+    "emptyHint": "用 {{copyKeys}} 复制内容，或在底部栏条目的菜单中加入。",
+    "next": "下一个",
+    "nextHint": "{{keys}} 粘贴下一个",
+    "nextHintMissing": "在设置中指定快捷键以粘贴下一个",
+    "remove": "移出队列",
+    "reverse": "反转顺序",
+    "reverseShort": "反转",
+    "title": "粘贴队列"
   },
   "quickActions": {
     "copy": "复制",

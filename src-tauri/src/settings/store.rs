@@ -73,6 +73,17 @@ impl SettingsStore {
     /// Deep-merges a JSON patch into the current settings, saves and returns the new snapshot.
     /// The patch must be an object; anything else ("replace everything") is refused.
     pub fn update(&self, patch: serde_json::Value) -> Result<Settings> {
+        self.merge_patch(patch, false)
+    }
+
+    /// [`Self::update`] for the settings of a merge-imported backup: a backup saved before the
+    /// Paste Stack may use its default keys for another shortcut, so those Paste Stack shortcuts
+    /// are turned off instead of failing the import after its history was already merged.
+    pub fn update_from_backup(&self, patch: serde_json::Value) -> Result<Settings> {
+        self.merge_patch(patch, true)
+    }
+
+    fn merge_patch(&self, patch: serde_json::Value, free_conflicts: bool) -> Result<Settings> {
         if !patch.is_object() {
             return Err(AppError::Other(anyhow::anyhow!(
                 "settings patch must be a JSON object"
@@ -85,8 +96,11 @@ impl SettingsStore {
             .context("failed to serialize current settings for merge")?;
         deep_merge(&mut merged, patch);
 
-        let next: Settings = serde_json::from_value(merged)
+        let mut next: Settings = serde_json::from_value(merged)
             .map_err(|err| AppError::Other(anyhow::anyhow!("invalid settings patch: {err}")))?;
+        if free_conflicts {
+            free_paste_stack_shortcut_conflicts(&mut next);
+        }
 
         validate_settings(&next)?;
 
@@ -100,8 +114,9 @@ impl SettingsStore {
     pub fn replace_from_file(&self, path: &Path) -> Result<Settings> {
         let content =
             fs::read_to_string(path).with_context(|| format!("failed to read {path:?}"))?;
-        let next: Settings = serde_json::from_str(&content)
+        let mut next: Settings = serde_json::from_str(&content)
             .map_err(|err| AppError::Other(anyhow::anyhow!("invalid settings file: {err}")))?;
+        free_paste_stack_shortcut_conflicts(&mut next);
 
         validate_settings(&next)?;
 
@@ -162,7 +177,10 @@ fn load_from_disk(path: &Path) -> Option<Settings> {
         serde_json::from_str::<Settings>(&content)
             .map_err(|err| std::io::Error::new(std::io::ErrorKind::InvalidData, err))
     }) {
-        Ok(settings) => Some(settings),
+        Ok(mut settings) => {
+            free_paste_stack_shortcut_conflicts(&mut settings);
+            Some(settings)
+        }
         Err(err) => {
             log::warn!("settings file {path:?} unreadable, using defaults: {err}");
             Some(Settings::default())
@@ -192,20 +210,95 @@ fn write_atomic(path: &Path, settings: &Settings) -> Result<()> {
 fn validate_settings(settings: &Settings) -> Result<()> {
     validate_window_open_group(&settings.clipboard.window.select_group_on_open)?;
 
-    let open_clipboard = normalize_shortcut_value(&settings.shortcuts.open_clipboard);
-    let open_preference = normalize_shortcut_value(&settings.shortcuts.open_preference);
-
-    if open_clipboard.is_empty() || open_preference.is_empty() {
-        return Ok(());
+    let shortcuts = &settings.shortcuts;
+    for binding in [&shortcuts.paste_stack, &shortcuts.paste_stack_next] {
+        if is_system_edit_shortcut(&normalize_shortcut_value(binding)) {
+            return Err(AppError::Other(anyhow::anyhow!(crate::i18n::text(
+                crate::i18n::commands::Key::PasteStackSystemShortcut
+            ))));
+        }
     }
 
-    if open_clipboard == open_preference {
-        return Err(AppError::Other(anyhow::anyhow!(
-            "global shortcuts must be unique"
-        )));
+    let mut seen: Vec<String> = Vec::new();
+    for binding in [
+        &shortcuts.open_clipboard,
+        &shortcuts.open_preference,
+        &shortcuts.paste_stack,
+        &shortcuts.paste_stack_next,
+    ] {
+        let normalized = normalize_shortcut_value(binding);
+        if normalized.is_empty() {
+            continue;
+        }
+
+        if seen.contains(&normalized) {
+            return Err(AppError::Other(anyhow::anyhow!(
+                "global shortcuts must be unique"
+            )));
+        }
+        seen.push(normalized);
     }
 
     Ok(())
+}
+
+/// The system cut / copy / paste keys, normalized: a Paste Stack shortcut on them would swallow
+/// the real key everywhere while a stack runs, and Plico's own simulated ⌘V / Ctrl+V would fire
+/// the paste-next shortcut again and paste the whole stack at once.
+const SYSTEM_EDIT_SHORTCUTS: &[&str] = &[
+    "command+c",
+    "command+v",
+    "command+x",
+    "control+c",
+    "control+v",
+    "control+x",
+    "ctrl+c",
+    "ctrl+v",
+    "ctrl+x",
+    "cmdorctrl+c",
+    "cmdorctrl+v",
+    "cmdorctrl+x",
+    "commandorcontrol+c",
+    "commandorcontrol+v",
+    "commandorcontrol+x",
+    "super+c",
+    "super+v",
+    "super+x",
+    "shift+insert",
+    "control+insert",
+    "ctrl+insert",
+    "shift+delete",
+];
+
+/// Whether a normalized shortcut is one of the system cut / copy / paste keys.
+fn is_system_edit_shortcut(normalized: &str) -> bool {
+    SYSTEM_EDIT_SHORTCUTS.contains(&normalized)
+}
+
+/// A settings file saved before the Paste Stack gets its shortcuts from the defaults, and a user
+/// may already use one of those keys for the shelf or Preferences. The older shortcut wins: the
+/// Paste Stack one is turned off (empty), so loading never produces settings that
+/// [`validate_settings`] would refuse on the next save.
+fn free_paste_stack_shortcut_conflicts(settings: &mut Settings) {
+    let shortcuts = &mut settings.shortcuts;
+    let mut taken = vec![
+        normalize_shortcut_value(&shortcuts.open_clipboard),
+        normalize_shortcut_value(&shortcuts.open_preference),
+    ];
+
+    for binding in [&mut shortcuts.paste_stack, &mut shortcuts.paste_stack_next] {
+        let normalized = normalize_shortcut_value(binding);
+        if normalized.is_empty() {
+            continue;
+        }
+
+        if taken.contains(&normalized) || is_system_edit_shortcut(&normalized) {
+            log::warn!("paste stack shortcut {binding} already used, turned off");
+            binding.clear();
+            continue;
+        }
+        taken.push(normalized);
+    }
 }
 
 /// Checks the encoded pinboard selected when the shelf opens, so an invalid value is never saved.
@@ -301,6 +394,73 @@ mod tests {
         settings.shortcuts.open_preference = settings.shortcuts.open_clipboard.clone();
 
         assert!(validate_settings(&settings).is_err());
+    }
+
+    #[test]
+    fn validate_settings_rejects_a_paste_stack_shortcut_taken_by_another() {
+        let mut settings = Settings::default();
+        settings.shortcuts.paste_stack_next = settings.shortcuts.open_clipboard.to_lowercase();
+
+        assert!(validate_settings(&settings).is_err());
+    }
+
+    #[test]
+    fn settings_saved_before_the_paste_stack_get_its_default_shortcuts() {
+        let saved = r#"{"shortcuts": {"openClipboard": "Alt+V", "openPreference": "Alt+P",
+                                      "winV": true}}"#;
+        let parsed: Settings = serde_json::from_str(saved).unwrap();
+
+        assert_eq!(parsed.shortcuts.open_clipboard, "Alt+V");
+        assert_eq!(parsed.shortcuts.open_preference, "Alt+P");
+        assert!(parsed.shortcuts.win_v);
+        assert_eq!(parsed.shortcuts.paste_stack, "Alt+Shift+C");
+        assert_eq!(parsed.shortcuts.paste_stack_next, "Alt+Shift+N");
+        assert!(validate_settings(&parsed).is_ok());
+    }
+
+    #[test]
+    fn an_old_shortcut_on_the_paste_stack_keys_turns_the_stack_one_off() {
+        let saved = r#"{"shortcuts": {"openClipboard": "Alt+Shift+N"}}"#;
+        let mut parsed: Settings = serde_json::from_str(saved).unwrap();
+
+        free_paste_stack_shortcut_conflicts(&mut parsed);
+
+        assert_eq!(parsed.shortcuts.open_clipboard, "Alt+Shift+N");
+        assert_eq!(parsed.shortcuts.paste_stack, "Alt+Shift+C");
+        assert_eq!(parsed.shortcuts.paste_stack_next, "");
+        assert!(validate_settings(&parsed).is_ok());
+    }
+
+    #[test]
+    fn the_system_paste_keys_cannot_drive_the_paste_stack() {
+        let mut settings = Settings::default();
+        settings.shortcuts.paste_stack_next = "Command+V".to_owned();
+        assert!(validate_settings(&settings).is_err());
+
+        settings.shortcuts.paste_stack_next = "Shift+Insert".to_owned();
+        free_paste_stack_shortcut_conflicts(&mut settings);
+        assert_eq!(settings.shortcuts.paste_stack_next, "");
+    }
+
+    #[test]
+    fn an_old_backup_on_the_paste_stack_keys_merges_with_the_stack_shortcut_off() {
+        let current = Settings::default();
+        let mut merged = serde_json::to_value(&current).unwrap();
+        deep_merge(
+            &mut merged,
+            serde_json::json!({"shortcuts": {"openPreference": "Alt+Shift+C"}}),
+        );
+        let mut next: Settings = serde_json::from_value(merged).unwrap();
+
+        assert!(
+            validate_settings(&next).is_err(),
+            "strict update refuses it"
+        );
+        free_paste_stack_shortcut_conflicts(&mut next);
+
+        assert_eq!(next.shortcuts.open_preference, "Alt+Shift+C");
+        assert_eq!(next.shortcuts.paste_stack, "");
+        assert!(validate_settings(&next).is_ok());
     }
 
     #[test]

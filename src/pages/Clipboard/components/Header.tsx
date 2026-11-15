@@ -9,6 +9,7 @@ import {
   setClipboardSearchTyping,
   setClipboardWindowPinned,
   showWindow,
+  togglePasteStack,
 } from "@/commands";
 import CustomIconButton from "@/components/CustomIconButton";
 import Dropdown, {
@@ -19,6 +20,7 @@ import KeyHint from "@/components/KeyHint";
 import Tooltip from "@/components/Tooltip";
 import { TAURI_EVENT } from "@/constants/events";
 import { WINDOW_LABEL } from "@/constants/windows";
+import { usePasteStackStatus } from "@/hooks/usePasteStackStatus";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
@@ -59,6 +61,10 @@ const Header: FC = () => {
   const isShelf = settings.clipboard.window.position === "bottom";
   // macOS shelf: keys reach the WebView, and the search box stays (quietly) focused for them.
   const isMacShelf = isShelf && !isWinClipboardWindow();
+  const pasteStack = usePasteStackStatus();
+  const pasteStackLabel = t(
+    pasteStack.active ? "header.endPasteStack" : "header.pasteStack",
+  );
   const [pinned, setPinned] = useState(false);
   const [searchBlurToken, setSearchBlurToken] = useState(0);
   const [searchClearToken, setSearchClearToken] = useState(0);
@@ -108,6 +114,17 @@ const Header: FC = () => {
 
     await setClipboardWindowPinned(next);
     setPinned(next);
+  };
+
+  /**
+   * Starts a Paste Stack, or ends the running one; the panel and this button follow the event.
+   */
+  const handleTogglePasteStack = async () => {
+    try {
+      await togglePasteStack();
+    } catch {
+      // `call` already reported the reason.
+    }
   };
 
   /**
@@ -398,6 +415,25 @@ const Header: FC = () => {
                 t("shelf.multiSelected", { count: multiCount })}
             </span>
           )}
+
+          <Tooltip title={pasteStackLabel}>
+            <CustomIconButton
+              aria-label={pasteStackLabel}
+              icon={
+                <span className="relative inline-flex">
+                  <i aria-hidden="true" className="i-lucide:layers size-4" />
+                  {pasteStack.active && pasteStack.count > 0 && (
+                    <span className="absolute -top-1.5 -right-2 min-w-4 rounded-full bg-ant-light-solid px-1 text-center font-semibold text-ant-primary text-xs leading-4">
+                      {pasteStack.count}
+                    </span>
+                  )}
+                </span>
+              }
+              onClick={handleTogglePasteStack}
+              size="small"
+              type={pasteStack.active ? "primary" : "text"}
+            />
+          </Tooltip>
 
           <Tooltip title={t(pinned ? "header.unpin" : "header.pin")}>
             <CustomIconButton

@@ -23,7 +23,7 @@ pub(super) async fn merge_import(
     let patch = read_json_file(&settings_path)?;
     let next = app
         .state::<crate::settings::SettingsStore>()
-        .update(patch)?;
+        .update_from_backup(patch)?;
     crate::settings::emit_updated(app, &next);
 
     Ok(ImportHistoryBackupResult {

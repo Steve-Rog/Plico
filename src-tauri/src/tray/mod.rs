@@ -29,6 +29,7 @@ const TRAY_ID: &str = "app-tray";
 const GITHUB_URL: &str = "https://github.com/Steve-Rog/Plico";
 
 const MENU_PREFERENCE: &str = "tray::preference";
+const MENU_PASTE_STACK: &str = "tray::paste_stack";
 const MENU_TOGGLE_LISTEN: &str = "tray::toggle_listen";
 const MENU_OPEN_SOURCE: &str = "tray::open_source";
 const MENU_CHECK_FOR_UPDATES: &str = "tray::check_for_updates";
@@ -44,7 +45,7 @@ pub fn init(app: &AppHandle, settings: &Settings) -> Result<()> {
         .unwrap_or(false);
 
     let icon = load_icon(app)?;
-    let menu = build_menu(app, lang, &version, paused)?;
+    let menu = build_menu(app, lang, &version, paused, false)?;
 
     let tray = TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
@@ -93,7 +94,13 @@ pub fn apply(app: &AppHandle, settings: &Settings) -> Result<()> {
         .try_state::<WatcherPause>()
         .map(|s| s.is_paused())
         .unwrap_or(false);
-    let menu = build_menu(app, settings.appearance.language, &version, paused)?;
+    let menu = build_menu(
+        app,
+        settings.appearance.language,
+        &version,
+        paused,
+        crate::paste_stack::is_active(app),
+    )?;
     tray.set_menu(Some(menu)).context("tray set_menu failed")?;
     tray.set_visible(settings.general.tray_icon)
         .context("tray set_visible failed")?;
@@ -115,9 +122,22 @@ fn rebuild_menu(app: &AppHandle) -> Result<()> {
         .try_state::<WatcherPause>()
         .map(|s| s.is_paused())
         .unwrap_or(false);
-    let menu = build_menu(app, lang, &version, paused)?;
+    let menu = build_menu(
+        app,
+        lang,
+        &version,
+        paused,
+        crate::paste_stack::is_active(app),
+    )?;
     tray.set_menu(Some(menu)).context("tray set_menu failed")?;
     Ok(())
+}
+
+/// Rebuilds the menu so its labels follow a state change made elsewhere (the Paste Stack).
+pub fn refresh(app: &AppHandle) {
+    if let Err(err) = rebuild_menu(app) {
+        log::warn!("rebuild tray menu failed: {err}");
+    }
 }
 
 fn load_icon(app: &AppHandle) -> Result<Image<'static>> {
@@ -138,6 +158,7 @@ fn build_menu(
     lang: Language,
     version: &str,
     paused: bool,
+    paste_stack_active: bool,
 ) -> Result<Menu<tauri::Wry>> {
     let preference = MenuItem::with_id(
         app,
@@ -147,6 +168,21 @@ fn build_menu(
         None::<&str>,
     )
     .context("build preference menu item")?;
+    let paste_stack = MenuItem::with_id(
+        app,
+        MENU_PASTE_STACK,
+        tray_i18n::label(
+            lang,
+            if paste_stack_active {
+                Key::EndPasteStack
+            } else {
+                Key::StartPasteStack
+            },
+        ),
+        true,
+        None::<&str>,
+    )
+    .context("build paste stack menu item")?;
     let toggle_listen = MenuItem::with_id(
         app,
         MENU_TOGGLE_LISTEN,
@@ -205,8 +241,13 @@ fn build_menu(
     let sep1 = PredefinedMenuItem::separator(app).context("build separator")?;
     let sep2 = PredefinedMenuItem::separator(app).context("build separator")?;
 
-    let mut items: Vec<&dyn tauri::menu::IsMenuItem<_>> =
-        vec![&preference, &toggle_listen, &sep1, &open_source];
+    let mut items: Vec<&dyn tauri::menu::IsMenuItem<_>> = vec![
+        &paste_stack,
+        &preference,
+        &toggle_listen,
+        &sep1,
+        &open_source,
+    ];
     // Hidden until Plico has its own signed update channel.
     if crate::update::UPDATES_ENABLED {
         items.push(&check_for_updates);
@@ -227,6 +268,15 @@ fn build_menu(
 
 fn handle_menu_event(app: &AppHandle, id: &str) {
     match id {
+        MENU_PASTE_STACK => {
+            // Off the menu callback (main thread): the panel is set up on the main thread.
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(err) = crate::paste_stack::toggle(&app) {
+                    log::error!("tray toggle paste stack failed: {err:?}");
+                }
+            });
+        }
         MENU_PREFERENCE => {
             if let Err(err) = window::show_window(app, PREFERENCE_WINDOW_LABEL) {
                 log::error!("tray open preference failed: {err:?}");

@@ -372,10 +372,9 @@ impl Ingest {
         let app = self.app.clone();
         tauri::async_runtime::spawn(async move {
             let pool = app.state::<crate::db::DatabaseState>().pool().await;
-            if let Err(err) =
-                persist_and_notify(&app, &pool, &item, source_app.as_ref(), copied_at).await
-            {
-                log::error!("clipboard watcher: persist failed: {err}");
+            match persist_and_notify(&app, &pool, &item, source_app.as_ref(), copied_at).await {
+                Ok(result) => crate::paste_stack::on_captured(&app, &result.id),
+                Err(err) => log::error!("clipboard watcher: persist failed: {err}"),
             }
         });
     }

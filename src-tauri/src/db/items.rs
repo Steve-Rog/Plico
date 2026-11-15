@@ -210,6 +210,30 @@ pub async fn find_item_for_list_by_id(
     Ok(item)
 }
 
+/// [`find_item_for_list_by_id`] for several ids in one query (the Paste Stack panel); the
+/// result is in database order, the caller orders it.
+pub async fn find_items_for_list_by_ids(
+    pool: &SqlitePool,
+    ids: &[String],
+) -> Result<Vec<ClipboardItem>> {
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let ids_json = serde_json::to_string(ids).context("failed to encode item ids")?;
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(LIST_SELECT_ITEM);
+    qb.push(" WHERE clipboard_items.id IN (SELECT value FROM json_each(")
+        .push_bind(ids_json)
+        .push("))");
+
+    let items = qb
+        .build_query_as::<ClipboardItem>()
+        .fetch_all(pool)
+        .await
+        .context("failed to find clipboard items (list view) by ids")?;
+    Ok(items)
+}
+
 /// Toggles `is_favorite` and returns the new state.
 pub async fn toggle_item_favorite(pool: &SqlitePool, id: &str) -> Result<bool> {
     let new_value: bool = sqlx::query_scalar(
@@ -820,6 +844,24 @@ mod tests {
         assert_eq!(found.use_count, 1);
 
         assert!(find_item_by_id(&pool, "missing").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn list_lookup_by_ids_skips_unknown_ids_and_hides_text_content() {
+        let pool = memory_pool().await;
+        insert_item(&pool, &sample_item("a")).await.unwrap();
+        insert_item(&pool, &sample_item("b")).await.unwrap();
+
+        let wanted = ["b".to_owned(), "missing".to_owned(), "a".to_owned()];
+        let mut found = find_items_for_list_by_ids(&pool, &wanted).await.unwrap();
+        found.sort_by(|x, y| x.id.cmp(&y.id));
+
+        assert_eq!(ids(&found), ["a", "b"]);
+        assert!(found.iter().all(|item| item.content.is_empty()));
+        assert!(find_items_for_list_by_ids(&pool, &[])
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[tokio::test]

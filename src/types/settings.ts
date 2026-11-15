@@ -83,6 +83,10 @@ export interface Shortcuts {
   openClipboard: string;
   openPreference: string;
   winV: boolean;
+  /** Global: start / end a Paste Stack. */
+  pasteStack: string;
+  /** Global, only while a Paste Stack runs: paste its next item. */
+  pasteStackNext: string;
 }
 
 export interface Content {

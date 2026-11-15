@@ -120,6 +120,7 @@ const List: FC = () => {
     findItemById,
     groupId,
     inFavoriteRange: range === "favorite",
+    multiIds,
     onItemRemoved: selection.forgetMultiId,
     patchItemById,
     previewSession: preview.previewSession,

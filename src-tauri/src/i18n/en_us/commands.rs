@@ -29,6 +29,8 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupMissingSettings => "The backup has no settings file",
         Key::BackupVersionUnsupported => "This backup format version is not supported",
         Key::PinboardNameEmpty => "The pinboard name cannot be empty",
+        Key::PasteStackAddCount => "Between 1 and 500 items can be added to the Paste Stack at once",
+        Key::PasteStackSystemShortcut => "The system cut, copy and paste keys cannot be Paste Stack shortcuts",
         Key::PinboardNameTooLong => "The pinboard name can have at most 32 characters",
         Key::SvgPickFile => "Choose an SVG file",
         Key::SvgReadFailed => "Cannot read the SVG file",

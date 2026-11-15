@@ -25,7 +25,7 @@ const PANEL_SETTLE: Duration = Duration::from_millis(50);
 
 /// Pause between two pastes of a multi-item paste, so the target app consumes each paste before
 /// the clipboard is overwritten by the next item.
-const MULTI_PASTE_GAP: Duration = Duration::from_millis(180);
+pub(crate) const MULTI_PASTE_GAP: Duration = Duration::from_millis(180);
 
 /// Pastes one history item into the frontmost app ("click an item → paste it").
 pub async fn paste_item(

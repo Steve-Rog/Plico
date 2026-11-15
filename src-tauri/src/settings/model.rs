@@ -136,6 +136,10 @@ pub struct Shortcuts {
     pub open_preference: String,
     /// Windows only: Win+V opens the shelf instead of the system clipboard history. Off by default.
     pub win_v: bool,
+    /// Global: start / end a Paste Stack.
+    pub paste_stack: String,
+    /// Global, registered only while a Paste Stack runs: paste its next item.
+    pub paste_stack_next: String,
 }
 
 impl Default for Shortcuts {
@@ -145,6 +149,9 @@ impl Default for Shortcuts {
             open_clipboard: "Alt+Shift+V".into(),
             open_preference: "Alt+X".into(),
             win_v: false,
+            // C as in collect, N as in next; same modifiers as the shelf shortcut.
+            paste_stack: "Alt+Shift+C".into(),
+            paste_stack_next: "Alt+Shift+N".into(),
         }
     }
 }

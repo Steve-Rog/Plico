@@ -17,6 +17,7 @@ pub enum ClipboardMenuKey {
     AddNote,
     EditNote,
     EditText,
+    AddToPasteStack,
     Delete,
 }
 
@@ -44,6 +45,8 @@ pub enum CommandKey {
     BackupMissingSettings,
     BackupVersionUnsupported,
     PinboardNameEmpty,
+    PasteStackAddCount,
+    PasteStackSystemShortcut,
     PinboardNameTooLong,
     SvgPickFile,
     SvgReadFailed,
@@ -60,6 +63,8 @@ pub enum CommandKey {
 
 #[derive(Debug, Clone, Copy)]
 pub enum TrayKey {
+    StartPasteStack,
+    EndPasteStack,
     Preference,
     StartListening,
     StopListening,

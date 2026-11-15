@@ -49,6 +49,14 @@ const PAGE_ROUTES = [
   },
   {
     lazy: async () => {
+      const { default: Component } = await import("@/pages/PasteStack");
+
+      return { Component };
+    },
+    path: "/paste-stack",
+  },
+  {
+    lazy: async () => {
       const { default: Component } = await import("@/pages/Preview");
 
       return { Component };

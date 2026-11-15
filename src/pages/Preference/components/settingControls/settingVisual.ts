@@ -86,6 +86,8 @@ const SETTING_ICON_MAP: Record<string, string> = {
   "shelfShortcuts.undoDelete": "i-lucide:undo-2",
   "shortcuts.openClipboard": "i-lucide:clipboard",
   "shortcuts.openPreference": "i-lucide:settings",
+  "shortcuts.pasteStack": "i-lucide:layers",
+  "shortcuts.pasteStackNext": "i-lucide:list-start",
   "shortcuts.winV": "i-lucide:clipboard-list",
   "source.excludedApps": "i-lucide:shield-ban",
   "updates.autoCheck": "i-lucide:refresh-cw",

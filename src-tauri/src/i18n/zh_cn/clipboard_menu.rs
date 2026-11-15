@@ -20,6 +20,7 @@ pub fn label(key: Key) -> &'static str {
         Key::AddNote => "添加备注",
         Key::EditNote => "编辑备注",
         Key::EditText => "编辑文本",
+        Key::AddToPasteStack => "加入粘贴队列",
         Key::Delete => "删除",
     }
 }

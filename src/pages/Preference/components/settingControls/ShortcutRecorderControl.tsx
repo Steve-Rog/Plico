@@ -48,31 +48,83 @@ const ShortcutRecorderControl: FC<ShortcutRecorderControlProps> = (props) => {
 
 export default ShortcutRecorderControl;
 
+/** The global shortcuts recorded in Preferences, with their settings ids. */
+const GLOBAL_SHORTCUT_IDS = [
+  "shortcuts.openClipboard",
+  "shortcuts.openPreference",
+  "shortcuts.pasteStack",
+  "shortcuts.pasteStackNext",
+] as const;
+
+type GlobalShortcutId = (typeof GLOBAL_SHORTCUT_IDS)[number];
+
+const PASTE_STACK_SHORTCUT_IDS: readonly string[] = [
+  "shortcuts.pasteStack",
+  "shortcuts.pasteStackNext",
+];
+
+/** The system cut / copy / paste keys as the recorder writes them. */
+const SYSTEM_EDIT_SHORTCUTS = [
+  "Command+C",
+  "Command+V",
+  "Command+X",
+  "Control+C",
+  "Control+V",
+  "Control+X",
+  "Shift+Insert",
+  "Control+Insert",
+  "Shift+Delete",
+];
+
 /**
- * The two global shortcuts in Preferences must differ, so one combo never triggers two actions.
+ * The current value of a global shortcut setting.
+ */
+function globalShortcutValue(settings: Settings, id: GlobalShortcutId) {
+  switch (id) {
+    case "shortcuts.openClipboard":
+      return settings.shortcuts.openClipboard;
+    case "shortcuts.openPreference":
+      return settings.shortcuts.openPreference;
+    case "shortcuts.pasteStack":
+      return settings.shortcuts.pasteStack;
+    case "shortcuts.pasteStackNext":
+      return settings.shortcuts.pasteStackNext;
+  }
+}
+
+/**
+ * The global shortcuts in Preferences must differ, so one combo never triggers two actions.
  */
 function resolveGlobalShortcutConflicts(
   t: TFunction<"preferences">,
   setting: PreferenceSetting,
   settings: Settings,
-) {
-  const openClipboardConflict = {
-    label: translateShortcutSettingTitle(t, "shortcuts.openClipboard"),
-    value: settings.shortcuts.openClipboard,
-  };
-  const openPreferenceConflict = {
-    label: translateShortcutSettingTitle(t, "shortcuts.openPreference"),
-    value: settings.shortcuts.openPreference,
-  };
+): ShortcutRecorderConflict[] {
+  const isGlobal = GLOBAL_SHORTCUT_IDS.some((id) => {
+    return id === setting.id;
+  });
 
-  switch (setting.id) {
-    case "shortcuts.openClipboard":
-      return [openPreferenceConflict];
-    case "shortcuts.openPreference":
-      return [openClipboardConflict];
-    default:
-      return [] satisfies ShortcutRecorderConflict[];
-  }
+  if (!isGlobal) return [];
+
+  const others = GLOBAL_SHORTCUT_IDS.filter((id) => {
+    return id !== setting.id;
+  }).map((id) => {
+    return {
+      label: translateShortcutSettingTitle(t, id),
+      value: globalShortcutValue(settings, id),
+    };
+  });
+
+  if (!PASTE_STACK_SHORTCUT_IDS.includes(setting.id)) return others;
+
+  // A Paste Stack shortcut on the system keys would swallow them while a stack runs (Rust refuses
+  // them too, see `SYSTEM_EDIT_SHORTCUTS`).
+  const systemLabel = t("systemEditShortcut");
+  const system = SYSTEM_EDIT_SHORTCUTS.map((value) => {
+    return { label: systemLabel, value };
+  });
+
+  return [...others, ...system];
 }
 
 /**

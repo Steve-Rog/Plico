@@ -1,4 +1,5 @@
 pub mod lifecycle;
+pub mod paste_stack;
 pub(super) mod position;
 pub mod preview;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]

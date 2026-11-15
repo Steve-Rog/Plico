@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  addToPasteStack,
   deleteClipboardItem,
   openClipboardItemLink,
   openTextEditor,
@@ -35,6 +36,8 @@ interface UseItemActionsOptions {
   groupId: string | null;
   /** Whether the favorites view is open: an unfavorited item leaves the list. */
   inFavoriteRange: boolean;
+  /** The multi-selection in paste order; "add to Paste Stack" on one of them adds them all. */
+  multiIds: string[];
   onItemRemoved: (id: string) => void;
   patchItemById: (id: string, patch: Partial<ClipboardItem>) => void;
   previewSession: PreviewSession | null;
@@ -59,6 +62,7 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     findItemById,
     groupId,
     inFavoriteRange,
+    multiIds,
     onItemRemoved,
     patchItemById,
     previewSession,
@@ -251,6 +255,20 @@ export const useItemActions = (options: UseItemActionsOptions) => {
   };
 
   /**
+   * Adds the item to the Paste Stack (starting one if none runs); with a multi-selection that
+   * includes it, the whole selection in its paste order. The panel shows the result, so no toast.
+   */
+  const addToStack = async (id: string) => {
+    const ids = multiIds.includes(id) ? multiIds : [id];
+
+    try {
+      await addToPasteStack(ids);
+    } catch {
+      // `call` already reported the reason.
+    }
+  };
+
+  /**
    * Opens the item's note editor; if the item is being previewed, the preview closes first so
    * the windows do not cover each other.
    */
@@ -357,6 +375,9 @@ export const useItemActions = (options: UseItemActionsOptions) => {
         return;
       case "editNote":
         openNote(target, "editNote");
+        return;
+      case "addToPasteStack":
+        void addToStack(target.id);
         return;
       case "delete":
         remove(target.id);

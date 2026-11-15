@@ -20,6 +20,7 @@ pub fn label(key: Key) -> &'static str {
         Key::AddNote => "Aggiungi titolo",
         Key::EditNote => "Modifica titolo",
         Key::EditText => "Modifica testo",
+        Key::AddToPasteStack => "Aggiungi alla coda di incolla",
         Key::Delete => "Elimina",
     }
 }

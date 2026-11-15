@@ -39,6 +39,22 @@ extern "C" {
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
     fn CGPreflightPostEventAccess() -> bool;
+    fn CGEventSourceFlagsState(state_id: i32) -> u64;
+}
+
+/// `kCGEventSourceStateCombinedSessionState`: the keys held on every keyboard of the session.
+const COMBINED_SESSION_STATE: i32 = 0;
+
+/// Whether ⌘, ⌥, ⇧ or ⌃ is held right now.
+pub(super) fn modifiers_held() -> bool {
+    let mask = CGEventFlags::CGEventFlagCommand
+        | CGEventFlags::CGEventFlagAlternate
+        | CGEventFlags::CGEventFlagShift
+        | CGEventFlags::CGEventFlagControl;
+    // SAFETY: takes a plain state id and only reads the current modifier state.
+    let flags = unsafe { CGEventSourceFlagsState(COMBINED_SESSION_STATE) };
+
+    flags & mask.bits() != 0
 }
 
 /// Logs whether macOS lets this process post key events and which app will receive them.

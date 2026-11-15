@@ -29,6 +29,8 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupMissingSettings => "备份文件缺少设置文件",
         Key::BackupVersionUnsupported => "暂不支持该备份格式版本",
         Key::PinboardNameEmpty => "分组名称不能为空",
+        Key::PasteStackAddCount => "每次可向粘贴队列加入 1 到 500 项",
+        Key::PasteStackSystemShortcut => "系统的剪切、复制和粘贴快捷键不能用作粘贴队列快捷键",
         Key::PinboardNameTooLong => "分组名称不能超过 32 个字符",
         Key::SvgPickFile => "请选择 SVG 文件",
         Key::SvgReadFailed => "无法读取 SVG 文件",

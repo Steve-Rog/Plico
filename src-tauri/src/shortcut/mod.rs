@@ -33,6 +33,10 @@ pub struct ShortcutConflict {
 pub struct ShortcutManager {
     active: Mutex<Vec<(&'static str, Shortcut)>>,
     pause: Mutex<ShortcutPause>,
+    /// One registration round at a time: a Paste Stack start / stop, a settings save and a
+    /// delayed resume may run on different threads. Only taken off the main thread after setup
+    /// (registration waits for the main thread).
+    apply_lock: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -94,6 +98,7 @@ pub fn suspend(app: &AppHandle) -> Result<()> {
     };
 
     if should_unregister {
+        let _round = manager.apply_lock.lock().expect("shortcut state poisoned");
         unregister_active(app)?;
     }
 
@@ -127,16 +132,24 @@ pub fn resume(app: &AppHandle) -> Result<()> {
 /// Full replace: unregister the previous round, then register each new entry. A failure only
 /// emits, the others go on.
 pub fn apply(app: &AppHandle, shortcuts: &Shortcuts) -> Result<()> {
+    let manager = app.state::<ShortcutManager>();
+    let _round = manager.apply_lock.lock().expect("shortcut state poisoned");
+
     unregister_active(app)?;
 
     if is_suspended(app) {
         return Ok(());
     }
 
-    let desired: [(&'static str, &str); 2] = [
+    let mut desired: Vec<(&'static str, &str)> = vec![
         ("open_clipboard", &shortcuts.open_clipboard),
         ("open_preference", &shortcuts.open_preference),
+        ("paste_stack", &shortcuts.paste_stack),
     ];
+    // Only while a stack runs, so the keys are free in every app the rest of the time.
+    if crate::paste_stack::is_active(app) {
+        desired.push(("paste_stack_next", &shortcuts.paste_stack_next));
+    }
 
     #[cfg(target_os = "windows")]
     win_v::set_enabled(app, shortcuts.win_v);
@@ -254,6 +267,33 @@ fn handle_event(app: &AppHandle, action: &'static str, event: ShortcutEvent) {
     if !matches!(event.state(), ShortcutState::Pressed) {
         return;
     }
+    match action {
+        "paste_stack" => {
+            // Windows: Alt+Shift+C ate its letter; the app being copied from must not open its
+            // menu bar on the Alt release.
+            crate::keystroke::mask_alt_menu();
+
+            // Off the shortcut callback: starting or ending a stack registers shortcuts again.
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(err) = crate::paste_stack::toggle(&app) {
+                    log::warn!("toggle paste stack via shortcut failed: {err}");
+                }
+            });
+            return;
+        }
+        "paste_stack_next" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(err) = crate::paste_stack::paste_next(&app).await {
+                    log::warn!("paste next stack item failed: {err}");
+                }
+            });
+            return;
+        }
+        _ => {}
+    }
+
     let label = match action {
         "open_clipboard" => CLIPBOARD_WINDOW_LABEL,
         "open_preference" => PREFERENCE_WINDOW_LABEL,
