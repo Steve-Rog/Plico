@@ -78,8 +78,12 @@ fn user_image_png(path: &str) -> Result<Vec<u8>, &'static str> {
     if !is_local_path(path) {
         return Err("not a local file");
     }
-    // Checked before opening too: on Windows opening a cloud placeholder already downloads it.
+    // Checked before opening too: on Windows opening a cloud placeholder already downloads it,
+    // and a folder cannot be opened as a file at all.
     let before = std::fs::metadata(path).map_err(|_| "image file missing")?;
+    if !before.is_file() {
+        return Err("not a file");
+    }
     if is_cloud_placeholder(&before) {
         return Err("file only in the cloud");
     }
