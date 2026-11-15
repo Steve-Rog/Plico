@@ -303,7 +303,10 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             }
         }
         MENU_RELAUNCH => app.restart(),
-        MENU_EXIT => app.exit(0),
+        MENU_EXIT => {
+            log::info!("quit chosen from the tray menu");
+            app.exit(0);
+        }
         _ => {}
     }
 }
