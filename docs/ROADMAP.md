@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-14 (Mac, review leftovers closed, branch `claude/review-leftovers-10756f`).
+Last updated: 2026-11-15 (Mac, Paste Stack, branch `claude/paste-stack-826436`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -42,7 +42,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item | date filter (P2); read pool separate from write pool; Windows check of the raw DIB capture (see "Raw image capture") |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive (fix written 2026-11-14, check on the PC); mixed-DPI multi-monitor (M6) |
 | M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search (dead keys / ⌥ / IME on macOS), Space preview, filter chips, selection ring, pinned cards | IME / dead keys in type-to-search on Windows (P1) |
-| M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: editable shelf shortcuts (read-only list ✅) · P2: Paste Stack, date filter, OCR |
+| M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: editable shelf shortcuts (read-only list ✅) · P2: date filter, OCR (Paste Stack ✅ macOS, PC checks open) |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac) | WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
 | M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
 
@@ -69,7 +69,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    in the real app yet. Left: changing them (a settings field per action with defaults, the recorder
    control, conflict checks against each other and the global ones, the Windows keyboard hook and
    `List.tsx` / `Group.tsx` reading them instead of the literals).
-4. **P2 features:** Paste Stack, date filter chip, OCR. (M5)
+4. **P2 features:** date filter chip, OCR (Paste Stack done 2026-11-15 on the Mac, see "Paste Stack"; PC checks there). (M5)
 5. **Review leftovers:** closed 2026-11-14 (see "Review leftovers closed"), except the split of
    `List.tsx` (on the PC) and the `/update` route, which stays with the gated updater until the
    M7 updater decision.
@@ -97,6 +97,37 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+
+## Paste Stack (2026-11-15, Mac, branch `claude/paste-stack-826436`)
+
+Paste's Paste Stack as "Coda di incolla" (Trellis task `11-14-paste-stack`: prd / design /
+implement). Decisions asked to the user one at a time: start by shortcut + shelf button (+ tray),
+new copies join automatically, Plico's own paste-next shortcut (no ⌘V / Ctrl+V hijack: a slow or
+hung hook would break every paste, macOS disables slow taps, secure input and elevated Windows
+apps hide keys), FIFO reversible, floating panel, not persisted.
+
+- Rust `paste_stack/`: ids in memory (cap 500, no duplicates), toggle / add / remove / reverse /
+  clear, `paste_next` serialized by an async lock, waits for the shortcut's modifiers to go up,
+  skips items deleted meanwhile, pastes through `clipboard::paste::paste_item` (writeback guard,
+  shelf release, `updateOnReuse`), ends the stack after its last item. Watcher → `on_captured`.
+  `paste-stack://updated` event. Shortcuts `shortcuts.pasteStack` (Alt+Shift+C) and
+  `shortcuts.pasteStackNext` (Alt+Shift+N, registered only while a stack runs); settings files
+  without them load the defaults, and a saved shortcut already on those keys turns the stack one
+  off (tests). Menu action `addToPasteStack`, tray item, drop of a card on the panel
+  (`drag_out::tracker`).
+- Panel `window/paste_stack.rs` + `pages/PasteStack`: right edge, above the shelf area; macOS
+  NSPanel that cannot become key (`accept_first_mouse`, `.hudWindow` material); Windows
+  `focusable(false)` + `HWND_TOPMOST` / `SWP_NOACTIVATE`, opaque floor.
+- Checked: gates (biome, tsc, Vitest, i18n, fmt, clippy, cargo test); the user tried the macOS
+  release build on a throwaway data copy (start, 3 copies from TextEdit, ⌥⇧N ×3 in order with
+  focus kept, reverse / remove / clear / close, menu + multi-selection add, drag onto the panel,
+  shelf button, light / dark). Reviews: `cs-rust-reviewer`, `cs-react-reviewer`,
+  `cs-security-auditor`.
+- Checks on the PC: Alt+Shift+C toggles; Alt+Shift+N in Notepad, Word and a browser pastes in
+  order without opening the menu bar (menu-mask key `0xE8`) and without Ctrl+Alt+V side effects;
+  clicks on the panel keep the target app focused; drag a card onto the panel; an elevated target
+  app ignores the paste (known `SendInput` limit); panel placement with the taskbar on another
+  edge.
 
 ## Review leftovers closed (2026-11-14, Mac, branch `claude/review-leftovers-10756f`)
 
