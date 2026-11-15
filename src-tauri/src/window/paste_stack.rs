@@ -6,6 +6,7 @@
 //! (`WS_EX_NOACTIVATE`). Clicks still reach its buttons (`accept_first_mouse`). Built on demand,
 //! destroyed when idle; shown and hidden by `paste_stack` only.
 
+// `tauri_panel!` expands to code that trips this lint (as in `text_editor.rs`).
 #![allow(clippy::unused_unit)]
 
 use std::sync::Mutex;
@@ -282,7 +283,8 @@ fn setup_macos_panel(app: &AppHandle, window: &WebviewWindow) -> Result<()> {
         }
     };
 
-    // Above normal windows and the shelf (Dock level), below the preview / editor (Status).
+    // Above normal windows, below the shelf (Dock level) and the preview / editor (Status); it is
+    // placed above the shelf's area, so the shelf never covers it.
     panel.set_level(PanelLevel::Floating.value());
 
     Ok(())

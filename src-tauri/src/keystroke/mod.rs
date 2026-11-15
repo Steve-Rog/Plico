@@ -18,9 +18,11 @@ use macos::modifiers_held;
 #[cfg(target_os = "macos")]
 pub use macos::simulate_paste;
 #[cfg(target_os = "windows")]
-pub use windows::simulate_paste;
+pub use windows::mask_alt_menu;
 #[cfg(target_os = "windows")]
-use windows::{mask_alt_menu, modifiers_held};
+use windows::modifiers_held;
+#[cfg(target_os = "windows")]
+pub use windows::simulate_paste;
 
 const MODIFIER_POLL: Duration = Duration::from_millis(10);
 
@@ -32,7 +34,6 @@ const MODIFIER_POLL: Duration = Duration::from_millis(10);
 /// hotkey ate; its release would open the app's menu bar and send the paste there, so a neutral
 /// key is injected first ([`windows::mask_alt_menu`]).
 pub async fn wait_modifiers_released(timeout: Duration) -> bool {
-    #[cfg(target_os = "windows")]
     mask_alt_menu();
 
     let started = Instant::now();
@@ -46,6 +47,10 @@ pub async fn wait_modifiers_released(timeout: Duration) -> bool {
 
     true
 }
+
+/// macOS has no menu bar opened by a lone modifier: nothing to mask.
+#[cfg(not(target_os = "windows"))]
+pub fn mask_alt_menu() {}
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn modifiers_held() -> bool {

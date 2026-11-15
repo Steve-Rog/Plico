@@ -1,4 +1,4 @@
-import { useMount } from "ahooks";
+import { useEventListener, useMount } from "ahooks";
 import { Button } from "antd";
 import type { CSSProperties, FC } from "react";
 import { useRef, useState } from "react";
@@ -34,6 +34,13 @@ const TYPE_ICONS: Record<string, string> = {
   rtf: "i-lets-icons:file-dock",
   text: "i-lets-icons:file-dock",
   url: "i-lucide:link",
+};
+
+/**
+ * Virtuoso row key: the item id, stable across reorders.
+ */
+const computeKey = (_index: number, item: ClipboardItem) => {
+  return item.id;
 };
 
 /**
@@ -76,6 +83,11 @@ const StackRow: FC<StackRowProps> = (props) => {
     item.kind === "files" ? item.fileEntries?.[0]?.iconPath : void 0;
   const thumbnail = item.imageThumbnailPath ?? picture;
   const label = rowText(item);
+  const typeLabel = t(`types.${typeKey}`);
+  // Without text the first line already names the type.
+  const details = [label ? typeLabel : void 0, item.sourceAppName]
+    .filter(Boolean)
+    .join(" · ");
 
   const remove = () => {
     onRemove(item.id);
@@ -108,28 +120,21 @@ const StackRow: FC<StackRowProps> = (props) => {
         </span>
 
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm">
-            {label || t(`types.${typeKey}`)}
-          </span>
+          <span className="truncate text-sm">{label || typeLabel}</span>
           <span className="flex min-w-0 items-center gap-1 text-ant-secondary text-xs">
             {isNext && (
               <span className="shrink-0 font-semibold text-ant-primary">
                 {t("pasteStack.next")}
               </span>
             )}
-            {isNext && <span aria-hidden="true">·</span>}
-            <span className="truncate">
-              {[t(`types.${typeKey}`), item.sourceAppName]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
+            {isNext && details && <span aria-hidden="true">·</span>}
+            <span className="truncate">{details}</span>
           </span>
         </span>
 
         <Tooltip title={t("pasteStack.remove")}>
           <Button
             aria-label={t("pasteStack.remove")}
-            className="text-ant-tertiary!"
             icon={<i aria-hidden="true" className="i-lucide:x size-3.5" />}
             onClick={remove}
             size="small"
@@ -166,13 +171,32 @@ const PasteStack: FC = () => {
       if (request !== requestRef.current) return;
 
       setItems(view.items);
-      setLoaded(true);
     } catch {
-      // `call` already reported the reason.
+      // `call` already reported the reason; the last list stays.
+    } finally {
+      // Even after a failure the panel shows its list or empty state, never a blank page.
+      if (request === requestRef.current) setLoaded(true);
     }
   };
 
   useMount(reload);
+
+  /**
+   * A card dragged from the shelf over the panel: show the copy cursor. Rust adds it on the drop
+   * (`drag_out::tracker`); the page only stops the webview from opening the dropped data.
+   */
+  const handleDragOver = (event: DragEvent) => {
+    event.preventDefault();
+
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+  };
+
+  const handleDrop = (event: DragEvent) => {
+    event.preventDefault();
+  };
+
+  useEventListener("dragover", handleDragOver);
+  useEventListener("drop", handleDrop);
 
   useTauriListen(TAURI_EVENT.PASTE_STACK_UPDATED, reload);
   // An item of the stack may be edited or masked meanwhile.
@@ -213,10 +237,6 @@ const PasteStack: FC = () => {
 
   const renderRow = (index: number, item: ClipboardItem) => {
     return <StackRow index={index} item={item} onRemove={handleRemove} />;
-  };
-
-  const computeKey = (_index: number, item: ClipboardItem) => {
-    return item.id;
   };
 
   const empty = loaded && items.length === 0;
@@ -274,7 +294,9 @@ const PasteStack: FC = () => {
 
       <footer className="flex shrink-0 items-center gap-1 border-ant-border-secondary border-t py-2 pr-2 pl-3.5">
         <span className="flex-1 truncate text-ant-secondary text-xs">
-          {nextKeys ? t("pasteStack.nextHint", { keys: nextKeys }) : ""}
+          {nextKeys
+            ? t("pasteStack.nextHint", { keys: nextKeys })
+            : t("pasteStack.nextHintMissing")}
         </span>
         <Tooltip title={t("pasteStack.reverse")}>
           <Button
@@ -286,7 +308,9 @@ const PasteStack: FC = () => {
             onClick={reverse}
             size="small"
             type="text"
-          />
+          >
+            {t("pasteStack.reverseShort")}
+          </Button>
         </Tooltip>
         <Tooltip title={t("pasteStack.clear")}>
           <Button
@@ -296,7 +320,9 @@ const PasteStack: FC = () => {
             onClick={clear}
             size="small"
             type="text"
-          />
+          >
+            {t("pasteStack.clearShort")}
+          </Button>
         </Tooltip>
       </footer>
     </div>

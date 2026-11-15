@@ -85,7 +85,6 @@ static DESCRIPTORS: &[WindowDescriptor] = &[
     },
     WindowDescriptor {
         label: paste_stack::PASTE_STACK_WINDOW_LABEL,
-        emits_lifecycle: true,
         retain_policy: RetainPolicy::DestroyWhenIdle,
         build: Some(paste_stack::build_paste_stack_window),
     },

@@ -58,6 +58,24 @@ const GLOBAL_SHORTCUT_IDS = [
 
 type GlobalShortcutId = (typeof GLOBAL_SHORTCUT_IDS)[number];
 
+const PASTE_STACK_SHORTCUT_IDS: readonly string[] = [
+  "shortcuts.pasteStack",
+  "shortcuts.pasteStackNext",
+];
+
+/** The system cut / copy / paste keys as the recorder writes them. */
+const SYSTEM_EDIT_SHORTCUTS = [
+  "Command+C",
+  "Command+V",
+  "Command+X",
+  "Control+C",
+  "Control+V",
+  "Control+X",
+  "Shift+Insert",
+  "Control+Insert",
+  "Shift+Delete",
+];
+
 /**
  * The current value of a global shortcut setting.
  */
@@ -88,7 +106,7 @@ function resolveGlobalShortcutConflicts(
 
   if (!isGlobal) return [];
 
-  return GLOBAL_SHORTCUT_IDS.filter((id) => {
+  const others = GLOBAL_SHORTCUT_IDS.filter((id) => {
     return id !== setting.id;
   }).map((id) => {
     return {
@@ -96,6 +114,17 @@ function resolveGlobalShortcutConflicts(
       value: globalShortcutValue(settings, id),
     };
   });
+
+  if (!PASTE_STACK_SHORTCUT_IDS.includes(setting.id)) return others;
+
+  // A Paste Stack shortcut on the system keys would swallow them while a stack runs (Rust refuses
+  // them too, see `SYSTEM_EDIT_SHORTCUTS`).
+  const systemLabel = t("systemEditShortcut");
+  const system = SYSTEM_EDIT_SHORTCUTS.map((value) => {
+    return { label: systemLabel, value };
+  });
+
+  return [...others, ...system];
 }
 
 /**

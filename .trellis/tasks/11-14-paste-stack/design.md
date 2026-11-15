@@ -32,13 +32,16 @@ Everything lives in Rust; the panel and the shelf button only render and call co
   - `on_captured(app, id)`: called by the watcher after a stored copy; no-op when inactive.
   - `remove / reverse / clear`: from panel commands.
   - `paste_next(app)`: takes the paste lock (presses queue up in order), waits for modifiers to
-    be released (`keystroke::wait_modifiers_released`, max 1 s), pops the head; a missing item
+    be released (`keystroke::wait_modifiers_released`, max 10 s, so holding ⌥⇧ while tapping N queues pastes), pops the head; a missing item
     (deleted from history) is dropped and the next one tried; calls the existing
     `clipboard::paste::paste_item(app, pool, store, guard, id, false)`, so text editor guard,
     shelf release, pinned shelf, writeback suppression and `updateOnReuse` are shared with Enter.
-    When the deque is empty after the paste, `stop(app)`. On a paste error the id is put back at
+    After a paste it waits `MULTI_PASTE_GAP` (180 ms) so a queued press does not overwrite the
+    clipboard before the target app read it. The item just pasted cannot re-join the stack for
+    5 s (a writeback the guard misses). When the deque is empty after the paste, `stop(app)`. On a paste error the id is put back at
     the front and the error logged (no toast: nothing of Plico is on screen except the panel).
-  - `snapshot_view(app)`: ids → `ClipboardItem`s via `find_item_by_id` + `ListView::decorate`
+  - `view(app)`: ids → `ClipboardItem`s via one `find_items_for_list_by_ids` query (list read: no
+    full text content reaches the panel) + `ListView::decorate`
     (masking, thumbnails, app icon), dropping ids that no longer exist (pruned from the state).
 - Event `paste-stack://updated` (`PASTE_STACK_UPDATED_EVENT`), payload `{ active, count }`.
 
@@ -67,7 +70,9 @@ pastes and shelf copies never re-enter.
 `paste_stack_next: String` (default `"Alt+Shift+N"`), camelCase `pasteStack` /
 `pasteStackNext`. The struct is `#[serde(default)]`, so a settings file without them loads with
 the defaults and keeps every other value; a test deserializes a pre-stack settings JSON and checks
-both. An empty string disables the shortcut (same as the existing ones). No other settings change,
+both. An empty string disables the shortcut (same as the existing ones). The system cut / copy /
+paste keys (⌘/Ctrl+C/V/X, Shift+Insert, …) are refused for both, and a loaded or merge-imported
+settings file with a clash turns the Paste Stack shortcut off instead of failing. No other settings change,
 no DB migration, no backup change (settings in backups go through the same serde).
 
 `shortcut::apply` registers `paste_stack` always and `paste_stack_next` only when
@@ -79,12 +84,12 @@ no DB migration, no backup change (settings in backups go through the same serde
 
 - Label `paste-stack`, route `index.html/#/paste-stack`, built on demand
   (`RetainPolicy::DestroyWhenIdle` descriptor), logical size 300 × 420, placed at the right edge of
-  the cursor monitor's work area, vertically centred, 16 px margin.
+  the cursor monitor's work area, its bottom just above the shelf's area, 16 px margin.
 - Builder: `always_on_top`, no decorations, transparent, `skip_taskbar`, `focused(false)`,
   `focusable(false)`, `accept_first_mouse(true)` (a click on a non-key panel must hit the button,
   not just wake the window), `disable_drag_drop_handler`, `visible(false)`.
 - macOS: converted to an NSPanel (`tauri_panel!` with `can_become_key_window: false`,
-  `nonactivating_panel` style, `prevent_activation`), level `Floating`, collection behaviour
+  `nonactivating_panel` style, `prevent_activation`), level `Floating` (below the shelf, which never covers it thanks to the placement), collection behaviour
   `can_join_all_spaces + full_screen_auxiliary + stationary`, `.hudWindow` material with radius 14
   like the shelf. It never becomes key, so ⌘V / the paste-next keys always reach the frontmost app.
 - Windows: `focusable(false)` + `WS_EX_NOACTIVATE` and `SetWindowPos(HWND_TOPMOST, SWP_NOACTIVATE)`

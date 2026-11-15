@@ -29,11 +29,12 @@ pub(super) fn modifiers_held() -> bool {
 /// While Alt is held after an Alt shortcut, taps an unassigned key so the target app does not
 /// read the coming Alt release as "open the menu bar": `RegisterHotKey` swallowed the shortcut's
 /// letter, so the app only saw Alt go down. Same trick as AutoHotkey's menu mask key.
-pub(super) fn mask_alt_menu() {
+pub fn mask_alt_menu() {
     if !key_down(VK_MENU) {
         return;
     }
 
+    // SAFETY: `INPUT` is plain old data; all-zero is a valid value, filled in below.
     let mut inputs: [INPUT; 2] = unsafe { zeroed() };
     for (input, flags) in inputs.iter_mut().zip([0, KEYEVENTF_KEYUP]) {
         input.type_ = INPUT_KEYBOARD;

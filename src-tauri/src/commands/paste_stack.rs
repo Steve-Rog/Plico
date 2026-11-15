@@ -34,16 +34,14 @@ pub async fn close_paste_stack(app: AppHandle) -> Result<()> {
 /// were new.
 #[tauri::command]
 pub async fn add_to_paste_stack(app: AppHandle, ids: Vec<String>) -> Result<usize> {
+    // Ids that name no history item (blank, too long, unknown) are dropped by `add`.
     if ids.is_empty() || ids.len() > MAX_STACK_ITEMS {
-        return Err(AppError::Other(anyhow::anyhow!(
-            "between 1 and {MAX_STACK_ITEMS} items can be added at once"
-        )));
-    }
-    if ids.iter().any(|id| id.trim().is_empty()) {
-        return Err(AppError::Other(anyhow::anyhow!("empty item id")));
+        return Err(AppError::Other(anyhow::anyhow!(crate::i18n::text(
+            crate::i18n::commands::Key::PasteStackAddCount
+        ))));
     }
 
-    paste_stack::add(&app, &ids)
+    paste_stack::add(&app, &ids).await
 }
 
 #[tauri::command]

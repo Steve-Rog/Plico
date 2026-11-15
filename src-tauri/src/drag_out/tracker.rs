@@ -153,8 +153,9 @@ impl DragTracker {
         }
     }
 
-    /// A card dropped on the Paste Stack panel joins the stack. The panel accepts no OS drop, so
-    /// nothing else happens to the dragged data.
+    /// A card dropped on the Paste Stack panel joins the stack; the panel page only shows the
+    /// copy cursor and ignores the dropped data. A drag cancelled with Esc over the panel also
+    /// adds the card: the tracker only knows where the pointer ended.
     fn add_if_dropped_on_paste_stack(&self) {
         let Some(frame) = self.inner.paste_stack_frame else {
             return;
@@ -170,7 +171,7 @@ impl DragTracker {
         let ids = vec![self.inner.item_id.clone()];
         // Off the drag callback: adding may show the panel, which runs on the main thread.
         tauri::async_runtime::spawn(async move {
-            if let Err(err) = crate::paste_stack::add(&app, &ids) {
+            if let Err(err) = crate::paste_stack::add(&app, &ids).await {
                 log::warn!("add dropped card to paste stack failed: {err}");
             }
         });

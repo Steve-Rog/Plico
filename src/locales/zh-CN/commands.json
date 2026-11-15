@@ -39,7 +39,7 @@
     "loadApps": "加载应用",
     "loadClipboardGroups": "加载分组",
     "loadClipboardList": "加载列表",
-    "loadPasteStack": "加载粘贴队列",
+    "loadPasteStack": "正在加载粘贴队列",
     "loadPreviewContent": "加载预览内容",
     "loadPreviewState": "加载预览状态",
     "loadRunAsAdminStatus": "读取管理员启动状态",

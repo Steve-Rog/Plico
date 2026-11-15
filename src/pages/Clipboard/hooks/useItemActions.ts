@@ -435,7 +435,6 @@ export const useItemActions = (options: UseItemActionsOptions) => {
   };
 
   return {
-    addToStack,
     applyFavorite,
     closeNote,
     copy,

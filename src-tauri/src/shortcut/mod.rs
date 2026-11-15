@@ -33,6 +33,10 @@ pub struct ShortcutConflict {
 pub struct ShortcutManager {
     active: Mutex<Vec<(&'static str, Shortcut)>>,
     pause: Mutex<ShortcutPause>,
+    /// One registration round at a time: a Paste Stack start / stop, a settings save and a
+    /// delayed resume may run on different threads. Only taken off the main thread after setup
+    /// (registration waits for the main thread).
+    apply_lock: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -94,6 +98,7 @@ pub fn suspend(app: &AppHandle) -> Result<()> {
     };
 
     if should_unregister {
+        let _round = manager.apply_lock.lock().expect("shortcut state poisoned");
         unregister_active(app)?;
     }
 
@@ -127,6 +132,9 @@ pub fn resume(app: &AppHandle) -> Result<()> {
 /// Full replace: unregister the previous round, then register each new entry. A failure only
 /// emits, the others go on.
 pub fn apply(app: &AppHandle, shortcuts: &Shortcuts) -> Result<()> {
+    let manager = app.state::<ShortcutManager>();
+    let _round = manager.apply_lock.lock().expect("shortcut state poisoned");
+
     unregister_active(app)?;
 
     if is_suspended(app) {
@@ -261,6 +269,10 @@ fn handle_event(app: &AppHandle, action: &'static str, event: ShortcutEvent) {
     }
     match action {
         "paste_stack" => {
+            // Windows: Alt+Shift+C ate its letter; the app being copied from must not open its
+            // menu bar on the Alt release.
+            crate::keystroke::mask_alt_menu();
+
             // Off the shortcut callback: starting or ending a stack registers shortcuts again.
             let app = app.clone();
             tauri::async_runtime::spawn(async move {

@@ -45,6 +45,8 @@ pub enum CommandKey {
     BackupMissingSettings,
     BackupVersionUnsupported,
     PinboardNameEmpty,
+    PasteStackAddCount,
+    PasteStackSystemShortcut,
     PinboardNameTooLong,
     SvgPickFile,
     SvgReadFailed,

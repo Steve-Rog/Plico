@@ -50,7 +50,8 @@ html body {
 }
 
 // Paste Stack panel: the shelf's tint over the macOS native material. Windows draws no material
-// behind a window that is never active (docs/SHELF-GLASS.md), so it gets an opaque floor.
+// behind a window that is never active (docs/SHELF-GLASS.md), so it gets an opaque floor; the dark
+// selector is repeated so the opaque floor also wins over the dark tint.
 .paste-stack-page {
   background: rgba(246, 243, 239, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.55);
@@ -60,7 +61,8 @@ html body {
     border-color: rgba(255, 255, 255, 0.14);
   }
 
-  &.paste-stack-page-opaque {
+  &.paste-stack-page-opaque,
+  html.dark &.paste-stack-page-opaque {
     background: var(--ant-color-bg-elevated);
     border-color: var(--ant-color-border-secondary);
   }

@@ -70,7 +70,7 @@
   },
   "header": {
     "clearRecords": "Svuota cronologia",
-    "endPasteStack": "Chiudi coda di incolla ({{count}})",
+    "endPasteStack": "Chiudi coda di incolla",
     "logoAlt": "Logo",
     "moreActions": "Altre azioni",
     "openPreference": "Impostazioni",
@@ -85,15 +85,18 @@
   },
   "pasteStack": {
     "clear": "Svuota coda",
+    "clearShort": "Svuota",
     "close": "Chiudi coda",
     "count_one": "{{count}} elemento",
     "count_other": "{{count}} elementi",
     "empty": "La coda è vuota",
-    "emptyHint": "Copia qualcosa con {{copyKeys}} oppure aggiungilo dal menu di una scheda nella barra degli appunti.",
-    "next": "Prossimo",
+    "emptyHint": "Copia qualcosa con {{copyKeys}} oppure aggiungilo dal menu di un elemento nella barra degli appunti.",
+    "next": "Successivo",
     "nextHint": "{{keys}} incolla il prossimo",
-    "remove": "Togli dalla coda",
+    "nextHintMissing": "Imposta una scorciatoia nelle impostazioni per incollare il successivo",
+    "remove": "Rimuovi dalla coda",
     "reverse": "Inverti ordine",
+    "reverseShort": "Inverti",
     "title": "Coda di incolla"
   },
   "quickActions": {

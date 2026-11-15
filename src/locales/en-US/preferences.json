@@ -514,7 +514,7 @@
           "title": "Open Preferences Window"
         },
         "pasteStack": {
-          "description": "Open the stack: what you copy lines up, then you paste it one item at a time.",
+          "description": "Start the stack: what you copy lines up, then you paste it one item at a time.",
           "placeholder": "Alt+Shift+C",
           "title": "Start or end the Paste Stack"
         },
@@ -659,5 +659,6 @@
     "reset": "Reset to default directory",
     "resetConfirmContent": "Plico will move the current history database, settings, and resource cache back to the default data directory, then delete the current custom data directory after migration succeeds.",
     "resetConfirmTitle": "Reset Data Directory"
-  }
+  },
+  "systemEditShortcut": "System cut, copy and paste"
 }

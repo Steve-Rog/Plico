@@ -70,7 +70,7 @@
   },
   "header": {
     "clearRecords": "Clear records",
-    "endPasteStack": "End Paste Stack ({{count}})",
+    "endPasteStack": "End Paste Stack",
     "logoAlt": "Plico logo",
     "moreActions": "More actions",
     "openPreference": "Preferences",
@@ -85,15 +85,18 @@
   },
   "pasteStack": {
     "clear": "Clear stack",
+    "clearShort": "Clear",
     "close": "End stack",
     "count_one": "{{count}} item",
     "count_other": "{{count}} items",
     "empty": "The stack is empty",
-    "emptyHint": "Copy something with {{copyKeys}}, or add it from a card’s menu in the shelf.",
+    "emptyHint": "Copy something with {{copyKeys}}, or add it from an item’s menu in the shelf.",
     "next": "Next",
     "nextHint": "{{keys}} pastes the next one",
+    "nextHintMissing": "Set a shortcut in Preferences to paste the next one",
     "remove": "Remove from stack",
     "reverse": "Reverse order",
+    "reverseShort": "Reverse",
     "title": "Paste Stack"
   },
   "quickActions": {

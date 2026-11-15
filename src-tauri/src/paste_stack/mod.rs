@@ -9,14 +9,14 @@
 mod state;
 
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::clipboard::{ImageStore, WritebackGuard};
 use crate::core::Result;
-use crate::db::items::find_item_by_id;
+use crate::db::items::{find_item_by_id, find_items_for_list_by_ids};
 use crate::db::models::ClipboardItem;
 use crate::db::DatabaseState;
 use crate::settings::SettingsStore;
@@ -28,8 +28,12 @@ pub use state::{PasteStackStatus, MAX_STACK_ITEMS};
 /// Sent on every change of the stack, payload [`PasteStackStatus`].
 pub const PASTE_STACK_UPDATED_EVENT: &str = "paste-stack://updated";
 
-/// How long a paste waits for the shortcut's modifier keys to go up before giving up.
-const MODIFIER_RELEASE_TIMEOUT: Duration = Duration::from_millis(1500);
+/// Longest item id accepted from the frontend (ids are UUIDs).
+const MAX_ID_LEN: usize = 64;
+
+/// How long a paste waits for the shortcut's modifier keys to go up before giving up. Long, so
+/// holding ⌥⇧ while tapping N a few times queues the pastes instead of dropping them.
+const MODIFIER_RELEASE_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// The stack plus a lock that makes paste-next presses run one after another, in order.
 #[derive(Default)]
@@ -95,10 +99,10 @@ pub fn start(app: &AppHandle) -> Result<()> {
         on_active_changed(app);
     }
 
-    window::paste_stack::show(app)?;
+    // The shelf button follows the stack even if the panel fails to show.
     notify(app);
 
-    Ok(())
+    window::paste_stack::show(app)
 }
 
 /// Ends the stack, forgets its items and closes the panel.
@@ -121,30 +125,35 @@ pub fn stop(app: &AppHandle) -> Result<()> {
     hidden
 }
 
-/// Adds items in the order given, starting a stack when none runs.
-pub fn add(app: &AppHandle, ids: &[String]) -> Result<usize> {
+/// Adds history items in the order given, starting a stack when none runs. Ids that name no
+/// history item are dropped.
+pub async fn add(app: &AppHandle, ids: &[String]) -> Result<usize> {
+    let pool = app.state::<DatabaseState>().pool().await;
+    let wanted: Vec<String> = ids
+        .iter()
+        .filter(|id| !id.trim().is_empty() && id.len() <= MAX_ID_LEN)
+        .cloned()
+        .collect();
+    let found = find_items_for_list_by_ids(&pool, &wanted).await?;
+    let existing: Vec<String> = wanted
+        .into_iter()
+        .filter(|id| found.iter().any(|item| &item.id == id))
+        .collect();
+
     if !is_active(app) {
         start(app)?;
     }
 
-    let added = with_stack(app, |stack| stack.extend(ids.iter().cloned())).unwrap_or(0);
+    let added = with_stack(app, |stack| stack.extend(existing)).unwrap_or(0);
     notify(app);
 
     Ok(added)
 }
 
-/// A copy the watcher just stored: it joins a running stack.
+/// A copy the watcher just stored: it joins a running stack (not the writeback of the item just
+/// pasted from it).
 pub fn on_captured(app: &AppHandle, id: &str) {
-    let added = with_stack(app, |stack| {
-        if !stack.is_active() {
-            return 0;
-        }
-
-        stack.extend([id])
-    })
-    .unwrap_or(0);
-
-    if added > 0 {
+    if with_stack(app, |stack| stack.capture(id, Instant::now())).unwrap_or(false) {
         notify(app);
     }
 }
@@ -165,23 +174,28 @@ pub fn clear(app: &AppHandle) {
     notify(app);
 }
 
-/// The stack with its items decorated like shelf cards (masking, thumbnails, app icons). Ids
+/// The stack with its items decorated like shelf cards (masking, thumbnails, app icons). They
+/// are read like list items, so a text item's full content never reaches the panel webview. Ids
 /// whose item was deleted from the history meanwhile are dropped from the stack too.
 pub async fn view(app: &AppHandle) -> Result<PasteStackView> {
     let (active, ids) =
         with_stack(app, |stack| (stack.is_active(), stack.ids())).unwrap_or((false, Vec::new()));
 
     let pool = app.state::<DatabaseState>().pool().await;
+    let mut found = find_items_for_list_by_ids(&pool, &ids).await?;
     let mut items = Vec::with_capacity(ids.len());
-    for id in &ids {
-        if let Some(item) = find_item_by_id(&pool, id).await? {
-            items.push(item);
+    let mut missing = Vec::new();
+    for id in ids {
+        match found.iter().position(|item| item.id == id) {
+            Some(index) => items.push(found.swap_remove(index)),
+            None => missing.push(id),
         }
     }
 
-    if items.len() < ids.len() {
-        let kept: Vec<String> = items.iter().map(|item| item.id.clone()).collect();
-        with_stack(app, |stack| stack.retain(|id| kept.contains(id)));
+    // Only the ids found missing: items added while this read ran stay.
+    if !missing.is_empty() {
+        with_stack(app, |stack| stack.retain(|id| !missing.contains(id)));
+        notify(app);
     }
 
     let settings = app.state::<SettingsStore>().snapshot();
@@ -229,10 +243,20 @@ pub async fn paste_next(app: &AppHandle) -> Result<()> {
     let guard = app.state::<Arc<WritebackGuard>>();
 
     while let Some(id) = with_stack(app, PasteStack::pop_front).flatten() {
-        if find_item_by_id(&pool, &id).await?.is_none() {
-            log::info!("paste stack: item {id} no longer in the history, skipped");
-            continue;
+        match find_item_by_id(&pool, &id).await {
+            Ok(Some(_)) => {}
+            Ok(None) => {
+                log::info!("paste stack: item {id} no longer in the history, skipped");
+                continue;
+            }
+            Err(err) => {
+                with_stack(app, |stack| stack.push_front(id));
+                notify(app);
+                return Err(err);
+            }
         }
+
+        with_stack(app, |stack| stack.mark_pasted(&id, Instant::now()));
 
         if let Err(err) = crate::clipboard::paste::paste_item(
             app,
@@ -249,6 +273,8 @@ pub async fn paste_next(app: &AppHandle) -> Result<()> {
             return Err(err);
         }
 
+        // Let the target app read this item before a queued press writes the next one.
+        tokio::time::sleep(crate::clipboard::paste::MULTI_PASTE_GAP).await;
         break;
     }
 

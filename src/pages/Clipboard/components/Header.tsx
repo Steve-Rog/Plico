@@ -62,6 +62,9 @@ const Header: FC = () => {
   // macOS shelf: keys reach the WebView, and the search box stays (quietly) focused for them.
   const isMacShelf = isShelf && !isWinClipboardWindow();
   const pasteStack = usePasteStackStatus();
+  const pasteStackLabel = t(
+    pasteStack.active ? "header.endPasteStack" : "header.pasteStack",
+  );
   const [pinned, setPinned] = useState(false);
   const [searchBlurToken, setSearchBlurToken] = useState(0);
   const [searchClearToken, setSearchClearToken] = useState(0);
@@ -413,20 +416,9 @@ const Header: FC = () => {
             </span>
           )}
 
-          <Tooltip
-            title={t(
-              pasteStack.active ? "header.endPasteStack" : "header.pasteStack",
-              { count: pasteStack.count },
-            )}
-          >
+          <Tooltip title={pasteStackLabel}>
             <CustomIconButton
-              aria-label={t(
-                pasteStack.active
-                  ? "header.endPasteStack"
-                  : "header.pasteStack",
-                { count: pasteStack.count },
-              )}
-              aria-pressed={pasteStack.active}
+              aria-label={pasteStackLabel}
               icon={
                 <span className="relative inline-flex">
                   <i aria-hidden="true" className="i-lucide:layers size-4" />

@@ -514,7 +514,7 @@
           "title": "Apri le impostazioni"
         },
         "pasteStack": {
-          "description": "Apri la coda: quello che copi si mette in fila, poi lo incolli un elemento alla volta.",
+          "description": "Avvia la coda: quello che copi si mette in fila, poi lo incolli un elemento alla volta.",
           "placeholder": "Alt+Shift+C",
           "title": "Avvia o chiudi la coda di incolla"
         },
@@ -659,5 +659,6 @@
     "reset": "Ripristina la cartella predefinita",
     "resetConfirmContent": "Database della cronologia, impostazioni e cache verranno spostati nella cartella dati predefinita; a migrazione riuscita la cartella personalizzata attuale verrà eliminata.",
     "resetConfirmTitle": "Ripristina cartella dati"
-  }
+  },
+  "systemEditShortcut": "Taglia, copia e incolla del sistema"
 }
