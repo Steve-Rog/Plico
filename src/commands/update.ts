@@ -17,16 +17,6 @@ export const openUpdateWindow = () => {
 };
 
 /**
- * Reads the current update state; no network request.
- */
-export const getUpdateStatus = () => {
-  return call<AppUpdateStatus>(
-    TAURI_COMMAND.GET_UPDATE_STATUS,
-    "commands:labels.loadUpdateStatus",
-  );
-};
-
-/**
  * Checks for updates by hand.
  */
 export const checkForUpdates = () => {

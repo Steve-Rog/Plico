@@ -335,7 +335,7 @@ async fn read_cached_file_icon(
             return None;
         }
     };
-    let icon_path = store.icon_path(&icon_file);
+    let icon_path = store.icon_path(&icon_file)?;
     match std::fs::read(&icon_path) {
         Ok(b) => Some(b),
         Err(err) => {

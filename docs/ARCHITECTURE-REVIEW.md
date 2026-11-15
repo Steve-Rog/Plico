@@ -243,7 +243,7 @@ every key decision covered by a table test.
 |---|---|---|---|---|---|
 | R1 | `window/preview.rs` (1060): pure geometry (`build_preview_layout` … `PreviewRect`, ~300 lines with its tests) → `window/preview/layout.rs` | P3 | S | low | macOS panel / Windows raise code stays; the frontend `Preview/layout.ts` duplicates only constants (`PANEL_GAP`, `PANEL_MARGIN`), fine as is |
 | R2 | `db/items.rs` (1794, of which ~1040 are tests): search filters (`split_app_filters`, FTS, `push_filter_clauses`, ~300 lines) → `db/items/search.rs`, tests next to them | P3 | S | low | pure move; `cargo test --lib` covers it |
-| R3 | Round-2 follow-ups still open: `window://lifecycle` emitted with no listener (`TAURI_EVENT.WINDOW_LIFECYCLE` is declared, nothing subscribes); `/update` with the updater decision; `formatBytes` rounding edge | P3 | S | low | lifecycle: decide keep-for-diagnostics or drop the emit |
+| R3 | Round-2 follow-ups: done 2026-11-14 (emit dropped, `formatBytes` fixed); `/update` stays with the gated updater until the updater decision | P3 | S | low | — |
 
 ## 6. Out of scope here
 

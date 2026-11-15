@@ -31,7 +31,6 @@ export const TAURI_COMMAND = {
   GET_STORAGE_LOCATION: "get_storage_location",
   GET_STORAGE_USAGE: "get_storage_usage",
   GET_TEXT_EDITOR_SESSION: "get_text_editor_session",
-  GET_UPDATE_STATUS: "get_update_status",
   GET_WINDOW_LIFECYCLE_SNAPSHOT: "get_window_lifecycle_snapshot",
   HIDE_CONTEXT_MENUS: "hide_context_menus",
   HIDE_CONTEXT_SUBMENU: "hide_context_submenu",

@@ -249,7 +249,19 @@ pub(super) async fn merge_apps(
     .await
     .context("failed to read backup apps")?;
 
-    for row in rows {
+    for mut row in rows {
+        // A crafted backup could name any path as the icon: keep the app, drop the icon.
+        if row
+            .2
+            .as_deref()
+            .is_some_and(|name| !crate::clipboard::is_hash_png_name(name))
+        {
+            log::warn!(
+                "backup app {} has an invalid icon file name, icon dropped",
+                row.0
+            );
+            row.2 = None;
+        }
         sqlx::query(
             "INSERT OR IGNORE INTO clipboard_apps \
              (id, name, icon_file, platform, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -280,6 +292,11 @@ pub(super) async fn merge_file_type_icons(
     .context("failed to read backup file type icons")?;
 
     for row in rows {
+        // Only a cache: a row with an invalid icon file name is not worth keeping.
+        if !crate::clipboard::is_hash_png_name(&row.2) {
+            log::warn!("backup file type icon {} skipped: invalid file name", row.0);
+            continue;
+        }
         sqlx::query(
             "INSERT OR IGNORE INTO file_type_icons \
              (cache_key, platform, icon_file, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
@@ -313,6 +330,21 @@ pub(super) async fn merge_items(
     let mut imported_items = 0;
     let mut skipped_items = 0;
     for row in rows {
+        // An image row names its file in `content`; anything but `<hash>.png` could point
+        // outside the image folder, and an unknown kind would not decode in the list, so such a
+        // row is not imported at all. Not counted as skipped: the toast calls those duplicates.
+        let importable = match row.kind.as_str() {
+            "text" | "files" => true,
+            "image" => crate::clipboard::is_hash_png_name(&row.content),
+            _ => false,
+        };
+        if !importable {
+            log::warn!(
+                "backup item {} dropped: unknown kind or invalid image file name",
+                row.id
+            );
+            continue;
+        }
         let exists: Option<i64> = sqlx::query_scalar(
             "SELECT 1 FROM clipboard_items WHERE kind = ? AND content_hash = ? LIMIT 1",
         )

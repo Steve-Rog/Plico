@@ -257,18 +257,11 @@ impl ImageStore {
     }
 }
 
-/// Longest accepted file name stem; real names are 64 hex chars (blake3).
-const MAX_IMAGE_STEM_LEN: usize = 128;
-
 /// Checks an image file name: `<hex hash>.png`, the only shape [`ImageStore::store`] writes (the
 /// hash is the blake3 of the PNG bytes). Anything else (separators, parent references, absolute
 /// paths, other characters) is refused before it can reach the filesystem.
 pub fn validate_image_file_name(file_name: &str) -> Result<()> {
-    let valid = file_name.strip_suffix(".png").is_some_and(|stem| {
-        !stem.is_empty()
-            && stem.len() <= MAX_IMAGE_STEM_LEN
-            && stem.bytes().all(|byte| byte.is_ascii_hexdigit())
-    });
+    let valid = super::blob::is_hash_png_name(file_name);
 
     if !valid {
         log::warn!("invalid image file name ({} bytes)", file_name.len());
@@ -601,24 +594,7 @@ mod tests {
         );
     }
 
-    /// Names that are not `<hex hash>.png`, including absolute, traversal and multibyte ones.
-    const BAD_NAMES: [&str; 15] = [
-        "abc.PNG",
-        "ab.png:x",
-        "\\\\?\\C:\\a.png",
-        "",
-        ".png",
-        "evil.txt",
-        "../secret.png",
-        "..\\secret.png",
-        "sub/dir.png",
-        "/etc/passwd",
-        "/abs.png",
-        "C:\\Windows\\win.ini",
-        "éé.png",
-        "abc.def.png",
-        "abcg.png",
-    ];
+    use crate::clipboard::blob::INVALID_PNG_NAMES as BAD_NAMES;
 
     #[test]
     fn path_builders_refuse_invalid_names() {
@@ -628,7 +604,10 @@ mod tests {
             assert!(store.thumbnail_path(bad).is_err(), "thumbnail: {bad:?}");
             assert!(store.ensure_thumbnail(bad).is_err(), "ensure: {bad:?}");
         }
-        let long = format!("{}.png", "a".repeat(MAX_IMAGE_STEM_LEN + 1));
+        let long = format!(
+            "{}.png",
+            "a".repeat(crate::clipboard::blob::MAX_HASH_STEM_LEN + 1)
+        );
         assert!(store.origin_path(&long).is_err());
         assert!(store.origin_path("ABCDEF01.png").is_ok());
     }

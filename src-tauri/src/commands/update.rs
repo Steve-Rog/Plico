@@ -5,11 +5,6 @@ use crate::update::{self, AppUpdateStatus, UpdateMetadata};
 use crate::window;
 
 #[tauri::command]
-pub async fn get_update_status(app: AppHandle) -> AppUpdateStatus {
-    update::status(&app).await
-}
-
-#[tauri::command]
 pub async fn check_for_updates(app: AppHandle) -> Result<AppUpdateStatus> {
     update::check(&app, update::CheckMode::Manual).await
 }

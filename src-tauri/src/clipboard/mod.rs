@@ -26,6 +26,7 @@ pub use app_store::AppIconStore;
 pub use apps_registry::{
     add_app_from_path, delete_unreferenced_apps, refresh_running_apps, AppsRegistry,
 };
+pub use blob::is_hash_png_name;
 pub use detect::sanitize_css_color;
 pub use file_icon_store::FileIconStore;
 pub use guard::WritebackGuard;

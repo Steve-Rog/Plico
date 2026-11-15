@@ -920,4 +920,132 @@ mod tests {
             "merged sensitive item must keep is_sensitive = true"
         );
     }
+
+    #[tokio::test]
+    async fn merge_drops_file_names_that_could_leave_their_folder() {
+        use crate::db::items::{content_hash, insert_item};
+        use crate::db::models::{ClipboardItem, ClipboardKind, Platform};
+        use crate::db::test_support::memory_pool;
+        use chrono::DateTime;
+
+        let backup = memory_pool().await;
+        let current = memory_pool().await;
+        let ts = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        let valid_image = format!("{}.png", "ab".repeat(32));
+        let image = |id: &str, content: &str| ClipboardItem {
+            id: id.to_owned(),
+            kind: ClipboardKind::Image,
+            sub_kind: None,
+            group_id: None,
+            source_app_id: None,
+            content_hash: content_hash(ClipboardKind::Image, content),
+            content: content.to_owned(),
+            search_text: None,
+            summary: None,
+            file_types: None,
+            size: None,
+            width: Some(1),
+            height: Some(1),
+            use_count: 1,
+            is_favorite: false,
+            is_pinned: false,
+            is_sensitive: false,
+            platform: Platform::Macos,
+            note: None,
+            created_at: ts,
+            updated_at: ts,
+            source_app_name: None,
+            group_ids: None,
+            source_app_icon_file: None,
+            source_app_icon_path: None,
+            image_thumbnail_path: None,
+            file_entries: None,
+            files_preview_kind: None,
+            available_actions: Vec::new(),
+            color_preview: None,
+            display_created_at: String::new(),
+            link_preview: None,
+        };
+        insert_item(&backup, &image("good", &valid_image))
+            .await
+            .unwrap();
+        insert_item(&backup, &image("evil", "../../../.ssh/id_rsa"))
+            .await
+            .unwrap();
+        // Text content is never a path: the same string as a text item is imported.
+        let text = ClipboardItem {
+            kind: ClipboardKind::Text,
+            content_hash: content_hash(ClipboardKind::Text, "../x"),
+            ..image("text", "../x")
+        };
+        insert_item(&backup, &text).await.unwrap();
+        sqlx::query(
+            "INSERT INTO clipboard_items (id, kind, content, content_hash, platform, created_at, \
+             updated_at) VALUES ('odd-kind', 'Image', ?, 'odd-hash', 'macos', ?, ?)",
+        )
+        .bind(&valid_image)
+        .bind(ts)
+        .bind(ts)
+        .execute(&backup)
+        .await
+        .unwrap();
+        for (id, icon) in [
+            ("app-good", valid_image.as_str()),
+            ("app-evil", "/etc/passwd"),
+        ] {
+            sqlx::query(
+                "INSERT INTO clipboard_apps (id, name, icon_file, platform, created_at, updated_at) \
+                 VALUES (?, ?, ?, 'macos', ?, ?)",
+            )
+            .bind(id)
+            .bind(id)
+            .bind(icon)
+            .bind(ts)
+            .bind(ts)
+            .execute(&backup)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO file_type_icons (cache_key, platform, icon_file, created_at, updated_at) \
+                 VALUES (?, 'macos', ?, ?, ?)",
+            )
+            .bind(id)
+            .bind(icon)
+            .bind(ts)
+            .bind(ts)
+            .execute(&backup)
+            .await
+            .unwrap();
+        }
+
+        let outcome = merge_history(&current, &backup).await.unwrap();
+        assert_eq!(outcome.imported_items, 2);
+        assert_eq!(outcome.skipped_items, 0, "only duplicates count as skipped");
+
+        let items: Vec<String> = sqlx::query_scalar("SELECT id FROM clipboard_items ORDER BY id")
+            .fetch_all(&current)
+            .await
+            .unwrap();
+        assert_eq!(items, ["good", "text"]);
+
+        let apps: Vec<(String, Option<String>)> =
+            sqlx::query_as("SELECT id, icon_file FROM clipboard_apps ORDER BY id")
+                .fetch_all(&current)
+                .await
+                .unwrap();
+        assert_eq!(
+            apps,
+            [
+                ("app-evil".to_owned(), None),
+                ("app-good".to_owned(), Some(valid_image.clone())),
+            ],
+            "an app keeps its row but loses a bad icon name"
+        );
+
+        let icons: Vec<String> = sqlx::query_scalar("SELECT cache_key FROM file_type_icons")
+            .fetch_all(&current)
+            .await
+            .unwrap();
+        assert_eq!(icons, ["app-good"]);
+    }
 }
