@@ -1,6 +1,7 @@
 pub mod error;
 pub mod legacy_import;
 pub mod legacy_migration;
+pub mod panic_log;
 pub mod paths;
 pub mod prevent_default;
 #[cfg(target_os = "windows")]

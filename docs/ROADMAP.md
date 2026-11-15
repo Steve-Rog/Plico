@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-15 (Mac, Paste Stack, branch `claude/paste-stack-826436`).
+Last updated: 2026-11-15 (Mac, quit from the tray, branch `claude/quit-bug-969824`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -98,6 +98,48 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+
+## Quit from the tray (2026-11-15, Mac, branch `claude/quit-bug-969824`)
+
+User report: tray "Esci" did not close Plico once, Activity Monitor was used. **Not reproduced,
+no hang found; the change only adds logging.**
+
+- Root cause search (`cs-debug`): the macOS unified log (`/usr/bin/log show`) shows that every tray
+  "Esci" click recorded that day (status-item action → `perform action for menu item`) was followed
+  by the process exit handler within 10–40 ms, the user's own build included (pid 64409, 12:26:50,
+  voluntary exit, code 0). Before that click the log shows no interaction at all with that
+  process's tray menu, so the earlier "Esci" never reached Plico; meanwhile another session's
+  `open -n` was handed to it by single-instance and reopened Preferences, whose close button only
+  hides the window (by design). The other killed processes that day were ended by sessions' `kill`.
+- The same thing happened again during this session (pid 3547, 16:42): the user answered "closed",
+  the process was still alive and the log shows no click on its tray menu. Both times the Plico
+  still running had been relaunched by an agent session shortly before (after killing a test
+  build): the likely story is "I quit Plico, and Plico is back", not a quit that hangs.
+- Tried on a release build with a throwaway data copy: tray Esci by hand ×5 (idle, Preferences open,
+  Paste Stack open, after a second-instance launch), 24 automatic `app.exit(0)` runs 0.3–7 s after
+  launch with and without the shelf shown, one after 90 s idle with the WebContent process
+  suspended: all closed.
+- Exit path read end to end: tray → `app.exit(0)` → `RunEvent::ExitRequested` (window geometry)
+  → `[NSApp stop:]` → `RunEvent::Exit` (`finalize_pending`, single-instance socket removal, tray
+  removal) → `process::exit`. ⌘Q / app menu Quit go through AppKit `terminate:` and only get
+  `RunEvent::Exit`. Windows shares the same `lib.rs` / tray code.
+- What remains possible without evidence: a panic on the main thread inside a nested run loop, or
+  a main-thread callback that never returns, leaves tao skipping user events while AppKit still
+  draws the tray menu; panics went to stderr, which a Finder / login launch drops.
+- Change: `core/panic_log.rs` writes any panic (thread, message, location) to `Plico.log`; the tray
+  quit, `exit requested`, `exiting` and `exit cleanup done` are logged. If a quit hangs again, the
+  last of these lines says where it stopped; then run `sample <pid> 3` before force-quitting.
+- Checked on the release build of this branch (throwaway data copy): the user's own tray → Esci
+  closed it in 33 ms with the four lines in the log; Plico → "Esci da Plico" (the ⌘Q item) closed
+  it with the two `Exit` lines. Rebased on `a8094c4` (OCR, PR #28) with 125 seeded images: Quit
+  from the app menu while the OCR backfill was running (worker waiting between images) and the
+  user's tray Esci after it finished both closed at once; Vision runs on the OCR worker thread,
+  which `process::exit` does not wait for. Gates: fmt, clippy, `cargo test --lib` (321 passed),
+  `biome check src`. Review `cs-rust-reviewer`: approve; accepted low risk: a panic while the log
+  file lock is held (a panicking `Display` inside a log message) would block that thread in the
+  hook.
+- Check on the PC: tray → Esci closes Plico, and `Plico.log` ends with "quit chosen from the tray
+  menu", "exit requested", "exiting: committing pending deletions", "exit cleanup done".
 
 ## OCR: text in copied images (2026-11-14, Mac, branch `claude/ocr-264c83`)
 

@@ -206,6 +206,7 @@ pub fn run() {
         })
         .setup(move |app| {
             let handle = app.handle().clone();
+            core::panic_log::install();
             i18n::init(&handle);
 
             // macOS: the plugin must be registered before to_panel.
@@ -375,15 +376,20 @@ pub fn run() {
                 }
             }
 
+            // The exit steps are logged so a quit that never completes shows where it stopped.
             // Save every window's geometry before exiting (covers "resized, then quit without
             // closing the window").
-            if let tauri::RunEvent::ExitRequested { .. } = event {
+            if let tauri::RunEvent::ExitRequested { code, .. } = &event {
+                log::info!("exit requested (code {code:?})");
                 window::save_all_window_states(app_handle);
             }
 
-            // Uscita effettiva: conferma le cancellazioni ancora nella finestra di undo (file immagine).
+            // The app is really exiting (also ⌘Q / Quit from the app menu, which skip
+            // `ExitRequested`): commit the deletions still in the undo window (image files).
             if let tauri::RunEvent::Exit = event {
+                log::info!("exiting: committing pending deletions");
                 tauri::async_runtime::block_on(clipboard::finalize_pending(app_handle));
+                log::info!("exit cleanup done");
             }
         });
 }
