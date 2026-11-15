@@ -20,6 +20,7 @@ pub fn label(key: Key) -> &'static str {
         Key::AddNote => "Add Note",
         Key::EditNote => "Edit Note",
         Key::EditText => "Edit Text",
+        Key::AddToPasteStack => "Add to Paste Stack",
         Key::Delete => "Delete",
     }
 }

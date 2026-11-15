@@ -43,9 +43,48 @@ html {
 html,
 html body {
   &:has(.shelf-panel),
-  &:has(.text-editor-page) {
+  &:has(.text-editor-page),
+  &:has(.paste-stack-page) {
     background: transparent;
   }
+}
+
+// Paste Stack panel: the shelf's tint over the macOS native material. Windows draws no material
+// behind a window that is never active (docs/SHELF-GLASS.md), so it gets an opaque floor.
+.paste-stack-page {
+  background: rgba(246, 243, 239, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+
+  html.dark & {
+    background: rgba(20, 21, 25, 0.56);
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  &.paste-stack-page-opaque {
+    background: var(--ant-color-bg-elevated);
+    border-color: var(--ant-color-border-secondary);
+  }
+}
+
+// A stacked item: the card glass in a row, tinted by its type; the next one gets the selection
+// ring color.
+.paste-stack-row {
+  background-color: color-mix(in srgb, var(--ant-color-bg-elevated) 72%, transparent);
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--card-tint) 22%, transparent) 0%,
+    transparent 60%
+  );
+  box-shadow: inset 0 0 0 1px var(--ant-color-border-secondary);
+
+  &.paste-stack-row-next {
+    box-shadow: inset 0 0 0 2px var(--ant-color-primary);
+  }
+}
+
+.paste-stack-thumb {
+  background: color-mix(in srgb, var(--card-tint) 18%, var(--ant-color-bg-elevated));
+  color: var(--card-tint);
 }
 
 .shelf-panel {

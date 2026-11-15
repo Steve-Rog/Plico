@@ -377,6 +377,7 @@ fn compute_available_actions(item: &ClipboardItem) -> Vec<ClipboardAction> {
     if item.kind == ClipboardKind::Image {
         actions.push(ClipboardAction::SaveImage);
     }
+    actions.push(ClipboardAction::AddToPasteStack);
 
     match item.sub_kind {
         Some(ClipboardSubKind::Url) => actions.push(ClipboardAction::OpenLink),

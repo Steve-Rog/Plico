@@ -133,10 +133,15 @@ pub fn apply(app: &AppHandle, shortcuts: &Shortcuts) -> Result<()> {
         return Ok(());
     }
 
-    let desired: [(&'static str, &str); 2] = [
+    let mut desired: Vec<(&'static str, &str)> = vec![
         ("open_clipboard", &shortcuts.open_clipboard),
         ("open_preference", &shortcuts.open_preference),
+        ("paste_stack", &shortcuts.paste_stack),
     ];
+    // Only while a stack runs, so the keys are free in every app the rest of the time.
+    if crate::paste_stack::is_active(app) {
+        desired.push(("paste_stack_next", &shortcuts.paste_stack_next));
+    }
 
     #[cfg(target_os = "windows")]
     win_v::set_enabled(app, shortcuts.win_v);
@@ -254,6 +259,29 @@ fn handle_event(app: &AppHandle, action: &'static str, event: ShortcutEvent) {
     if !matches!(event.state(), ShortcutState::Pressed) {
         return;
     }
+    match action {
+        "paste_stack" => {
+            // Off the shortcut callback: starting or ending a stack registers shortcuts again.
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(err) = crate::paste_stack::toggle(&app) {
+                    log::warn!("toggle paste stack via shortcut failed: {err}");
+                }
+            });
+            return;
+        }
+        "paste_stack_next" => {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(err) = crate::paste_stack::paste_next(&app).await {
+                    log::warn!("paste next stack item failed: {err}");
+                }
+            });
+            return;
+        }
+        _ => {}
+    }
+
     let label = match action {
         "open_clipboard" => CLIPBOARD_WINDOW_LABEL,
         "open_preference" => PREFERENCE_WINDOW_LABEL,

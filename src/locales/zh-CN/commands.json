@@ -12,6 +12,7 @@
   "error": "{{label}}失败：{{message}}",
   "labels": {
     "addApp": "添加应用",
+    "addToPasteStack": "加入粘贴队列",
     "cancelFavorite": "取消收藏",
     "changeStorageLocation": "更改数据目录",
     "checkForUpdates": "检查更新",
@@ -27,6 +28,7 @@
     "detectLegacyData": "检测旧版数据",
     "downloadUpdate": "下载更新",
     "drag": "拖拽",
+    "editPasteStack": "修改粘贴队列",
     "exportBackup": "导出备份",
     "finishOnboarding": "完成引导",
     "importBackup": "导入备份",
@@ -37,6 +39,7 @@
     "loadApps": "加载应用",
     "loadClipboardGroups": "加载分组",
     "loadClipboardList": "加载列表",
+    "loadPasteStack": "加载粘贴队列",
     "loadPreviewContent": "加载预览内容",
     "loadPreviewState": "加载预览状态",
     "loadRunAsAdminStatus": "读取管理员启动状态",
@@ -78,6 +81,7 @@
     "suspendGlobalShortcuts": "暂停全局快捷键",
     "toggleFavorite": "收藏",
     "toggleItemGroup": "更新分组",
+    "togglePasteStack": "粘贴队列",
     "unpinItem": "取消置顶"
   },
   "languageRestart": {

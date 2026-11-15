@@ -19,6 +19,10 @@ export const WINDOW_LABEL = {
    */
   ONBOARDING: "onboarding",
   /**
+   * Floating Paste Stack panel.
+   */
+  PASTE_STACK: "paste-stack",
+  /**
    * Preferences window.
    */
   PREFERENCE: "preference",

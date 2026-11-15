@@ -13,6 +13,7 @@ mod keystroke;
 mod menu;
 #[cfg(target_os = "windows")]
 mod mouse;
+mod paste_stack;
 mod settings;
 mod shortcut;
 mod tray;
@@ -119,6 +120,14 @@ pub fn run() {
             commands::write_to_clipboard,
             commands::paste_clipboard_item,
             commands::paste_clipboard_items,
+            commands::get_paste_stack,
+            commands::get_paste_stack_status,
+            commands::toggle_paste_stack,
+            commands::close_paste_stack,
+            commands::add_to_paste_stack,
+            commands::remove_from_paste_stack,
+            commands::reverse_paste_stack,
+            commands::clear_paste_stack,
             commands::start_drag_clipboard_item,
             commands::toggle_clipboard_item_favorite,
             commands::toggle_clipboard_item_pinned,
@@ -238,6 +247,8 @@ pub fn run() {
                 core::paths::allow_asset_scope(&handle_db)?;
                 Ok::<_, anyhow::Error>(())
             })?;
+
+            paste_stack::init(&handle);
 
             shortcut::init(&handle, &settings.shortcuts).map_err(|err| {
                 log::error!("global shortcut initialization failed: {err:?}");

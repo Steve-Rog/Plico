@@ -11,10 +11,46 @@ mod macos;
 #[cfg(target_os = "windows")]
 mod windows;
 
+use std::time::{Duration, Instant};
+
+#[cfg(target_os = "macos")]
+use macos::modifiers_held;
 #[cfg(target_os = "macos")]
 pub use macos::simulate_paste;
 #[cfg(target_os = "windows")]
 pub use windows::simulate_paste;
+#[cfg(target_os = "windows")]
+use windows::{mask_alt_menu, modifiers_held};
+
+const MODIFIER_POLL: Duration = Duration::from_millis(10);
+
+/// Waits until the user lets go of ⌘ ⌥ ⇧ ⌃ / Ctrl Alt Shift Win, at most `timeout`, so a paste
+/// started from a global shortcut reaches the target app as a plain ⌘V / Ctrl+V and not, say,
+/// ⌥⇧⌘V (paste and match style) or Ctrl+Alt+V (AltGr+V). Returns whether they were released.
+///
+/// On Windows an Alt shortcut also leaves the target app with an Alt press whose other key the
+/// hotkey ate; its release would open the app's menu bar and send the paste there, so a neutral
+/// key is injected first ([`windows::mask_alt_menu`]).
+pub async fn wait_modifiers_released(timeout: Duration) -> bool {
+    #[cfg(target_os = "windows")]
+    mask_alt_menu();
+
+    let started = Instant::now();
+    while modifiers_held() {
+        if started.elapsed() >= timeout {
+            return false;
+        }
+
+        tokio::time::sleep(MODIFIER_POLL).await;
+    }
+
+    true
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn modifiers_held() -> bool {
+    false
+}
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn simulate_paste() -> crate::core::error::Result<()> {

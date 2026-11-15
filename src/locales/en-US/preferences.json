@@ -513,6 +513,16 @@
           "placeholder": "Alt+X",
           "title": "Open Preferences Window"
         },
+        "pasteStack": {
+          "description": "Open the stack: what you copy lines up, then you paste it one item at a time.",
+          "placeholder": "Alt+Shift+C",
+          "title": "Start or end the Paste Stack"
+        },
+        "pasteStackNext": {
+          "description": "Pastes the first stacked item into the app you are using and removes it. Only active while the stack is open.",
+          "placeholder": "Alt+Shift+N",
+          "title": "Paste next from the stack"
+        },
         "winV": {
           "description": "Press Win+V to summon Plico instead of the Windows clipboard history panel.",
           "title": "Take Over Win+V"

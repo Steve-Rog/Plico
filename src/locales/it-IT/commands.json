@@ -12,6 +12,7 @@
   "error": "{{label}}: operazione non riuscita. {{message}}",
   "labels": {
     "addApp": "Aggiungi app",
+    "addToPasteStack": "Aggiungi alla coda di incolla",
     "cancelFavorite": "Rimuovi dai preferiti",
     "changeStorageLocation": "Cambia cartella dati",
     "checkForUpdates": "Controlla aggiornamenti",
@@ -27,6 +28,7 @@
     "detectLegacyData": "Rileva dati precedenti",
     "downloadUpdate": "Scarica aggiornamento",
     "drag": "Trascina",
+    "editPasteStack": "Modifica coda di incolla",
     "exportBackup": "Esporta backup",
     "finishOnboarding": "Completa la configurazione",
     "importBackup": "Importa backup",
@@ -37,6 +39,7 @@
     "loadApps": "Caricamento app",
     "loadClipboardGroups": "Caricamento raccolte",
     "loadClipboardList": "Caricamento elenco",
+    "loadPasteStack": "Carica coda di incolla",
     "loadPreviewContent": "Caricamento anteprima",
     "loadPreviewState": "Lettura stato anteprima",
     "loadRunAsAdminStatus": "Lettura avvio come amministratore",
@@ -78,6 +81,7 @@
     "suspendGlobalShortcuts": "Sospendi scorciatoie globali",
     "toggleFavorite": "Preferito",
     "toggleItemGroup": "Aggiorna raccolte",
+    "togglePasteStack": "Coda di incolla",
     "unpinItem": "Sblocca elemento"
   },
   "languageRestart": {

@@ -69,6 +69,8 @@ struct Inner {
     label: String,
     item_id: String,
     frame: Frame,
+    /// The Paste Stack panel, when it was on screen at drag start: a drop there adds the card.
+    paste_stack_frame: Option<Frame>,
     active: AtomicBool,
     last: Mutex<Option<DragPoint>>,
 }
@@ -87,16 +89,9 @@ impl DragTracker {
         item_id: String,
         ghost: Option<GhostSource>,
     ) -> Result<Self> {
-        let origin = window.inner_position().map_err(|e| anyhow::anyhow!(e))?;
-        let size = window.inner_size().map_err(|e| anyhow::anyhow!(e))?;
-        let scale = window.scale_factor().map_err(|e| anyhow::anyhow!(e))?;
-        let frame = Frame {
-            origin_x: f64::from(origin.x),
-            origin_y: f64::from(origin.y),
-            scale,
-            width: f64::from(size.width) / scale,
-            height: f64::from(size.height) / scale,
-        };
+        let frame = frame_of(window)?;
+        let paste_stack_frame =
+            crate::window::paste_stack::visible_window(app).and_then(|panel| frame_of(&panel).ok());
 
         let tracker = Self {
             inner: Arc::new(Inner {
@@ -104,6 +99,7 @@ impl DragTracker {
                 label: window.label().to_owned(),
                 item_id,
                 frame,
+                paste_stack_frame,
                 active: AtomicBool::new(true),
                 last: Mutex::new(None),
             }),
@@ -139,6 +135,8 @@ impl DragTracker {
             return;
         }
 
+        self.add_if_dropped_on_paste_stack();
+
         let Some(point) = self.current_point() else {
             return;
         };
@@ -153,6 +151,29 @@ impl DragTracker {
         {
             log::warn!("emit {DRAG_ENDED_EVENT} failed: {err}");
         }
+    }
+
+    /// A card dropped on the Paste Stack panel joins the stack. The panel accepts no OS drop, so
+    /// nothing else happens to the dragged data.
+    fn add_if_dropped_on_paste_stack(&self) {
+        let Some(frame) = self.inner.paste_stack_frame else {
+            return;
+        };
+        let Some(cursor) = cursor_position() else {
+            return;
+        };
+        if !to_client_point(cursor, frame).inside {
+            return;
+        }
+
+        let app = self.inner.app.clone();
+        let ids = vec![self.inner.item_id.clone()];
+        // Off the drag callback: adding may show the panel, which runs on the main thread.
+        tauri::async_runtime::spawn(async move {
+            if let Err(err) = crate::paste_stack::add(&app, &ids) {
+                log::warn!("add dropped card to paste stack failed: {err}");
+            }
+        });
     }
 
     fn report_move(&self) {
@@ -200,6 +221,21 @@ impl DragTracker {
     fn current_point(&self) -> Option<DragPoint> {
         cursor_position().map(|cursor| to_client_point(cursor, self.inner.frame))
     }
+}
+
+/// Client-area frame of a window, read once.
+fn frame_of(window: &WebviewWindow) -> Result<Frame> {
+    let origin = window.inner_position().map_err(|e| anyhow::anyhow!(e))?;
+    let size = window.inner_size().map_err(|e| anyhow::anyhow!(e))?;
+    let scale = window.scale_factor().map_err(|e| anyhow::anyhow!(e))?;
+
+    Ok(Frame {
+        origin_x: f64::from(origin.x),
+        origin_y: f64::from(origin.y),
+        scale,
+        width: f64::from(size.width) / scale,
+        height: f64::from(size.height) / scale,
+    })
 }
 
 /// Cursor position in the platform's own screen space; [`to_client_point`] converts it.

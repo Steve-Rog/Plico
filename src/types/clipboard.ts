@@ -35,6 +35,7 @@ export type ClipboardAction =
   | "togglePinned"
   | "moveToGroup"
   | "editText"
+  | "addToPasteStack"
   | "editNote"
   | "delete";
 
@@ -191,4 +192,20 @@ export interface ClipboardItemPage {
 export interface UpdateNoteResult {
   note: string | null;
   autoFavorited: boolean;
+}
+
+/**
+ * Matches Rust `paste_stack::PasteStackStatus`.
+ */
+export interface PasteStackStatus {
+  active: boolean;
+  count: number;
+}
+
+/**
+ * Matches Rust `paste_stack::PasteStackView`: the items in paste order, decorated like cards.
+ */
+export interface PasteStackView {
+  active: boolean;
+  items: ClipboardItem[];
 }

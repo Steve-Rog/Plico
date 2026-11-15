@@ -1,6 +1,6 @@
 /**
  * The frontend's only entry point for Tauri commands. The wrappers live in one file per domain
- * (`clipboard`, `data`, `onboarding`, `settings`, `update`, `window`) and are re-exported here.
+ * (`clipboard`, `data`, `onboarding`, `pasteStack`, `settings`, `update`, `window`) and are re-exported here.
  *
  * Rules:
  * - each `#[tauri::command]` has **exactly one** TS wrapper in this folder, named like the Rust
@@ -15,6 +15,7 @@
 export * from "./clipboard";
 export * from "./data";
 export * from "./onboarding";
+export * from "./pasteStack";
 export * from "./settings";
 export * from "./types";
 export * from "./update";

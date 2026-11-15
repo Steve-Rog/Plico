@@ -46,6 +46,24 @@ export const shortcutsTab: PreferenceTab = {
             return settings.shortcuts.openPreference;
           },
         },
+        {
+          control: { type: "shortcutRecorder" },
+          id: "shortcuts.pasteStack",
+          keywords: ["shortcut", "hotkey", "paste stack", "queue", "sequence"],
+          path: ["shortcuts", "pasteStack"],
+          value: (settings) => {
+            return settings.shortcuts.pasteStack;
+          },
+        },
+        {
+          control: { type: "shortcutRecorder" },
+          id: "shortcuts.pasteStackNext",
+          keywords: ["shortcut", "hotkey", "paste stack", "next", "sequence"],
+          path: ["shortcuts", "pasteStackNext"],
+          value: (settings) => {
+            return settings.shortcuts.pasteStackNext;
+          },
+        },
         ...(isWin
           ? [
               {

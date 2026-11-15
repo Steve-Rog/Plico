@@ -45,6 +45,7 @@ pub enum ClipboardMenuAction {
     MoveToGroup,
     EditText,
     EditNote,
+    AddToPasteStack,
     Delete,
 }
 
@@ -92,6 +93,7 @@ impl ClipboardMenuAction {
                     Key::AddNote
                 }
             }
+            Self::AddToPasteStack => Key::AddToPasteStack,
             Self::Delete => Key::Delete,
         };
 
@@ -113,6 +115,7 @@ impl ClipboardMenuAction {
             Self::MoveToGroup => None,
             Self::EditText => Some("CmdOrCtrl+E"),
             Self::EditNote => Some("CmdOrCtrl+M"),
+            Self::AddToPasteStack => None,
             Self::Delete => Some("CmdOrCtrl+Backspace"),
         }
     }
@@ -127,6 +130,7 @@ pub(super) const ACTION_GROUPS: &[&[ClipboardMenuAction]] = &[
         ClipboardMenuAction::PasteAsPath,
         ClipboardMenuAction::Copy,
         ClipboardMenuAction::SaveImage,
+        ClipboardMenuAction::AddToPasteStack,
     ],
     &[
         ClipboardMenuAction::OpenLink,
@@ -236,6 +240,7 @@ mod native {
                 Self::MoveToGroup => "cim::moveToGroup",
                 Self::EditText => "cim::editText",
                 Self::EditNote => "cim::editNote",
+                Self::AddToPasteStack => "cim::addToPasteStack",
                 Self::Delete => "cim::delete",
             }
         }
@@ -256,6 +261,7 @@ mod native {
                 ClipboardMenuAction::MoveToGroup,
                 ClipboardMenuAction::EditText,
                 ClipboardMenuAction::EditNote,
+                ClipboardMenuAction::AddToPasteStack,
                 ClipboardMenuAction::Delete,
             ];
             if id.starts_with(MOVE_GROUP_PREFIX) {

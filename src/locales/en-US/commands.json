@@ -12,6 +12,7 @@
   "error": "{{label}} failed: {{message}}",
   "labels": {
     "addApp": "Add app",
+    "addToPasteStack": "Add to Paste Stack",
     "cancelFavorite": "Unfavorite",
     "changeStorageLocation": "Change data directory",
     "checkForUpdates": "Check for updates",
@@ -27,6 +28,7 @@
     "detectLegacyData": "Detect legacy data",
     "downloadUpdate": "Download update",
     "drag": "Drag",
+    "editPasteStack": "Edit Paste Stack",
     "exportBackup": "Export backup",
     "finishOnboarding": "Finish onboarding",
     "importBackup": "Import backup",
@@ -37,6 +39,7 @@
     "loadApps": "Load apps",
     "loadClipboardGroups": "Load groups",
     "loadClipboardList": "Load list",
+    "loadPasteStack": "Load Paste Stack",
     "loadPreviewContent": "Load preview content",
     "loadPreviewState": "Load preview state",
     "loadRunAsAdminStatus": "Load administrator launch state",
@@ -78,6 +81,7 @@
     "suspendGlobalShortcuts": "Suspend global shortcuts",
     "toggleFavorite": "Favorite",
     "toggleItemGroup": "Update pinboards",
+    "togglePasteStack": "Paste Stack",
     "unpinItem": "Unpin item"
   },
   "languageRestart": {

@@ -70,9 +70,11 @@
   },
   "header": {
     "clearRecords": "Svuota cronologia",
+    "endPasteStack": "Chiudi coda di incolla ({{count}})",
     "logoAlt": "Logo",
     "moreActions": "Altre azioni",
     "openPreference": "Impostazioni",
+    "pasteStack": "Avvia coda di incolla",
     "pin": "Mantieni aperta",
     "searchPlaceholder": "Cerca…",
     "unpin": "Non mantenere aperta"
@@ -80,6 +82,19 @@
   "note": {
     "placeholder": "Dai un titolo a questo elemento…",
     "title": "Rinomina"
+  },
+  "pasteStack": {
+    "clear": "Svuota coda",
+    "close": "Chiudi coda",
+    "count_one": "{{count}} elemento",
+    "count_other": "{{count}} elementi",
+    "empty": "La coda è vuota",
+    "emptyHint": "Copia qualcosa con {{copyKeys}} oppure aggiungilo dal menu di una scheda nella barra degli appunti.",
+    "next": "Prossimo",
+    "nextHint": "{{keys}} incolla il prossimo",
+    "remove": "Togli dalla coda",
+    "reverse": "Inverti ordine",
+    "title": "Coda di incolla"
   },
   "quickActions": {
     "copy": "Copia",
