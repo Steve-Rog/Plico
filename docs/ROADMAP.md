@@ -3,12 +3,66 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-15 (Mac, quit from the tray, branch `claude/quit-bug-969824`).
+Last updated: 2026-11-16 (Mac, handover to the Windows PC, `main` at `44e4b7b`).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
-> **Next session on the Mac: start at [Resume here — Mac](#resume-here--mac-handover-2026-11-11-from-the-windows-pc).**
-> On the Windows PC instead: the open Windows checks are in the same section, part 4.
+> **Next session on the Windows PC: start at [Resume here — Windows](#resume-here--windows-handover-2026-11-16-from-the-mac).**
+> Back on the Mac later: the open macOS checks are in [Resume here — Mac](#resume-here--mac-handover-2026-11-11-from-the-windows-pc).
+
+## Resume here — Windows (handover 2026-11-16, from the Mac)
+
+State: `main` = `origin/main` at `44e4b7b`, no open PRs, no open worktrees. PRs #17–#29 were
+written and checked by hand on macOS only. CI (`.github/workflows/ci.yml`) built and tested every
+one of them on `windows-latest` (fmt, clippy `-D warnings`, `cargo test --lib`, biome, tsc,
+Vitest, i18n): it compiles, but **nobody has run any of it on Windows yet**. Expect bugs that only
+show at runtime (focus, WebView2, DWM, the keyboard hook, WinRT OCR).
+
+### 1. Build on the PC
+1. Quit Plico from the tray. `git pull`, `pnpm install` (since the last PC build the `windows`
+   crate gained the WinRT `Media_Ocr` / `Graphics_Imaging` features, and `rodio` is now a
+   Windows-only dependency).
+2. In `src-tauri`: `cargo clippy --all-targets -- -D warnings`, `cargo test --lib`.
+3. Release build without updater artifacts (see `cs-verify`):
+   `pnpm tauri build --no-bundle -c "$env:TEMP\plico-no-updater.json"`, launch with
+   `--plico-admin-restarted` to skip UAC.
+4. First start on the real data applies migration **0006** (OCR columns) and starts the OCR
+   backfill 20 s later. Back up `%LOCALAPPDATA%\app.plico\prod` first if in doubt.
+5. Claude's sandboxed shell cannot send keys to the desktop: QA scripts (`scripts/qa/`) run outside
+   the sandbox; mouse and visual checks need the user.
+
+### 2. Check, in this order (most used first)
+Each line points to the section with the details. Fix what breaks with `cs-debug` first.
+
+| # | Area | What to check on Windows |
+|---|---|---|
+| 1 | Shelf keys (refactor, PR #21) | Through the keyboard hook: ←/→, ⇧←/→, Ctrl+1…9, Enter, ⇧Enter, Enter on a multi-selection, Space, Ctrl+⌫ then Ctrl+Z, Ctrl+C / O / D / T / E / M / Q, Tab / ⇧Tab, Esc layer by layer, type-to-search; Ctrl+click / Shift+click; drag a card onto a pinboard tab and Preferiti. ("Frontend architecture refactor") |
+| 2 | Shelf glass (PR #23) | Acrylic stays blurred without a click and after search / paste / text editor, light and dark; readable over busy / white / dark windows; focus never leaves the target app; no frame flash or accent border. (`docs/SHELF-GLASS.md` §6) |
+| 3 | UI polish (PRs #22, #24, #25) | Under acrylic: multi-select rings not clipped, Ctrl number badges on the icon corner, count pill in the top bar; Tab focus rings in WebView2 (no ring on scroll containers), context-menu window "Ctrl + Backspace" fits 220 px in it-IT; editor text measure with a classic scrollbar. ("UI polish, Apple-level craft") |
+| 4 | Text editor window (PR #20) | Ctrl+E opens it above the shelf, typing, Ctrl+S, Esc with the discard confirm, focus back to the target app and shelf keys after closing, a click on the editor does not hide the shelf, opening while the search box has focus, the confirm mask in the rounded corners. ("Text editor window above the shelf") |
+| 5 | Paste Stack (PR #27) | Alt+Shift+C toggles; Alt+Shift+N in Notepad, Word and a browser pastes in order without opening the menu bar and without Ctrl+Alt+V side effects; clicks on the panel keep the target focused; drag a card onto the panel; an elevated target ignores the paste (known `SendInput` limit); panel placement with the taskbar on another edge. ("Paste Stack") |
+| 6 | OCR (PR #28) | Copy a screenshot with text, after a few seconds type a word of it → found; right-click → "Copia testo"; Chinese text; a PC without an OCR language for the display language logs "text recognition unavailable" and nothing else breaks; CPU / RAM of `Plico.exe` during the backfill (Task Manager); an OneDrive online-only or network file is skipped. ("OCR: text in copied images") |
+| 7 | Copy sound (PR #25) | The soft tick plays through rodio; **pick a Windows sound with the user** (macOS uses the system "Bottle"; TODO in `clipboard/sound.rs`). |
+| 8 | Quit (PR #29) | Tray → Esci closes Plico; `Plico.log` ends with "quit chosen from the tray menu", "exit requested", "exiting: committing pending deletions", "exit cleanup done". ("Quit from the tray") |
+| 9 | Older, never checked on Windows | the "Raccolte" menu with several pinboards, link previews, copied image files, migration-failure exit, a `file://` link refused, the sensitive drag ghost, backup export / import (now refuses symlinks and invalid image names). |
+
+### 3. To build on Windows (not just check)
+- **IME / dead keys in type-to-search** (P1, "Next" item 2): the hook's `typed_text` drops dead
+  keys and IME text (TODO in `keyboard/windows.rs`).
+- **Slide the shelf window** on open / close like macOS (TODO in `window/windows.rs`).
+- **A Windows copy sound** chosen by ear with the user (row 7 above).
+
+### 4. Needs the user on the PC
+- Delete the old `EcoPasteAdmin` task in an administrator terminal
+  (`schtasks /Delete /TN EcoPasteAdmin /F`), then uninstall the old app.
+- Install the new build (`--bundles nsis`) and look at names, Start menu, tray tooltip, taskbar /
+  Alt+Tab icons, the tray glyph on a light taskbar.
+- If the remote still has the old name: `git remote set-url origin https://github.com/Steve-Rog/Plico.git`.
+
+### 5. Close when both platforms pass
+Trellis tasks still open: `11-10-plico-rebrand`, `11-10-type-filter-chips`,
+`11-10-edit-text-item`, `11-10-drag-card-to-pinboard`, `11-10-link-preview`,
+`11-10-paste-feel-defaults`, `11-11-design-polish`, `11-14-ocr`, `11-14-paste-stack`.
 
 ## Current position
 
@@ -49,11 +103,11 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 ## Next
 
 1. **Windows smoke test of the Mac work since 2026-11-11 night.** It compiles: the `CI` workflow
-   builds and tests Windows on every PR and push to `main` (green up to PR #17). Left, on the PC:
+   builds and tests Windows on every PR and push to `main` (green up to PR #29). Left, on the PC:
    the smoke test (shelf, paste, context-menu webviews, drag ghost labels, backup import), the
    shelf keyboard and drag checks of the frontend refactor (see "Frontend architecture refactor"),
    then slide the shelf window on Windows (TODO in `window/windows.rs`), and the shelf acrylic
-   checks of "Shelf glass: native material".
+   checks of "Shelf glass: native material". Full ordered list: "Resume here — Windows".
    The open macOS checks of the shelf motion are still listed in "Resume here — Mac".
 2. **IME / dead keys in type-to-search on Windows.** (P1, risk) macOS done 2026-11-13, see "Dead keys,
    ⌥ characters and IME in type-to-search". On the PC: the hook's `typed_text` drops dead keys and
@@ -85,7 +139,6 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | Install the new Plico build on Windows (installer from `--bundles nsis`) and look at names / icons / tray on a light taskbar | the agent cannot see the screen | M1 |
 | Code-signing certificate (OV/EV or Azure Trusted Signing) | Defender false positives on unsigned builds (upstream #1380) | M7 signed installer |
 | A macOS CI runner | macOS builds are checked by hand | M7 macOS |
-| Watch the first `CI` run on GitHub and fix what it finds (Actions enabled and repository renamed to `Steve-Rog/Plico` on 2026-11-12); on the PC run `git remote set-url origin https://github.com/Steve-Rog/Plico.git` once | `.github/workflows/ci.yml` checks macOS + Windows on every PR / push to `main`; none of PRs #2–#7 had been compiled on Windows before | Windows compile check of Mac work; M6/M7 automation |
 | Updater decision: off for good, or own endpoint + signing key | the inherited key is upstream's | M7 |
 | Network policy for sync (link previews decided 2026-11-11: on by default, never for sensitive items, local addresses or links with tokens / one-time links) | privacy | sync |
 
