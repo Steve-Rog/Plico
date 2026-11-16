@@ -31,6 +31,59 @@ show at runtime (focus, WebView2, DWM, the keyboard hook, WinRT OCR).
 5. Claude's sandboxed shell cannot send keys to the desktop: QA scripts (`scripts/qa/`) run outside
    the sandbox; mouse and visual checks need the user.
 
+**Done on the PC, 2026-11-16:** steps 1–4. Data backed up to
+`%LOCALAPPDATA%\app.plico\prod-backup-2026-11-16`. A fresh clone has no `src-tauri/icons/`
+(gitignored): run `pnpm build:icon` before cargo. All static gates green (318 Rust tests).
+- **Fixed: startup panic "migration 1 was previously applied but has been modified".** The PC's
+  DB recorded migration 1 when `0001_init.sql` was checked out with CRLF (before `*.sql eol=lf`;
+  git does not rewrite files already on disk, so the old checkout kept CRLF), and a fresh LF
+  checkout changed sqlx's SHA-384 checksum. `db/migration_repair.rs` now runs before the migrator
+  and rewrites a stored checksum only when it equals the checksum of the embedded SQL with CRLF
+  line endings; any other mismatch is still refused by sqlx. 4 unit tests. Checked on the real
+  data: log "migration 1: stored checksum was for CRLF line endings, fixed", then migrations
+  0005 and 0006 applied, OCR started with language it-IT.
+- **Row 1 (shelf keys) ✅ 2026-11-16.** Automated (`shelf-test`, `arrow-test`, `multi-test`, release
+  build, real data): bottom geometry 3440×349, focus stays on the target on open and while typing,
+  no leaked letters, search + Enter pastes the match (45–135 ms, same as plain Enter), → + Enter,
+  ⇧→ ×2 + Enter pastes three in order, Esc drops the selection. By the user in Notepad: ⇧Enter,
+  Ctrl+1…9 with badges, Space preview, Ctrl+⌫ / Ctrl+Z, Ctrl+C / O / D / T / E / M / Q, Tab /
+  ⇧Tab, Esc layer by layer, Ctrl+click / Shift+click, drag onto a pinboard tab and Preferiti.
+  Note: `shelf-test.ps1` step 3 assumes a paste moves the item to the top; with
+  `updateOnReuse = false` the order stays, so "→ + Enter" pasting `beta` again is correct.
+- **Row 2 (shelf glass) ✅ 2026-11-16**, checked by the user (`docs/SHELF-GLASS.md` §6 items 1–4):
+  blurred acrylic without a click in light and dark, still blurred after search / pinned paste /
+  text editor, readable over busy, white and dark windows, focus kept on the target, no frame
+  flash, no accent border with "accent color on title bars" on, corners covered. Log has no
+  `keep shelf acrylic active failed`.
+- **Row 3 (UI polish) ✅ 2026-11-16**, checked by the user under acrylic: multi-select rings not
+  clipped, count pill in the top bar, Ctrl number badges on the icon corner, Tab focus rings with
+  no ring on scroll containers, "Ctrl + Backspace" fits the context menu in it-IT, editor text
+  measure with a classic scrollbar.
+- **Row 4 (text editor window) ✅ 2026-11-16**, checked by the user: Ctrl+E opens it above the
+  shelf, typing stays in the editor, Ctrl+S saves to the card, Esc asks to discard and the mask
+  fills the rounded corners, focus and shelf keys come back to the target after closing, a click
+  in the editor keeps the shelf, opening from a focused search box works.
+- **Row 5 (Paste Stack) ✅ 2026-11-16**, checked by the user: Alt+Shift+C toggles the panel, new
+  copies join in order, Alt+Shift+N pastes them in order in Notepad, Word and a browser with no
+  menu bar or Ctrl+Alt+V side effects and ends the stack after the last, panel clicks (reverse /
+  remove / clear) keep the target focused, drag of a card onto the panel adds it, an elevated
+  target ignores the paste with nothing else happening.
+- **Row 6 (OCR) ✅ 2026-11-16.** First start: engine language it-IT; the backfill finished with 9
+  images `done` (all with text) and 2 `files` rows `skipped` (DB read-only count). By the user: a
+  screenshot is found by a word in it after a few seconds, "Copia testo" pastes its text, Chinese
+  text with only the it-IT engine breaks nothing, an online-only OneDrive / network file is
+  skipped. `Plico.exe` tree after an hour of checks (editor, stack, previews opened): 345 MB
+  private, 43 s CPU total; re-measure at idle after a restart.
+- **Row 7 (copy sound) ✅ 2026-11-16.** The user compared the built-in tick (Preferences preview,
+  played through rodio) with the Windows system sounds Navigation Start, Menu Command,
+  Information Bar and Feed Discovered, and kept the tick; TODO removed from `clipboard/sound.rs`.
+- **Row 8 (quit) ✅ 2026-11-16.** Tray → Esci by the user: the process is gone and `Plico.log` ends
+  with "quit chosen from the tray menu", "exit requested (code Some(0))", "exiting: committing
+  pending deletions", "exit cleanup done".
+- Clean-up: the 12 text items the QA scripts copied were deleted from the real DB while Plico was
+  stopped (exact `alpha|beta|gamma|one|two|three|multi-A/B/C-<tag>` matches), then Plico was
+  relaunched. Left: row 9 and the "To build on Windows" items below.
+
 ### 2. Check, in this order (most used first)
 Each line points to the section with the details. Fix what breaks with `cs-debug` first.
 
