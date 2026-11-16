@@ -14,7 +14,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, WM_NCACTIVATE,
 };
 
-use super::{get_window, CLIPBOARD_WINDOW_LABEL};
+use super::{get_window, windows_slide, CLIPBOARD_WINDOW_LABEL};
 use crate::core::Result;
 use crate::{keyboard, mouse};
 
@@ -24,19 +24,18 @@ static PRE_EDIT_FOREGROUND_HWND: Mutex<Option<isize>> = Mutex::new(None);
 /// thread and drops the result); never reset, as the acrylic is never removed.
 static SHELF_BACKDROP_APPLIED: AtomicBool = AtomicBool::new(false);
 
-// TODO(windows): slide the shelf window itself on open and close. The acrylic belongs to the
-// window (DWM), so the page cannot slide: start at the monitor's bottom edge and step the window
-// up with SetWindowPos(SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE), one step per DwmFlush,
-// ~260 ms with an iOS curve; close ~180 ms ease-in before the hide, cancelled by a new show; no
-// slide when another monitor lies below. Not written yet because this code cannot be compiled
-// from the Mac; see docs/ROADMAP.md.
-pub fn show_window(app_handle: &AppHandle, label: &str) -> Result<()> {
+/// Shows a window. The bottom shelf slides up from below the monitor (see [`windows_slide`]);
+/// `turning_back` is a shelf reopened while it was sliding away, which goes back up from where it
+/// is.
+pub fn show_window(app_handle: &AppHandle, label: &str, turning_back: bool) -> Result<()> {
     let window = get_window(app_handle, label)?;
+    let mut slide = None;
     if label == CLIPBOARD_WINDOW_LABEL {
         window
             .set_focusable(false)
             .map_err(|e| anyhow::anyhow!(e))?;
         clear_pre_edit_foreground();
+        slide = windows_slide::prepare_open(app_handle, &window, turning_back);
     }
 
     window.show().map_err(|e| anyhow::anyhow!(e))?;
@@ -46,6 +45,9 @@ pub fn show_window(app_handle: &AppHandle, label: &str) -> Result<()> {
         keyboard::enable_navigation_keys(app_handle);
         mouse::enable_outside_click_hide(app_handle);
         keep_shelf_backdrop_active(&window);
+        if let Some((track, generation)) = slide {
+            windows_slide::play_open(track, generation);
+        }
     } else {
         window.set_focus().map_err(|e| anyhow::anyhow!(e))?;
     }
@@ -138,18 +140,24 @@ pub fn release_text_editor_focus(app_handle: &AppHandle, shelf_visible: bool) ->
     Ok(())
 }
 
+/// Hides a window. The bottom shelf lets go of the keyboard and mouse at once (a paste right
+/// after reaches the app behind) and then slides away (see [`windows_slide::hide`]).
 pub fn hide_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     let window = get_window(app_handle, label)?;
-    window.hide().map_err(|e| anyhow::anyhow!(e))?;
-    if label == CLIPBOARD_WINDOW_LABEL {
-        if let Err(err) = window.set_focusable(false) {
-            log::warn!("reset clipboard window focusable on hide failed: {err:?}");
-        }
-        clear_pre_edit_foreground();
-        keyboard::disable_navigation_keys();
-        mouse::disable_outside_click_hide();
-        crate::menu::context_window::hide(app_handle);
+    if label != CLIPBOARD_WINDOW_LABEL {
+        window.hide().map_err(|e| anyhow::anyhow!(e))?;
+        return Ok(());
     }
+
+    keyboard::disable_navigation_keys();
+    mouse::disable_outside_click_hide();
+    crate::menu::context_window::hide(app_handle);
+    // Before the focusable reset: the slide is skipped while the shelf holds the keyboard.
+    windows_slide::hide(app_handle, &window)?;
+    if let Err(err) = window.set_focusable(false) {
+        log::warn!("reset clipboard window focusable on hide failed: {err:?}");
+    }
+    clear_pre_edit_foreground();
 
     Ok(())
 }

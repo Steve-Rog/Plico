@@ -61,9 +61,134 @@ impl SlideState {
     }
 }
 
+/// A CSS-style `cubic-bezier(x1, y1, x2, y2)` timing curve from (0, 0) to (1, 1). Used by the
+/// Windows slide; AppKit animates the macOS one with its own timing function.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[derive(Clone, Copy, Debug)]
+pub struct CubicBezier {
+    pub x1: f64,
+    pub y1: f64,
+    pub x2: f64,
+    pub y2: f64,
+}
+
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+impl CubicBezier {
+    /// One axis of the curve at parameter `t`, for control points `p1` and `p2`.
+    fn axis(t: f64, p1: f64, p2: f64) -> f64 {
+        let u = 1.0 - t;
+        3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t
+    }
+
+    /// Derivative of [`Self::axis`] at `t`.
+    fn axis_slope(t: f64, p1: f64, p2: f64) -> f64 {
+        let u = 1.0 - t;
+        3.0 * u * u * p1 + 6.0 * u * t * (p2 - p1) + 3.0 * t * t * (1.0 - p2)
+    }
+
+    /// The eased progress for a linear progress `x` in `[0, 1]`: solves the curve's x for its
+    /// parameter (Newton, then bisection when the slope is too flat) and returns its y.
+    pub fn ease(&self, x: f64) -> f64 {
+        let x = x.clamp(0.0, 1.0);
+        if x == 0.0 || x == 1.0 {
+            return x;
+        }
+
+        let mut t = x;
+        for _ in 0..8 {
+            let error = Self::axis(t, self.x1, self.x2) - x;
+            if error.abs() < 1e-6 {
+                return Self::axis(t, self.y1, self.y2);
+            }
+            let slope = Self::axis_slope(t, self.x1, self.x2);
+            if slope.abs() < 1e-6 {
+                break;
+            }
+            t = (t - error / slope).clamp(0.0, 1.0);
+        }
+
+        let (mut low, mut high) = (0.0, 1.0);
+        t = x;
+        for _ in 0..32 {
+            let value = Self::axis(t, self.x1, self.x2);
+            if (value - x).abs() < 1e-6 {
+                break;
+            }
+            if value < x {
+                low = t;
+            } else {
+                high = t;
+            }
+            t = (low + high) / 2.0;
+        }
+
+        Self::axis(t, self.y1, self.y2)
+    }
+}
+
+/// The shelf's open curve, the same as the macOS slide: fast start, long soft landing.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub const OPEN_CURVE: CubicBezier = CubicBezier {
+    x1: 0.2,
+    y1: 0.8,
+    x2: 0.2,
+    y2: 1.0,
+};
+
+/// The shelf's close curve: CSS `ease-in`, it accelerates away.
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+pub const CLOSE_CURVE: CubicBezier = CubicBezier {
+    x1: 0.42,
+    y1: 0.0,
+    x2: 1.0,
+    y2: 1.0,
+};
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn curves_start_and_end_on_their_ends() {
+        for curve in [OPEN_CURVE, CLOSE_CURVE] {
+            assert_eq!(curve.ease(0.0), 0.0);
+            assert_eq!(curve.ease(1.0), 1.0);
+            assert_eq!(curve.ease(-0.5), 0.0);
+            assert_eq!(curve.ease(1.5), 1.0);
+        }
+    }
+
+    #[test]
+    fn curves_never_go_back() {
+        for curve in [OPEN_CURVE, CLOSE_CURVE] {
+            let mut previous = 0.0;
+            for step in 1..=100 {
+                let value = curve.ease(f64::from(step) / 100.0);
+                assert!(value + 1e-9 >= previous, "{curve:?} went back at {step}");
+                previous = value;
+            }
+        }
+    }
+
+    #[test]
+    fn open_curve_is_mostly_done_early_and_close_curve_starts_slow() {
+        assert!(OPEN_CURVE.ease(0.3) > 0.7);
+        assert!(CLOSE_CURVE.ease(0.3) < 0.2);
+    }
+
+    #[test]
+    fn linear_curve_is_the_identity() {
+        let linear = CubicBezier {
+            x1: 0.0,
+            y1: 0.0,
+            x2: 1.0,
+            y2: 1.0,
+        };
+        for step in 0..=10 {
+            let x = f64::from(step) / 10.0;
+            assert!((linear.ease(x) - x).abs() < 1e-4);
+        }
+    }
 
     #[test]
     fn hide_is_pending_until_finished() {

@@ -2,7 +2,6 @@ pub mod lifecycle;
 pub mod paste_stack;
 pub(super) mod position;
 pub mod preview;
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod slide;
 mod state;
 pub mod text_editor;
@@ -13,6 +12,8 @@ pub mod macos;
 mod macos_slide;
 #[cfg(target_os = "windows")]
 pub mod windows;
+#[cfg(target_os = "windows")]
+mod windows_slide;
 
 #[cfg(target_os = "macos")]
 pub use macos::handle_reopen;
@@ -134,11 +135,8 @@ pub fn show_window(app_handle: &AppHandle, label: &str) -> Result<()> {
         }
     }
 
-    // A macOS shelf sliding away turns around from where it is, on the same monitor.
-    #[cfg(target_os = "macos")]
-    let turning_back = label == CLIPBOARD_WINDOW_LABEL && macos::is_clipboard_panel_hiding();
-    #[cfg(not(target_os = "macos"))]
-    let turning_back = false;
+    // A shelf sliding away turns around from where it is, on the same monitor.
+    let turning_back = label == CLIPBOARD_WINDOW_LABEL && is_clipboard_window_hiding();
 
     if label == CLIPBOARD_WINDOW_LABEL {
         if turning_back {
@@ -167,7 +165,7 @@ pub fn show_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     #[cfg(target_os = "macos")]
     let result = macos::show_window(app_handle, label);
     #[cfg(target_os = "windows")]
-    let result = windows::show_window(app_handle, label);
+    let result = windows::show_window(app_handle, label, turning_back);
     if result.is_ok() && !delays_clipboard_visibility_event(label) {
         if label == CLIPBOARD_WINDOW_LABEL {
             preview::resume_after_clipboard_show();
@@ -183,10 +181,18 @@ fn delays_clipboard_visibility_event(label: &str) -> bool {
     cfg!(target_os = "macos") && label == CLIPBOARD_WINDOW_LABEL
 }
 
-pub fn hide_window(app_handle: &AppHandle, label: &str) -> Result<()> {
-    // The macOS shelf is already sliding away: its resign-key and a second Esc land here again.
+/// Whether the shelf is sliding away: the OS still shows it, for the user it is closing.
+fn is_clipboard_window_hiding() -> bool {
     #[cfg(target_os = "macos")]
-    if label == CLIPBOARD_WINDOW_LABEL && macos::is_clipboard_panel_hiding() {
+    return macos::is_clipboard_panel_hiding();
+    #[cfg(target_os = "windows")]
+    return windows_slide::is_hiding();
+}
+
+pub fn hide_window(app_handle: &AppHandle, label: &str) -> Result<()> {
+    // The shelf is already sliding away: a resign-key, an outside click or a second Esc land here
+    // again.
+    if label == CLIPBOARD_WINDOW_LABEL && is_clipboard_window_hiding() {
         return Ok(());
     }
 
@@ -248,11 +254,9 @@ pub fn toggle_window(app_handle: &AppHandle, label: &str) -> Result<()> {
         .get_webview_window(label)
         .and_then(|window| window.is_visible().ok())
         .unwrap_or(false);
-    // A macOS shelf sliding away is still visible to AppKit, but for the user it is closing: the
+    // A shelf sliding away is still visible to the OS, but for the user it is closing: the
     // shortcut opens it again.
-    #[cfg(target_os = "macos")]
-    let visible =
-        visible && !(label == CLIPBOARD_WINDOW_LABEL && macos::is_clipboard_panel_hiding());
+    let visible = visible && !(label == CLIPBOARD_WINDOW_LABEL && is_clipboard_window_hiding());
     if visible {
         // The shortcut while editing goes back to the editor instead of closing both.
         hide_window_on_request(app_handle, label)
