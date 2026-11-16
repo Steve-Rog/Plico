@@ -237,12 +237,17 @@ pub fn run() {
                 err
             })?;
 
+            let pool = match tauri::async_runtime::block_on(db::init(&handle)) {
+                Ok(pool) => pool,
+                Err(err) => {
+                    log::error!("database initialization failed: {err:?}");
+                    report_database_failure_and_exit(&handle, &err);
+                    return Ok(());
+                }
+            };
+
             let handle_db = handle.clone();
             tauri::async_runtime::block_on(async move {
-                let pool = db::init(&handle_db).await.map_err(|err| {
-                    log::error!("database initialization failed: {err:?}");
-                    err
-                })?;
                 seed_default_pinboard(&handle_db, &pool).await;
                 handle_db.manage(db::DatabaseState::new(pool));
                 clipboard::init(&handle_db)?;
@@ -378,10 +383,13 @@ pub fn run() {
 
             // The exit steps are logged so a quit that never completes shows where it stopped.
             // Save every window's geometry before exiting (covers "resized, then quit without
-            // closing the window").
+            // closing the window"). Not after a startup failure (no database): the windows were
+            // never placed, so saving would overwrite the user's shelf geometry with defaults.
             if let tauri::RunEvent::ExitRequested { code, .. } = &event {
                 log::info!("exit requested (code {code:?})");
-                window::save_all_window_states(app_handle);
+                if app_handle.try_state::<db::DatabaseState>().is_some() {
+                    window::save_all_window_states(app_handle);
+                }
             }
 
             // The app is really exiting (also ⌘Q / Quit from the app menu, which skip
@@ -402,6 +410,18 @@ fn show_default_foreground_window(app_handle: &tauri::AppHandle) -> core::Result
     }
 
     window::show_window(app_handle, window::PREFERENCE_WINDOW_LABEL)
+}
+
+/// Tells the user the history database cannot be opened (a failed migration, a damaged or locked
+/// file), where the data is, and the technical cause; Plico quits once the message is closed.
+fn report_database_failure_and_exit(app: &tauri::AppHandle, err: &core::AppError) {
+    let label = i18n::text(i18n::commands::Key::DatabaseOpenFailed);
+    let message = match core::paths::db_dir(app) {
+        Ok(folder) => format!("{label}\n\n{}\n\n{err:#}", folder.display()),
+        Err(_) => format!("{label}\n\n{err:#}"),
+    };
+
+    core::startup_error::report_and_exit(app, message);
 }
 
 /// Creates the starter pinboard once, so a new history shows that pinboards exist. The settings

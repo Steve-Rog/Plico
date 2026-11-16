@@ -15,6 +15,9 @@ pub fn label(key: Key) -> &'static str {
         Key::LegacyMigrationFailed => {
             "Plico could not import your EcoPaste data. The original data was not touched: quit EcoPaste and open Plico again to retry."
         }
+        Key::DatabaseOpenFailed => {
+            "Plico cannot open its history database and will quit. Your data was not deleted and stays in this folder:"
+        }
         Key::BackupPasswordRequired => "Enter the backup password",
         Key::BackupPasswordTooShort => "The backup password needs at least 8 characters",
         Key::BackupPlainWithPassword => "An unencrypted backup does not use a password",

@@ -67,8 +67,6 @@ pub async fn migrate_legacy_data(app: &AppHandle) -> Result<MigrationOutcome> {
 /// Tells the user the import failed and quits once they close the message. Setup stops before
 /// creating the new data dir, so the next launch tries the import again.
 pub fn report_failure_and_exit(app: &AppHandle, err: &AppError) {
-    use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
-
     let language = crate::i18n::system_locale()
         .map(|tag| Language::from_system_locale(&tag))
         .unwrap_or_default();
@@ -77,12 +75,7 @@ pub fn report_failure_and_exit(app: &AppHandle, err: &AppError) {
         crate::i18n::commands::label(language, CommandKey::LegacyMigrationFailed)
     );
 
-    let exit_handle = app.clone();
-    app.dialog()
-        .message(message)
-        .title("Plico")
-        .kind(MessageDialogKind::Error)
-        .show(move |_| exit_handle.exit(1));
+    crate::core::startup_error::report_and_exit(app, message);
 }
 
 /// Path-only core of [`migrate_legacy_data`], kept free of `AppHandle` for tests.

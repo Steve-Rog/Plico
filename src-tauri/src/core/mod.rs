@@ -4,6 +4,7 @@ pub mod legacy_migration;
 pub mod panic_log;
 pub mod paths;
 pub mod prevent_default;
+pub mod startup_error;
 #[cfg(target_os = "windows")]
 pub mod windows_args;
 
