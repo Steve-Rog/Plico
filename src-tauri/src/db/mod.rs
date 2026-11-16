@@ -4,6 +4,7 @@ pub mod groups;
 pub mod init;
 pub mod items;
 pub mod link_previews;
+mod migration_repair;
 pub mod models;
 pub mod path;
 pub mod state;
@@ -33,7 +34,7 @@ pub(crate) mod test_support {
             .await
             .expect("failed to open in-memory sqlite");
 
-        sqlx::migrate!("./migrations")
+        crate::db::init::MIGRATOR
             .run(&pool)
             .await
             .expect("failed to run migrations on in-memory sqlite");

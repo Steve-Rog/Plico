@@ -31,6 +31,18 @@ show at runtime (focus, WebView2, DWM, the keyboard hook, WinRT OCR).
 5. Claude's sandboxed shell cannot send keys to the desktop: QA scripts (`scripts/qa/`) run outside
    the sandbox; mouse and visual checks need the user.
 
+**Done on the PC, 2026-11-16:** steps 1–4. Data backed up to
+`%LOCALAPPDATA%\app.plico\prod-backup-2026-11-16`. A fresh clone has no `src-tauri/icons/`
+(gitignored): run `pnpm build:icon` before cargo. All static gates green (318 Rust tests).
+- **Fixed: startup panic "migration 1 was previously applied but has been modified".** The PC's
+  DB recorded migration 1 when `0001_init.sql` was checked out with CRLF (before `*.sql eol=lf`;
+  git does not rewrite files already on disk, so the old checkout kept CRLF), and a fresh LF
+  checkout changed sqlx's SHA-384 checksum. `db/migration_repair.rs` now runs before the migrator
+  and rewrites a stored checksum only when it equals the checksum of the embedded SQL with CRLF
+  line endings; any other mismatch is still refused by sqlx. 4 unit tests. Checked on the real
+  data: log "migration 1: stored checksum was for CRLF line endings, fixed", then migrations
+  0005 and 0006 applied, OCR started with language it-IT.
+
 ### 2. Check, in this order (most used first)
 Each line points to the section with the details. Fix what breaks with `cs-debug` first.
 
