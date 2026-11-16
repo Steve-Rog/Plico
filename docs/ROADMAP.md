@@ -98,6 +98,25 @@ show at runtime (focus, WebView2, DWM, the keyboard hook, WinRT OCR).
   `state/window-state.json` written (the exit skips saving window geometry when no database was
   opened, so the user's shelf size is kept); folder deleted after. `cs-rust-reviewer`: approved,
   medium + low findings applied.
+- **Colored tray icon on Windows (2026-11-16, asked by the user).** The white glyph vanished on a
+  light taskbar; the app icon (tile with a 6% margin) and then the full-bleed tile looked small.
+  Following Microsoft's guidance ([app icon construction](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-construction),
+  [app icon design](https://learn.microsoft.com/en-us/windows/apps/design/iconography/app-icon-design)):
+  transparent background, exact size per scale (16 / 20 / 24 / 32 / 40 / 48 / 64 px for 100–400%),
+  at least half the icon at 3:1 contrast on light and dark themes.
+  - `src-tauri/assets/tray/{dark,light}-<px>.png`, built by `scripts/assets/build-tray-icons.ps1`
+    from `branding/plico/svg/plico-mark.svg`: the glyph without tile and tail fade, cropped to its
+    bounds; `light` turns the cream ribbon into the tile's graphite. Compiled in with
+    `include_bytes!`; `assets/tray.ico` and its resource entry are gone (macOS keeps
+    `tray-mac.ico` through `tauri.macos.conf.json`).
+  - `tray/windows_icon.rs`: theme from `SystemUsesLightTheme`, size from `SM_CXSMICON` at the
+    primary monitor's DPI (exact frame, else the next larger one); a thread waits on
+    `RegNotifyChangeKeyValue` for `Themes\Personalize` and `Control Panel\Desktop` and swaps the
+    icon when the theme or the size changed (again 500 ms after a scale change).
+  - Checked: clippy, `cargo test --lib` 330 (4 new), previews approved by the user, release
+    build on real data. `cs-rust-reviewer`: medium (re-arming, wait result, scale timing) and low
+    findings applied. The kit's GUIDELINES still say white / black for the tray (its files are
+    hashed in `manifest.json`): update them with the next kit export.
 - **Row 9, the rest ✅ 2026-11-16**, checked by the user on the release build: right-click
   "Raccolte" with several pinboards (checkable, dots on the card, unchecking removes the dot), link
   preview for a public link and none for a `?token=` link, a copied `.png` / `.jpg` file shows a
@@ -1038,7 +1057,7 @@ fmt, clippy, 238 Rust tests (8 ignored). **Nothing below has been built on macOS
 - First launch copies the EcoPaste data (`com.ayangweb.eco-paste/<env>`) into `app.plico/<env>` (`core/legacy_migration.rs`): staging folder + rename, DB through `VACUUM INTO`, old folder never written (checked on this Mac: file hashes identical, 4/4 items). It also removes the old "EcoPaste" login item and, on Windows, the `EcoPasteAdmin` task. On failure: error dialog, quit, retry next launch.
 - Backups: export `.plicobak`, import `.plicobak` and `.ecopastebak` (same format).
 - Checked by the user on macOS: icons and texts look right. Not checked: Windows entirely. `.ecopastebak` import covered by a test (plain + encrypted), not clicked through the UI.
-- **On Windows:** build, then check: installer and exe named Plico; history, pinboards, settings and images present after first launch; `%LOCALAPPDATA%\com.ayangweb.eco-paste` unchanged; Task Manager → Startup has no "EcoPaste"; `schtasks /Query /TN EcoPasteAdmin` finds nothing; tray icon readable on dark and light taskbar (only the white glyph is wired, light taskbar may need the black one); uninstall the old EcoPaste.
+- **On Windows:** build, then check: installer and exe named Plico; history, pinboards, settings and images present after first launch; `%LOCALAPPDATA%\com.ayangweb.eco-paste` unchanged; Task Manager → Startup has no "EcoPaste"; `schtasks /Query /TN EcoPasteAdmin` finds nothing; tray icon readable on dark and light taskbar (colored glyph per taskbar theme since 2026-11-16, see "Colored tray icon on Windows"); uninstall the old EcoPaste.
 - macOS: Plico needs the accessibility permission again (new identifier).
 - **Windows code never compiled since the Mac session:** `admin.rs` (legacy task removal, `PlicoAdmin`), `autostart` legacy entry removal, Ctrl+E in the keyboard hook, `drag_out::tracker` (GetCursorPos) and the `on_end` calls in `drag_out/mod.rs`. `cargo check --target x86_64-pc-windows-msvc` on the Mac fails in `ring` (needs the Windows SDK headers). First build on the PC: expect possible compile fixes there; then check that the tab highlight appears while dragging (DoDragDrop blocks the main thread; the drop works even if the highlight does not).
 - macOS local builds: `scripts/build-mac-app.sh` signs with the self-signed "Plico Dev" code-signing certificate (created once with Certificate Assistant on this Mac). The permission is then tied to "identifier app.plico + that certificate", so it survives rebuilds (checked: two builds with different cdhash both satisfy the stored requirement). Ad-hoc builds (`pnpm tauri build` without the script) still need the permission again each time.

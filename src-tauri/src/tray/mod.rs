@@ -1,14 +1,19 @@
 //! System tray, in Rust.
 //!
-//! - The icon is `assets/tray.ico` (Windows) / `assets/tray-mac.ico` (macOS), bundled as Tauri
-//!   resources.
+//! - macOS: `assets/tray-mac.ico`, a Tauri resource, the black template glyph the menu bar
+//!   tints. Windows: the colored glyph per taskbar theme and display scale, compiled in (see
+//!   [`windows_icon`]).
 //! - Menu text is translated and follows `Appearance.language` live (see [`crate::i18n::tray`]).
 //! - Visibility follows `General.tray_icon`; after a language or visibility change
 //!   `commands/settings.rs` calls [`apply`].
 
+#[cfg(target_os = "windows")]
+mod windows_icon;
+
 use anyhow::Context;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuBuilder, MenuItem, PredefinedMenuItem};
+#[cfg(target_os = "macos")]
 use tauri::path::BaseDirectory;
 use tauri::tray::TrayIconBuilder;
 #[cfg(target_os = "windows")]
@@ -80,6 +85,9 @@ pub fn init(app: &AppHandle, settings: &Settings) -> Result<()> {
         log::warn!("tray set_visible on init failed: {err}");
     }
 
+    #[cfg(target_os = "windows")]
+    windows_icon::watch(app);
+
     Ok(())
 }
 
@@ -140,17 +148,19 @@ pub fn refresh(app: &AppHandle) {
     }
 }
 
+#[cfg(target_os = "macos")]
 fn load_icon(app: &AppHandle) -> Result<Image<'static>> {
-    let relative = if cfg!(target_os = "macos") {
-        "assets/tray-mac.ico"
-    } else {
-        "assets/tray.ico"
-    };
+    let relative = "assets/tray-mac.ico";
     let path = app
         .path()
         .resolve(relative, BaseDirectory::Resource)
         .with_context(|| format!("resolve tray icon resource {relative}"))?;
     Ok(Image::from_path(&path).with_context(|| format!("load tray icon from {path:?}"))?)
+}
+
+#[cfg(target_os = "windows")]
+fn load_icon(_app: &AppHandle) -> Result<Image<'static>> {
+    windows_icon::current_icon()
 }
 
 fn build_menu(
