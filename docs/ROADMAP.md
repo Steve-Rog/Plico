@@ -121,8 +121,7 @@ Each line points to the section with the details. Fix what breaks with `cs-debug
 | 9 | Older, never checked on Windows | the "Raccolte" menu with several pinboards, link previews, copied image files, migration-failure exit, a `file://` link refused, the sensitive drag ghost, backup export / import (now refuses symlinks and invalid image names). |
 
 ### 3. To build on Windows (not just check)
-- **IME / dead keys in type-to-search** (P1, "Next" item 2): the hook's `typed_text` drops dead
-  keys and IME text (TODO in `keyboard/windows.rs`).
+- ✅ **Dead keys in type-to-search; IME left to the app** (2026-11-16, see "Next" item 2).
 - **Slide the shelf window** on open / close like macOS (TODO in `window/windows.rs`).
 - **A Windows copy sound** chosen by ear with the user (row 7 above).
 
@@ -169,7 +168,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | M1 | Fork cleanup | ✅ | it-IT default; CSP + `asset:` scope; Plico rebrand (name, icons, identifier `app.plico`, data migration) on both platforms; English comments; i18n errors; crate `plico`; upstream workflows / docs / AI tool copies removed | tray glyph on a light Windows taskbar; old `EcoPasteAdmin` task (needs an admin terminal) |
 | M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item | date filter (P2); read pool separate from write pool; Windows check of the raw DIB capture (see "Raw image capture") |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive (fix written 2026-11-14, check on the PC); mixed-DPI multi-monitor (M6) |
-| M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search (dead keys / ⌥ / IME on macOS), Space preview, filter chips, selection ring, pinned cards | IME / dead keys in type-to-search on Windows (P1) |
+| M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search (dead keys / ⌥ / IME on macOS), Space preview, filter chips, selection ring, pinned cards | CJK search on the Windows shelf (IME text goes to the app) |
 | M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: editable shelf shortcuts (read-only list ✅) · P2: date filter, OCR (Paste Stack ✅ macOS, PC checks open) |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac) | WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
 | M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
@@ -183,12 +182,30 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    then slide the shelf window on Windows (TODO in `window/windows.rs`), and the shelf acrylic
    checks of "Shelf glass: native material". Full ordered list: "Resume here — Windows".
    The open macOS checks of the shelf motion are still listed in "Resume here — Mac".
-2. **IME / dead keys in type-to-search on Windows.** (P1, risk) macOS done 2026-11-13, see "Dead keys,
-   ⌥ characters and IME in type-to-search". On the PC: the hook's `typed_text` drops dead keys and
-   IME text (TODO in `keyboard/windows.rs`); options are keeping the dead key and combining it with
-   the next key, or letting the shelf take focus while searching. Also check there: `SearchInput`
-   still writes the hook's query with a plain `input.value`, which antd's next render can reset
-   (box empty while the list is filtered, seen on macOS before `replaceInputValue`).
+2. **IME / dead keys in type-to-search on Windows.** (P1) macOS done 2026-11-13, see "Dead keys,
+   ⌥ characters and IME in type-to-search". **Windows done 2026-11-16, scope chosen by the user:
+   dead keys in the hook, IME left to the app** (the shelf never takes focus).
+   - Before: a dead key was not consumed, so its accent reached the app behind (left pending
+     there) and the search got only the base letter.
+   - `keyboard/dead_keys.rs`: the hook consumes a dead key, keeps its spacing accent (an
+     `AtomicU32`) and composes it with the next text like Windows (accent → combining mark → NFC;
+     Space → accent alone; no composed form → accent + text; two dead keys → both accents; US-Intl
+     `'` + `c` → `ç`; Greek tonos). Backspace cancels a pending accent; navigation keys and hiding
+     drop it. 8 unit tests.
+   - IME: when the foreground layout is Chinese / Japanese / Korean and its default IME window
+     reports open + native mode (`WM_IME_CONTROL`, `SendMessageTimeoutW` 50 ms, `SMTO_BLOCK`),
+     printable keys go to the app, and after that Space / Backspace / Enter / Esc / arrows / Tab
+     too until Enter or Esc ends the composition. Type-to-search then works only for Latin text.
+   - Checked: clippy, `cargo test --lib` 326, release build on real data: `shelf-test`,
+     `arrow-test`, `multi-test` all pass with the Italian layout (no regression). `cs-rust-reviewer`:
+     high (IME control keys still taken by the shelf) and medium / low findings applied.
+   - **Not verified:** dead keys in the running app (needs a dead-key layout such as US-
+     International: a system setting the user did not add); any CJK IME (none installed; whether
+     the Windows 11 TSF IMEs report open / native correctly via `WM_IME_CONTROL`); hook latency
+     with a CJK IME. A focus-taking IME search stays a possible later option.
+   - Still open from before: `SearchInput` writes the hook's query with a plain `input.value`,
+     which antd's next render can reset (seen on macOS before `replaceInputValue`); not seen in
+     today's Windows runs.
 3. **Shelf shortcuts in Preferences.** Read-only part done 2026-11-11 (cloud session, branch
    `claude/nice-tesla-xn339j`, Trellis task `11-11-shelf-shortcuts-preferences`): Preferences →
    Scorciatoie → "Nella barra in basso" lists 21 keys with platform symbols, found by the
@@ -220,7 +237,9 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 
 - **Windows:** the Mac work since 2026-11-11 night compiles and passes tests on Windows in CI, but
   nobody has used it on the PC yet (shelf, paste, keyboard hook, drag).
-- IME / dead keys not handled by type-to-search on Windows (keyboard hook path); macOS fixed.
+- Windows type-to-search: dead keys composed in the hook but not tried in the running app yet;
+  CJK IME input goes to the app, so searching in Chinese / Japanese / Korean is not possible on
+  the Windows shelf (macOS composes in the focused search box).
 - WebView2 memory: ~190 MB private at idle; fewer preloaded webviews / light mode in M6.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.

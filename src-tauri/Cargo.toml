@@ -76,6 +76,7 @@ objc2-vision = { version = "0.3", default-features = false, features = ["std", "
 [target.'cfg(target_os = "windows")'.dependencies]
 rodio = { version = "0.20", default-features = false, features = ["symphonia-mp3"] }
 clipboard-win = "5"
+unicode-normalization = "0.1"
 winapi = { version = "0.3", features = [
     "winuser",
     "processthreadsapi",

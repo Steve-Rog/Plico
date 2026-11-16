@@ -1,22 +1,25 @@
 use std::collections::HashSet;
 use std::ptr::null_mut;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use serde_json::json;
 use tauri::{AppHandle, Emitter};
 use winapi::shared::minwindef::{LPARAM, LRESULT, UINT, WPARAM};
+use winapi::shared::windef::HWND;
 use winapi::um::processthreadsapi::GetCurrentThreadId;
+use winapi::um::winnt::{LANG_CHINESE, LANG_JAPANESE, LANG_KOREAN};
 use winapi::um::winuser::{
     CallNextHookEx, GetAsyncKeyState, GetForegroundWindow, GetKeyState, GetKeyboardLayout,
-    GetMessageW, GetWindowThreadProcessId, PostThreadMessageW, SetWindowsHookExW, ToUnicodeEx,
-    UnhookWindowsHookEx, KBDLLHOOKSTRUCT, MSG, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN,
-    VK_ESCAPE, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RETURN, VK_RIGHT,
-    VK_RMENU, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP,
-    WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    GetMessageW, GetWindowThreadProcessId, PostThreadMessageW, SendMessageTimeoutW,
+    SetWindowsHookExW, ToUnicodeEx, UnhookWindowsHookEx, KBDLLHOOKSTRUCT, MSG, SMTO_ABORTIFHUNG,
+    SMTO_BLOCK, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_LCONTROL,
+    VK_LEFT, VK_LMENU, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RWIN,
+    VK_SHIFT, VK_SPACE, VK_TAB, VK_UP, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_QUIT,
+    WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
-use super::NAV_EVENT;
+use super::{dead_keys, NAV_EVENT};
 
 static NAV_ENABLED: AtomicBool = AtomicBool::new(false);
 /// Set by the frontend while the search query is non-empty: Space then types a space
@@ -31,12 +34,37 @@ fn key_down(vk: i32) -> bool {
     unsafe { (GetAsyncKeyState(vk) as u16) & 0x8000 != 0 }
 }
 
-/// Translates a key press into the text it would type in the foreground app, using that
-/// app's keyboard layout. Returns `None` for non-printable keys and dead keys.
+/// The spacing accent of a dead key typed in the search (`char` as `u32`, 0 = none), waiting for
+/// the next key to compose with (see [`dead_keys::compose`]). Cleared by Backspace, by navigation
+/// keys and on hide. Atomic: the hook must never block or panic.
+static PENDING_DEAD: AtomicU32 = AtomicU32::new(0);
+
+/// Set once a key went to the foreground app's input method: until Enter or Esc commits or
+/// cancels the composition, the keys that drive it (Space, Backspace, arrows, Tab) go to the
+/// app too instead of the shelf.
+static IME_PASSTHROUGH: AtomicBool = AtomicBool::new(false);
+
+fn take_pending_dead() -> Option<char> {
+    char::from_u32(PENDING_DEAD.swap(0, Ordering::Relaxed)).filter(|c| *c != '\0')
+}
+
+fn has_pending_dead() -> bool {
+    PENDING_DEAD.load(Ordering::Relaxed) != 0
+}
+
+/// What a key press types in the foreground app's layout.
+enum Typed {
+    Text(String),
+    /// A dead key: its spacing accent, to be composed with the next key.
+    Dead(char),
+}
+
+/// Translates a key press into what it would type in the foreground app, using that app's
+/// keyboard layout. Returns `None` for non-printable keys.
 ///
 /// The window is `focusable=false`, so the WebView never sees these keys; forwarding them
 /// lets the user type to search without the shelf ever taking focus from the paste target.
-unsafe fn typed_text(vk: u32, scan_code: u32) -> Option<String> {
+unsafe fn typed_text(vk: u32, scan_code: u32) -> Option<Typed> {
     let fg = GetForegroundWindow();
     let thread = GetWindowThreadProcessId(fg, null_mut());
     let layout = GetKeyboardLayout(thread);
@@ -66,19 +94,71 @@ unsafe fn typed_text(vk: u32, scan_code: u32) -> Option<String> {
         0x4,
         layout,
     );
-    // TODO(windows): a dead key (n < 0) and IME text never reach type-to-search, so "´ then e"
-    // searches "e" and Pinyin is typed as Latin letters. macOS fixed this by keeping the search
-    // box focused so the OS composes the text; here either keep the dead key and combine it with
-    // the next key, or let the shelf take focus for search (see docs/ROADMAP.md).
-    if n <= 0 {
+    // n < 0: a dead key; with flag 0x4 Windows keeps no dead-key state, so the hook composes it.
+    if n < 0 {
+        let accent = char::from_u32(u32::from(buf[0])).filter(|c| !c.is_control())?;
+        return Some(Typed::Dead(accent));
+    }
+    if n == 0 {
         return None;
     }
     let text = String::from_utf16_lossy(&buf[..n as usize]);
     if text.chars().any(|c| c.is_control()) {
         return None;
     }
-    Some(text)
+    Some(Typed::Text(text))
 }
+
+#[link(name = "imm32")]
+extern "system" {
+    /// The default IME window of `hwnd`'s thread (not exposed by the `winapi` crate).
+    fn ImmGetDefaultIMEWnd(hwnd: HWND) -> HWND;
+}
+
+const WM_IME_CONTROL: UINT = 0x0283;
+const IMC_GETCONVERSIONMODE: WPARAM = 0x0001;
+const IMC_GETOPENSTATUS: WPARAM = 0x0005;
+const IME_CMODE_NATIVE: usize = 0x0001;
+/// Upper bound for asking the foreground app's IME window, well below the hook timeout.
+const IME_QUERY_TIMEOUT_MS: UINT = 50;
+
+/// True when the foreground app has a CJK input method open in native mode (Pinyin, kana,
+/// Hangul). Its keys are then left to the app: an IME composes text only in the focused
+/// window, which the non-activating shelf never is, so type-to-search would only get the Latin
+/// letters. Other layouts return early without asking the app.
+unsafe fn foreground_ime_composing() -> bool {
+    let fg = GetForegroundWindow();
+    let thread = GetWindowThreadProcessId(fg, null_mut());
+    let language = ((GetKeyboardLayout(thread) as usize) & 0x3FF) as u16;
+    if !matches!(language, LANG_CHINESE | LANG_JAPANESE | LANG_KOREAN) {
+        return false;
+    }
+
+    let ime = ImmGetDefaultIMEWnd(fg);
+    if ime.is_null() {
+        return false;
+    }
+
+    let query = |command: WPARAM| -> Option<usize> {
+        let mut result = 0usize;
+        let sent = SendMessageTimeoutW(
+            ime,
+            WM_IME_CONTROL,
+            command,
+            0,
+            // SMTO_BLOCK: no sent messages are handled while waiting, so the hook is not
+            // re-entered in the middle of a key.
+            SMTO_ABORTIFHUNG | SMTO_BLOCK,
+            IME_QUERY_TIMEOUT_MS,
+            &mut result,
+        );
+        (sent != 0).then_some(result)
+    };
+
+    let open = query(IMC_GETOPENSTATUS).unwrap_or(0) != 0;
+    open && query(IMC_GETCONVERSIONMODE).unwrap_or(0) & IME_CMODE_NATIVE != 0
+}
+
 static HOOK_THREAD_ID: Mutex<Option<u32>> = Mutex::new(None);
 static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
 
@@ -170,6 +250,8 @@ pub fn enable_navigation_keys(app: &AppHandle) {
 
 pub fn disable_navigation_keys() {
     NAV_ENABLED.store(false, Ordering::Relaxed);
+    take_pending_dead();
+    IME_PASSTHROUGH.store(false, Ordering::Relaxed);
 
     // When hiding, tell the frontend Ctrl is released: the hook thread exits right after,
     // so the real Ctrl keyup is never caught and the frontend would keep "Ctrl down".
@@ -266,10 +348,23 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
     };
 
     if msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN {
+        // ── Input method composition in the app behind ────────────────────
+        if IME_PASSTHROUGH.load(Ordering::Relaxed) && !ctrl_down {
+            if matches!(vk as i32, VK_RETURN | VK_ESCAPE) {
+                IME_PASSTHROUGH.store(false, Ordering::Relaxed);
+            }
+            if vk as i32 == VK_BACK || vk as i32 == VK_SPACE || nav_key.is_some() {
+                return CallNextHookEx(null_mut(), code, wparam, lparam);
+            }
+        }
+
         // ── Type-to-search ────────────────────────────────────────────────
-        // Plain Backspace edits the search query instead of reaching the app behind.
+        // Plain Backspace edits the search query instead of reaching the app behind; after a
+        // dead key it only cancels the accent, as in a text field.
         if vk as i32 == VK_BACK && !ctrl_down {
-            emit_nav(json!({ "type": "keydown", "key": "Backspace" }));
+            if take_pending_dead().is_none() {
+                emit_nav(json!({ "type": "keydown", "key": "Backspace" }));
+            }
             consumed_keys()
                 .lock()
                 .expect("consumed keys poisoned")
@@ -280,23 +375,49 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         let alt_gr = key_down(VK_RMENU);
         let plain_alt = key_down(VK_LMENU);
         let win = key_down(VK_LWIN) || key_down(VK_RWIN);
-        let typing_space = vk as i32 == VK_SPACE && SEARCH_TYPING.load(Ordering::Relaxed);
+        // Space after a dead key types the accent, even with an empty search.
+        let typing_space =
+            vk as i32 == VK_SPACE && (SEARCH_TYPING.load(Ordering::Relaxed) || has_pending_dead());
         let printable_candidate = (!ctrl_down || alt_gr)
             && !plain_alt
             && !win
             && nav_key.is_none()
             && (preview_key.is_none() || typing_space);
         if printable_candidate {
-            if let Some(text) = typed_text(vk, kbd.scanCode) {
-                // `key` stays neutral so existing handlers (Space = preview, digits, …) ignore
-                // it; the search box reads `text`.
-                emit_nav(json!({ "type": "keydown", "key": "Unidentified", "text": text }));
+            if foreground_ime_composing() {
+                take_pending_dead();
+                IME_PASSTHROUGH.store(true, Ordering::Relaxed);
+                return CallNextHookEx(null_mut(), code, wparam, lparam);
+            }
+            IME_PASSTHROUGH.store(false, Ordering::Relaxed);
+        }
+        if printable_candidate {
+            if let Some(typed) = typed_text(vk, kbd.scanCode) {
+                let text = match (typed, take_pending_dead()) {
+                    (Typed::Text(text), Some(dead)) => Some(dead_keys::compose(dead, &text)),
+                    (Typed::Text(text), None) => Some(text),
+                    // Two dead keys in a row type both accents, as Windows does.
+                    (Typed::Dead(accent), Some(dead)) => Some(format!("{dead}{accent}")),
+                    (Typed::Dead(accent), None) => {
+                        PENDING_DEAD.store(u32::from(accent), Ordering::Relaxed);
+                        None
+                    }
+                };
+                if let Some(text) = text {
+                    // `key` stays neutral so existing handlers (Space = preview, digits, …)
+                    // ignore it; the search box reads `text`.
+                    emit_nav(json!({ "type": "keydown", "key": "Unidentified", "text": text }));
+                }
                 consumed_keys()
                     .lock()
                     .expect("consumed keys poisoned")
                     .insert(vk);
                 return 1;
             }
+        }
+
+        if nav_key.is_some() || shortcut_key.is_some() || preview_key.is_some() {
+            take_pending_dead();
         }
 
         if let Some(shortcut_key) = shortcut_key {
