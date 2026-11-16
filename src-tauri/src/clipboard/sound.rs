@@ -1,6 +1,6 @@
 //! The copy sound. macOS plays the system sound "Bottle" through `NSSound`, so no Apple audio is
 //! copied into the app. Windows plays a short soft tick compiled into the binary
-//! (`scripts/assets/generate-copy-sound.py`); TODO: pick a Windows sound with the user on the PC.
+//! (`scripts/assets/generate-copy-sound.py`), chosen by ear over the Windows system sounds.
 //!
 //! rodio's `OutputStream` is `!Send` and must live until playback ends, so each Windows play gets
 //! a short-lived thread: open stream → decode → play → released when the sink is empty. Clipboard
