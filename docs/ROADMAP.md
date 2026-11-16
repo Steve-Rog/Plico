@@ -98,6 +98,12 @@ show at runtime (focus, WebView2, DWM, the keyboard hook, WinRT OCR).
   `state/window-state.json` written (the exit skips saving window geometry when no database was
   opened, so the user's shelf size is kept); folder deleted after. `cs-rust-reviewer`: approved,
   medium + low findings applied.
+- **Row 9, the rest ✅ 2026-11-16**, checked by the user on the release build: right-click
+  "Raccolte" with several pinboards (checkable, dots on the card, unchecking removes the dot), link
+  preview for a public link and none for a `?token=` link, a copied `.png` / `.jpg` file shows a
+  thumbnail and the Space preview, Ctrl+O on a `file://` text opens nothing, the drag ghost of a
+  sensitive item hides the secret, backup export then import of the same file with no error and no
+  duplicates. All rows of "Resume here — Windows" §2 are now checked.
 
 ### 2. Check, in this order (most used first)
 Each line points to the section with the details. Fix what breaks with `cs-debug` first.
