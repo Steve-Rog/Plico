@@ -15,6 +15,9 @@ pub fn label(key: Key) -> &'static str {
         Key::LegacyMigrationFailed => {
             "Plico non è riuscito a importare i dati di EcoPaste. I dati originali non sono stati toccati: chiudi EcoPaste e riapri Plico per riprovare."
         }
+        Key::DatabaseOpenFailed => {
+            "Plico non riesce ad aprire il database della cronologia e si chiude. I tuoi dati non sono stati cancellati e restano in questa cartella:"
+        }
         Key::BackupPasswordRequired => "Inserisci la password del backup",
         Key::BackupPasswordTooShort => "La password del backup deve avere almeno 8 caratteri",
         Key::BackupPlainWithPassword => "Un backup non cifrato non usa password",

@@ -83,6 +83,27 @@ show at runtime (focus, WebView2, DWM, the keyboard hook, WinRT OCR).
 - Clean-up: the 12 text items the QA scripts copied were deleted from the real DB while Plico was
   stopped (exact `alpha|beta|gamma|one|two|three|multi-A/B/C-<tag>` matches), then Plico was
   relaunched. Left: row 9 and the "To build on Windows" items below.
+- **Row 9, migration-failure exit ✅ 2026-11-16.** Debug `cargo build` (no `custom-protocol`, so
+  `cfg(dev)` and the `dev` data dirs) with a throwaway `com.ayangweb.eco-paste\dev\db\clipboard.db`
+  that is not SQLite: Italian error dialog with the cause ("file is not a database"), OK / Chiudi,
+  exit code 1, no `app.plico\dev` and no staging folder left; a second launch tried the import
+  again with the same dialog. The throwaway `dev` folder was deleted after.
+- **Fixed (found in row 9): a database that cannot be opened crashed silently.** `db::init`
+  failing in setup (as with the CRLF checksum above) logged the error and panicked with no message:
+  Plico just did not start. Now setup shows a native error dialog (`core/startup_error.rs`, shared
+  with the legacy-migration failure; text `DatabaseOpenFailed` in it-IT / en-US / zh-CN) with the
+  database folder and the cause, sets up nothing else and exits with code 1. Checked with a debug
+  build on a throwaway `app.plico\dev\db\clipboard.db` that is not SQLite: Italian dialog with the
+  folder and "file is not a database", OK → exit code 1, no panic in the log, no
+  `state/window-state.json` written (the exit skips saving window geometry when no database was
+  opened, so the user's shelf size is kept); folder deleted after. `cs-rust-reviewer`: approved,
+  medium + low findings applied.
+- **Row 9, the rest ✅ 2026-11-16**, checked by the user on the release build: right-click
+  "Raccolte" with several pinboards (checkable, dots on the card, unchecking removes the dot), link
+  preview for a public link and none for a `?token=` link, a copied `.png` / `.jpg` file shows a
+  thumbnail and the Space preview, Ctrl+O on a `file://` text opens nothing, the drag ghost of a
+  sensitive item hides the secret, backup export then import of the same file with no error and no
+  duplicates. All rows of "Resume here — Windows" §2 are now checked.
 
 ### 2. Check, in this order (most used first)
 Each line points to the section with the details. Fix what breaks with `cs-debug` first.

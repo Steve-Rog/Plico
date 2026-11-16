@@ -15,6 +15,9 @@ pub fn label(key: Key) -> &'static str {
         Key::LegacyMigrationFailed => {
             "Plico 无法导入 EcoPaste 的数据。原有数据未被改动：请退出 EcoPaste 后重新打开 Plico 重试。"
         }
+        Key::DatabaseOpenFailed => {
+            "Plico 无法打开历史记录数据库，将会退出。你的数据没有被删除，仍保存在以下文件夹中："
+        }
         Key::BackupPasswordRequired => "请输入备份密码",
         Key::BackupPasswordTooShort => "备份密码至少需要 8 个字符",
         Key::BackupPlainWithPassword => "明文备份不使用密码",

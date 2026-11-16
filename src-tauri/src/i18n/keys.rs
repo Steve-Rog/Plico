@@ -29,6 +29,7 @@ pub enum CommandKey {
     DragTextEmpty,
     ExternalUrlUnsupported,
     LegacyMigrationFailed,
+    DatabaseOpenFailed,
     EditedTextEmpty,
     RecognizedTextMissing,
     EditSensitiveMasked,
