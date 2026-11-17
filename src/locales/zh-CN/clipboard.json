@@ -9,8 +9,15 @@
       "text": "文本"
     },
     "category": "暂无{{category}}记录",
+    "date": {
+      "last7Days": "最近 7 天没有复制任何内容",
+      "last30Days": "最近 30 天没有复制任何内容",
+      "today": "今天没有复制任何内容",
+      "yesterday": "昨天没有复制任何内容"
+    },
     "favoriteCategory": "暂无收藏的{{category}}记录",
     "favorites": "暂无收藏记录",
+    "filters": "没有符合这些筛选条件的内容",
     "group": "「{{group}}」分组暂无相关记录",
     "groupCategory": "「{{group}}」分组下暂无{{category}}记录",
     "groupFallback": "该分组",
@@ -29,7 +36,14 @@
   },
   "filters": {
     "app": "应用",
-    "button": "按类型或应用筛选",
+    "button": "按类型、日期或应用筛选",
+    "date": "日期",
+    "dates": {
+      "last7Days": "最近 7 天",
+      "last30Days": "最近 30 天",
+      "today": "今天",
+      "yesterday": "昨天"
+    },
     "noApps": "历史记录中没有应用",
     "remove": "移除筛选 {{label}}",
     "type": "类型",

@@ -387,6 +387,7 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
 
   useEffect(() => {
     queryRef.current = {
+      dateFilter: query.dateFilter,
       favorite: query.favorite,
       group: query.group,
       groupId: query.groupId,
@@ -399,6 +400,7 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
     resetAndReload();
   }, [
     resetAndReload,
+    query.dateFilter,
     query.favorite,
     query.group,
     query.groupId,

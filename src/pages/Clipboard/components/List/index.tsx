@@ -65,7 +65,7 @@ const List: FC = () => {
 
   const snapshot = useSnapshot(clipboardViewState);
   const settings = useSnapshot(settingsState);
-  const { appFilter, category, keyword, groupId, range } = snapshot;
+  const { appFilter, category, dateFilter, keyword, groupId, range } = snapshot;
   const {
     content,
     display,
@@ -89,6 +89,7 @@ const List: FC = () => {
     removeItemById,
     total,
   } = useClipboardItems({
+    dateFilter: dateFilter ?? void 0,
     favorite: range === "favorite" ? true : void 0,
     groupId: groupId ?? void 0,
     keyword: composeSearchKeyword(appFilter, keyword),
@@ -239,6 +240,7 @@ const List: FC = () => {
       <ListEmpty
         appFilter={appFilter}
         category={category}
+        dateFilter={dateFilter}
         groupId={groupId}
         groupName={getCurrentGroupName(customGroups, groupId)}
         isShelf={isShelf}

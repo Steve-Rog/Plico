@@ -1,12 +1,12 @@
 use anyhow::Context;
 use blake3::Hasher;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Days, Local, NaiveDate, NaiveTime, TimeDelta, TimeZone, Utc};
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
 use crate::core::Result;
 use crate::db::models::{
-    ClipboardGroupFilter, ClipboardItem, ClipboardItemQuery, ClipboardItemSort, ClipboardKind,
-    ClipboardSubKind, ClipboardTypeFilter,
+    ClipboardDateFilter, ClipboardGroupFilter, ClipboardItem, ClipboardItemQuery,
+    ClipboardItemSort, ClipboardKind, ClipboardSubKind, ClipboardTypeFilter,
 };
 
 const SELECT_ITEM: &str = "SELECT id, kind, sub_kind, group_id, source_app_id, content, \
@@ -165,18 +165,28 @@ pub async fn insert_item(pool: &SqlitePool, item: &ClipboardItem) -> Result<()> 
 /// this one is for unit test assertions.
 #[cfg(test)]
 pub async fn query_items(pool: &SqlitePool, q: &ClipboardItemQuery) -> Result<Vec<ClipboardItem>> {
-    fetch_items(pool, q, SearchFilter::parse(q.keyword.as_deref())).await
+    fetch_items(pool, q, SearchFilter::new(q, &Local::now())).await
 }
 
 /// List + total in one go, for the commands' [`ClipboardItemPage`]:
 /// one IPC gives "this page / total under the filter / whether more pages exist".
 /// `keyword` by length: ≥3 characters use FTS5 (trigram tokens), 1–2 use `LIKE '%kw%'`
 /// (for short words: the trigram index needs 3 characters and never matches 1–2).
+/// The date chip's period is taken in the process's local time zone, at the time of the call.
 pub async fn query_items_page(
     pool: &SqlitePool,
     q: &ClipboardItemQuery,
 ) -> Result<(Vec<ClipboardItem>, i64)> {
-    let search = SearchFilter::parse(q.keyword.as_deref());
+    query_items_page_at(pool, q, &Local::now()).await
+}
+
+/// [`query_items_page`] with the clock and time zone of the date chip given by the caller.
+async fn query_items_page_at<Tz: TimeZone>(
+    pool: &SqlitePool,
+    q: &ClipboardItemQuery,
+    now: &DateTime<Tz>,
+) -> Result<(Vec<ClipboardItem>, i64)> {
+    let search = SearchFilter::new(q, now);
     let items = fetch_items(pool, q, search.clone()).await?;
     let total = fetch_items_count(pool, q, search).await?;
     Ok((items, total))
@@ -602,22 +612,68 @@ pub async fn clear_items(
     Ok(outcome)
 }
 
-/// Parsed search box input: free-text keyword plus Paste-style `app:` filters.
+/// Query filters resolved before building SQL: the search box input (free-text keyword plus
+/// Paste-style `app:` filters) and the date chip's period as UTC bounds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SearchFilter {
     keyword: KeywordFilter,
     apps: Vec<String>,
+    created: Option<CreatedRange>,
 }
 
 impl SearchFilter {
-    fn parse(input: Option<&str>) -> Self {
-        let (rest, apps) = split_app_filters(input.unwrap_or_default());
+    fn new<Tz: TimeZone>(q: &ClipboardItemQuery, now: &DateTime<Tz>) -> Self {
+        let (rest, apps) = split_app_filters(q.keyword.as_deref().unwrap_or_default());
 
         Self {
             keyword: KeywordFilter::from_keyword(Some(rest.as_str())),
             apps,
+            created: q.date_filter.map(|filter| date_bounds(filter, now)),
         }
     }
+}
+
+/// `created_at` range of a date chip: `start` inclusive, `end` exclusive (only for "yesterday").
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CreatedRange {
+    start: DateTime<Utc>,
+    end: Option<DateTime<Utc>>,
+}
+
+/// Bounds of a date chip's period in local calendar days of `now`'s time zone: "today" starts at
+/// the local midnight of `now`, "yesterday" is the local day before, the last 7 / 30 days are
+/// today plus the 6 / 29 days before. Days are counted on local dates and only then turned into
+/// instants, so a daylight-saving day (23 or 25 hours) keeps every boundary at local midnight.
+fn date_bounds<Tz: TimeZone>(filter: ClipboardDateFilter, now: &DateTime<Tz>) -> CreatedRange {
+    let today = now.date_naive();
+    let days_back = match filter {
+        ClipboardDateFilter::Today => 0,
+        ClipboardDateFilter::Yesterday => 1,
+        ClipboardDateFilter::Last7Days => 6,
+        ClipboardDateFilter::Last30Days => 29,
+    };
+    let zone = now.timezone();
+    let first_day = today
+        .checked_sub_days(Days::new(days_back))
+        .unwrap_or(today);
+
+    CreatedRange {
+        start: local_day_start(&zone, first_day),
+        end: (filter == ClipboardDateFilter::Yesterday).then(|| local_day_start(&zone, today)),
+    }
+}
+
+/// First instant of a local calendar day: its midnight, the earlier one when the clock goes back
+/// over midnight, or the first minute after the gap when a daylight-saving switch skips midnight.
+fn local_day_start<Tz: TimeZone>(zone: &Tz, day: NaiveDate) -> DateTime<Utc> {
+    let midnight = day.and_time(NaiveTime::MIN);
+
+    (0..=24 * 60)
+        .find_map(|minute| {
+            zone.from_local_datetime(&(midnight + TimeDelta::minutes(minute)))
+                .earliest()
+        })
+        .map_or_else(|| midnight.and_utc(), |start| start.with_timezone(&Utc))
 }
 
 /// Splits `app:name` and `app:"name with spaces"` tokens out of the search text.
@@ -874,6 +930,15 @@ fn push_filter_clauses(
         qb.push(" AND clipboard_items.is_pinned = ")
             .push_bind(pinned);
     }
+    if let Some(created) = search.created {
+        // Bound as `DateTime<Utc>`, so the value has the RFC 3339 `+00:00` shape every writer
+        // stores and the TEXT comparison orders by time.
+        qb.push(" AND clipboard_items.created_at >= ")
+            .push_bind(created.start);
+        if let Some(end) = created.end {
+            qb.push(" AND clipboard_items.created_at < ").push_bind(end);
+        }
+    }
 }
 
 /// Appends the SQL for a content-type chip. Links and colors are text items with that `sub_kind`;
@@ -917,7 +982,7 @@ mod tests {
     use crate::db::groups::insert_group;
     use crate::db::models::{ClipboardGroup, ClipboardKind, Platform};
     use crate::db::test_support::memory_pool;
-    use chrono::DateTime;
+    use chrono::{DateTime, FixedOffset, MappedLocalTime, NaiveDateTime};
 
     fn sample_item(id: &str) -> ClipboardItem {
         let ts = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
@@ -2167,6 +2232,399 @@ mod tests {
         // LIKE `%ab cd%` by word length, and matches.
         let found = query_items(&pool, &q).await.unwrap();
         assert_eq!(ids(&found), ["short"]);
+    }
+
+    /// Test time zone with one daylight-saving switch at `SWITCH` (Unix seconds): `BEFORE` seconds
+    /// east of UTC until then, `AFTER` from then on (chrono-tz is not a dependency).
+    #[derive(Debug, Clone, Copy)]
+    struct OneSwitchZone<const SWITCH: i64, const BEFORE: i32, const AFTER: i32>;
+
+    impl<const SWITCH: i64, const BEFORE: i32, const AFTER: i32> OneSwitchZone<SWITCH, BEFORE, AFTER> {
+        fn switch() -> NaiveDateTime {
+            DateTime::from_timestamp(SWITCH, 0).unwrap().naive_utc()
+        }
+    }
+
+    impl<const SWITCH: i64, const BEFORE: i32, const AFTER: i32> TimeZone
+        for OneSwitchZone<SWITCH, BEFORE, AFTER>
+    {
+        type Offset = FixedOffset;
+
+        fn from_offset(_: &FixedOffset) -> Self {
+            Self
+        }
+
+        fn offset_from_local_date(&self, local: &NaiveDate) -> MappedLocalTime<FixedOffset> {
+            self.offset_from_local_datetime(&local.and_time(NaiveTime::MIN))
+        }
+
+        fn offset_from_local_datetime(
+            &self,
+            local: &NaiveDateTime,
+        ) -> MappedLocalTime<FixedOffset> {
+            let before = FixedOffset::east_opt(BEFORE).unwrap();
+            let after = FixedOffset::east_opt(AFTER).unwrap();
+            let fits_before = *local - TimeDelta::seconds(BEFORE.into()) < Self::switch();
+            let fits_after = *local - TimeDelta::seconds(AFTER.into()) >= Self::switch();
+
+            match (fits_before, fits_after) {
+                (true, true) => MappedLocalTime::Ambiguous(before, after),
+                (true, false) => MappedLocalTime::Single(before),
+                (false, true) => MappedLocalTime::Single(after),
+                (false, false) => MappedLocalTime::None,
+            }
+        }
+
+        fn offset_from_utc_date(&self, utc: &NaiveDate) -> FixedOffset {
+            self.offset_from_utc_datetime(&utc.and_time(NaiveTime::MIN))
+        }
+
+        fn offset_from_utc_datetime(&self, utc: &NaiveDateTime) -> FixedOffset {
+            let seconds = if *utc < Self::switch() { BEFORE } else { AFTER };
+            FixedOffset::east_opt(seconds).unwrap()
+        }
+    }
+
+    /// Rome, spring forward: 2026-03-29 02:00 +01:00 becomes 03:00 +02:00.
+    const ROME_SPRING: OneSwitchZone<1_774_746_000, 3600, 7200> = OneSwitchZone;
+    /// Rome, fall back: 2026-10-25 03:00 +02:00 becomes 02:00 +01:00.
+    const ROME_FALL: OneSwitchZone<1_792_890_000, 7200, 3600> = OneSwitchZone;
+    /// A zone that skips midnight: 2026-09-06 00:00 -04:00 becomes 01:00 -03:00.
+    const MIDNIGHT_GAP: OneSwitchZone<1_788_667_200, -14_400, -10_800> = OneSwitchZone;
+    /// A zone that lives midnight twice: 2026-04-05 01:00 -02:00 becomes 00:00 -03:00.
+    const MIDNIGHT_TWICE: OneSwitchZone<1_775_358_000, -7200, -10_800> = OneSwitchZone;
+
+    fn utc(text: &str) -> DateTime<Utc> {
+        text.parse().unwrap()
+    }
+
+    fn local<Tz: TimeZone>(zone: &Tz, text: &str) -> DateTime<Tz> {
+        zone.from_local_datetime(&text.parse::<NaiveDateTime>().unwrap())
+            .single()
+            .unwrap()
+    }
+
+    fn range(start: &str, end: Option<&str>) -> CreatedRange {
+        CreatedRange {
+            start: utc(start),
+            end: end.map(utc),
+        }
+    }
+
+    #[test]
+    fn date_filter_deserializes_from_the_frontend_names() {
+        for (name, filter) in [
+            ("today", ClipboardDateFilter::Today),
+            ("yesterday", ClipboardDateFilter::Yesterday),
+            ("last7Days", ClipboardDateFilter::Last7Days),
+            ("last30Days", ClipboardDateFilter::Last30Days),
+        ] {
+            let json = format!(r#"{{"dateFilter":"{name}","limit":20,"offset":0}}"#);
+            let q: ClipboardItemQuery = serde_json::from_str(&json).unwrap();
+            assert_eq!(q.date_filter, Some(filter));
+            assert_eq!(
+                serde_json::to_string(&filter).unwrap(),
+                format!("\"{name}\"")
+            );
+        }
+    }
+
+    #[test]
+    fn date_bounds_count_local_calendar_days() {
+        let zone = FixedOffset::east_opt(3600).unwrap();
+        let now = local(&zone, "2026-11-17T10:30:00");
+
+        assert_eq!(
+            date_bounds(ClipboardDateFilter::Today, &now),
+            range("2026-11-16T23:00:00Z", None)
+        );
+        assert_eq!(
+            date_bounds(ClipboardDateFilter::Yesterday, &now),
+            range("2026-11-15T23:00:00Z", Some("2026-11-16T23:00:00Z"))
+        );
+        assert_eq!(
+            date_bounds(ClipboardDateFilter::Last7Days, &now),
+            range("2026-11-10T23:00:00Z", None)
+        );
+        assert_eq!(
+            date_bounds(ClipboardDateFilter::Last30Days, &now),
+            range("2026-10-18T23:00:00Z", None)
+        );
+
+        // Just after local midnight the UTC date is still the day before.
+        let after_midnight = local(&zone, "2026-11-17T00:10:00");
+        assert_eq!(
+            date_bounds(ClipboardDateFilter::Today, &after_midnight),
+            range("2026-11-16T23:00:00Z", None)
+        );
+    }
+
+    #[test]
+    fn date_bounds_stay_at_local_midnight_across_daylight_saving() {
+        let spring = local(&ROME_SPRING, "2026-03-30T12:00:00");
+        // The 23-hour day of the switch is a whole "yesterday".
+        assert_eq!(
+            date_bounds(ClipboardDateFilter::Yesterday, &spring),
+            range("2026-03-28T23:00:00Z", Some("2026-03-29T22:00:00Z"))
+        );
+        assert_eq!(
+            date_bounds(ClipboardDateFilter::Last7Days, &spring),
+            range("2026-03-23T23:00:00Z", None)
+        );
+
+        let fall = local(&ROME_FALL, "2026-10-26T12:00:00");
+        // The 25-hour day of the switch is a whole "yesterday".
+        assert_eq!(
+            date_bounds(ClipboardDateFilter::Yesterday, &fall),
+            range("2026-10-24T22:00:00Z", Some("2026-10-25T23:00:00Z"))
+        );
+        assert_eq!(
+            date_bounds(ClipboardDateFilter::Today, &fall),
+            range("2026-10-25T23:00:00Z", None)
+        );
+
+        // Midnight does not exist on the switch day: the day starts at 01:00 -03:00.
+        let gap = local(&MIDNIGHT_GAP, "2026-09-06T12:00:00");
+        assert_eq!(
+            date_bounds(ClipboardDateFilter::Today, &gap),
+            range("2026-09-06T04:00:00Z", None)
+        );
+        assert_eq!(
+            date_bounds(ClipboardDateFilter::Yesterday, &gap),
+            range("2026-09-05T04:00:00Z", Some("2026-09-06T04:00:00Z"))
+        );
+
+        // Midnight happens twice on the switch day: the day starts at the first one.
+        let twice = local(&MIDNIGHT_TWICE, "2026-04-05T12:00:00");
+        assert_eq!(
+            date_bounds(ClipboardDateFilter::Today, &twice),
+            range("2026-04-05T02:00:00Z", None)
+        );
+    }
+
+    #[tokio::test]
+    async fn date_filter_keeps_items_copied_in_the_period() {
+        let pool = memory_pool().await;
+        let app_ts = utc("2026-01-01T00:00:00Z");
+        insert_group(
+            &pool,
+            &ClipboardGroup {
+                id: "g1".to_owned(),
+                name: "G1".to_owned(),
+                icon: "i-lets-icons:folder".to_owned(),
+                color: None,
+                is_hidden: false,
+                sort_order: 0,
+                created_at: app_ts,
+                updated_at: app_ts,
+            },
+        )
+        .await
+        .unwrap();
+        for (id, name) in [("chrome.exe", "Google Chrome"), ("code.exe", "Code")] {
+            crate::db::apps::upsert_app(
+                &pool,
+                &crate::db::models::ClipboardApp {
+                    id: id.to_owned(),
+                    name: name.to_owned(),
+                    icon_file: None,
+                    platform: Platform::Windows,
+                    created_at: app_ts,
+                    updated_at: app_ts,
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let item = |id: &str, created: &str, kind: ClipboardKind, app: Option<&str>| {
+            let mut item = sample_item(id);
+            item.kind = kind;
+            item.source_app_id = app.map(str::to_owned);
+            item.created_at = utc(created);
+            item.updated_at = item.created_at;
+            item
+        };
+        let mut reused = item(
+            "days20",
+            "2026-10-28T12:00:00Z",
+            ClipboardKind::Text,
+            Some("chrome.exe"),
+        );
+        // Pasted again today and pinned: the copy time still decides.
+        reused.updated_at = utc("2026-11-17T09:30:00Z");
+        reused.is_pinned = true;
+        let mut today = item(
+            "today",
+            "2026-11-17T09:00:00.123456Z",
+            ClipboardKind::Text,
+            Some("chrome.exe"),
+        );
+        today.search_text = Some("invoice today".to_owned());
+        let mut yesterday = item(
+            "yesterday",
+            "2026-11-16T12:00:00Z",
+            ClipboardKind::Image,
+            Some("chrome.exe"),
+        );
+        yesterday.search_text = Some("invoice yesterday".to_owned());
+        yesterday.is_favorite = true;
+        for row in [
+            today,
+            item(
+                "midnight",
+                "2026-11-16T23:00:00Z",
+                ClipboardKind::Text,
+                None,
+            ),
+            // Within the boundary second: `.` sorts after the `+` of a whole-second bound.
+            item(
+                "midnight-fraction",
+                "2026-11-16T23:00:00.000001Z",
+                ClipboardKind::Text,
+                None,
+            ),
+            item(
+                "before-midnight",
+                "2026-11-16T22:59:59.999999Z",
+                ClipboardKind::Text,
+                None,
+            ),
+            yesterday,
+            item(
+                "days5",
+                "2026-11-12T12:00:00Z",
+                ClipboardKind::Text,
+                Some("code.exe"),
+            ),
+            reused,
+        ] {
+            insert_item(&pool, &row).await.unwrap();
+        }
+        for id in ["today", "yesterday"] {
+            crate::db::groups::add_item_groups(&pool, id, &["g1".to_owned()])
+                .await
+                .unwrap();
+        }
+
+        // Every writer stores the RFC 3339 `+00:00` shape the bounds are compared with.
+        let (stored,): (String,) =
+            sqlx::query_as("SELECT created_at FROM clipboard_items WHERE id = 'today'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(stored, "2026-11-17T09:00:00.123456+00:00");
+
+        let now = local(&FixedOffset::east_opt(3600).unwrap(), "2026-11-17T10:30:00");
+        let found = |q: ClipboardItemQuery| {
+            let pool = pool.clone();
+            async move {
+                let q = ClipboardItemQuery { limit: 100, ..q };
+                let (items, total) = query_items_page_at(&pool, &q, &now).await.unwrap();
+                assert_eq!(total, i64::try_from(items.len()).unwrap());
+                let mut found: Vec<String> = items.into_iter().map(|item| item.id).collect();
+                found.sort_unstable();
+                found
+            }
+        };
+        let by_date = |date_filter| ClipboardItemQuery {
+            date_filter,
+            ..Default::default()
+        };
+
+        assert_eq!(
+            found(by_date(Some(ClipboardDateFilter::Today))).await,
+            ["midnight", "midnight-fraction", "today"]
+        );
+        assert_eq!(
+            found(by_date(Some(ClipboardDateFilter::Yesterday))).await,
+            ["before-midnight", "yesterday"]
+        );
+        assert_eq!(
+            found(by_date(Some(ClipboardDateFilter::Last7Days))).await,
+            [
+                "before-midnight",
+                "days5",
+                "midnight",
+                "midnight-fraction",
+                "today",
+                "yesterday"
+            ]
+        );
+        assert_eq!(
+            found(by_date(Some(ClipboardDateFilter::Last30Days)))
+                .await
+                .len(),
+            7
+        );
+        assert_eq!(found(by_date(None)).await.len(), 7);
+
+        // Combined with the type and app chips, the text search, a pinboard and the favorites.
+        let combined = [
+            (
+                ClipboardDateFilter::Last7Days,
+                ClipboardItemQuery {
+                    type_filter: Some(ClipboardTypeFilter::Text),
+                    keyword: Some("app:chrome".to_owned()),
+                    ..Default::default()
+                },
+                vec!["today"],
+            ),
+            (
+                ClipboardDateFilter::Yesterday,
+                ClipboardItemQuery {
+                    type_filter: Some(ClipboardTypeFilter::Image),
+                    ..Default::default()
+                },
+                vec!["yesterday"],
+            ),
+            (
+                ClipboardDateFilter::Last30Days,
+                ClipboardItemQuery {
+                    keyword: Some("app:chrome".to_owned()),
+                    ..Default::default()
+                },
+                vec!["days20", "today", "yesterday"],
+            ),
+            (
+                ClipboardDateFilter::Yesterday,
+                ClipboardItemQuery {
+                    keyword: Some("invoice".to_owned()),
+                    ..Default::default()
+                },
+                vec!["yesterday"],
+            ),
+            (
+                ClipboardDateFilter::Today,
+                ClipboardItemQuery {
+                    keyword: Some("in".to_owned()),
+                    ..Default::default()
+                },
+                vec!["today"],
+            ),
+            (
+                ClipboardDateFilter::Today,
+                ClipboardItemQuery {
+                    group_id: Some("g1".to_owned()),
+                    ..Default::default()
+                },
+                vec!["today"],
+            ),
+            (
+                ClipboardDateFilter::Last7Days,
+                ClipboardItemQuery {
+                    group: Some(ClipboardGroupFilter::Favorite),
+                    ..Default::default()
+                },
+                vec!["yesterday"],
+            ),
+        ];
+        for (date_filter, q, expected) in combined {
+            let q = ClipboardItemQuery {
+                date_filter: Some(date_filter),
+                ..q
+            };
+            assert_eq!(found(q).await, expected);
+        }
     }
 
     #[test]

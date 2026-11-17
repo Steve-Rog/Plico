@@ -82,7 +82,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
   /**
    * ESC closes one layer at a time: preview, multi-selection, pinboard, category, app filter,
-   * then the window.
+   * date filter, then the window.
    */
   const closeTopEscapeLayer = () => {
     if (previewSession !== null) {
@@ -107,6 +107,11 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
     if (clipboardViewState.appFilter !== null) {
       clipboardViewState.appFilter = null;
+      return;
+    }
+
+    if (clipboardViewState.dateFilter !== null) {
+      clipboardViewState.dateFilter = null;
       return;
     }
 

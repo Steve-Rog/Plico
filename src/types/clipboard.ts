@@ -141,6 +141,16 @@ export type ClipboardTypeFilter = "text" | "link" | "image" | "files" | "color";
 
 export type ClipboardCategory = ClipboardTypeFilter;
 
+/**
+ * Date chip in the search bar: items copied in that local period; mirrors Rust
+ * `ClipboardDateFilter`.
+ */
+export type ClipboardDateFilter =
+  | "today"
+  | "yesterday"
+  | "last7Days"
+  | "last30Days";
+
 export type ClipboardGroupIcon = string;
 
 export interface ClipboardGroupRecord {
@@ -171,6 +181,8 @@ export interface ClipboardItemQuery {
   group?: ClipboardGroup;
   /** Content type chip; wins over `kind` on the Rust side. */
   typeFilter?: ClipboardTypeFilter;
+  /** Date chip; filters by copy time (`createdAt`) in the user's local days. */
+  dateFilter?: ClipboardDateFilter;
   keyword?: string;
   sort?: ClipboardItemSort;
   limit?: number;

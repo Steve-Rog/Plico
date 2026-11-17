@@ -32,7 +32,8 @@ import { SHELF_CLEAR_AFTER_HIDE_MS } from "@/utils/motion";
 import { formatShortcutDisplay } from "@/utils/shortcut";
 import { isTypedCharacter } from "@/utils/typeToSearch";
 import { useQuietSearchRefocus } from "../hooks/useQuietSearchRefocus";
-import FilterChips, { removeLastFilterChip } from "./FilterChips";
+import { removeLastFilterChip } from "../lib/filterChips";
+import FilterChips from "./FilterChips";
 import SearchInput from "./SearchInput";
 
 interface NavTypingPayload {
