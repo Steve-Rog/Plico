@@ -32,3 +32,9 @@ Show the keys that work inside the shelf too, so the user can find them without 
 
 - Changing the shelf shortcuts (needs a settings field per action, the recorder, conflict checks
   and the Windows hook reading them): a later task.
+
+## Closed 2026-11-17
+
+Superseded by `11-17-editable-shelf-shortcuts` (PR #40): the read-only list is now the editable
+one. Looked at in the running app on macOS on 2026-11-17; the Windows look is part of that task's
+PC check.
