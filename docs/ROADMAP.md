@@ -3,13 +3,13 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-16 (Mac, handover to the Windows PC, `main` at `44e4b7b`).
+Last updated: 2026-11-17 (Mac, tauri 2.12 checked on macOS, PR #37).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
 > **Next session on the Windows PC: start at [Resume here — Windows](#resume-here--windows-handover-2026-11-16-from-the-mac).**
 > Back on the Mac later: the open macOS checks are in [Resume here — Mac](#resume-here--mac-handover-2026-11-11-from-the-windows-pc).
-> Since 2026-11-17 Plico is on tauri 2.12 (tao 0.37): build and check it on the Mac first, see
+> Since 2026-11-17 Plico is on tauri 2.12 (tao 0.37), checked on both platforms, see
 > [Panic at Windows shutdown](#panic-at-windows-shutdown-2026-11-17-pc-branch-claudetao-endsession-panic).
 
 ## Resume here — Windows (handover 2026-11-16, from the Mac)
@@ -309,10 +309,13 @@ cannot move state from Destroyed`, with no `exit requested` before it (not the t
 - Checked on the PC: fmt, clippy `-D warnings`, `cargo test --lib` (338 passed), tsc, Vitest
   (103), `biome check src`; release build (`--no-bundle`). `pnpm lint` fails only on the tracked
   `branding/plico/preview/*.svg` files, already on `main` (not touched here).
-- **On the Mac (not built there yet):** `pnpm install` (new `@tauri-apps/*` 2.12), then clippy,
-  tests, `scripts/build-mac-app.sh`. Watch: `tauri-nspanel` (git, branch `v2.1`) against tauri
-  2.12, the tray menu (tray-icon 0.25 / muda 0.20), the shelf panel and the tray "Esci" path.
-  Not tried for real: a Windows log-off with Plico running (needs the user; expected log ends
+- **Checked on the Mac, 2026-11-17:** `pnpm install`, biome, tsc, Vitest (103), i18n, fmt,
+  clippy `-D warnings` (`tauri-nspanel` v2.1 builds against tauri 2.12), `cargo test --lib` (329
+  passed, 9 ignored), `scripts/build-mac-app.sh` (signed "Plico Dev"). Release build on the real
+  data: starts with no panic; by the user: ⌥⇧V opens the shelf panel with focus kept in TextEdit,
+  type-to-search + Enter pastes, the tray menu opens in Italian, tray → Esci quits (log: "quit
+  chosen from the tray menu", "exit requested (code Some(0))", "exit cleanup done").
+- Not tried for real: a Windows log-off with Plico running (needs the user; expected log ends
   with "exit cleanup done" and no panic).
 
 ## Quit from the tray (2026-11-15, Mac, branch `claude/quit-bug-969824`)
