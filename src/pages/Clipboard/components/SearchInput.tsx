@@ -14,6 +14,12 @@ import { cn } from "@/utils/cn";
 import { isWinClipboardWindow } from "@/utils/is";
 import { replaceInputValue } from "@/utils/typeToSearch";
 
+/** With several chips the prefix shrinks (chip labels truncate) before the typed text loses room. */
+const SEARCH_INPUT_CLASS_NAMES = {
+  input: "min-w-12",
+  prefix: "min-w-0 shrink",
+};
+
 interface SearchInputProps extends Omit<InputProps, "prefix"> {
   /** Filter chips and filter button shown after the search icon. */
   filters?: ReactNode;
@@ -134,6 +140,8 @@ const SearchInput: FC<SearchInputProps> = (props) => {
     onKeyDown?.(event);
     if (event.nativeEvent.isComposing) return;
     if (event.key !== "Backspace" || event.currentTarget.value !== "") return;
+    // ⌘ / Ctrl / ⌥ + Backspace are shelf commands (delete the selected item), not chip removal.
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
 
     if (onBackspaceEmpty?.()) event.preventDefault();
   };
@@ -166,6 +174,7 @@ const SearchInput: FC<SearchInputProps> = (props) => {
       autoCapitalize="off"
       autoCorrect="off"
       className={cn(className, { "shelf-search-quiet": quiet })}
+      classNames={SEARCH_INPUT_CLASS_NAMES}
       data-allow-global-keyboard="true"
       key={clearToken}
       onChange={handleChange}

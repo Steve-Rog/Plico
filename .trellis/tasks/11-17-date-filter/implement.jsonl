@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/database-and-storage.md", "reason": "query builder, timestamps and repository conventions"}
+{"file": ".trellis/spec/backend/commands-and-events.md", "reason": "list query command contract"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "date filter ids shared between Rust and src/constants"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "clipboardViewState transient filter state"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "filter chip and menu components"}

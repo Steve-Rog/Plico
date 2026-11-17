@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-17 (Mac, tauri 2.12 checked on macOS, PR #37).
+Last updated: 2026-11-17 (Mac, date filter chip checked on macOS).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -208,10 +208,10 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 |---|---|---|---|---|
 | M0 | Baseline | 🔄 | fork, Windows release build, RAM/CPU/latency measurements (AUDIT §9) | compatibility matrix: Chrome, Edge, VS Code, Office, Terminal, WPS (paste key is Ctrl+V) |
 | M1 | Fork cleanup | ✅ | it-IT default; CSP + `asset:` scope; Plico rebrand (name, icons, identifier `app.plico`, data migration) on both platforms; English comments; i18n errors; crate `plico`; upstream workflows / docs / AI tool copies removed | tray glyph on a light Windows taskbar; old `EcoPasteAdmin` task (needs an admin terminal) |
-| M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item | date filter (P2); read pool separate from write pool; Windows check of the raw DIB capture (see "Raw image capture") |
+| M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item; date filter | read pool separate from write pool; Windows check of the raw DIB capture (see "Raw image capture") |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive (fix written 2026-11-14, check on the PC); mixed-DPI multi-monitor (M6) |
 | M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search (dead keys / ⌥ / IME on macOS), Space preview, filter chips, selection ring, pinned cards | CJK search on the Windows shelf (IME text goes to the app) |
-| M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | P1: editable shelf shortcuts (read-only list ✅) · P2: date filter, OCR (Paste Stack ✅ macOS, PC checks open) |
+| M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | Windows checks of editable shelf shortcuts, date filter, OCR and Paste Stack (all ✅ macOS) · sync (later) |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac) | WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
 | M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
 
@@ -267,8 +267,28 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    - **Not verified:** the Windows hook and Windows clippy (no Windows target on the Mac, CI
      minutes blocked); the ⌘-held badges by eye; in the Preferences key field ⌘Q / ⌘H / ⌘M still
      go to the macOS app menu (the hint says to press the letter alone).
-4. **P2 features:** date filter chip. Done on the Mac: Paste Stack 2026-11-15 (see "Paste Stack")
-   and OCR 2026-11-14 (see "OCR"); PC checks in those sections. (M5)
+4. **P2 features: done on the Mac.** Paste Stack 2026-11-15 (see "Paste Stack"), OCR 2026-11-14
+   (see "OCR"); PC checks in those sections. **Date filter chip 2026-11-17 (Mac, task
+   `11-17-date-filter`, branch `claude/date-filter`)**, scope chosen by the user: Oggi / Ieri /
+   Ultimi 7 giorni / Ultimi 30 giorni, no calendar, by copy time (`created_at`). (M5)
+   - Rust: `ClipboardItemQuery.date_filter`; `db::items::date_bounds` counts local calendar days
+     and resolves each local midnight (DST: 23 / 25-hour days, a skipped or doubled midnight),
+     bounds bound as `DateTime<Utc>` so the TEXT compare matches the stored RFC 3339 shape.
+     50k items: page + count ≤ 1.8 ms with any period, no index needed.
+   - Frontend: "Data" group between Tipo and App (the app list can be long), chip with ✕,
+     Backspace removes date → app → type, Esc clears it after the app chip, empty-state texts
+     ("Niente copiato ieri", "Nessun elemento con questi filtri" when chips combine). Fixed on the
+     way: ⌘⌫ in the empty search removed a chip instead of deleting the item; with three chips the
+     typed text had no room left.
+   - Checked on macOS (release build, throwaway data copy, driven by Claude): every period shows
+     exactly the seeded items (00:00:30 today in Oggi, 23:59 yesterday in Ieri, an item from 20
+     days ago pasted again today only in 30 giorni, nothing from 7 days ago in 7 giorni); date +
+     type + app + text, date + pinboard; ✕, Backspace order; the chip stays across hide / show
+     like the app chip and is gone after a restart; vertical list total 19 = expected. 343 Rust
+     tests, 110 Vitest. `cs-rust-reviewer` / `cs-react-reviewer` findings fixed (a blocker: the
+     list hook dropped `dateFilter`).
+   - **Not verified:** Windows (Backspace / Esc go through the same functions via the hook); a
+     shelf left open across midnight keeps the old result until its next reload.
 5. **Review leftovers:** closed 2026-11-14 (see "Review leftovers closed"), except the split of
    `List.tsx` (on the PC) and the `/update` route, which stays with the gated updater until the
    M7 updater decision.

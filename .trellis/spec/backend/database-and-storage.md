@@ -66,6 +66,13 @@ List search is owned by `db::items::query_items_page`:
 React should not approximate `hasMore` with page size or reimplement short-keyword
 search.
 
+The date chip (`ClipboardItemQuery.date_filter`) filters `created_at` with bounds from
+`date_bounds`: local calendar days of `Local::now()` at query time, each local midnight resolved
+on its own (DST-safe). The bounds are bound as `DateTime<Utc>`, so sqlx writes the same RFC 3339
+`+00:00` text every writer stores and the TEXT comparison orders by time. Keep every
+`created_at` writer on `DateTime<Utc>` binds; a value in another shape (e.g. SQLite `datetime()`)
+would compare wrongly.
+
 ## Repository Tests
 
 Use `db::test_support::memory_pool()` for repository tests. It creates a

@@ -9,8 +9,15 @@
       "text": "text"
     },
     "category": "No {{category}} records yet",
+    "date": {
+      "last7Days": "Nothing copied in the last 7 days",
+      "last30Days": "Nothing copied in the last 30 days",
+      "today": "Nothing copied today",
+      "yesterday": "Nothing copied yesterday"
+    },
     "favoriteCategory": "No favorite {{category}} records yet",
     "favorites": "No favorites yet",
+    "filters": "No items match these filters",
     "group": "No matching records in \"{{group}}\"",
     "groupCategory": "No {{category}} records in \"{{group}\"",
     "groupFallback": "this group",
@@ -29,7 +36,14 @@
   },
   "filters": {
     "app": "App",
-    "button": "Filter by type or app",
+    "button": "Filter by type, date or app",
+    "date": "Date",
+    "dates": {
+      "last7Days": "Last 7 days",
+      "last30Days": "Last 30 days",
+      "today": "Today",
+      "yesterday": "Yesterday"
+    },
     "noApps": "No apps in the history",
     "remove": "Remove filter {{label}}",
     "type": "Type",

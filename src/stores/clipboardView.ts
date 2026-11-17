@@ -1,10 +1,16 @@
 import { proxy } from "valtio";
-import type { ClipboardCategory, ClipboardRange } from "@/types/clipboard";
+import type {
+  ClipboardCategory,
+  ClipboardDateFilter,
+  ClipboardRange,
+} from "@/types/clipboard";
 
 interface ClipboardViewState {
   category: ClipboardCategory | null;
   /** App chip in the search bar: the app's display name, sent to Rust as an `app:` token. */
   appFilter: string | null;
+  /** Date chip in the search bar; same name and meaning as the query's `dateFilter`. */
+  dateFilter: ClipboardDateFilter | null;
   keyword: string;
   groupId: string | null;
   range: ClipboardRange;
@@ -23,6 +29,7 @@ interface ClipboardViewState {
 export const clipboardViewState = proxy<ClipboardViewState>({
   appFilter: null,
   category: null,
+  dateFilter: null,
   groupId: null,
   keyword: "",
   range: "all",

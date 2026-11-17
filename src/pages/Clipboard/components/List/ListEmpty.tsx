@@ -1,6 +1,10 @@
 import type { FC } from "react";
 import { useTranslation } from "react-i18next";
-import type { ClipboardRange, ClipboardTypeFilter } from "@/types/clipboard";
+import type {
+  ClipboardDateFilter,
+  ClipboardRange,
+  ClipboardTypeFilter,
+} from "@/types/clipboard";
 import { cn } from "@/utils/cn";
 import { isMac } from "@/utils/is";
 import { getEmptyDescription } from "../../lib/emptyDescription";
@@ -9,6 +13,8 @@ interface ListEmptyProps {
   /** App chip in the search bar (the app's name), or null. */
   appFilter: string | null;
   category: ClipboardTypeFilter | null;
+  /** Date chip in the search bar, or null. */
+  dateFilter: ClipboardDateFilter | null;
   groupId: string | null;
   groupName: string | null;
   /** Shelf (glass circle) or the vertical list (filled circle on the opaque window). */
@@ -22,27 +28,56 @@ interface ListEmptyProps {
  * a fresh history a hint on how to fill it.
  */
 const ListEmpty: FC<ListEmptyProps> = (props) => {
-  const { appFilter, category, groupId, groupName, isShelf, keyword, range } =
-    props;
+  const {
+    appFilter,
+    category,
+    dateFilter,
+    groupId,
+    groupName,
+    isShelf,
+    keyword,
+    range,
+  } = props;
   const { t } = useTranslation("clipboard");
 
-  const onlyAppFilter =
-    appFilter !== null &&
+  const noOtherFilter =
     keyword.length === 0 &&
     range === "all" &&
     category === null &&
     groupId === null;
-  const description = onlyAppFilter
-    ? t("empty.app", { app: appFilter })
-    : getEmptyDescription(t, keyword, range, category, groupId, groupName);
-  const icon = getEmptyIcon(keyword, range, category, groupId, appFilter);
+
+  /**
+   * Names the app or date chip when it is the only filter; with a chip and other filters but no
+   * search, a generic text (the pinboard / type texts would hide the chip); otherwise the search
+   * and the other filters.
+   */
+  const getDescription = () => {
+    const hasChip = appFilter !== null || dateFilter !== null;
+
+    if (noOtherFilter && appFilter !== null && dateFilter === null) {
+      return t("empty.app", { app: appFilter });
+    }
+
+    if (noOtherFilter && dateFilter !== null && appFilter === null) {
+      return t(`empty.date.${dateFilter}`);
+    }
+
+    if (hasChip && keyword.length === 0) return t("empty.filters");
+
+    return getEmptyDescription(t, keyword, range, category, groupId, groupName);
+  };
+
+  const description = getDescription();
+  const icon = getEmptyIcon(
+    keyword,
+    range,
+    category,
+    groupId,
+    appFilter !== null || dateFilter !== null,
+  );
   // The first-run case: nothing copied yet, nothing filtered.
   const showCopyHint =
-    appFilter === null &&
-    keyword.length === 0 &&
-    range === "all" &&
-    category === null &&
-    groupId === null;
+    noOtherFilter && appFilter === null && dateFilter === null;
 
   return (
     <div
@@ -83,10 +118,10 @@ function getEmptyIcon(
   range: ClipboardRange,
   category: ClipboardTypeFilter | null,
   groupId: string | null,
-  appFilter: string | null,
+  hasChipFilter: boolean,
 ) {
   if (keyword.length > 0) return "i-lucide:search-x";
-  if (category !== null || appFilter !== null) return "i-lucide:list-filter";
+  if (category !== null || hasChipFilter) return "i-lucide:list-filter";
   if (groupId !== null) return "i-lucide:layers";
   if (range === "favorite") return "i-lucide:star";
 

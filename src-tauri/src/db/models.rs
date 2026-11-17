@@ -309,6 +309,8 @@ pub struct ClipboardItemQuery {
     pub group: Option<ClipboardGroupFilter>,
     /// Content-type chip in the search bar. Takes precedence over `kind` / the group tab's kind.
     pub type_filter: Option<ClipboardTypeFilter>,
+    /// Date chip in the search bar: keeps items copied (`created_at`) in that local period.
+    pub date_filter: Option<ClipboardDateFilter>,
     pub keyword: Option<String>,
     pub sort: ClipboardItemSort,
     pub limit: i64,
@@ -325,6 +327,18 @@ pub enum ClipboardTypeFilter {
     Image,
     Files,
     Color,
+}
+
+/// Copy-time period a user can filter by, in local calendar days (see
+/// `db::items::date_bounds`). Wire names are shared with `src/types/clipboard.ts` and
+/// `src/constants/dateFilters.ts`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClipboardDateFilter {
+    Today,
+    Yesterday,
+    Last7Days,
+    Last30Days,
 }
 
 /// Top tab group of the list: a UI notion, not the same as `ClipboardGroup` (user pinboards).
@@ -347,6 +361,7 @@ impl Default for ClipboardItemQuery {
             pinned: None,
             group: None,
             type_filter: None,
+            date_filter: None,
             keyword: None,
             sort: ClipboardItemSort::UpdatedAt,
             limit: 20,

@@ -9,8 +9,15 @@
       "text": "testo"
     },
     "category": "Ancora nessun elemento di tipo {{category}}",
+    "date": {
+      "last7Days": "Niente copiato negli ultimi 7 giorni",
+      "last30Days": "Niente copiato negli ultimi 30 giorni",
+      "today": "Niente copiato oggi",
+      "yesterday": "Niente copiato ieri"
+    },
     "favoriteCategory": "Ancora nessun preferito di tipo {{category}}",
     "favorites": "Ancora nessun preferito",
+    "filters": "Nessun elemento con questi filtri",
     "group": "Nessun elemento in \"{{group}}\"",
     "groupCategory": "Nessun elemento di tipo {{category}} in \"{{group}}\"",
     "groupFallback": "questa raccolta",
@@ -29,7 +36,14 @@
   },
   "filters": {
     "app": "App",
-    "button": "Filtra per tipo o app",
+    "button": "Filtra per tipo, data o app",
+    "date": "Data",
+    "dates": {
+      "last7Days": "Ultimi 7 giorni",
+      "last30Days": "Ultimi 30 giorni",
+      "today": "Oggi",
+      "yesterday": "Ieri"
+    },
     "noApps": "Nessuna app nella cronologia",
     "remove": "Rimuovi filtro {{label}}",
     "type": "Tipo",
