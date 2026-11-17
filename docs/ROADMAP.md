@@ -213,8 +213,8 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 
 ## Next
 
-1. **Windows smoke test of the Mac work since 2026-11-11 night.** It compiles: the `CI` workflow
-   builds and tests Windows on every PR and push to `main` (green up to PR #29). Left, on the PC:
+1. **Windows smoke test of the Mac work since 2026-11-11 night.** It compiles: CI built and
+   tested Windows on every PR up to PR #36. Left, on the PC:
    the smoke test (shelf, paste, context-menu webviews, drag ghost labels, backup import), the
    shelf keyboard and drag checks of the frontend refactor (see "Frontend architecture refactor"),
    then slide the shelf window on Windows (done 2026-11-16, `window/windows_slide.rs`), and the shelf acrylic
@@ -268,6 +268,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | Install the new Plico build on Windows (installer from `--bundles nsis`) and look at names / icons / tray on a light taskbar | the agent cannot see the screen | M1 |
 | Code-signing certificate (OV/EV or Azure Trusted Signing) | Defender false positives on unsigned builds (upstream #1380) | M7 signed installer |
 | A macOS CI runner | macOS builds are checked by hand | M7 macOS |
+| GitHub Actions minutes: payment method or spending limit (Settings → Billing), or wait for the monthly reset | private repo; jobs stopped on 2026-11-17 after ~67 runs (~2100 billed minutes) in November | CI on PRs |
 | Updater decision: off for good, or own endpoint + signing key | the inherited key is upstream's | M7 |
 | Network policy for sync (link previews decided 2026-11-11: on by default, never for sensitive items, local addresses or links with tokens / one-time links) | privacy | sync |
 
@@ -282,6 +283,9 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+- CI minutes (2026-11-17): the repo is private and runs were billed (Windows 2x, macOS 10x).
+  `ci.yml` became `ci-windows.yml` (all gates) and `ci-macos.yml` (Rust only, `src-tauri/`
+  changes): only non-draft PRs that touch code, no run on a push to `main`. Rule in AGENTS.md.
 - Windows log-off / shutdown: `RunEvent::ExitRequested` never fires on `WM_ENDSESSION`, so
   window states saved there are not saved at shutdown; the exit cleanup in `RunEvent::Exit`
   (pending deletions) does run. With tao 0.37 the process exits right after it.
