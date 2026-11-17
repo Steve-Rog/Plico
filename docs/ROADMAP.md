@@ -141,7 +141,8 @@ Each line points to the section with the details. Fix what breaks with `cs-debug
 
 ### 3. To build on Windows (not just check)
 - ✅ **Dead keys in type-to-search; IME left to the app** (2026-11-16, see "Next" item 2).
-- **Slide the shelf window** on open / close like macOS (TODO in `window/windows.rs`).
+- ✅ **Slide the shelf window** on open / close like macOS (2026-11-16, see "Shelf open / close
+  motion").
 - **A Windows copy sound** chosen by ear with the user (row 7 above).
 
 ### 4. Needs the user on the PC
@@ -198,7 +199,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    builds and tests Windows on every PR and push to `main` (green up to PR #29). Left, on the PC:
    the smoke test (shelf, paste, context-menu webviews, drag ghost labels, backup import), the
    shelf keyboard and drag checks of the frontend refactor (see "Frontend architecture refactor"),
-   then slide the shelf window on Windows (TODO in `window/windows.rs`), and the shelf acrylic
+   then slide the shelf window on Windows (done 2026-11-16, `window/windows_slide.rs`), and the shelf acrylic
    checks of "Shelf glass: native material". Full ordered list: "Resume here — Windows".
    The open macOS checks of the shelf motion are still listed in "Resume here — Mac".
 2. **IME / dead keys in type-to-search on Windows.** (P1) macOS done 2026-11-13, see "Dead keys,
@@ -922,13 +923,28 @@ was.
   first open after launch; the user approved the native slide by eye. Not checked by hand: two
   shortcut presses within 200 ms (automation cannot send the global shortcut while the shelf holds
   focus), Reduce motion fade, a monitor below the shelf.
-- **Windows: TODO, not done.** The acrylic belongs to the window (DWM), so sliding the page shows
-  a still blurred rectangle; the page no longer slides there (cards still cascade) and hide is
-  immediate as before. To do on the PC, the same idea as the macOS slide: move the window itself, `SetWindowPos(SWP_NOSIZE |
-  SWP_NOZORDER | SWP_NOACTIVATE)` one step per `DwmFlush`, from the monitor's bottom edge, 260 ms
-  open / 180 ms close before the hide (cancelled by a new show, same generation idea as macOS),
-  no slide when another monitor lies below. Not written on the Mac because Windows code cannot be
-  compiled here (`ring` needs the Windows SDK); TODO in `src-tauri/src/window/windows.rs`.
+- **Windows: done 2026-11-16 on the PC** (`window/windows_slide.rs`). The acrylic belongs to the
+  window (DWM), so the window itself moves, as planned on the Mac and as desktop apps do it
+  (`AnimateWindow` does not suit a transparent WebView2 window): parked at the monitor's bottom
+  edge before the show, then `SetWindowPos(SWP_NOSIZE | NOZORDER | NOACTIVATE | ASYNCWINDOWPOS)`
+  from a slide thread once per `DwmFlush` (8 ms sleep if it returns at once, e.g. monitor
+  asleep), position from the elapsed time on the macOS curve `cubic-bezier(0.2, 0.8, 0.2, 1)`,
+  260 ms. Close: keyboard / mouse hooks and the context menu are released at once (a paste goes
+  straight to the app behind), the window slides down in 180 ms (ease-in), then hides on the main
+  thread and goes back to its resting top. `SlideState` generations as on macOS: a reopen while it
+  slides away goes back up from where it is, a second hide meanwhile is ignored
+  (`is_clipboard_window_hiding` in `window/mod.rs`, shared by both platforms). No slide when
+  Windows "Animation effects" are off (`SPI_GETCLIENTAREAANIMATION`), a monitor lies below, the
+  shelf is not at the bottom, or it holds the keyboard (editing). Curve solver in `window/slide.rs`
+  with 4 tests. The cards still cascade on Windows; the user judged it with the slide.
+  Checked: clippy, `cargo test --lib` 334, release build on real data, the user by eye ("tutto
+  fluido": open, Esc / click outside / Enter paste, reopen while closing, cascade), `shelf-test`,
+  `arrow-test`, `multi-test` pass; `cargo test --lib` 338 after the review (monitor-below
+  geometry tests). `cs-rust-reviewer`: medium (a turn-back without slide left the shelf half
+  closed, unlogged park / rest moves, docs and tests) and several low findings applied. Left as
+  known: window state saved on a hide or exit during a slide can hold a slide position (harmless
+  for the bottom shelf, laid out on every show); a click during the 180 ms close can still reach
+  the shelf (same on macOS). Not tried: "Animation effects" off, a monitor below the shelf.
 - "Resume here — Mac" checks, all done on 2026-11-12 (release build of `ae3b7ed`, light and dark
   theme, `cs-verify` gates green): #1 old data kept; #2 drag onto a pinboard (source dims, tab lights
   up, "Aggiunto a Appunti utili", dot on the card; removed again from the context menu); #3 ring
