@@ -16,9 +16,10 @@ use anyhow::Context;
 use tauri::AppHandle;
 
 use crate::core::{AppError, Result};
+use crate::i18n::commands::Key as CommandKey;
 
 use super::model::{
-    Language, Settings, WINDOW_OPEN_GROUP_PREFIX, WINDOW_OPEN_SELECTION_ALL,
+    Language, Settings, ShelfShortcutProblem, WINDOW_OPEN_GROUP_PREFIX, WINDOW_OPEN_SELECTION_ALL,
     WINDOW_OPEN_SELECTION_PRESERVE,
 };
 
@@ -98,8 +99,10 @@ impl SettingsStore {
 
         let mut next: Settings = serde_json::from_value(merged)
             .map_err(|err| AppError::Other(anyhow::anyhow!("invalid settings patch: {err}")))?;
+        next.shortcuts.shelf.normalize();
         if free_conflicts {
             free_paste_stack_shortcut_conflicts(&mut next);
+            repair_shelf_shortcuts(&mut next);
         }
 
         validate_settings(&next)?;
@@ -117,6 +120,7 @@ impl SettingsStore {
         let mut next: Settings = serde_json::from_str(&content)
             .map_err(|err| AppError::Other(anyhow::anyhow!("invalid settings file: {err}")))?;
         free_paste_stack_shortcut_conflicts(&mut next);
+        repair_shelf_shortcuts(&mut next);
 
         validate_settings(&next)?;
 
@@ -179,6 +183,7 @@ fn load_from_disk(path: &Path) -> Option<Settings> {
     }) {
         Ok(mut settings) => {
             free_paste_stack_shortcut_conflicts(&mut settings);
+            repair_shelf_shortcuts(&mut settings);
             Some(settings)
         }
         Err(err) => {
@@ -214,9 +219,18 @@ fn validate_settings(settings: &Settings) -> Result<()> {
     for binding in [&shortcuts.paste_stack, &shortcuts.paste_stack_next] {
         if is_system_edit_shortcut(&normalize_shortcut_value(binding)) {
             return Err(AppError::Other(anyhow::anyhow!(crate::i18n::text(
-                crate::i18n::commands::Key::PasteStackSystemShortcut
+                CommandKey::PasteStackSystemShortcut
             ))));
         }
+    }
+
+    if let Some(problem) = shortcuts.shelf.problem() {
+        let key = match problem {
+            ShelfShortcutProblem::Invalid => CommandKey::ShelfShortcutInvalid,
+            ShelfShortcutProblem::Reserved => CommandKey::ShelfShortcutReserved,
+            ShelfShortcutProblem::Taken => CommandKey::ShelfShortcutTaken,
+        };
+        return Err(AppError::Other(anyhow::anyhow!(crate::i18n::text(key))));
     }
 
     let mut seen: Vec<String> = Vec::new();
@@ -240,6 +254,26 @@ fn validate_settings(settings: &Settings) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Gives a bad shelf key (hand-edited file, old backup) its default or no key, so loading never
+/// fails and the shelf never starts with a broken map.
+fn repair_shelf_shortcuts(settings: &mut Settings) {
+    let before = settings.shortcuts.shelf.clone();
+    let repaired = settings.shortcuts.shelf.repair();
+    if repaired.is_empty() {
+        return;
+    }
+
+    let after = &settings.shortcuts.shelf;
+    let changes: Vec<String> = before
+        .entries()
+        .iter()
+        .zip(after.entries())
+        .filter(|((id, _), _)| repaired.contains(id))
+        .map(|((id, old), (_, new))| format!("{id}: {old:?} -> {new:?}"))
+        .collect();
+    log::warn!("shelf shortcuts repaired: {}", changes.join(", "));
 }
 
 /// The system cut / copy / paste keys, normalized: a Paste Stack shortcut on them would swallow
@@ -356,6 +390,7 @@ fn deep_merge(base: &mut serde_json::Value, patch: serde_json::Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::settings::ShelfShortcuts;
 
     #[test]
     fn deep_merge_overrides_leaves_and_recurses_objects() {
@@ -386,6 +421,175 @@ mod tests {
             base,
             serde_json::json!({"itemActions": ["copy", "pastePlain"]})
         );
+    }
+
+    #[test]
+    fn shelf_shortcuts_default_to_the_old_fixed_keys() {
+        let parsed: Settings =
+            serde_json::from_str(r#"{"shortcuts": {"openClipboard": "Alt+V"}}"#).unwrap();
+        let shelf = &parsed.shortcuts.shelf;
+
+        assert_eq!(shelf, &ShelfShortcuts::default());
+        assert_eq!(
+            shelf.entries().map(|(_, value)| value.to_owned()),
+            ["O", "E", "M", "D", "T", "Q", "N", "P"].map(String::from)
+        );
+        assert!(validate_settings(&parsed).is_ok());
+    }
+
+    #[test]
+    fn validate_settings_accepts_a_remapped_or_cleared_shelf_key() {
+        let mut settings = Settings::default();
+        settings.shortcuts.shelf.pin_selected = "G".into();
+        settings.shortcuts.shelf.note_selected = String::new();
+
+        assert!(validate_settings(&settings).is_ok());
+    }
+
+    #[test]
+    fn validate_settings_rejects_bad_shelf_keys() {
+        for (value, expected) in [
+            ("E", ShelfShortcutProblem::Taken),
+            ("C", ShelfShortcutProblem::Reserved),
+            ("V", ShelfShortcutProblem::Reserved),
+            ("1", ShelfShortcutProblem::Invalid),
+            ("GH", ShelfShortcutProblem::Invalid),
+        ] {
+            let mut settings = Settings::default();
+            settings.shortcuts.shelf.favorite_selected = value.into();
+
+            assert_eq!(
+                settings.shortcuts.shelf.problem(),
+                Some(expected),
+                "{value}"
+            );
+            assert!(validate_settings(&settings).is_err(), "{value}");
+        }
+    }
+
+    /// A store on a temp file, for the update paths (`new` needs an `AppHandle`).
+    fn temp_store(name: &str) -> (SettingsStore, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("plico-{name}-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let store = SettingsStore {
+            path: RwLock::new(dir.join(FILENAME)),
+            current: RwLock::new(Settings::default()),
+        };
+        (store, dir)
+    }
+
+    #[test]
+    fn an_update_saves_a_lowercase_shelf_key_uppercase_and_refuses_a_taken_one() {
+        let (store, dir) = temp_store("shelf-update");
+
+        let saved = store
+            .update(serde_json::json!({"shortcuts": {"shelf": {"pinSelected": " g "}}}))
+            .unwrap();
+        let refused =
+            store.update(serde_json::json!({"shortcuts": {"shelf": {"noteSelected": "G"}}}));
+        let on_disk: Settings =
+            serde_json::from_str(&fs::read_to_string(dir.join(FILENAME)).unwrap()).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!(saved.shortcuts.shelf.pin_selected, "G");
+        assert!(refused.is_err());
+        assert_eq!(on_disk.shortcuts.shelf.pin_selected, "G");
+        assert_eq!(on_disk.shortcuts.shelf.note_selected, "M");
+    }
+
+    #[test]
+    fn a_backup_with_bad_shelf_keys_is_repaired_instead_of_refused() {
+        let (store, dir) = temp_store("shelf-backup");
+
+        let merged = store
+            .update_from_backup(serde_json::json!({
+                "shortcuts": {"shelf": {"openSelected": "c", "pinWindow": "O"}}
+            }))
+            .unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+
+        // pinWindow's valid O is kept; openSelected's default O is taken, so it gets no key.
+        assert_eq!(merged.shortcuts.shelf.pin_window, "O");
+        assert_eq!(merged.shortcuts.shelf.open_selected, "");
+        assert_eq!(merged.shortcuts.shelf.problem(), None);
+    }
+
+    #[test]
+    fn repair_gives_bad_shelf_keys_their_default_or_none() {
+        let mut shelf = ShelfShortcuts {
+            open_selected: "C".into(),
+            edit_selected: "%".into(),
+            pin_selected: "E".into(),
+            toggle_range: "q".into(),
+            ..ShelfShortcuts::default()
+        };
+
+        assert_eq!(shelf.repair(), vec!["openSelected", "editSelected"]);
+        assert_eq!(shelf.open_selected, "O");
+        // The user gave E to pinSelected, so editSelected's default is taken.
+        assert_eq!(shelf.edit_selected, "");
+        assert_eq!(shelf.pin_selected, "E");
+        assert_eq!(shelf.toggle_range, "Q");
+        assert_eq!(shelf.problem(), None);
+        assert!(ShelfShortcuts::default().repair().is_empty());
+    }
+
+    #[test]
+    fn repair_keeps_a_valid_letter_a_later_action_has() {
+        let mut shelf = ShelfShortcuts {
+            open_selected: "C".into(),
+            pin_window: "O".into(),
+            ..ShelfShortcuts::default()
+        };
+
+        assert_eq!(shelf.repair(), vec!["openSelected"]);
+        assert_eq!(shelf.pin_window, "O");
+        assert_eq!(shelf.open_selected, "");
+    }
+
+    #[test]
+    fn repair_clears_a_key_whose_default_is_taken() {
+        let mut shelf = ShelfShortcuts {
+            open_selected: "T".into(),
+            pin_selected: "T".into(),
+            ..ShelfShortcuts::default()
+        };
+
+        assert_eq!(shelf.repair(), vec!["pinSelected"]);
+        assert_eq!(shelf.open_selected, "T");
+        assert_eq!(shelf.pin_selected, "");
+    }
+
+    #[test]
+    fn a_hand_edited_bad_shelf_key_falls_back_on_load_without_rewriting_the_file() {
+        let dir = std::env::temp_dir().join(format!("plico-shelf-keys-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(FILENAME);
+        let content = r#"{"shortcuts": {"shelf": {"pinSelected": "c", "noteSelected": "g"}}}"#;
+        fs::write(&path, content).unwrap();
+
+        let loaded = load_from_disk(&path).unwrap();
+        let on_disk = fs::read_to_string(&path).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+
+        assert_eq!(loaded.shortcuts.shelf.pin_selected, "T");
+        assert_eq!(loaded.shortcuts.shelf.note_selected, "G");
+        assert_eq!(on_disk, content);
+    }
+
+    #[test]
+    fn shelf_letter_mask_has_one_bit_per_assigned_letter() {
+        let shelf = ShelfShortcuts {
+            pin_selected: String::new(),
+            ..ShelfShortcuts::default()
+        };
+        let mask = shelf.letter_mask();
+
+        for letter in ['O', 'E', 'M', 'D', 'Q', 'N', 'P'] {
+            assert_ne!(mask & (1 << (letter as u32 - 'A' as u32)), 0, "{letter}");
+        }
+        assert_eq!(mask & (1 << ('T' as u32 - 'A' as u32)), 0);
+        assert_eq!(mask.count_ones(), 7);
     }
 
     #[test]

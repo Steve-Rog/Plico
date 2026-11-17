@@ -644,6 +644,15 @@
     "empty": "No matching settings",
     "placeholder": "Search settings"
   },
+  "shelfShortcutKey": {
+    "clear": "Remove key",
+    "hint": "Click and press a letter",
+    "none": "No key",
+    "press": "Press a letter",
+    "reserved": "{{shortcut}} is reserved and cannot be assigned",
+    "reset": "Restore default key",
+    "taken": "{{shortcut}} is already used by \"{{label}}\""
+  },
   "status": {
     "alwaysOn": "Default",
     "comingSoon": "Coming soon",

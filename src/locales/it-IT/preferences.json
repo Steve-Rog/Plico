@@ -644,6 +644,15 @@
     "empty": "Nessuna impostazione trovata",
     "placeholder": "Cerca nelle impostazioni"
   },
+  "shelfShortcutKey": {
+    "clear": "Rimuovi tasto",
+    "hint": "Fai clic e premi una lettera",
+    "none": "Nessun tasto",
+    "press": "Premi una lettera",
+    "reserved": "{{shortcut}} è riservata e non si può assegnare",
+    "reset": "Ripristina tasto predefinito",
+    "taken": "{{shortcut}} è già usata da \"{{label}}\""
+  },
   "status": {
     "alwaysOn": "Sempre attivo",
     "comingSoon": "In arrivo",

@@ -26,7 +26,7 @@ use crate::commands::{
     ShowContextSubmenuInput,
 };
 use crate::core::{AppError, Result};
-use crate::settings::Language;
+use crate::settings::{Language, ShelfShortcuts};
 use crate::window::lifecycle;
 
 use super::clipboard_item::{
@@ -128,15 +128,8 @@ pub(super) fn show_for_clipboard_item(
     request: &ClipboardItemMenuRequest,
 ) -> Result<()> {
     let lang = crate::i18n::current_language(app);
-    let groups = build_groups(
-        &request.available_actions,
-        &request.groups,
-        &request.current_group_ids,
-        lang,
-        request.is_favorite,
-        request.is_pinned,
-        request.has_note,
-    );
+    let shelf = super::shelf_shortcuts(app);
+    let groups = build_groups(request, lang, &shelf);
     if groups.is_empty() {
         return Ok(());
     }
@@ -217,15 +210,13 @@ pub fn show_submenu(app: &AppHandle, input: ShowContextSubmenuInput) -> Result<(
 }
 
 fn build_groups(
-    available: &[ClipboardMenuAction],
-    clipboard_groups: &[ClipboardMenuGroup],
-    current_group_ids: &[String],
+    request: &ClipboardItemMenuRequest,
     lang: Language,
-    is_favorite: bool,
-    is_pinned: bool,
-    has_note: bool,
+    shelf: &ShelfShortcuts,
 ) -> Vec<Vec<ContextMenuItemPayload>> {
-    let mut active = available.to_vec();
+    let clipboard_groups = &request.groups;
+    let current_group_ids = &request.current_group_ids;
+    let mut active = request.available_actions.to_vec();
     if !clipboard_groups.is_empty() {
         active.push(ClipboardMenuAction::MoveToGroup);
     }
@@ -238,8 +229,15 @@ fn build_groups(
                 .filter(|a| active.contains(a))
                 .map(|a| ContextMenuItemPayload {
                     action: *a,
-                    label: a.label(lang, is_favorite, is_pinned, has_note).into(),
-                    accelerator: a.accelerator().map(String::from),
+                    label: a
+                        .label(
+                            lang,
+                            request.is_favorite,
+                            request.is_pinned,
+                            request.has_note,
+                        )
+                        .into(),
+                    accelerator: a.accelerator(shelf),
                     groups: build_group_items(*a, clipboard_groups, current_group_ids),
                 })
                 .collect::<Vec<_>>()

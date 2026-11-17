@@ -43,8 +43,11 @@ export function translatePreferenceSetting(
     return GITHUB_URL;
   }
 
-  // Read-only shortcut rows reuse the clipboard cheat-sheet label and have no description.
-  if (setting.control.type === "shortcutTags") {
+  // Shelf shortcut rows reuse the clipboard cheat-sheet label and have no description.
+  if (
+    setting.control.type === "shortcutTags" ||
+    setting.control.type === "shelfShortcutKey"
+  ) {
     return field === "title" ? t(`clipboard:${setting.control.labelKey}`) : "";
   }
 

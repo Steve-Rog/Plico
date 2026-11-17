@@ -140,6 +140,8 @@ pub struct Shortcuts {
     pub paste_stack: String,
     /// Global, registered only while a Paste Stack runs: paste its next item.
     pub paste_stack_next: String,
+    /// The keys of the shelf's own ⌘ / Ctrl actions.
+    pub shelf: ShelfShortcuts,
 }
 
 impl Default for Shortcuts {
@@ -152,8 +154,168 @@ impl Default for Shortcuts {
             // C as in collect, N as in next; same modifiers as the shelf shortcut.
             paste_stack: "Alt+Shift+C".into(),
             paste_stack_next: "Alt+Shift+N".into(),
+            shelf: ShelfShortcuts::default(),
         }
     }
+}
+
+/// The letter of each editable ⌘ / Ctrl action of the clipboard window (shelf and vertical list).
+/// A value is one uppercase letter A–Z, or empty for no key; the modifier is always ⌘ on macOS and
+/// Ctrl on Windows. Field names are the shortcut ids of `src/constants/clipboardShortcuts.ts`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ShelfShortcuts {
+    pub open_selected: String,
+    pub edit_selected: String,
+    pub note_selected: String,
+    pub favorite_selected: String,
+    pub pin_selected: String,
+    pub toggle_range: String,
+    pub create_group: String,
+    pub pin_window: String,
+}
+
+impl Default for ShelfShortcuts {
+    fn default() -> Self {
+        Self {
+            open_selected: "O".into(),
+            edit_selected: "E".into(),
+            note_selected: "M".into(),
+            favorite_selected: "D".into(),
+            pin_selected: "T".into(),
+            toggle_range: "Q".into(),
+            create_group: "N".into(),
+            pin_window: "P".into(),
+        }
+    }
+}
+
+/// Letters the clipboard window keeps for itself or for text editing in its search box
+/// (copy, undo delete, search, cheat sheet, select all, paste, cut): never assignable.
+/// Matches `RESERVED_SHELF_LETTERS` in `src/constants/clipboardShortcuts.ts`.
+pub const RESERVED_SHELF_LETTERS: &[char] = &['A', 'C', 'F', 'K', 'V', 'X', 'Z'];
+
+impl ShelfShortcuts {
+    /// The fields with their shortcut ids, in Preferences order.
+    pub fn entries(&self) -> [(&'static str, &str); 8] {
+        [
+            ("openSelected", &self.open_selected),
+            ("editSelected", &self.edit_selected),
+            ("noteSelected", &self.note_selected),
+            ("favoriteSelected", &self.favorite_selected),
+            ("pinSelected", &self.pin_selected),
+            ("toggleRange", &self.toggle_range),
+            ("createGroup", &self.create_group),
+            ("pinWindow", &self.pin_window),
+        ]
+    }
+
+    fn fields_mut(&mut self) -> [&mut String; 8] {
+        [
+            &mut self.open_selected,
+            &mut self.edit_selected,
+            &mut self.note_selected,
+            &mut self.favorite_selected,
+            &mut self.pin_selected,
+            &mut self.toggle_range,
+            &mut self.create_group,
+            &mut self.pin_window,
+        ]
+    }
+
+    /// Upper-cases every key, so a hand-edited "e" means E.
+    pub fn normalize(&mut self) {
+        for value in self.fields_mut() {
+            *value = value.trim().to_ascii_uppercase();
+        }
+    }
+
+    /// The first problem of the current keys: a value that is not one letter, a reserved letter,
+    /// or a letter used twice. Expects [`Self::normalize`] first.
+    pub fn problem(&self) -> Option<ShelfShortcutProblem> {
+        let mut seen: Vec<char> = Vec::new();
+        for (_, value) in self.entries() {
+            if value.is_empty() {
+                continue;
+            }
+            let Some(letter) = single_letter(value) else {
+                return Some(ShelfShortcutProblem::Invalid);
+            };
+            if RESERVED_SHELF_LETTERS.contains(&letter) {
+                return Some(ShelfShortcutProblem::Reserved);
+            }
+            if seen.contains(&letter) {
+                return Some(ShelfShortcutProblem::Taken);
+            }
+            seen.push(letter);
+        }
+        None
+    }
+
+    /// Replaces each bad key (not one letter, reserved, or a letter an earlier action already has)
+    /// with its default when that default is free, else with no key; for hand-edited files and
+    /// old backups, so the shelf never starts with a broken map. Valid keys are kept first, so a
+    /// fallback never takes a letter the user gave another action. Returns the ids changed.
+    pub fn repair(&mut self) -> Vec<&'static str> {
+        self.normalize();
+        let ids = self.entries().map(|(id, _)| id);
+        let defaults = Self::default();
+        let default_letters = defaults.entries().map(|(_, value)| single_letter(value));
+
+        let mut seen: Vec<char> = Vec::new();
+        let mut bad: Vec<usize> = Vec::new();
+        for (index, value) in self.fields_mut().into_iter().enumerate() {
+            if value.is_empty() {
+                continue;
+            }
+            match single_letter(value)
+                .filter(|letter| !RESERVED_SHELF_LETTERS.contains(letter) && !seen.contains(letter))
+            {
+                Some(letter) => seen.push(letter),
+                None => bad.push(index),
+            }
+        }
+
+        let fields = self.fields_mut();
+        for &index in &bad {
+            match default_letters[index].filter(|letter| !seen.contains(letter)) {
+                Some(letter) => {
+                    seen.push(letter);
+                    *fields[index] = letter.to_string();
+                }
+                None => fields[index].clear(),
+            }
+        }
+
+        bad.into_iter().map(|index| ids[index]).collect()
+    }
+
+    /// The assigned letters as a bit mask, bit n = letter 'A' + n; read by the Windows keyboard
+    /// hook to forward exactly these Ctrl+letters to the shelf.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    pub fn letter_mask(&self) -> u32 {
+        self.entries()
+            .iter()
+            .filter_map(|(_, value)| single_letter(value))
+            .fold(0, |mask, letter| mask | (1 << (letter as u32 - 'A' as u32)))
+    }
+}
+
+/// Why a set of shelf keys is refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShelfShortcutProblem {
+    Invalid,
+    Reserved,
+    Taken,
+}
+
+fn single_letter(value: &str) -> Option<char> {
+    let mut chars = value.chars();
+    let letter = chars.next()?;
+    if chars.next().is_some() || !letter.is_ascii_uppercase() {
+        return None;
+    }
+    Some(letter)
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]

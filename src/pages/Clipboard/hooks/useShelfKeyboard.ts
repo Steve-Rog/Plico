@@ -3,6 +3,7 @@ import type { VirtuosoHandle } from "react-virtuoso";
 import { hideWindow, restoreDeletedClipboardItem } from "@/commands";
 import { WINDOW_LABEL } from "@/constants/windows";
 import { useKeyboardEvent } from "@/hooks/useKeyboardEvent";
+import { useShelfShortcuts } from "@/hooks/useShelfShortcuts";
 import { clipboardViewState } from "@/stores/clipboardView";
 import type { ClipboardItem } from "@/types/clipboard";
 import { isEditableElement } from "@/utils/editableTarget";
@@ -16,6 +17,7 @@ import {
 import { getOpenClipboardAction } from "../lib/itemActions";
 import { getNextKeyboardIndex } from "../lib/selection";
 import {
+  buildCommandLetterActions,
   hasCommandModifier,
   type ListKeyContext,
   resolveListKey,
@@ -65,6 +67,9 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
   } = options;
   const [isModifierPressed, setIsModifierPressed] = useState(false);
   const [isShiftPressed, setIsShiftPressed] = useState(false);
+  const shelfShortcuts = useShelfShortcuts();
+
+  const commandLetters = buildCommandLetterActions(shelfShortcuts);
 
   /**
    * Forgets the held keys: a shortcut that hides the shelf while they are down never gets their
@@ -154,6 +159,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     );
 
     return {
+      commandLetters,
       hasItems: total > 0,
       isMac,
       isShelf,

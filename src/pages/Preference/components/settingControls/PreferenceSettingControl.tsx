@@ -19,6 +19,7 @@ import NumberControl from "./NumberControl";
 import PermissionControl from "./PermissionControl";
 import RetentionControl, { resolveRetentionValue } from "./RetentionControl";
 import { SegmentedSelectControl, SelectControl } from "./SelectControls";
+import ShelfShortcutKeyControl from "./ShelfShortcutKeyControl";
 import ShortcutRecorderControl from "./ShortcutRecorderControl";
 import ShortcutTagsControl from "./ShortcutTagsControl";
 import SortableCheckboxTreeControl from "./SortableCheckboxTreeControl";
@@ -200,6 +201,17 @@ const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
       );
     case "status":
       return <StatusControl setting={setting} />;
+    case "shelfShortcutKey":
+      return (
+        <ShelfShortcutKeyControl
+          disabled={disabled}
+          labelId={labelId}
+          onChange={onChange}
+          setting={setting}
+          settings={settings}
+          value={typeof value === "string" ? value : ""}
+        />
+      );
     case "shortcutTags":
       return <ShortcutTagsControl setting={setting} />;
   }

@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/settings-window-platform.md", "reason": "check serde defaults, validation and hook rules"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "frontend conventions and tests"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "check Rust and frontend id lists stay in sync"}

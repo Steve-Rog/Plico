@@ -21,6 +21,7 @@ import Tooltip from "@/components/Tooltip";
 import { TAURI_EVENT } from "@/constants/events";
 import { WINDOW_LABEL } from "@/constants/windows";
 import { usePasteStackStatus } from "@/hooks/usePasteStackStatus";
+import { useShelfShortcuts } from "@/hooks/useShelfShortcuts";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
@@ -55,6 +56,7 @@ const PREFERENCE_SHORTCUT = formatShortcutDisplay("CmdOrCtrl+,", " ");
  */
 const Header: FC = () => {
   const { t } = useTranslation("clipboard");
+  const shelfShortcuts = useShelfShortcuts();
   const settings = useSnapshot(settingsState);
   const { multiCount } = useSnapshot(shelfSelectionState);
   // Bottom shelf: header children join the shared top bar (search left, groups center, actions right).
@@ -439,7 +441,7 @@ const Header: FC = () => {
             <CustomIconButton
               icon={
                 <KeyHint
-                  hintKey="P"
+                  hintKey={shelfShortcuts.pinWindow}
                   iconName="i-lets-icons:pin"
                   onKeyPress={handleTogglePinned}
                 />

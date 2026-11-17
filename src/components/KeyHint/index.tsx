@@ -20,7 +20,7 @@ interface KeyHintProps {
   children?: ReactNode;
   /**
    * The key label shown while the modifier is down (usually one letter, e.g. "F"), also the main
-   * key of the combo.
+   * key of the combo; "" (an action the user left without a key) shows no badge and binds nothing.
    */
   hintKey: string;
   /**
@@ -69,7 +69,7 @@ const KeyHint: FC<KeyHintProps> = (props) => {
   const handleKeyDown = (event: KeyboardEvent) => {
     const isModifierPressed = isMac ? event.metaKey : event.ctrlKey;
 
-    if (!isModifierPressed) return;
+    if (!isModifierPressed || !hintKey) return;
 
     modifierPressedRef.current = true;
     clearBlurResetTimer();

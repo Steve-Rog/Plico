@@ -18,6 +18,7 @@ import {
 } from "@/constants/typeFilters";
 import { useClipboardGroups } from "@/hooks/useClipboardGroups";
 import { useKeyboardEvent } from "@/hooks/useKeyboardEvent";
+import { useShelfShortcuts } from "@/hooks/useShelfShortcuts";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import type {
@@ -30,6 +31,7 @@ import type {
 import { cn } from "@/utils/cn";
 import { isEditableElement } from "@/utils/editableTarget";
 import { getModalApi } from "@/utils/feedback";
+import { isMac } from "@/utils/is";
 import { usePinboardDropTargets } from "../../hooks/usePinboardDropTargets";
 import { usePinboardOverflow } from "../../hooks/usePinboardOverflow";
 import {
@@ -84,6 +86,7 @@ const Group: FC = () => {
   // In the bottom shelf Left/Right navigate cards, so they must not switch categories.
   const isShelf =
     useSnapshot(settingsState).clipboard.window.position === "bottom";
+  const shelfShortcuts = useShelfShortcuts();
 
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<GroupModalMode>("create");
@@ -194,7 +197,9 @@ const Group: FC = () => {
         target instanceof HTMLTextAreaElement ||
         (target instanceof HTMLInputElement &&
           !target.dataset.allowGlobalKeyboard),
+      isMac,
       isShelf,
+      rangeLetter: shelfShortcuts.toggleRange.toLowerCase(),
     });
     if (!action) return;
 
@@ -437,7 +442,10 @@ const Group: FC = () => {
           )}
           type="button"
         >
-          <KeyHint hintKey="N" onKeyPress={handleCreateGroupAction}>
+          <KeyHint
+            hintKey={shelfShortcuts.createGroup}
+            onKeyPress={handleCreateGroupAction}
+          >
             <i aria-hidden className="i-lucide:more-horizontal text-sm!" />
           </KeyHint>
         </button>
@@ -469,7 +477,10 @@ const Group: FC = () => {
           onClick={handleCreateGroupAction}
           type="button"
         >
-          <KeyHint hintKey="N" onKeyPress={handleCreateGroupAction}>
+          <KeyHint
+            hintKey={shelfShortcuts.createGroup}
+            onKeyPress={handleCreateGroupAction}
+          >
             <i aria-hidden className="i-lucide:plus text-sm!" />
           </KeyHint>
         </button>

@@ -7,8 +7,8 @@ interface ShortcutTagsControlProps {
 }
 
 /**
- * Shows a read-only shortcut as key badges for the current platform; shortcuts inside the
- * clipboard window are fixed in code and not changed in Preferences.
+ * Shows a read-only shortcut as key badges for the current platform: the fixed keys of the
+ * clipboard window (the editable ⌘ / Ctrl actions use `ShelfShortcutKeyControl`).
  */
 const ShortcutTagsControl: FC<ShortcutTagsControlProps> = (props) => {
   const { setting } = props;

@@ -2,6 +2,7 @@ import type { DOMAttributes, FC, MouseEvent } from "react";
 import ClipboardGroupIcon from "@/components/ClipboardGroupIcon";
 import KeyHint from "@/components/KeyHint";
 import Tooltip from "@/components/Tooltip";
+import { useShelfShortcuts } from "@/hooks/useShelfShortcuts";
 import type {
   ClipboardGroupIcon as ClipboardGroupIconValue,
   ClipboardRange,
@@ -44,6 +45,7 @@ const FilterButton: FC<FilterButtonProps> = (props) => {
     type,
     value,
   } = props;
+  const rangeLetter = useShelfShortcuts().toggleRange;
 
   return (
     <Tooltip title={label}>
@@ -60,7 +62,7 @@ const FilterButton: FC<FilterButtonProps> = (props) => {
         type="button"
       >
         {showShortcutHint ? (
-          <KeyHint hintKey="Q">
+          <KeyHint hintKey={rangeLetter}>
             <ClipboardGroupIcon icon={icon} selected={selected} />
           </KeyHint>
         ) : (

@@ -8,12 +8,16 @@
  * the list handler always used: earlier keys win.
  */
 
+import type { ShelfShortcuts } from "@/types/settings";
+
 type KeyFields = Pick<
   KeyboardEvent,
   "code" | "ctrlKey" | "key" | "metaKey" | "shiftKey"
 >;
 
 export interface ListKeyContext {
+  /** ⌘ / Ctrl + lowercase letter → card action, from the user's keys (`buildCommandLetterActions`). */
+  commandLetters: ReadonlyMap<string, CommandLetterId>;
   /** The list has at least one item; most keys need one. */
   hasItems: boolean;
   isMac: boolean;
@@ -46,10 +50,13 @@ export type ListKeyAction =
   | { direction: -1 | 1; id: "navigate" };
 
 export interface GroupKeyContext {
+  /** The lowercase letter of ⌘ / Ctrl + key that switches the range; "" when it has none. */
+  rangeLetter: string;
   /** The target is a text field the tab bar never reacts to (any but the shelf search box). */
   ignoredTarget: boolean;
   /** The target is any text field, the search box included: ←/→ move its caret. */
   editableTarget: boolean;
+  isMac: boolean;
   isShelf: boolean;
 }
 
@@ -117,7 +124,7 @@ export function resolveListKey(
   }
 
   if (command) {
-    const id = COMMAND_LETTER_ACTIONS.get(letter);
+    const id = context.commandLetters.get(letter);
     if (id) return { id };
   }
 
@@ -133,10 +140,17 @@ export function resolveGroupKey(
 ): GroupKeyAction | null {
   if (context.ignoredTarget) return null;
 
-  // Either modifier on both platforms, as the tab bar always accepted.
-  const command = event.metaKey || event.ctrlKey;
+  // The platform's modifier only: with a user-chosen letter, Ctrl+letter on macOS is a caret
+  // binding of the search box (Ctrl+E, Ctrl+N, ...), not the range toggle.
+  const command = hasCommandModifier(event, context.isMac);
 
-  if (command && event.key.toLowerCase() === "q") return { id: "toggleRange" };
+  if (
+    command &&
+    context.rangeLetter &&
+    event.key.toLowerCase() === context.rangeLetter
+  ) {
+    return { id: "toggleRange" };
+  }
 
   // In the shelf ←/→ move between cards, so they never switch the category there.
   if (
@@ -155,14 +169,38 @@ export function resolveGroupKey(
   return { id: "switchCustomGroup", reverse: event.shiftKey };
 }
 
-/** ⌘ / Ctrl + letter shortcuts on the active card. */
-const COMMAND_LETTER_ACTIONS = new Map<string, PlainListKeyId>([
-  ["d", "favoriteSelected"],
-  ["e", "editSelected"],
-  ["m", "noteSelected"],
-  ["o", "openSelected"],
-  ["t", "pinSelected"],
-]);
+/** The card actions with an editable ⌘ / Ctrl letter. */
+type CommandLetterId = Extract<
+  PlainListKeyId,
+  | "editSelected"
+  | "favoriteSelected"
+  | "noteSelected"
+  | "openSelected"
+  | "pinSelected"
+>;
+
+const COMMAND_LETTER_IDS: readonly CommandLetterId[] = [
+  "openSelected",
+  "editSelected",
+  "noteSelected",
+  "favoriteSelected",
+  "pinSelected",
+];
+
+/**
+ * ⌘ / Ctrl + letter shortcuts on the active card, from the user's keys: lowercase letter → id.
+ * Fixed keys (C, Z, Backspace) are checked before this map, and Rust never saves a reserved letter
+ * here, so a remap cannot shadow them.
+ */
+export function buildCommandLetterActions(shelf: ShelfShortcuts) {
+  const actions = new Map<string, CommandLetterId>();
+  for (const id of COMMAND_LETTER_IDS) {
+    const letter = shelf[id];
+    if (letter) actions.set(letter.toLowerCase(), id);
+  }
+
+  return actions;
+}
 
 /**
  * ↑/↓ move in the list; in the shelf ←/→ do too (↑/↓ keep working there).

@@ -21,11 +21,18 @@ pub fn init(app: &AppHandle) -> Result<Settings> {
     let store = SettingsStore::new(app)?;
     let initial = store.snapshot();
     app.manage(store);
+
+    #[cfg(target_os = "windows")]
+    crate::keyboard::set_shelf_letters(initial.shortcuts.shelf.letter_mask());
+
     Ok(initial)
 }
 
 /// Broadcasts the latest settings snapshot to every frontend window.
 pub fn emit_updated(app: &AppHandle, settings: &Settings) {
+    #[cfg(target_os = "windows")]
+    crate::keyboard::set_shelf_letters(settings.shortcuts.shelf.letter_mask());
+
     if let Err(err) = app.emit(SETTINGS_UPDATED_EVENT, settings) {
         log::warn!("emit settings updated event failed: {err}");
     }

@@ -89,6 +89,49 @@ Correct:
 { "clipboard": { "window": { "selectGroupOnOpen": "group:550e8400-e29b" } } }
 ```
 
+### Shelf Shortcut Letters
+
+#### 1. Scope / Trigger
+
+The 8 editable ⌘ / Ctrl actions of the clipboard window (open, edit text, note, favorite, pin,
+range, new pinboard, pin window) store one letter each. Rust owns the shape and validation; the
+keymap, hints, context-menu accelerators and the Windows hook all read it.
+
+#### 2. Signatures
+
+- Rust: `Shortcuts.shelf: ShelfShortcuts` (`settings/model.rs`), fields named after the
+  `CLIPBOARD_SHORTCUTS` ids; `RESERVED_SHELF_LETTERS`; `normalize`, `problem`, `repair`,
+  `letter_mask`.
+- TypeScript: `ShelfShortcuts` (`src/types/settings.ts`), `EDITABLE_SHELF_SHORTCUT_IDS`,
+  `DEFAULT_SHELF_SHORTCUTS`, `RESERVED_SHELF_LETTERS`, `findShelfLetterConflict`
+  (`src/constants/clipboardShortcuts.ts`), `useShelfShortcuts`.
+- Windows: `keyboard::set_shelf_letters(mask)`, called from `settings::init` and
+  `settings::emit_updated`.
+
+#### 3. Contracts
+
+- A value is one uppercase letter A–Z or `""` (no key). Modifier is always ⌘ (macOS) / Ctrl
+  (Windows).
+- Reserved, never stored: A C F K V X Z (copy, undo delete, search, cheat sheet, text editing).
+- Letters are unique across the 8 actions.
+- The two reserved lists (Rust and TS) and the id lists change together.
+
+#### 4. Validation & Error Matrix
+
+- `update_settings` patch: normalized (trim + uppercase), then `validate_settings` refuses
+  invalid / reserved / duplicate letters with an i18n error (`ShelfShortcutInvalid`,
+  `ShelfShortcutReserved`, `ShelfShortcutTaken`); nothing is written.
+- Load from disk, overwrite import, merge import: `repair` instead of refusing — valid letters are
+  kept first, each bad one gets its default when free, else `""`; logged, file not rewritten.
+- The Preferences control checks the same rules first to name the other action in its message.
+
+#### 5. Tests Required
+
+- Defaults for a file without `shelf`; update uppercase + refusal; backup repair keeps a valid
+  later letter; load-time fallback leaves the file untouched; mask bits (`settings/store.rs`).
+- Resolver with a remapped map, fixed keys never shadowed, range on the platform modifier only
+  (`shelfKeymap.test.ts`).
+
 ## Settings Events and Mirrors
 
 Rust is the source of truth. `commands::settings::update_settings` and

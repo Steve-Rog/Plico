@@ -644,6 +644,15 @@
     "empty": "没有找到相关设置",
     "placeholder": "搜索配置项"
   },
+  "shelfShortcutKey": {
+    "clear": "移除按键",
+    "hint": "点击后按下一个字母",
+    "none": "无按键",
+    "press": "按下一个字母",
+    "reserved": "{{shortcut}} 为保留键，无法分配",
+    "reset": "恢复默认按键",
+    "taken": "{{shortcut}} 已被“{{label}}”使用"
+  },
   "status": {
     "alwaysOn": "默认能力",
     "comingSoon": "未来能力",

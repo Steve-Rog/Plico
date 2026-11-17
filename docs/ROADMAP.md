@@ -248,14 +248,25 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    - Still open from before: `SearchInput` writes the hook's query with a plain `input.value`,
      which antd's next render can reset (seen on macOS before `replaceInputValue`); not seen in
      today's Windows runs.
-3. **Shelf shortcuts in Preferences.** Read-only part done 2026-11-11 (cloud session, branch
-   `claude/nice-tesla-xn339j`, Trellis task `11-11-shelf-shortcuts-preferences`): Preferences →
-   Scorciatoie → "Nella barra in basso" lists 21 keys with platform symbols, found by the
-   Preferences search; one table `src/constants/clipboardShortcuts.ts` feeds it and the vertical
-   list's cheat sheet. Checked in Chromium against a mocked Tauri (Windows light, macOS dark), not
-   in the real app yet. Left: changing them (a settings field per action with defaults, the recorder
-   control, conflict checks against each other and the global ones, the Windows keyboard hook and
-   `List.tsx` / `Group.tsx` reading them instead of the literals).
+3. **Shelf shortcuts in Preferences.** Read-only list done 2026-11-11 (task
+   `11-11-shelf-shortcuts-preferences`). **Editable 2026-11-17 (Mac, task
+   `11-17-editable-shelf-shortcuts`, branch `claude/editable-shelf-shortcuts`)**, scope chosen by
+   the user: only the letter of 8 ⌘ / Ctrl actions (open, edit text, note, favorite, pin, range,
+   new pinboard, pin window); Enter, Space, arrows, Esc, Tab, ⌘1…0, ⌘⌫ and the letters A C F K V
+   X Z stay fixed; a taken or reserved letter is refused with a message naming the action; ✕
+   clears, ↺ restores the default.
+   - Rust: `settings.shortcuts.shelf` (defaults = old keys, no migration; old files load untouched),
+     validated on update, repaired on load / import; context-menu accelerators follow it; Windows
+     hook forwards exactly the chosen Ctrl+letters (`set_shelf_letters`, on startup and every
+     settings broadcast). Frontend: keymap, cheat sheet, `KeyHint`s and Preferences key field.
+   - Checked on macOS (release build, throwaway data copy, driven by Claude): key fields shown;
+     Fissa → G pins with ⌘G, ⌘T does nothing, the context menu shows ⌘G; E and C refused with
+     the right messages and the settings file unchanged; clear / reset; 339 Rust tests, 108 Vitest.
+     `cs-rust-reviewer` (blocker: 8-argument `build_groups` for Windows clippy) and
+     `cs-react-reviewer` (click focus on WebKit, layout letter, range modifier, a11y) fixed.
+   - **Not verified:** the Windows hook and Windows clippy (no Windows target on the Mac, CI
+     minutes blocked); the ⌘-held badges by eye; in the Preferences key field ⌘Q / ⌘H / ⌘M still
+     go to the macOS app menu (the hint says to press the letter alone).
 4. **P2 features:** date filter chip. Done on the Mac: Paste Stack 2026-11-15 (see "Paste Stack")
    and OCR 2026-11-14 (see "OCR"); PC checks in those sections. (M5)
 5. **Review leftovers:** closed 2026-11-14 (see "Review leftovers closed"), except the split of

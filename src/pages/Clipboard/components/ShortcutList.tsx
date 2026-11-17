@@ -2,6 +2,7 @@ import type { FC, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import ScrollArea from "@/components/ScrollArea";
 import { getClipboardShortcuts } from "@/constants/clipboardShortcuts";
+import { useShelfShortcuts } from "@/hooks/useShelfShortcuts";
 import { getShortcutKeyDisplays } from "@/utils/shortcut";
 
 /**
@@ -17,20 +18,21 @@ const Kbd: FC<{ children: ReactNode }> = (props) => {
   );
 };
 
-const SHORTCUTS = getClipboardShortcuts("list");
-
 /**
  * Shortcut cheat sheet of the vertical list: text and key badges only, no event bindings.
  */
 const ShortcutList: FC = () => {
   const { t } = useTranslation("clipboard");
+  const shelf = useShelfShortcuts();
+
+  const shortcuts = getClipboardShortcuts("list", shelf);
 
   return (
     <ScrollArea
       className="-mx-3 max-h-120 w-72 px-3"
       contentClassName="flex flex-col gap-1"
     >
-      {SHORTCUTS.map((item) => {
+      {shortcuts.map((item) => {
         return (
           <div
             className="flex items-center justify-between gap-3 px-1 py-1"

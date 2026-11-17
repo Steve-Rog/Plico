@@ -11,3 +11,12 @@ mod macos_placement;
 
 #[cfg(target_os = "windows")]
 pub mod context_window;
+
+/// The user's keys of the editable ⌘ / Ctrl actions, for the menu accelerators.
+pub(crate) fn shelf_shortcuts(app: &tauri::AppHandle) -> crate::settings::ShelfShortcuts {
+    use tauri::Manager;
+
+    app.try_state::<crate::settings::SettingsStore>()
+        .map(|store| store.snapshot().shortcuts.shelf)
+        .unwrap_or_default()
+}

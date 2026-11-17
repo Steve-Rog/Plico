@@ -20,7 +20,7 @@ use tauri::{AppHandle, State};
 
 use crate::core::Result;
 use crate::db::DatabaseState;
-use crate::settings::Language;
+use crate::settings::{Language, ShelfShortcuts};
 
 /// Event the frontend listens to: carries `{action, itemId}`; `List.tsx` dispatches it to the
 /// existing handlers.
@@ -102,23 +102,26 @@ impl ClipboardMenuAction {
         crate::i18n::clipboard_menu::label(lang, key)
     }
 
-    /// Accelerator text (muda and the frontend menu share the platform-neutral `"CmdOrCtrl+X"`).
-    pub(super) fn accelerator(self) -> Option<&'static str> {
+    /// Accelerator text (muda and the frontend menu share the platform-neutral `"CmdOrCtrl+X"`);
+    /// the editable ⌘ / Ctrl letters come from the user's `shelf` keys, none when cleared.
+    pub(super) fn accelerator(self, shelf: &ShelfShortcuts) -> Option<String> {
+        let letter = |value: &str| (!value.is_empty()).then(|| format!("CmdOrCtrl+{value}"));
+
         match self {
-            Self::Paste => Some("Enter"),
-            Self::PasteAsPlainText | Self::PasteAsPath => Some("CmdOrCtrl+Enter"),
-            Self::Copy => Some("CmdOrCtrl+C"),
+            Self::Paste => Some("Enter".into()),
+            Self::PasteAsPlainText | Self::PasteAsPath => Some("CmdOrCtrl+Enter".into()),
+            Self::Copy => Some("CmdOrCtrl+C".into()),
             Self::CopyText | Self::SaveImage => None,
             Self::OpenLink | Self::SendEmail | Self::RevealInFinder | Self::RevealInExplorer => {
-                Some("CmdOrCtrl+O")
+                letter(&shelf.open_selected)
             }
-            Self::ToggleFavorite => Some("CmdOrCtrl+D"),
-            Self::TogglePinned => Some("CmdOrCtrl+T"),
+            Self::ToggleFavorite => letter(&shelf.favorite_selected),
+            Self::TogglePinned => letter(&shelf.pin_selected),
             Self::MoveToGroup => None,
-            Self::EditText => Some("CmdOrCtrl+E"),
-            Self::EditNote => Some("CmdOrCtrl+M"),
+            Self::EditText => letter(&shelf.edit_selected),
+            Self::EditNote => letter(&shelf.note_selected),
             Self::AddToPasteStack => None,
-            Self::Delete => Some("CmdOrCtrl+Backspace"),
+            Self::Delete => Some("CmdOrCtrl+Backspace".into()),
         }
     }
 }
@@ -213,7 +216,7 @@ mod native {
     use tauri::{AppHandle, Emitter, Manager, Wry};
 
     use crate::core::{AppError, Result};
-    use crate::settings::Language;
+    use crate::settings::{Language, ShelfShortcuts};
     use crate::window::CLIPBOARD_WINDOW_LABEL;
 
     use super::{
@@ -318,9 +321,10 @@ mod native {
         let app_for_main = app.clone();
         let window_for_main = window.clone();
         let lang = crate::i18n::current_language(app);
+        let shelf = crate::menu::shelf_shortcuts(app);
         window
             .run_on_main_thread(move || {
-                let menu = match build_menu(&app_for_main, &request, lang) {
+                let menu = match build_menu(&app_for_main, &request, lang, &shelf) {
                     Ok(m) => m,
                     Err(err) => {
                         log::warn!("build clipboard item menu failed: {err}");
@@ -361,6 +365,7 @@ mod native {
         app: &AppHandle,
         request: &ClipboardItemMenuRequest,
         lang: Language,
+        shelf: &ShelfShortcuts,
     ) -> Result<Menu<Wry>> {
         let mut active: HashSet<ClipboardMenuAction> =
             request.available_actions.iter().copied().collect();
@@ -419,7 +424,7 @@ mod native {
                         request.has_note,
                     ),
                     true,
-                    action.accelerator(),
+                    action.accelerator(shelf).as_deref(),
                 )
                 .with_context(|| format!("build menu item {}", action.id()))?;
                 entries.push(Entry::Item(item));
