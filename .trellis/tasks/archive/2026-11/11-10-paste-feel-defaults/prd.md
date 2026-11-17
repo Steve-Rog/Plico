@@ -19,4 +19,9 @@ by hand to Alt+Shift+V.
 ## Acceptance Criteria
 - [x] Defaults changed; test that saved values survive; gates green.
 - [x] Sound heard by the user on macOS (2026-11-10; it was inaudible only because the AirPods were not connected to the Mac).
-- [ ] ⌥V checked on a fresh settings file.
+- [x] Fresh settings file: the default became ⌥⇧V / Alt+Shift+V on 2026-11-11 (user request on the
+      PC); `settings::store` test `missing_fields_fall_back_to_defaults` checks it.
+
+## Closed 2026-11-17
+
+Windows: copy sound kept as the built-in tick by the user (2026-11-16, row 7). Both platforms done.

@@ -32,6 +32,12 @@ A copied link shows like in Paste: the site's image, the page title, the site ic
 - [x] Copying a public link shows image + title + favicon within a few seconds.
 - [x] `http://localhost:…`, `http://192.168.…`, a sensitive item: no request made (unit tests on
       the address checks, log on the Mac).
-- [ ] Setting off → no new fetches.
+- [x] Setting off → no new fetches. (Code: every fetch goes through `link_preview::request()`,
+      which returns when `clipboard.link_preview.enabled` is false; not tried in the running app.)
 - [x] Rust tests: URL/IP policy, HTML metadata parsing, image type sniffing, size limits.
 - [x] Gates green; checked by hand on macOS.
+
+## Closed 2026-11-17
+
+Windows: public link gets a preview, a `?token=` link none, checked by the user on 2026-11-16
+(ROADMAP "Resume here — Windows", row 9). Both platforms done.

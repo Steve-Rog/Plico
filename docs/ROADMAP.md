@@ -140,7 +140,9 @@ show at runtime (focus, WebView2, DWM, the keyboard hook, WinRT OCR).
   release build with `scripts/qa/hover-test.ps1` (cursor parked on the 4th card while the shelf
   is hidden): before the fix Enter pasted a stale card; after it the first card (4/4 runs) and a
   real move onto the 3rd card still selects it; `shelf-test`, `arrow-test`, `multi-test` pass.
-  Not checked: macOS (shared code; WebKit should behave the same).
+  macOS ✅ 2026-11-17 by the user (release build of `main` + tauri 2.12): mouse parked where the
+  4th card appears, ⌥⇧V from TextEdit opens with the first card active and Enter pastes the latest
+  copy; moving the mouse onto another card selects it.
 
 ### 2. Check, in this order (most used first)
 Each line points to the section with the details. Fix what breaks with `cs-debug` first.
@@ -171,9 +173,11 @@ Each line points to the section with the details. Fix what breaks with `cs-debug
 - If the remote still has the old name: `git remote set-url origin https://github.com/Steve-Rog/Plico.git`.
 
 ### 5. Close when both platforms pass
-Trellis tasks still open: `11-10-plico-rebrand`, `11-10-type-filter-chips`,
-`11-10-edit-text-item`, `11-10-drag-card-to-pinboard`, `11-10-link-preview`,
-`11-10-paste-feel-defaults`, `11-11-design-polish`, `11-14-ocr`, `11-14-paste-stack`.
+2026-11-17 (Mac): 8 tasks archived with their evidence in each `prd.md` (type filter chips, edit
+text, drag onto a pinboard, link preview, Paste-feel defaults, design polish, OCR, Paste Stack);
+⌘E from the Space preview checked by the user. Still open: `11-10-plico-rebrand` (needs the user
+on the PC: installer names / icons and the old `EcoPasteAdmin` login task) and
+`11-11-shelf-shortcuts-preferences` (planning, "Next" item 3).
 
 ## Current position
 

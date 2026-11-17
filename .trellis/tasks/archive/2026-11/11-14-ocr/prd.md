@@ -40,3 +40,9 @@ like Paste. Local and offline only.
 ## Out of scope
 - Showing the recognized text in the card or preview; selectable text over the image.
 - OCR of PDFs or multi-file items; translation; QR/barcodes.
+
+## Closed 2026-11-17
+
+macOS: checked 2026-11-14 (ROADMAP "OCR: text in copied images"). Windows: checked by the user
+on 2026-11-16 (row 6: backfill, search by a word, "Copia testo", Chinese text, online-only file
+skipped). Both platforms done.
