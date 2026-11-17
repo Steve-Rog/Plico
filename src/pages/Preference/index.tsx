@@ -1,5 +1,5 @@
 import { getName, getVersion } from "@tauri-apps/api/app";
-import { useMount } from "ahooks";
+import { useEventListener, useMount } from "ahooks";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ChangeEvent, FC } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -31,6 +31,7 @@ import PreferenceHeader from "./components/PreferenceHeader";
 import PreferenceSection from "./components/PreferenceSection";
 import PreferenceSidebar from "./components/PreferenceSidebar";
 import { preferenceTabs } from "./config/preferenceSchema";
+import { STORAGE_FOCUS_COOLDOWN_MS } from "./constants";
 import {
   commitSettingChange,
   settingValuesEqual,
@@ -73,6 +74,10 @@ const Preference: FC = () => {
   const shouldReduceMotion = useReducedMotion();
   const reduceMotion = shouldReduceMotion === true;
   const contentRef = useRef<HTMLDivElement | null>(null);
+  /** Id of the latest storage measurement: an older one finishing later is ignored. */
+  const storageRequestRef = useRef(0);
+  /** When the shown storage size was last measured (ms), for the focus cooldown. */
+  const storageMeasuredAtRef = useRef(0);
   const [activeTabId, setActiveTabId] = useState<PreferenceTabId>("record");
   const [activeSectionId, setActiveSectionId] = useState("capture");
   const [searchQuery, setSearchQuery] = useState("");
@@ -206,15 +211,13 @@ const Preference: FC = () => {
       | ExportHistoryBackupResult,
   ) => {
     if (result && "location" in result) {
+      showStorageUsage(result.storageUsage);
       setStorageLocation(result.location);
-      setStorageUsage(result.storageUsage);
-      setStorageState("ready");
       return;
     }
 
     if (result && "storageUsage" in result) {
-      setStorageUsage(result.storageUsage);
-      setStorageState("ready");
+      showStorageUsage(result.storageUsage);
       return;
     }
 
@@ -227,24 +230,41 @@ const Preference: FC = () => {
   };
 
   /**
-   * Loads the recursive size of the current environment's data folder, for the sidebar's rarely
-   * changing status.
+   * Shows a fresh storage size and makes any measurement still running stale.
+   */
+  const showStorageUsage = (usage: StorageUsage) => {
+    storageRequestRef.current += 1;
+    storageMeasuredAtRef.current = Date.now();
+    setStorageUsage(usage);
+    setStorageState("ready");
+  };
+
+  /**
+   * Loads the recursive size of the current environment's data folder for the sidebar. Latest
+   * wins: a measurement that finishes after a newer one is dropped. A refresh keeps the last value
+   * on screen until the new one arrives, and a failed refresh keeps it too (only a first failure
+   * shows the error).
    */
   const initializeStorageUsage = async () => {
-    setStorageState("loading");
+    storageRequestRef.current += 1;
+    const requestId = storageRequestRef.current;
+
+    if (storageMeasuredAtRef.current === 0) setStorageState("loading");
 
     try {
       const [usage, location] = await Promise.all([
         getStorageUsage(),
         getStorageLocation(),
       ]);
+      if (requestId !== storageRequestRef.current) return;
 
-      setStorageUsage(usage);
+      showStorageUsage(usage);
       setStorageLocation(location);
-      setStorageState("ready");
     } catch (error) {
+      if (requestId !== storageRequestRef.current) return;
+
       log.warn("load storage usage failed", error);
-      setStorageState("error");
+      if (storageMeasuredAtRef.current === 0) setStorageState("error");
     }
   };
 
@@ -261,6 +281,20 @@ const Preference: FC = () => {
       log.warn("load app metadata failed", error);
     }
   };
+
+  /**
+   * The window stays loaded while hidden, so the size is measured again when it comes back; not
+   * more than once every 30 s, since focus also returns after every dialog and app switch.
+   */
+  const handleWindowFocus = () => {
+    if (Date.now() - storageMeasuredAtRef.current < STORAGE_FOCUS_COOLDOWN_MS) {
+      return;
+    }
+
+    void initializeStorageUsage();
+  };
+
+  useEventListener("focus", handleWindowFocus, { target: window });
 
   useMount(async () => {
     void initializeStorageUsage();

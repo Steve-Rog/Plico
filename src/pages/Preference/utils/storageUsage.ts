@@ -1,41 +1,15 @@
 import { STORAGE_ERROR_BYTES, STORAGE_WARNING_BYTES } from "../constants";
 
-interface StorageToneClass {
-  bg: string;
-  text: string;
-}
+/** How large the local data is: below 1 GB, from 1 GB, from 2 GB. */
+export type StorageLevel = "normal" | "large" | "veryLarge";
 
 /**
- * The size band of the local data total, as discrete widths (no inline style).
+ * The size band of the local data total. The thresholds only decide when to warn: they are not a
+ * quota, nothing stops at them.
  */
-export function storageMeterClass(totalBytes: number) {
-  if (totalBytes <= 0) return "w-1/5";
-  if (totalBytes >= STORAGE_ERROR_BYTES) return "w-full";
-  if (totalBytes >= STORAGE_WARNING_BYTES) return "w-3/5";
+export function storageLevel(totalBytes: number): StorageLevel {
+  if (totalBytes >= STORAGE_ERROR_BYTES) return "veryLarge";
+  if (totalBytes >= STORAGE_WARNING_BYTES) return "large";
 
-  return "w-1/5";
-}
-
-/**
- * The target band of the current total, for the "current / target" display.
- */
-export function storageTargetBytes(totalBytes: number) {
-  if (totalBytes < STORAGE_WARNING_BYTES) return STORAGE_WARNING_BYTES;
-
-  return STORAGE_ERROR_BYTES;
-}
-
-/**
- * Status color by the local data total: green when low, yellow when medium, red when high.
- */
-export function storageToneClass(totalBytes: number): StorageToneClass {
-  if (totalBytes >= STORAGE_ERROR_BYTES) {
-    return { bg: "bg-ant-error", text: "text-ant-error" };
-  }
-
-  if (totalBytes >= STORAGE_WARNING_BYTES) {
-    return { bg: "bg-ant-warning", text: "text-ant-warning" };
-  }
-
-  return { bg: "bg-ant-primary", text: "text-ant-primary" };
+  return "normal";
 }

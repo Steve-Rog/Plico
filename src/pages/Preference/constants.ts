@@ -5,6 +5,8 @@ export const APP_NAME_PLACEHOLDER = "Plico";
 
 export const STORAGE_WARNING_BYTES = 1024 * 1024 * 1024;
 export const STORAGE_ERROR_BYTES = 2 * 1024 * 1024 * 1024;
+/** Least time between two storage measurements started by the window regaining focus. */
+export const STORAGE_FOCUS_COOLDOWN_MS = 30_000;
 
 interface PreferenceTabMeta {
   activeClass: string;

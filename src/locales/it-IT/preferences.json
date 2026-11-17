@@ -661,9 +661,10 @@
   },
   "storage": {
     "error": "Calcolo non riuscito",
+    "large": "Oltre 1 GB: puoi liberare spazio in Cronologia",
     "loading": "Calcolo in corso",
     "title": "Spazio occupato",
-    "usage": "{{total}} / {{target}}"
+    "veryLarge": "Oltre 2 GB: conviene liberare spazio in Cronologia"
   },
   "storageLocation": {
     "change": "Cambia cartella dati",
