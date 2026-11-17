@@ -3,12 +3,14 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-16 (Mac, handover to the Windows PC, `main` at `44e4b7b`).
+Last updated: 2026-11-17 (Mac, tauri 2.12 checked on macOS, PR #37).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
 > **Next session on the Windows PC: start at [Resume here — Windows](#resume-here--windows-handover-2026-11-16-from-the-mac).**
 > Back on the Mac later: the open macOS checks are in [Resume here — Mac](#resume-here--mac-handover-2026-11-11-from-the-windows-pc).
+> Since 2026-11-17 Plico is on tauri 2.12 (tao 0.37), checked on both platforms, see
+> [Panic at Windows shutdown](#panic-at-windows-shutdown-2026-11-17-pc-branch-claudetao-endsession-panic).
 
 ## Resume here — Windows (handover 2026-11-16, from the Mac)
 
@@ -280,6 +282,41 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Upstream drift: the fork now differs in most files (English comments, crate name), so merging
   EcoPaste changes means cherry-picking by hand.
 - Unsigned builds flagged by Defender until M7.
+- Windows log-off / shutdown: `RunEvent::ExitRequested` never fires on `WM_ENDSESSION`, so
+  window states saved there are not saved at shutdown; the exit cleanup in `RunEvent::Exit`
+  (pending deletions) does run. With tao 0.37 the process exits right after it.
+
+## Panic at Windows shutdown (2026-11-17, PC, branch `claude/tao-endsession-panic`)
+
+Log: `exit cleanup done`, then `panic on thread main: ... tao-0.35.3\...\runner.rs:371:25:
+cannot move state from Destroyed`, with no `exit requested` before it (not the tray).
+
+- Root cause (upstream, not Plico code): tao 0.35 handles `WM_ENDSESSION(TRUE)` on its hidden
+  "Tao Thread Event Target" window by calling `loop_destroyed()` (the runner goes to `Destroyed`,
+  tauri emits `RunEvent::Exit`, our cleanup runs) and then returns to the message loop. The
+  next event of any kind (a proxy / `run_on_main_thread` message, a window message, a redraw)
+  calls `move_state_to` from `Destroyed` and panics. Data is safe: the cleanup already ran.
+- Repro (scratch crate, not committed): a tao window, `SendMessageW(target, WM_ENDSESSION, 1, 0)`
+  from a second thread, then one `EventLoopProxy::send_event`. tao 0.35.3: the exact panic at
+  `runner.rs:371:25`; tao 0.37.2: process exits with code 0 right after `LoopDestroyed`.
+- Upstream: [tao#1310](https://github.com/tauri-apps/tao/issues/1310),
+  fixed by [tao#1157](https://github.com/tauri-apps/tao/pull/1157) (exit the process after
+  `WM_ENDSESSION`) in tao 0.37.0; tauri picked tao 0.37 up in 2.12
+  ([tauri#15933](https://github.com/tauri-apps/tauri/issues/15933)).
+- Fix: tauri 2.11.5 → 2.12.6 (tao 0.37.2, wry 0.57.2, tray-icon 0.25.1) in `Cargo.lock`, and
+  `@tauri-apps/api` / `@tauri-apps/cli` 2.11 → 2.12.5 (the CLI wants the same minor). No data,
+  config or schema change; plugins unchanged.
+- Checked on the PC: fmt, clippy `-D warnings`, `cargo test --lib` (338 passed), tsc, Vitest
+  (103), `biome check src`; release build (`--no-bundle`). `pnpm lint` fails only on the tracked
+  `branding/plico/preview/*.svg` files, already on `main` (not touched here).
+- **Checked on the Mac, 2026-11-17:** `pnpm install`, biome, tsc, Vitest (103), i18n, fmt,
+  clippy `-D warnings` (`tauri-nspanel` v2.1 builds against tauri 2.12), `cargo test --lib` (329
+  passed, 9 ignored), `scripts/build-mac-app.sh` (signed "Plico Dev"). Release build on the real
+  data: starts with no panic; by the user: ⌥⇧V opens the shelf panel with focus kept in TextEdit,
+  type-to-search + Enter pastes, the tray menu opens in Italian, tray → Esci quits (log: "quit
+  chosen from the tray menu", "exit requested (code Some(0))", "exit cleanup done").
+- Not tried for real: a Windows log-off with Plico running (needs the user; expected log ends
+  with "exit cleanup done" and no panic).
 
 ## Quit from the tray (2026-11-15, Mac, branch `claude/quit-bug-969824`)
 
