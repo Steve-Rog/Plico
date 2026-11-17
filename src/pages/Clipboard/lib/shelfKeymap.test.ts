@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CLIPBOARD_SHORTCUTS } from "@/constants/clipboardShortcuts";
 import {
+  CLIPBOARD_SHORTCUTS,
+  DEFAULT_SHELF_SHORTCUTS,
+  findShelfLetterConflict,
+  getClipboardShortcuts,
+} from "@/constants/clipboardShortcuts";
+import {
+  buildCommandLetterActions,
   type GroupKeyContext,
   hasCommandModifier,
   isSpaceKey,
@@ -26,6 +32,7 @@ const key = (
 };
 
 const mac: ListKeyContext = {
+  commandLetters: buildCommandLetterActions(DEFAULT_SHELF_SHORTCUTS),
   hasItems: true,
   isMac: true,
   isShelf: true,
@@ -112,16 +119,19 @@ describe("resolveGroupKey", () => {
   const shelf: GroupKeyContext = {
     editableTarget: false,
     ignoredTarget: false,
+    isMac: true,
     isShelf: true,
+    rangeLetter: "q",
   };
 
-  it("toggles the range with either modifier", () => {
+  it("toggles the range with the platform modifier only", () => {
     expect(resolveGroupKey(key("q", cmd), shelf)).toEqual({
       id: "toggleRange",
     });
-    expect(resolveGroupKey(key("Q", ctrl), shelf)).toEqual({
-      id: "toggleRange",
-    });
+    expect(resolveGroupKey(key("Q", ctrl), shelf)).toBeNull();
+    expect(resolveGroupKey(key("Q", ctrl), { ...shelf, isMac: false })).toEqual(
+      { id: "toggleRange" },
+    );
   });
 
   it("cycles pinboards with Tab / Shift+Tab", () => {
@@ -152,6 +162,91 @@ describe("resolveGroupKey", () => {
     expect(
       resolveGroupKey(key("Tab"), { ...shelf, ignoredTarget: true }),
     ).toBeNull();
+  });
+});
+
+describe("user letters", () => {
+  const remapped = {
+    ...DEFAULT_SHELF_SHORTCUTS,
+    noteSelected: "",
+    pinSelected: "G",
+    toggleRange: "R",
+  };
+  const context: ListKeyContext = {
+    ...mac,
+    commandLetters: buildCommandLetterActions(remapped),
+  };
+
+  it("binds an action to its new letter and frees the old one", () => {
+    expect(resolveListKey(key("g", cmd), context)).toEqual({
+      id: "pinSelected",
+    });
+    expect(resolveListKey(key("t", cmd), context)).toBeNull();
+    expect(resolveListKey(key("m", cmd), context)).toBeNull();
+  });
+
+  it("keeps the fixed keys whatever the map says", () => {
+    const hostile: ListKeyContext = {
+      ...mac,
+      commandLetters: new Map([
+        ["c", "pinSelected"],
+        ["z", "pinSelected"],
+      ]),
+    };
+
+    expect(resolveListKey(key("c", cmd), hostile)).toEqual({
+      id: "copySelected",
+    });
+    expect(resolveListKey(key("z", cmd), hostile)).toEqual({
+      id: "undoDelete",
+    });
+  });
+
+  it("moves the range toggle and drops it with no letter", () => {
+    const group: GroupKeyContext = {
+      editableTarget: false,
+      ignoredTarget: false,
+      isMac: true,
+      isShelf: true,
+      rangeLetter: "r",
+    };
+
+    expect(resolveGroupKey(key("r", cmd), group)).toEqual({
+      id: "toggleRange",
+    });
+    expect(resolveGroupKey(key("q", cmd), group)).toBeNull();
+    expect(
+      resolveGroupKey(key("q", cmd), { ...group, rangeLetter: "" }),
+    ).toBeNull();
+  });
+
+  it("refuses a reserved letter or one another action has", () => {
+    expect(
+      findShelfLetterConflict(DEFAULT_SHELF_SHORTCUTS, "favoriteSelected", "E"),
+    ).toEqual({ id: "editSelected", kind: "taken" });
+    expect(
+      findShelfLetterConflict(DEFAULT_SHELF_SHORTCUTS, "favoriteSelected", "C"),
+    ).toEqual({ kind: "reserved" });
+    expect(
+      findShelfLetterConflict(DEFAULT_SHELF_SHORTCUTS, "favoriteSelected", "D"),
+    ).toBeNull();
+    expect(
+      findShelfLetterConflict(DEFAULT_SHELF_SHORTCUTS, "favoriteSelected", "G"),
+    ).toBeNull();
+  });
+
+  it("shows the user's letters in the cheat sheet and leaves out a cleared action", () => {
+    const shortcuts = getClipboardShortcuts("list", remapped);
+    const pin = shortcuts.find((shortcut) => {
+      return shortcut.id === "pinSelected";
+    });
+
+    expect(pin?.keys).toBe("CmdOrCtrl+G");
+    expect(
+      shortcuts.some((shortcut) => {
+        return shortcut.id === "noteSelected";
+      }),
+    ).toBe(false);
   });
 });
 

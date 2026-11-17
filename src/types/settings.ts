@@ -87,6 +87,23 @@ export interface Shortcuts {
   pasteStack: string;
   /** Global, only while a Paste Stack runs: paste its next item. */
   pasteStackNext: string;
+  /** The keys of the clipboard window's editable ⌘ / Ctrl actions. */
+  shelf: ShelfShortcuts;
+}
+
+/**
+ * One uppercase letter per editable ⌘ / Ctrl action of the clipboard window, or "" for no key;
+ * the modifier is ⌘ on macOS and Ctrl on Windows. Mirrors Rust `settings::ShelfShortcuts`.
+ */
+export interface ShelfShortcuts {
+  openSelected: string;
+  editSelected: string;
+  noteSelected: string;
+  favoriteSelected: string;
+  pinSelected: string;
+  toggleRange: string;
+  createGroup: string;
+  pinWindow: string;
 }
 
 export interface Content {

@@ -1,3 +1,4 @@
+import type { EditableShelfShortcutId } from "@/constants/clipboardShortcuts";
 import type { RetentionUnit, Settings } from "@/types/settings";
 import type { ShortcutPattern } from "@/utils/shortcut";
 
@@ -65,6 +66,12 @@ export type PreferenceControl =
   | { type: "appExclusion" }
   | { type: "action"; danger?: boolean }
   | { type: "status" }
+  | {
+      type: "shelfShortcutKey";
+      shortcutId: EditableShelfShortcutId;
+      /** Label key in the `clipboard` namespace, shared with the clipboard cheat sheet. */
+      labelKey: string;
+    }
   | {
       type: "shortcutTags";
       keys: ShortcutPattern;

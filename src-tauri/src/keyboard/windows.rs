@@ -167,22 +167,32 @@ fn consumed_keys() -> &'static Mutex<HashSet<u32>> {
     SET.get_or_init(|| Mutex::new(HashSet::new()))
 }
 
-/// Only the Ctrl shortcuts the frontend uses pass: C, Z (undo delete), D, E (edit text), F, K, M,
-/// N, O, P, Q, T, Enter, Backspace, Delete, comma and digits 0-9.
+/// The letters of the editable shelf actions (`ShelfShortcuts::letter_mask`, bit n = 'A' + n), set
+/// at startup and on every settings change. Atomic: read in the hook without locks.
+static SHELF_LETTERS: AtomicU32 = AtomicU32::new(0);
+
+/// Sets which Ctrl+letters the hook forwards to the shelf (`ShelfShortcuts::letter_mask`); called
+/// with every settings broadcast, so a change applies even while the shelf stays visible.
+pub fn set_shelf_letters(mask: u32) {
+    SHELF_LETTERS.store(mask, Ordering::Relaxed);
+}
+
+/// Only the Ctrl shortcuts the frontend uses pass: the fixed C (copy), Z (undo delete), F (search),
+/// K (cheat sheet), Enter, Backspace, Delete, comma and digits 0-9, plus the letters the user gave
+/// the editable actions (open, edit text, note, favorite, pin, range, new pinboard, pin window).
+/// Any other Ctrl+key reaches the app behind.
 fn ctrl_shortcut_key(vk: u32) -> Option<String> {
+    if (0x41..=0x5A).contains(&vk)
+        && SHELF_LETTERS.load(Ordering::Relaxed) & (1 << (vk - 0x41)) != 0
+    {
+        return Some(((vk as u8) as char).to_ascii_lowercase().to_string());
+    }
+
     match vk as i32 {
         0x43 => Some("c".to_string()),
         0x5A => Some("z".to_string()),
-        0x44 => Some("d".to_string()),
-        0x45 => Some("e".to_string()),
         0x46 => Some("f".to_string()),
         0x4B => Some("k".to_string()),
-        0x4D => Some("m".to_string()),
-        0x4E => Some("n".to_string()),
-        0x4F => Some("o".to_string()),
-        0x50 => Some("p".to_string()),
-        0x51 => Some("q".to_string()),
-        0x54 => Some("t".to_string()),
         0xBC => Some(",".to_string()),
         0x30..=0x39 => Some(((vk as u8) as char).to_string()),
         VK_RETURN => Some("Enter".to_string()),

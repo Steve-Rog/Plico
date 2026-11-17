@@ -1,22 +1,40 @@
-import { getClipboardShortcuts } from "@/constants/clipboardShortcuts";
+import {
+  getClipboardShortcuts,
+  isEditableShelfShortcutId,
+} from "@/constants/clipboardShortcuts";
 import type { Settings } from "@/types/settings";
 import { isWin } from "@/utils/is";
 import type { PreferenceSetting, PreferenceTab } from "../../types/preferences";
 
 /**
- * Read-only rows for the keys bound inside the shelf; the table is shared with the cheat sheet.
+ * Rows for the keys bound inside the shelf, from the table shared with the cheat sheet: a key
+ * field for the editable ⌘ / Ctrl actions, read-only badges for the fixed keys.
  */
 const SHELF_SHORTCUT_SETTINGS: PreferenceSetting[] = getClipboardShortcuts(
   "shelf",
-).map((shortcut) => {
+).map((shortcut): PreferenceSetting => {
+  const id = `shelfShortcuts.${shortcut.id}`;
+  const labelKey = `shortcuts.${shortcut.id}`;
+  const keywords = ["shortcut", "keyboard", "shelf"];
+
+  if (!isEditableShelfShortcutId(shortcut.id)) {
+    return {
+      control: { keys: shortcut.keys, labelKey, type: "shortcutTags" },
+      id,
+      keywords,
+    };
+  }
+
+  const shortcutId = shortcut.id;
+
   return {
-    control: {
-      keys: shortcut.keys,
-      labelKey: `shortcuts.${shortcut.id}`,
-      type: "shortcutTags",
+    control: { labelKey, shortcutId, type: "shelfShortcutKey" },
+    id,
+    keywords,
+    path: ["shortcuts", "shelf", shortcutId],
+    value: (settings) => {
+      return settings.shortcuts.shelf[shortcutId];
     },
-    id: `shelfShortcuts.${shortcut.id}`,
-    keywords: ["shortcut", "keyboard", "shelf"],
   };
 });
 
