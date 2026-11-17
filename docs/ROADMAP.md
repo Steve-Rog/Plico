@@ -123,6 +123,22 @@ show at runtime (focus, WebView2, DWM, the keyboard hook, WinRT OCR).
   thumbnail and the Space preview, Ctrl+O on a `file://` text opens nothing, the drag ghost of a
   sensitive item hides the secret, backup export then import of the same file with no error and no
   duplicates. All rows of "Resume here — Windows" §2 are now checked.
+- **Fixed 2026-11-16: a still mouse over the shelf chose the card Enter pastes.** Found by the QA
+  scripts (first run after a launch failed with the cursor resting at the bottom of the screen).
+  Root cause, proven: `handleItemPointerEnter` selected the card under the pointer, and browsers
+  send pointer events also when the cards move under a still cursor (the shelf opening or sliding
+  up under it, a search changing the list). With the mouse resting over the 4th card the shelf
+  opened with that card active, so Enter / arrows started from it (every failed run pasted
+  exactly the 4th match). Not tied to the launch nor to the slide. Fix
+  (`useClipboardPreviewController`): a pointer event over a card counts only when the pointer's
+  screen position changed since the last one seen (`hasPointerMoved`, `lib/pointer.ts`, tests),
+  reset on each show; selection, the Space preview retarget and the hover preview all follow
+  that rule (`movementX/Y` was not used: Chromium computes it from the last position the page
+  saw, which can be from before the shelf was hidden — `cs-react-reviewer`). Checked on the
+  release build with `scripts/qa/hover-test.ps1` (cursor parked on the 4th card while the shelf
+  is hidden): before the fix Enter pasted a stale card; after it the first card (4/4 runs) and a
+  real move onto the 3rd card still selects it; `shelf-test`, `arrow-test`, `multi-test` pass.
+  Not checked: macOS (shared code; WebKit should behave the same).
 
 ### 2. Check, in this order (most used first)
 Each line points to the section with the details. Fix what breaks with `cs-debug` first.

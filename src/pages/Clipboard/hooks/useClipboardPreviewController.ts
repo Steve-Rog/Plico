@@ -10,6 +10,7 @@ import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
 import type { ClipboardItem } from "@/types/clipboard";
 import { log } from "@/utils/log";
+import { hasPointerMoved, type ScreenPoint } from "../lib/pointer";
 import { isSpaceKey } from "../lib/shelfKeymap";
 import {
   clearHoverTimer,
@@ -66,6 +67,8 @@ export function useClipboardPreviewController(
     item: ClipboardItem;
     pointerY: number;
   } | null>(null);
+  /** Where the pointer was last seen on screen over a card; `null` after each show. */
+  const lastPointerScreenRef = useRef<ScreenPoint | null>(null);
   const settingsSnapshot = useSnapshot(settingsState);
   const previewSettings = settingsSnapshot.clipboard.preview;
 
@@ -119,9 +122,26 @@ export function useClipboardPreviewController(
     if (event.payload.label !== WINDOW_LABEL.CLIPBOARD) return;
 
     clipboardWindowVisibleRef.current = event.payload.visible;
-    if (event.payload.visible) return;
+    if (event.payload.visible) {
+      lastPointerScreenRef.current = null;
+      return;
+    }
 
     closePreview("windowHidden");
+  };
+
+  /**
+   * Records the pointer's screen position and tells whether the mouse really moved. Pointer
+   * events also come when the cards move under a still cursor (the shelf opening or sliding up
+   * under it, a search changing the list, a scroll): those must not select a card or move a
+   * preview, or Enter would paste the card under the resting mouse instead of the first one.
+   */
+  const pointerMoved = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const now = { x: event.screenX, y: event.screenY };
+    const moved = hasPointerMoved(lastPointerScreenRef.current, now);
+    lastPointerScreenRef.current = now;
+
+    return moved;
   };
 
   useTauriListen(TAURI_EVENT.WINDOW_VISIBILITY, handleWindowVisibility);
@@ -154,18 +174,21 @@ export function useClipboardPreviewController(
   };
 
   /**
-   * Pointer enters a card: a keyboard preview reuses the keyboard retarget; a hover preview opens
-   * after the delay or retargets.
+   * The mouse moves into a card: it selects the card; a keyboard preview reuses the keyboard
+   * retarget; a hover preview opens after the delay or retargets. Ignored when only the cards
+   * moved under a still cursor (`pointerMoved`).
    */
   const handleItemPointerEnter = (
     item: ClipboardItem,
     event: ReactPointerEvent<HTMLDivElement>,
   ) => {
     const pointerY = event.clientY;
+    const moved = pointerMoved(event);
+
+    if (!clipboardWindowVisibleRef.current || !moved) return;
 
     onHoverSelect(item.id);
 
-    if (!clipboardWindowVisibleRef.current) return;
     if (previewSessionRef.current?.trigger === "keyboard") {
       cancelHoverPreview();
       cancelHoverHide();
@@ -206,14 +229,19 @@ export function useClipboardPreviewController(
   };
 
   /**
-   * Once a hover preview is open, moving the mouse inside the same card keeps retargeting the
-   * anchor and the preview card.
+   * The mouse moves inside a card: a real move selects it (the first one after a show, when the
+   * pointer only now becomes known); with a hover preview open it keeps retargeting the anchor
+   * and the preview card.
    */
   const handleItemPointerMove = (
     item: ClipboardItem,
     event: ReactPointerEvent<HTMLDivElement>,
   ) => {
     const pointerY = event.clientY;
+
+    if (pointerMoved(event)) {
+      onHoverSelect(item.id);
+    }
 
     if (hoverTimerRef.current !== null) {
       pendingHoverTargetRef.current = { item, pointerY };
