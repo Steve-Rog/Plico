@@ -22,6 +22,12 @@ Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).
 - **Respect a dirty worktree**: never revert or overwrite changes you did not make in this round;
   read a modified file carefully before touching it.
 - **Commits and pushes**: the default branch is `main`. Commit and push only when the user asks.
+- **CI minutes cost money**: the repo is private, so GitHub Actions minutes are billed (Windows
+  2x, macOS 10x; about 32 minutes per full run). `CI Windows` and `CI macOS` run only on
+  non-draft pull requests that touch code (macOS: only `src-tauri/` and its inputs), never on a
+  push to `main`. Run the local gates first; open a PR as **draft** while still pushing fixes and
+  mark it ready once (`gh pr ready`), so it gets one run; batch fix-ups into one push; do not
+  re-run a job without a reason. A manual run: `gh workflow run "CI Windows" --ref <branch>`.
 - **Clean up after test runs**: any activity that creates test data or big build output (seeded
   databases, throwaway `HOME` / data copies, test images and files in `/tmp`, extra `target/`
   folders in worktrees, `src-tauri/target/debug` when the disk is low) ends by deleting what is no

@@ -1,0 +1,68 @@
+# Rust checks on macOS only: the frontend gates are platform-independent and already run in
+# CI Windows. macOS minutes count 10x on a private repo, so this runs only on ready (non-draft)
+# pull requests that touch the Rust side, or by hand.
+name: CI macOS
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "src-tauri/**"
+      - "scripts/buildIcon.ts"
+      - "branding/plico/icons/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "rust-toolchain.toml"
+      - ".github/workflows/ci-macos.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Checks (macos-latest)
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # The tauri CLI comes from the frontend dependencies.
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      # src-tauri/icons/ is generated and ignored by git; tauri::generate_context! needs it.
+      - name: Generate app icons
+        run: pnpm build:icon
+
+      # Installs the toolchain pinned in rust-toolchain.toml (version, rustfmt, clippy).
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: rustfmt
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Rust tests
+        working-directory: src-tauri
+        run: cargo test --lib

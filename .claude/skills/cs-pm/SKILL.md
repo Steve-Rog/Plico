@@ -21,7 +21,7 @@ Talk to the user in **Italian**; keep the docs in English.
 ```bash
 git log --oneline -15
 git status --short
-gh api repos/Steve-Rog/Plico/actions/permissions   # CI on/off
+gh run list --limit 10   # CI runs; "job was not started" = billing / minutes used up
 ```
 
 Output (Italian, ≤ 20 lines):
@@ -81,7 +81,8 @@ After any plan, status or landed slice:
 
 - Code-signing certificate (OV/EV or Azure Trusted Signing) — M7, Defender false positives.
 - A Mac or a macOS CI runner — macOS build verified.
-- GitHub Actions re-enable on `Steve-Rog/Plico` (currently disabled) and secrets (updater key, signing).
+- GitHub Actions billing on `Steve-Rog/Plico` (private repo: minutes are billed, jobs stop when
+  the monthly minutes or the spending limit run out) and secrets (updater key, signing).
 - Rebranding is done (Plico, identifier `app.plico`, crate `plico`); EcoPaste data is migrated on first launch (`core/legacy_migration.rs`). Changing the identifier again would move the data dir and need another migration.
 - Updater: off, or own endpoint + signing key.
 - Anything with network access (link previews, sync): opt-in decision and privacy note.

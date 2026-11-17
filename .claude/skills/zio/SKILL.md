@@ -47,7 +47,8 @@ Load the skill with the Skill tool when the slice starts, not from memory.
 3. Update `docs/ROADMAP.md` (and PARITY when a row changes) with what was done, how it was
    checked and what is still open.
 4. Commit in Conventional Commits (lowercase subject, lines under 100 chars). Push only when the
-   user asked; never merge to `main` without the user's yes.
+   user asked; never merge to `main` without the user's yes. CI minutes are billed (AGENTS.md
+   "CI minutes cost money"): open PRs as draft while iterating, mark ready once at the end.
 
 ## 5. Report
 

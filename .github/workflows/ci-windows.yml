@@ -1,26 +1,37 @@
-name: CI
+# Full checks on Windows: frontend gates + Rust. Windows minutes count 2x on a private repo,
+# so this runs only on ready (non-draft) pull requests that touch code, or by hand.
+name: CI Windows
 
 on:
   pull_request:
-  push:
-    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - "scripts/buildIcon.ts"
+      - "scripts/qa/check-i18n.mjs"
+      - "branding/plico/icons/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "rust-toolchain.toml"
+      - "biome.json"
+      - "tsconfig*.json"
+      - "*.config.ts"
+      - ".github/workflows/ci-windows.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-windows-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   check:
-    name: Checks (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    name: Checks (windows-latest)
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    runs-on: windows-latest
 
     steps:
       - uses: actions/checkout@v4
