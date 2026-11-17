@@ -21,3 +21,8 @@ Highlight and drop also work for text cards on Windows.
 - [x] Drop on Preferiti favorites it; drop elsewhere in the shelf does nothing.
 - [x] Drag out to TextEdit / Finder still works.
 - [x] Gates green; checked by hand on macOS by the user (2026-11-10). Windows later.
+
+## Closed 2026-11-17
+
+Windows: drag onto a pinboard tab and Preferiti checked by the user on 2026-11-16 (ROADMAP
+"Resume here — Windows", row 1). Both platforms done.

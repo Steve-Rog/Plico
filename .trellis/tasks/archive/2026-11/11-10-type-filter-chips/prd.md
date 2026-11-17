@@ -49,3 +49,8 @@ active filters shown as removable chips next to the typed text.
 ## Out of scope
 
 - Date filter (P2), several types at once, color swatch previews.
+
+## Closed 2026-11-17
+
+Windows: type filter fixed and checked by the user on the PC (2026-11-11, ROADMAP "Current
+position"); chips used in the 2026-11-16 Windows checks. Both platforms done.

@@ -41,7 +41,8 @@
   release build of `3574109`, 2026-11-13).
 - [x] Native glass (variant B) checked by the user on macOS over a busy, a white and a dark page
   (release build, 2026-11-14).
-- [ ] Windows acrylic of the native glass checked on the PC (docs/SHELF-GLASS.md §6).
+- [x] Windows acrylic of the native glass checked on the PC (docs/SHELF-GLASS.md §6): user,
+  2026-11-16, ROADMAP "Resume here — Windows" rows 2 and 3.
 
 ## Apple-level polish pass (2026-11-13)
 - Audit of every surface in `docs/UI-POLISH.md`, worked through in slices the user looks at one
@@ -55,3 +56,7 @@
 - Slice 5: Space preview with the shelf's materials, word wrap, localized sizes, honest file meta.
 - Slice 6: calmer Preferences (no counters, row icons or redundant captions; named controls).
 - Slice 7: editor Save only when changed and a readable measure; even onboarding cards.
+
+## Closed 2026-11-17
+
+Both platforms done.

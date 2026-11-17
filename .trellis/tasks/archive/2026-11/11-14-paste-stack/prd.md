@@ -86,3 +86,10 @@ working in, the stack emptying as it goes. `docs/PASTE-PARITY.md` row "Paste Sta
 - Persisting the stack across restarts.
 - "Paste all at once" from the stack (multi-select paste already does it).
 - A stack badge on shelf cards.
+
+## Closed 2026-11-17
+
+macOS: gates and the release build tried by the user (ROADMAP "Paste Stack", 2026-11-15).
+Windows: checked by the user on 2026-11-16 (row 5: Notepad, Word, a browser, panel clicks, drag
+onto the panel, elevated target). CI was green on both at PR #27. Both platforms done; the boxes
+above were not ticked one by one.
