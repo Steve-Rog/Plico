@@ -60,6 +60,9 @@ chacha20poly1305 = { version = "0.10", features = ["std"] }
 rand = "0.8"
 zeroize = "1"
 url = "2"
+# SVG files cards: rendered to a PNG thumbnail in Rust, never in the webview. No text, fonts,
+# raster images or svgz: nothing is loaded besides the SVG's own bytes.
+resvg = { version = "0.50", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-graphics = "0.25"
@@ -72,6 +75,11 @@ plist = { version = "1", default-features = false }
 tauri-plugin-macos-permissions = "2"
 # Text recognition in copied images (OCR), on the device.
 objc2-vision = { version = "0.3", default-features = false, features = ["std", "VNRequest", "VNRecognizeTextRequest", "VNRequestHandler", "VNObservation"] }
+# HEIC / HEIF / AVIF files cards: thumbnails made by the system decoder.
+objc2-image-io = { version = "0.3", default-features = false, features = ["std", "CGImageSource", "CGImageDestination", "CGImageProperties", "objc2-core-graphics"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFBase", "CFData", "CFDictionary", "CFNumber", "CFString"] }
+# Not imported: enables `CGImage` for `objc2-image-io`'s thumbnail / destination calls.
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGImage"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 rodio = { version = "0.20", default-features = false, features = ["symphonia-mp3"] }

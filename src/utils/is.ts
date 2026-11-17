@@ -29,7 +29,8 @@ export const isWinClipboardWindow = () => {
  * Whether a path / file name is a common image type (by extension, case-insensitive).
  */
 export const isImage = (value: string) => {
-  const regex = /\.(jpe?g|png|webp|avif|gif|svg|bmp|ico|tiff?|heic|apng)$/i;
+  const regex =
+    /\.(jpe?g|png|webp|avif|gif|svg|bmp|ico|tiff?|heic|heif|apng)$/i;
 
   return regex.test(value);
 };

@@ -45,7 +45,7 @@ pub(super) fn load_png(app: &AppHandle, candidate: &OcrCandidate) -> Result<Vec<
         }
         ClipboardKind::Files => {
             let path = file_thumbnail::single_path(&candidate.content)
-                .filter(|path| file_thumbnail::is_supported(path))
+                .filter(|path| file_thumbnail::is_decoded_by_image_crate(path))
                 .ok_or("not one image file")?;
             user_image_png(path)
         }

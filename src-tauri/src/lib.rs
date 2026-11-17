@@ -47,6 +47,11 @@ pub fn run() {
         } else {
             log::LevelFilter::Info
         })
+        // The SVG thumbnailer's crates warn with values from the user's files; never logged.
+        .level_for("usvg", log::LevelFilter::Off)
+        .level_for("resvg", log::LevelFilter::Off)
+        .level_for("simplecss", log::LevelFilter::Off)
+        .level_for("tiny_skia", log::LevelFilter::Off)
         .targets(log_targets)
         .build();
 

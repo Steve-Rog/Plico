@@ -227,12 +227,12 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | # | Milestone | Status | Done | Left |
 |---|---|---|---|---|
 | M0 | Baseline | 🔄 | fork, Windows release build, RAM/CPU/latency measurements (AUDIT §9) | compatibility matrix: Chrome, Edge, VS Code, Office, Terminal, WPS (paste key is Ctrl+V) |
-| M1 | Fork cleanup | ✅ | it-IT default; CSP + `asset:` scope; Plico rebrand (name, icons, identifier `app.plico`, data migration) on both platforms; English comments; i18n errors; crate `plico`; upstream workflows / docs / AI tool copies removed | tray glyph on a light Windows taskbar; old `EcoPasteAdmin` task (needs an admin terminal) |
+| M1 | Fork cleanup | ✅ | it-IT default; CSP + `asset:` scope; Plico rebrand (name, icons, identifier `app.plico`, data migration) on both platforms; English comments; i18n errors; crate `plico`; upstream workflows / docs / AI tool copies removed | old `EcoPasteAdmin` task (needs an admin terminal); tray glyph on a light taskbar done 2026-11-16 (colored tray icon) |
 | M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item; date filter | read pool separate from write pool; Windows check of the raw DIB capture (see "Raw image capture") |
-| M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive (fix written 2026-11-14, check on the PC); mixed-DPI multi-monitor (M6) |
+| M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | mixed-DPI multi-monitor (M6); acrylic blurred while inactive checked on the PC 2026-11-16 |
 | M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search (dead keys / ⌥ / IME on macOS), Space preview, filter chips, selection ring, pinned cards | CJK search on the Windows shelf (IME text goes to the app) |
 | M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | Windows checks of editable shelf shortcuts and date filter (✅ macOS; OCR and Paste Stack ✅ on both since 2026-11-16) · sync (later) |
-| M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac) | WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
+| M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac); files cards never load the original (HEIC / AVIF / SVG thumbnails 2026-11-17, Mac) | WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
 | M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
 
 ## Next
@@ -312,8 +312,9 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 5. **Review leftovers:** closed 2026-11-14 (see "Review leftovers closed"), except the split of
    `List.tsx` (on the PC) and the `/update` route, which stays with the gated updater until the
    M7 updater decision.
-6. M0 compatibility matrix + M6 leftovers (HEIC / AVIF / SVG file cards still load the original,
-   see "File cards get thumbnails too"); M7 prep (signing, release workflow, updater decision).
+6. M0 compatibility matrix + M6 leftovers (Windows HEIC / AVIF thumbnails through WIC, task
+   `11-17-wic-heic-avif-thumbnails`, see "HEIC, AVIF and SVG file thumbnails"); M7 prep (signing,
+   release workflow, updater decision).
 
 ## Needs the user
 
@@ -918,11 +919,69 @@ thumbnails, the too-big file its icon, a moved / deleted file the struck-out nam
 list rows kept their height while thumbnails arrived (user looked too).
 
 Not done / open:
-- HEIC / AVIF / SVG still load the original: needs ImageIO (macOS) / WIC (Windows) thumbnails.
+- ~~HEIC / AVIF / SVG still load the original~~: done 2026-11-17 on macOS, see "HEIC, AVIF and
+  SVG file thumbnails"; Windows HEIC / AVIF through WIC is still open.
 - `canonicalize` fallback, rename-over-open-file and verbatim paths: Windows code path not built
   or run on the PC (CI only).
 - Launch / clean-cache sweeps never stat user files any more; the list still stats each listed
   one-image file (now on the blocking pool), as it already did for the file icon.
+
+## HEIC, AVIF and SVG file thumbnails (2026-11-17, Mac, branch `claude/heic-avif-svg-thumbnails`)
+
+Task `11-17-heic-avif-svg-thumbnails`. A files card with one HEIC / HEIF / AVIF / SVG file used to
+grant that file to the asset protocol (`allow_file`) and decode the original in the webview. Now
+no card is ever given the original:
+- `file_thumbnail.rs` picks a `Decoder` by extension: the `image` crate as before; **SVG** through
+  `resvg` 0.50 on both platforms (`file_thumbnail/svg.rs`); **HEIC / HEIF / AVIF** through ImageIO
+  on macOS (`file_thumbnail/image_io.rs`). Same cache, names, gate and sweeps as JPEG / PNG.
+- SVG: ≤ 4 MiB, UTF-8 only (no svgz), every `<image>` href refused (files, URLs, data URLs),
+  `resvg` without text / fonts / raster decoders, nesting ≤ 128, usvg's 1M-element limit (a `<use>`
+  bomb is refused in ~0.1 s). Scaled so the longest side is 300 px (small icons scale up). The
+  `usvg` / `resvg` / `simplecss` / `tiny_skia` log targets are off and parse errors keep only their
+  kind: they echo SVG content.
+- SVG limits added after `cs-security-auditor` (an allocation failure aborts the process, which
+  `spawn_blocking` cannot catch): internal entities may expand the text to 8 MiB at most (only
+  plain `<!ENTITY n "v">`, as Illustrator writes; external / parameter entities refuse the file);
+  before rendering, the usvg tree is checked: ≤ 100k drawn nodes (pattern content and marker
+  copies counted each time), pattern tiles ≤ 1200 px a side, ≤ 200k dashes, ≤ 64 filter
+  primitives, turbulence ≤ 10 octaves, morphology radius ≤ 32 px, convolve order ≤ 9.
+- Every decode writes `<p>-<v>.pending` next to the thumbnail and removes it after; a marker left
+  by a crash makes that file version keep its icon instead of crashing Plico at each launch (the
+  newest card asks for its thumbnail every time). A new version of the file is tried again.
+- ImageIO: bytes from the one open handle (≤ 64 MiB), only `public.heic` / `heif` / `avif` (a JPEG
+  renamed `.heic` is refused; sequences `heics` / `avis` keep the icon), ≤ 64 MP read from the
+  header, thumbnail with the EXIF transform, PNG through `CGImageDestination`, inside an
+  autorelease pool. Accepted risk: the HEIF / AVIF parsers now run in Plico's process instead of
+  the sandboxed WebContent one; `QLThumbnailGenerator` (Quick Look, out of process) would move them
+  out again.
+- `view.rs`: the `allow_file` fallback is gone. An image file this platform cannot thumbnail
+  (HEIC / AVIF on Windows: `TODO(windows)`, task `11-17-wic-heic-avif-thumbnails`) is a plain file
+  row with its icon; a broken one shows the icon on the image card, like JPEG.
+- OCR keeps its scope (`is_decoded_by_image_crate`): feeding it HEIC through ImageIO would be a new
+  OCR source, not free. `.heif` joins `isImage` / `is_image_path`.
+- New crates: `resvg` / `usvg` / `tiny-skia` / `roxmltree` / `simplecss` / `svgtypes` / `kurbo` and
+  small helpers (linebender, MIT / Apache-2.0, pure Rust), `objc2-image-io` (same objc2 family as
+  the other macOS bindings). `cargo audit` is not installed here.
+
+Checked on macOS (release build, throwaway `HOME` copy of the data, the real data never opened):
+8 system-wallpaper HEICs (6016 × 6016, 9–26 MB), 2 AVIFs and a `.HEIF` made with `sips`, 10 SVGs,
+and hostile files (`<script>` / `onload` / external http and `file://` `<image>` / CSS `@import`
+and `url()` fill, a 10⁸-unit viewBox, a random-bytes `.svg`, a broken `.heic`). Shelf (light) and
+list window (dark): every card shows its thumbnail; the fake `.svg` and broken `.heic` show the
+file icon; 24 PNGs (1.5 MB) in the cache. A local HTTP listener got no request; `lsof` shows no
+original open in Plico or WebContent; the log names item ids only. WebContent `footprint` after
+walking the 26 cards: 150 MB peak, 121 MB a few seconds later (JPEG run: 118 MB). 25 new Rust
+tests, 2 changed (HEIC / AVIF fixtures made with `sips` at test time; they skip when `sips`
+cannot write the format, e.g. on a CI runner without an HEVC encoder).
+
+Not done / open:
+- Windows: HEIC / AVIF through WIC (needs the Store HEIF / AV1 extensions), on the PC; SVG on
+  Windows is shared code but was not run there (CI / PC).
+- SVG text is not drawn (no fonts loaded), by design.
+- No time limit: a slow but allowed SVG still holds the one decode gate. Rendering out of process
+  with a timeout (also for ImageIO, or Quick Look) is the structural fix if this ever shows up.
+- Checked in the app before the review fixes; after them, the same 26 files went through `ensure`
+  headless (release build) with the same result, not through the app again.
 
 ## Image cards never load the original (2026-11-13, Mac, branch `claude/pending-image-thumbnails`)
 

@@ -114,6 +114,38 @@ returning payloads.
 React should display `isSensitive` and render the provided text. It should not
 try to run its own secret detector.
 
+## File Card Thumbnails
+
+A files item with exactly one image file shows a 300 px PNG thumbnail made by
+`clipboard/file_thumbnail.rs`, never the user's original: the asset protocol
+serves only Plico's resources dir and no code grants a user file
+(`allow_file`). The decoder is chosen by extension (`Decoder::for_path`):
+
+| Extension | Decoder | Source limit |
+|---|---|---|
+| png apng jpg jpeg gif webp bmp ico tif tiff | `image` crate (format from the bytes) | 256 MiB, 64 MP |
+| svg | `resvg` (`file_thumbnail/svg.rs`), both platforms | 4 MiB, 8 MiB after entities, depth 128, `check_tree` limits |
+| heic heif avif | ImageIO on macOS (`file_thumbnail/image_io.rs`); Windows: none yet (WIC TODO) | 64 MiB, 64 MP |
+
+- `is_supported(path)` is per platform and drives `view.rs`, trash and sweeps;
+  an image file the platform cannot thumbnail is a plain file row
+  (`filesPreviewKind = list`). OCR asks `is_decoded_by_image_crate` instead.
+- Every decoder reads from the one handle opened after the `metadata` checks,
+  bounded by its limit; nothing reopens the path.
+- SVG is untrusted: all `<image>` hrefs are refused, `resvg` is built without
+  text, fonts, raster decoders or svgz, and the `usvg` / `resvg` / `simplecss` /
+  `tiny_skia` log targets are off in `lib.rs` because they echo file content.
+- An allocation failure aborts the process, so SVG input is bounded before
+  anything big is allocated: entity expansion is estimated before parsing, and
+  `svg::check_tree` limits nodes, pattern tile size, dashes and costly filter
+  primitives before `resvg::render`. A new resvg feature or version needs the
+  same review (resvg itself bounds only layers and filter regions).
+- `ensure` writes `<thumb>.pending` around the decode and refuses a version whose
+  marker survived (a crash), so one bad file cannot crash every launch.
+- ImageIO accepts only the `public.heic` / `public.heif` / `public.avif` types,
+  so a renamed file never reaches another system decoder.
+- Errors carry no path; callers log the item id only.
+
 ## Source Applications and Icons
 
 The watcher captures the frontmost app before reading the clipboard because
