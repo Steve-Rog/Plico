@@ -661,9 +661,10 @@
   },
   "storage": {
     "error": "统计失败",
+    "large": "已超过 1 GB：可在“历史”中精简",
     "loading": "统计中",
     "title": "本地存储",
-    "usage": "{{total}} / {{target}}"
+    "veryLarge": "已超过 2 GB：建议在“历史”中精简"
   },
   "storageLocation": {
     "change": "更改数据目录",

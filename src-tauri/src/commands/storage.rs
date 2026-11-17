@@ -9,7 +9,7 @@ use sqlx::SqlitePool;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
 
-use crate::core::{paths, Result};
+use crate::core::{paths, AppError, Result};
 use crate::db::DatabaseState;
 use crate::settings::Settings;
 
@@ -63,9 +63,15 @@ pub async fn get_storage_location(app: AppHandle) -> Result<StorageLocation> {
 /// the sidebar.
 #[tauri::command]
 pub async fn get_storage_usage(app: AppHandle) -> Result<StorageUsage> {
-    let total_bytes = dir_size(&crate::core::paths::app_data_dir(&app)?)?;
+    let data_dir = crate::core::paths::app_data_dir(&app)?;
+    let resources_dir = crate::core::paths::resources_dir(&app)?;
+    // A big history means tens of thousands of files: walk them off the async runtime.
+    let (total_bytes, resources_bytes) = tauri::async_runtime::spawn_blocking(move || {
+        Ok::<_, AppError>((dir_size(&data_dir)?, dir_size(&resources_dir)?))
+    })
+    .await
+    .map_err(|err| AppError::Other(anyhow::anyhow!("storage usage task failed: {err}")))??;
     let database_bytes = database_bytes(&app)?;
-    let resources_bytes = dir_size(&crate::core::paths::resources_dir(&app)?)?;
     let settings_bytes = settings_bytes(&app)?;
 
     Ok(StorageUsage {
@@ -561,21 +567,32 @@ fn file_size(path: &Path) -> Result<u64> {
         .len())
 }
 
-/// Recursive folder size; a missing folder counts as 0.
+/// Recursive folder size; a missing folder counts as 0. Files and folders that disappear during
+/// the walk (the watcher or the history cleanup deleting an image) are skipped, not an error.
 fn dir_size(path: &Path) -> Result<u64> {
-    if !path.exists() {
-        return Ok(0);
-    }
+    let entries = match fs::read_dir(path) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(err) => {
+            return Err(anyhow::Error::new(err)
+                .context(format!("failed to read directory at {path:?}"))
+                .into())
+        }
+    };
 
     let mut total = 0;
-    for entry in
-        fs::read_dir(path).with_context(|| format!("failed to read directory at {path:?}"))?
-    {
+    for entry in entries {
         let entry = entry.with_context(|| format!("failed to read entry under {path:?}"))?;
         let entry_path = entry.path();
-        let metadata = entry
-            .metadata()
-            .with_context(|| format!("failed to read metadata at {entry_path:?}"))?;
+        let metadata = match entry.metadata() {
+            Ok(metadata) => metadata,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(err) => {
+                return Err(anyhow::Error::new(err)
+                    .context(format!("failed to read metadata at {entry_path:?}"))
+                    .into())
+            }
+        };
 
         if metadata.is_dir() {
             total += dir_size(&entry_path)?;
@@ -612,6 +629,18 @@ mod tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).ok();
         }
+    }
+
+    #[test]
+    fn dir_size_sums_nested_files_and_counts_a_missing_folder_as_zero() {
+        let temp = TempDir::new();
+        let nested = temp.path().join("resources").join("images");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(temp.path().join("settings.json"), b"12345").unwrap();
+        fs::write(nested.join("a.png"), b"1234567890").unwrap();
+
+        assert_eq!(dir_size(temp.path()).unwrap(), 15);
+        assert_eq!(dir_size(&temp.path().join("gone")).unwrap(), 0);
     }
 
     #[test]

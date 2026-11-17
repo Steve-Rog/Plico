@@ -661,9 +661,10 @@
   },
   "storage": {
     "error": "Calculation failed",
+    "large": "Over 1 GB: you can free up space in History",
     "loading": "Calculating",
     "title": "Local Storage",
-    "usage": "{{total}} / {{target}}"
+    "veryLarge": "Over 2 GB: consider freeing up space in History"
   },
   "storageLocation": {
     "change": "Change data directory",

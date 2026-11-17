@@ -377,6 +377,19 @@ cannot move state from Destroyed`, with no `exit requested` before it (not the t
 - Not tried for real: a Windows log-off with Plico running (needs the user; expected log ends
   with "exit cleanup done" and no panic).
 
+## Storage panel in Preferences (2026-11-17, Mac, branch `claude/storage-usage-panel`)
+
+- The sidebar showed "1,3 MB / 1,0 GB" and a bar always 20% full below 1 GB: the 1 / 2 GB values
+  are only warning thresholds, not a quota, and the user read them as a limit. Now only the size;
+  above 1 GB (2 GB) the icon turns yellow (red) with "Oltre 1 GB: puoi liberare spazio in
+  Cronologia". The number was right (whole data folder: 1,4 MB measured on disk = 1,4 MB shown).
+- Re-measured when the Preferences window regains focus (at most every 30 s), latest
+  measurement wins, a failed refresh keeps the last value. Rust `dir_size` skips files deleted
+  during the walk and runs off the async runtime.
+- Checked: gates (344 Rust, 111 Vitest, biome, tsc, i18n), release build on the real data
+  (read-only panel): "1,4 MB", no bar, no target. `cs-react-reviewer`: race, error and cost
+  findings fixed. Not seen: the 1 / 2 GB notes in the app (unit test only), Windows.
+
 ## Quit from the tray (2026-11-15, Mac, branch `claude/quit-bug-969824`)
 
 User report: tray "Esci" did not close Plico once, Activity Monitor was used. **Not reproduced,
