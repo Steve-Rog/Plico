@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-17 (Mac, date filter chip checked on macOS).
+Last updated: 2026-11-17 (Mac, `main` at `9fa4059`: PRs #37–#41, handover to the PC).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -13,6 +13,26 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 > [Panic at Windows shutdown](#panic-at-windows-shutdown-2026-11-17-pc-branch-claudetao-endsession-panic).
 
 ## Resume here — Windows (handover 2026-11-16, from the Mac)
+
+### New since 2026-11-17 (Mac): check these on the PC first
+`main` at `9fa4059` (PRs #37–#41). Pull, `pnpm install` (tauri 2.12 / `@tauri-apps/*` 2.12.5),
+`pnpm build:icon` if `src-tauri/icons/` is missing, then the gates and the release build (§1 below).
+CI did **not** check #39–#41 on Windows: Actions are blocked by billing (see "Needs the user").
+
+1. **Compile first.** `cargo clippy --all-targets -- -D warnings` and `cargo test --lib`: the
+   Windows-only code of PR #40 (`keyboard/windows.rs` `set_shelf_letters`, `menu/context_window.rs`
+   `build_groups`) was never compiled; expect small fixes.
+2. **Editable shelf shortcuts (PR #40, task `11-17-editable-shelf-shortcuts`).** Preferences →
+   Scorciatoie → "Nella barra in basso": move Fissa from T to G; with the shelf open Ctrl+G pins
+   the active card and Ctrl+T reaches the app behind (e.g. a new tab in a browser); the right-click
+   menu shows Ctrl+G; change a letter while the shelf is pinned (Ctrl+P) and the new key works at
+   once; E on Preferito and C are refused with a message; ✕ / ↺. Details: "Next" item 3.
+3. **Date filter (PR #41, task `11-17-date-filter`).** Filter menu → Data → Oggi / Ieri / Ultimi 7
+   giorni / Ultimi 30 giorni; chip with ✕; Backspace in the empty search removes date, then app,
+   then type; combined with type, app and a pinboard. Details: "Next" item 4.
+4. **Shutdown panic fix (PR #37).** Sign out of Windows with Plico running; after signing in,
+   `Plico.log` ends with "exit cleanup done" and no "panic". See "Panic at Windows shutdown".
+5. Close each task above (`task.py archive`) once its row passes, with the evidence in `prd.md`.
 
 State: `main` = `origin/main` at `44e4b7b`, no open PRs, no open worktrees. PRs #17–#29 were
 written and checked by hand on macOS only. CI (`.github/workflows/ci.yml`) built and tested every
@@ -211,7 +231,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item; date filter | read pool separate from write pool; Windows check of the raw DIB capture (see "Raw image capture") |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | acrylic stays blurred while inactive (fix written 2026-11-14, check on the PC); mixed-DPI multi-monitor (M6) |
 | M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search (dead keys / ⌥ / IME on macOS), Space preview, filter chips, selection ring, pinned cards | CJK search on the Windows shelf (IME text goes to the app) |
-| M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | Windows checks of editable shelf shortcuts, date filter, OCR and Paste Stack (all ✅ macOS) · sync (later) |
+| M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | Windows checks of editable shelf shortcuts and date filter (✅ macOS; OCR and Paste Stack ✅ on both since 2026-11-16) · sync (later) |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac) | WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
 | M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
 

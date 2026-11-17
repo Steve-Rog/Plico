@@ -2,8 +2,8 @@
 
 Goal: on Windows 11, the closest possible equivalent of Paste for macOS, in looks and behavior.
 Sources: Paste features as publicly documented; OpenPaste (`openwarelabs/open-paste` @ `164115e`) and
-EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-11-11 evening (Windows PC: review fixes, pinned cards, selection ring, cleanup;
-not built on the Mac yet, see ROADMAP "Resume here — Mac").
+EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-11-17 (Mac: date filter and editable shelf shortcuts done on macOS, Windows
+checks listed in ROADMAP "Resume here — Windows").
 
 Legend: ✅ done in the shelf · 🟡 exists (backend or old vertical UI) but not yet in the shelf / partial · ❌ missing.
 Priority: **P0** first iteration · **P1** next · **P2** later.
