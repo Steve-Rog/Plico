@@ -84,8 +84,8 @@ export interface ClipboardItem {
   /**
    * Thumbnail absolute path of an image item, or of the one image file of a files item with
    * `filesPreviewKind = imagePreview` (prepared by the backend). Missing while the thumbnail is
-   * not made yet: the list asks for it with `ensureImageThumbnail`, never the original. A file
-   * format Rust cannot thumbnail (HEIC, AVIF, SVG) gets the original file's path.
+   * not made yet: the list asks for it with `ensureImageThumbnail`. The original file's path is
+   * never sent: a file Rust cannot thumbnail keeps its file icon.
    */
   imageThumbnailPath?: string;
   /** Prepared entries of a files item (same order as the paths in content, cut by Rust to the

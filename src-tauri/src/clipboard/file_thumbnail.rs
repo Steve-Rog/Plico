@@ -2,8 +2,9 @@
 //! never decodes the user's original in the webview.
 //!
 //! Only a files item with exactly one path gets one, and the path always comes from the item's DB
-//! row. The source must be a regular file under [`MAX_SOURCE_BYTES`] with an extension the decoder
-//! supports. Formats the decoder does not have (HEIC, AVIF, SVG) keep loading the original.
+//! row. The source must be a regular file under its format's size limit with an extension one of
+//! the decoders handles (see [`Decoder`]); anything else keeps the file icon. The original is
+//! never handed to the webview.
 //!
 //! Layout: `<images_root>/file-thumbnails/<p[..2]>/<p>-<v>.png`. `p` hashes the path as stored in
 //! the DB, so deleting an item or sweeping orphans reads only the DB and Plico's own folder, never
@@ -14,7 +15,7 @@
 
 use std::collections::HashSet;
 use std::fs::{File, Metadata};
-use std::io::{BufReader, Cursor};
+use std::io::{BufReader, Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::UNIX_EPOCH;
@@ -24,11 +25,15 @@ use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
 use sqlx::SqlitePool;
 
+#[cfg(target_os = "macos")]
+mod image_io;
+mod svg;
+
 use super::blob::write_if_absent;
 use super::storage::{ImageStore, THUMBNAIL_MAX};
 use crate::core::Result;
 
-/// Bigger source files are not read at all; the card keeps its file icon.
+/// Bigger raster source files are not read at all; the card keeps its file icon.
 const MAX_SOURCE_BYTES: u64 = 256 * 1024 * 1024;
 
 /// Bigger images (pixels) are not decoded: a 64 MP RGBA bitmap is 256 MiB, and some decoders
@@ -39,20 +44,76 @@ const MAX_PIXELS: u64 = 64_000_000;
 const MAX_DECODE_ALLOC: u64 = 512 * 1024 * 1024;
 
 /// Extensions the `image` features of this crate decode (see `Cargo.toml`).
-const SUPPORTED_EXTENSIONS: &[&str] = &[
+const IMAGE_CRATE_EXTENSIONS: &[&str] = &[
     "png", "apng", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "tif", "tiff",
 ];
+
+/// How the thumbnail of a source is made, chosen by its extension.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Decoder {
+    /// The `image` crate; the format comes from the bytes, the extension is a hint.
+    ImageCrate,
+    /// `resvg`, on both platforms.
+    Svg,
+    /// ImageIO for HEIC / HEIF / AVIF.
+    #[cfg(target_os = "macos")]
+    System,
+}
+
+impl Decoder {
+    /// The decoder of `path`'s extension on this platform (case-insensitive), if any.
+    fn for_path(path: &str) -> Option<Self> {
+        let ext = extension(path);
+        if IMAGE_CRATE_EXTENSIONS.contains(&ext.as_str()) {
+            return Some(Self::ImageCrate);
+        }
+
+        match ext.as_str() {
+            "svg" => Some(Self::Svg),
+            #[cfg(target_os = "macos")]
+            "heic" | "heif" | "avif" => Some(Self::System),
+            // TODO(windows): HEIC / HEIF / AVIF through WIC (needs the HEIF and AV1 Store
+            // extensions); until then they keep the file icon. Task: wic-heic-avif-thumbnails.
+            _ => None,
+        }
+    }
+
+    /// The biggest source this decoder reads.
+    fn max_source_bytes(self) -> u64 {
+        match self {
+            Self::ImageCrate => MAX_SOURCE_BYTES,
+            Self::Svg => svg::MAX_SOURCE_BYTES,
+            #[cfg(target_os = "macos")]
+            Self::System => image_io::MAX_SOURCE_BYTES,
+        }
+    }
+}
+
+/// Extension of the marker written next to a thumbnail while it is being made (see [`ensure`]).
+const PENDING_EXTENSION: &str = "pending";
 
 /// One decode at a time across the app: the shelf and the main window each have a request queue,
 /// and two big decodes at once would double the peak memory.
 static DECODE_GATE: Mutex<()> = Mutex::new(());
 
-/// Whether the extension of `path` is one the thumbnail decoder handles (case-insensitive).
-pub(super) fn is_supported(path: &str) -> bool {
+/// The lowercase extension of `path` as stored in the DB; empty when it has none.
+fn extension(path: &str) -> String {
     Path::new(path)
         .extension()
         .and_then(|ext| ext.to_str())
-        .is_some_and(|ext| SUPPORTED_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+}
+
+/// Whether a thumbnail of `path` can be made on this platform, by its extension
+/// (case-insensitive).
+pub(super) fn is_supported(path: &str) -> bool {
+    Decoder::for_path(path).is_some()
+}
+
+/// Whether the `image` crate decodes `path`'s extension; OCR reads only these files.
+pub(super) fn is_decoded_by_image_crate(path: &str) -> bool {
+    Decoder::for_path(path) == Some(Decoder::ImageCrate)
 }
 
 /// The only path of a files item's newline-separated content; `None` for zero or several paths.
@@ -66,12 +127,10 @@ pub(super) fn single_path(content: &str) -> Option<&str> {
 /// The thumbnail of `path` when it is already on disk for the file's current version; a missing,
 /// changed or unsupported source gives `None`. Blocking: stats the source.
 pub(super) fn cached_path(store: &ImageStore, path: &str) -> Option<PathBuf> {
-    if !is_supported(path) {
-        return None;
-    }
+    let decoder = Decoder::for_path(path)?;
     let resolved = resolve(path).ok()?;
     let metadata = std::fs::metadata(&resolved).ok()?;
-    check_source(&metadata).ok()?;
+    check_source(&metadata, decoder).ok()?;
     let thumb = store.file_thumbnail_path(&file_name(path, &resolved, &metadata));
 
     thumb.exists().then_some(thumb)
@@ -81,15 +140,18 @@ pub(super) fn cached_path(store: &ImageStore, path: &str) -> Option<PathBuf> {
 /// versions of the same path are removed. Blocking: reads and decodes the whole source, one call
 /// at a time, so callers run it on the blocking pool.
 pub(super) fn ensure(store: &ImageStore, path: &str) -> anyhow::Result<PathBuf> {
-    if !is_supported(path) {
+    let Some(decoder) = Decoder::for_path(path) else {
         bail!("unsupported image file type");
-    }
+    };
     let resolved = resolve(path)?;
     // Checked before opening: opening a FIFO or device would block or have side effects.
-    check_source(&std::fs::metadata(&resolved).context("source file unavailable")?)?;
+    check_source(
+        &std::fs::metadata(&resolved).context("source file unavailable")?,
+        decoder,
+    )?;
     let file = File::open(&resolved).context("source file unavailable")?;
     let metadata = file.metadata().context("source file unreadable")?;
-    check_source(&metadata)?;
+    check_source(&metadata, decoder)?;
 
     let name = file_name(path, &resolved, &metadata);
     let thumb = store.file_thumbnail_path(&name);
@@ -100,7 +162,23 @@ pub(super) fn ensure(store: &ImageStore, path: &str) -> anyhow::Result<PathBuf> 
     let _gate = DECODE_GATE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let bytes = encode_thumbnail(file, &resolved)?;
+    // A decoder bug can abort the process (a failed allocation is not a panic). The marker stays
+    // behind then, so this version of the file is never tried again: a crash on every launch
+    // would follow otherwise, as the newest card asks for its thumbnail each time.
+    let pending = thumb.with_extension(PENDING_EXTENSION);
+    if pending.exists() {
+        bail!("an earlier attempt at this thumbnail did not finish");
+    }
+    write_if_absent(&pending, b"", "file thumbnail marker")?;
+    let bytes = match decoder {
+        Decoder::ImageCrate => encode_thumbnail(file, &resolved),
+        Decoder::Svg => read_bounded(file, decoder).and_then(|bytes| svg::render(&bytes)),
+        #[cfg(target_os = "macos")]
+        Decoder::System => read_bounded(file, decoder)
+            .and_then(|bytes| image_io::thumbnail(bytes, &extension(path))),
+    };
+    std::fs::remove_file(&pending).ok();
+    let bytes = bytes?;
     write_if_absent(&thumb, &bytes, "file thumbnail")?;
     store.remove_file_thumbnails(&path_key(path), Some(&name))?;
     Ok(thumb)
@@ -164,15 +242,28 @@ fn resolve(path: &str) -> anyhow::Result<PathBuf> {
         .context("source file unavailable")
 }
 
-/// A thumbnail source must be a regular file of an accepted size.
-fn check_source(metadata: &Metadata) -> anyhow::Result<()> {
+/// A thumbnail source must be a regular file within its decoder's size limit.
+fn check_source(metadata: &Metadata, decoder: Decoder) -> anyhow::Result<()> {
     if !metadata.is_file() {
         bail!("source is not a regular file");
     }
-    if metadata.len() > MAX_SOURCE_BYTES {
+    if metadata.len() > decoder.max_source_bytes() {
         bail!("source file too large ({} bytes)", metadata.len());
     }
     Ok(())
+}
+
+/// The whole open source, refused when it grew past the decoder's limit after the size check.
+fn read_bounded(file: File, decoder: Decoder) -> anyhow::Result<Vec<u8>> {
+    let limit = decoder.max_source_bytes();
+    let mut bytes = Vec::new();
+    file.take(limit + 1)
+        .read_to_end(&mut bytes)
+        .context("failed to read source file")?;
+    if bytes.len() as u64 > limit {
+        bail!("source file too large");
+    }
+    Ok(bytes)
 }
 
 /// Decodes the first frame of the open source (format from its bytes, extension as fallback),
@@ -289,9 +380,72 @@ mod tests {
     fn supported_extensions_are_case_insensitive() {
         assert!(is_supported("/x/Photo.JPG"));
         assert!(is_supported("/x/a.webp"));
-        assert!(!is_supported("/x/a.heic"));
-        assert!(!is_supported("/x/a.svg"));
+        assert!(is_supported("/x/Logo.SVG"));
+        assert_eq!(is_supported("/x/a.HEIC"), cfg!(target_os = "macos"));
+        assert_eq!(is_supported("/x/a.avif"), cfg!(target_os = "macos"));
+        assert!(!is_supported("/x/a.psd"));
         assert!(!is_supported("/x/noext"));
+    }
+
+    #[test]
+    fn only_image_crate_formats_go_to_ocr() {
+        assert!(is_decoded_by_image_crate("/x/a.png"));
+        assert!(!is_decoded_by_image_crate("/x/a.svg"));
+        assert!(!is_decoded_by_image_crate("/x/a.heic"));
+    }
+
+    #[test]
+    fn an_svg_file_gets_a_cached_thumbnail() {
+        let (dir, store) = setup();
+        let source = dir.0.join("logo.svg");
+        std::fs::write(
+            &source,
+            br#"<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>"#,
+        )
+        .unwrap();
+
+        let thumb = ensure(&store, as_str(&source)).unwrap();
+        assert!(thumb.starts_with(thumbnails_dir(&dir)));
+        assert_eq!(image::image_dimensions(&thumb).unwrap(), (300, 150));
+        assert_eq!(cached_path(&store, as_str(&source)), Some(thumb));
+    }
+
+    #[test]
+    fn an_svg_over_its_limit_is_not_read() {
+        let (dir, store) = setup();
+        let source = dir.0.join("big.svg");
+        let mut svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4">"#.to_vec();
+        svg.resize(svg::MAX_SOURCE_BYTES as usize + 1, b' ');
+        svg.extend_from_slice(b"</svg>");
+        std::fs::write(&source, svg).unwrap();
+
+        assert!(ensure(&store, as_str(&source)).is_err());
+        assert_eq!(count_thumbnails(&dir), 0);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_heic_file_gets_a_cached_thumbnail_when_sips_can_write_it() {
+        let (dir, store) = setup();
+        let png = dir.0.join("photo.png");
+        write_image(&png, 600, 1200, ImageFormat::Png);
+        let source = dir.0.join("photo.HEIC");
+        let status = std::process::Command::new("/usr/bin/sips")
+            .args(["-s", "format", "heic"])
+            .arg(&png)
+            .arg("--out")
+            .arg(&source)
+            .output()
+            .unwrap();
+        // Writing HEIC needs an HEVC encoder, which a CI virtual machine may lack.
+        if !status.status.success() {
+            eprintln!("sips cannot write HEIC on this Mac: test skipped");
+            return;
+        }
+
+        let thumb = ensure(&store, as_str(&source)).unwrap();
+        assert_eq!(image::image_dimensions(&thumb).unwrap(), (150, 300));
+        assert_eq!(cached_path(&store, as_str(&source)), Some(thumb));
     }
 
     #[test]
@@ -338,9 +492,11 @@ mod tests {
         std::fs::write(&fake, b"not an image at all").unwrap();
         assert!(ensure(&store, as_str(&fake)).is_err());
 
-        let heic = dir.0.join("photo.heic");
-        std::fs::write(&heic, b"whatever").unwrap();
-        assert!(ensure(&store, as_str(&heic)).is_err());
+        for name in ["photo.heic", "photo.avif", "drawing.svg", "photo.psd"] {
+            let broken = dir.0.join(name);
+            std::fs::write(&broken, b"whatever").unwrap();
+            assert!(ensure(&store, as_str(&broken)).is_err(), "{name}");
+        }
 
         assert_eq!(count_thumbnails(&dir), 0);
     }
@@ -355,6 +511,38 @@ mod tests {
         assert!(!format!("{err:#}").contains("secret-name"));
         let err = ensure(&store, as_str(&dir.0.join("secret-gone.png"))).unwrap_err();
         assert!(!format!("{err:#}").contains("secret-gone"));
+    }
+
+    #[test]
+    fn an_attempt_that_never_finished_is_not_retried() {
+        let (dir, store) = setup();
+        let source = dir.0.join("crashed.png");
+        write_image(&source, 20, 20, ImageFormat::Png);
+        let resolved = resolve(as_str(&source)).unwrap();
+        let metadata = std::fs::metadata(&resolved).unwrap();
+        let thumb = store.file_thumbnail_path(&file_name(as_str(&source), &resolved, &metadata));
+        std::fs::create_dir_all(thumb.parent().unwrap()).unwrap();
+        std::fs::write(thumb.with_extension(PENDING_EXTENSION), b"").unwrap();
+
+        assert!(ensure(&store, as_str(&source)).is_err());
+        assert!(!thumb.exists());
+
+        // A new version of the file is tried again, and the stale marker goes with the old one.
+        write_image(&source, 30, 20, ImageFormat::Png);
+        let made = ensure(&store, as_str(&source)).unwrap();
+        assert!(made.exists());
+        assert_eq!(count_thumbnails(&dir), 1);
+    }
+
+    #[test]
+    fn a_failed_decode_leaves_no_marker() {
+        let (dir, store) = setup();
+        let fake = dir.0.join("broken.svg");
+        std::fs::write(&fake, b"not svg").unwrap();
+
+        assert!(ensure(&store, as_str(&fake)).is_err());
+        assert!(ensure(&store, as_str(&fake)).is_err());
+        assert_eq!(count_thumbnails(&dir), 0);
     }
 
     #[test]

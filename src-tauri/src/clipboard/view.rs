@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use chrono::{DateTime, Datelike, Local, Utc};
 use serde::Serialize;
 use sqlx::SqlitePool;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 use super::storage::validate_image_file_name;
 use super::{sanitize_css_color, AppIconStore, FileIconStore, ImageStore};
@@ -59,7 +59,7 @@ impl<'a> ListView<'a> {
         attach_image_thumbnail_path(self.image_store, item);
         attach_source_app_icon_path(self.app_icon_store, item);
         attach_file_entries(self.pool, self.file_icon_store, item, self.file_entry_limit).await?;
-        attach_file_image_preview(self.app, self.image_store, item).await;
+        attach_file_image_preview(self.image_store, item).await;
         super::link_preview::attach(self.app, self.pool, self.previews_dir.as_deref(), item).await;
         attach_color_preview(item);
         attach_display_created_at(item, &self.now);
@@ -106,13 +106,11 @@ pub struct ClipboardPreviewFileEntry {
     pub icon_path: Option<String>,
 }
 
-/// Gives a single-image files card the path its preview loads, in `image_thumbnail_path`.
-///
-/// A format the thumbnailer decodes gets its cached thumbnail, or `None` while it is not made
-/// yet: the frontend asks for it with [`ensure_list_thumbnail`], like an image card. Other formats
-/// (HEIC, AVIF, SVG) load the original: the asset protocol only serves Plico's resources dir, so
-/// that one file is allowed, and only once the user copied it and the card is about to show it.
-async fn attach_file_image_preview(app: &AppHandle, store: &ImageStore, item: &mut ClipboardItem) {
+/// Gives a single-image files card its cached thumbnail in `image_thumbnail_path`, or `None`
+/// while it is not made yet: the frontend asks for it with [`ensure_list_thumbnail`], like an
+/// image card, and keeps the file icon when it cannot be made. The original is never handed to
+/// the webview (the asset protocol serves only Plico's resources dir).
+async fn attach_file_image_preview(store: &ImageStore, item: &mut ClipboardItem) {
     if item.files_preview_kind != Some(crate::db::models::FilesPreviewKind::ImagePreview) {
         return;
     }
@@ -127,26 +125,17 @@ async fn attach_file_image_preview(app: &AppHandle, store: &ImageStore, item: &m
         return;
     }
 
-    if super::file_thumbnail::is_supported(&entry.path) {
-        let store = store.clone();
-        let path = entry.path.clone();
-        // Stats the user's file: off the async runtime, a stalled network volume blocks only a
-        // blocking-pool thread.
-        let cached = tauri::async_runtime::spawn_blocking(move || {
-            super::file_thumbnail::cached_path(&store, &path)
-        })
-        .await
-        .ok()
-        .flatten();
-        item.image_thumbnail_path = cached.and_then(|path| path.to_str().map(str::to_owned));
-        return;
-    }
-
-    if let Err(err) = app.asset_protocol_scope().allow_file(&entry.path) {
-        log::warn!("allow image preview for a copied file failed: {err}");
-        return;
-    }
-    item.image_thumbnail_path = Some(entry.path.clone());
+    let store = store.clone();
+    let path = entry.path.clone();
+    // Stats the user's file: off the async runtime, a stalled network volume blocks only a
+    // blocking-pool thread.
+    let cached = tauri::async_runtime::spawn_blocking(move || {
+        super::file_thumbnail::cached_path(&store, &path)
+    })
+    .await
+    .ok()
+    .flatten();
+    item.image_thumbnail_path = cached.and_then(|path| path.to_str().map(str::to_owned));
 }
 
 /// Adds the thumbnail's absolute path to image items, ready for the frontend to render.
@@ -465,7 +454,13 @@ async fn attach_file_entries(
     // card showing one image of several files would hide the others.
     let single = super::file_thumbnail::single_path(&item.content).is_some();
     item.files_preview_kind = Some(match item.file_entries.as_deref() {
-        Some([only]) if single && only.is_image && only.exists => {
+        // An image this platform cannot thumbnail (HEIC on Windows) is a plain file row.
+        Some([only])
+            if single
+                && only.is_image
+                && only.exists
+                && super::file_thumbnail::is_supported(&only.path) =>
+        {
             crate::db::models::FilesPreviewKind::ImagePreview
         }
         _ => crate::db::models::FilesPreviewKind::List,
@@ -615,6 +610,7 @@ fn is_image_path(path: &str) -> bool {
             | "tif"
             | "tiff"
             | "heic"
+            | "heif"
             | "apng"
     )
 }
