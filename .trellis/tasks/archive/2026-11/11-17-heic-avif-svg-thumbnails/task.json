@@ -4,7 +4,7 @@
   "branch": "claude/heic-avif-svg-thumbnails",
   "children": [],
   "commit": null,
-  "completedAt": null,
+  "completedAt": "2026-11-20",
   "createdAt": "2026-11-17",
   "creator": "steve-rog",
   "description": "",
@@ -19,7 +19,7 @@
   "priority": "P2",
   "relatedFiles": [],
   "scope": null,
-  "status": "in_progress",
+  "status": "completed",
   "subtasks": [],
   "title": "HEIC AVIF SVG file thumbnails",
   "worktree_path": null

@@ -231,7 +231,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 
 | # | Milestone | Status | Done | Left |
 |---|---|---|---|---|
-| M0 | Baseline | 🔄 | fork, Windows release build, RAM/CPU/latency measurements (AUDIT §9) | compatibility matrix: Chrome, Edge, VS Code, Office, Terminal, WPS (paste key is Ctrl+V) |
+| M0 | Baseline | 🔄 | fork, Windows release build, RAM/CPU/latency measurements (AUDIT §9); paste matrix Notepad, Chrome, Edge, VS Code, Word, Excel, Terminal (2026-11-20) | WPS (not installed), chat apps (Teams, Slack, Outlook) by hand |
 | M1 | Fork cleanup | ✅ | it-IT default; CSP + `asset:` scope; Plico rebrand (name, icons, identifier `app.plico`, data migration) on both platforms; English comments; i18n errors; crate `plico`; upstream workflows / docs / AI tool copies removed | old `EcoPasteAdmin` task (needs an admin terminal); tray glyph on a light taskbar done 2026-11-16 (colored tray icon) |
 | M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item; date filter | read pool separate from write pool; Windows check of the raw DIB capture (see "Raw image capture") |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | mixed-DPI multi-monitor (M6); acrylic blurred while inactive checked on the PC 2026-11-16 |
@@ -242,13 +242,10 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 
 ## Next
 
-1. **Windows smoke test of the Mac work since 2026-11-11 night.** It compiles: CI built and
-   tested Windows on every PR up to PR #36. Left, on the PC:
-   the smoke test (shelf, paste, context-menu webviews, drag ghost labels, backup import), the
-   shelf keyboard and drag checks of the frontend refactor (see "Frontend architecture refactor"),
-   then slide the shelf window on Windows (done 2026-11-16, `window/windows_slide.rs`), and the shelf acrylic
-   checks of "Shelf glass: native material". Full ordered list: "Resume here — Windows".
-   The open macOS checks of the shelf motion are still listed in "Resume here — Mac".
+1. ✅ **Windows smoke test of the Mac work since 2026-11-11 night.** Done on the PC 2026-11-16
+   (every row of "Resume here — Windows" §2) and 2026-11-20 (PRs #37, #40, #41, #44 and the
+   shelf close fix `3b9ef00`). The open macOS checks of the shelf motion are still listed in
+   "Resume here — Mac".
 2. **IME / dead keys in type-to-search on Windows.** (P1) macOS done 2026-11-13, see "Dead keys,
    ⌥ characters and IME in type-to-search". **Windows done 2026-11-16, scope chosen by the user:
    dead keys in the hook, IME left to the app** (the shelf never takes focus).
@@ -320,16 +317,15 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 5. **Review leftovers:** closed 2026-11-14 (see "Review leftovers closed"), except the split of
    `List.tsx` (on the PC) and the `/update` route, which stays with the gated updater until the
    M7 updater decision.
-6. M0 compatibility matrix + M6 leftovers (Windows HEIC / AVIF thumbnails through WIC, task
-   `11-17-wic-heic-avif-thumbnails`, see "HEIC, AVIF and SVG file thumbnails"); M7 prep (signing,
-   release workflow, updater decision).
+6. ✅ M0 paste matrix on Windows (2026-11-20, see "M0 paste matrix"). Left: M6 leftovers
+   (Windows HEIC / AVIF thumbnails through WIC, task `11-17-wic-heic-avif-thumbnails`, see "HEIC,
+   AVIF and SVG file thumbnails"); M7 prep (signing, release workflow, updater decision).
 
 ## Needs the user
 
 | Item | Why | Blocks |
 |---|---|---|
 | Delete the old `EcoPasteAdmin` task: `schtasks /Delete /TN EcoPasteAdmin /F` in an administrator terminal, then uninstall EcoPaste | a normal launch cannot delete an elevated task | M1 done on Windows |
-| Install the new Plico build on Windows (installer from `--bundles nsis`) and look at names / icons / tray on a light taskbar | the agent cannot see the screen | M1 |
 | Code-signing certificate (OV/EV or Azure Trusted Signing) | Defender false positives on unsigned builds (upstream #1380) | M7 signed installer |
 | A macOS CI runner | macOS builds are checked by hand | M7 macOS |
 | GitHub Actions minutes: payment method or spending limit (Settings → Billing), or wait for the monthly reset | private repo; jobs stopped on 2026-11-17 after ~67 runs (~2100 billed minutes) in November | CI on PRs |
@@ -353,6 +349,39 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Windows log-off / shutdown: `RunEvent::ExitRequested` never fires on `WM_ENDSESSION`, so
   window states saved there are not saved at shutdown; the exit cleanup in `RunEvent::Exit`
   (pending deletions) does run. With tao 0.37 the process exits right after it.
+
+## M0 paste matrix (2026-11-20, PC, branch `claude/docs-m0-matrix`)
+
+`scripts/qa/m0-matrix.ps1` pastes one rich item (CF_HTML `<b>…</b>` + text) from the shelf into a
+fresh window of each app: Enter (rich), then Shift+Enter (plain), checking that the app keeps the
+foreground with the shelf open. Run on a debug build with the `dev` data dir (deleted after), so
+the test item never enters the user's history; Plico pastes with Ctrl+V (`keystroke/windows.rs`).
+
+| App | Focus kept | Enter (rich) | Shift+Enter (plain) |
+|---|---|---|---|
+| Notepad (Windows 11) | ✅ | ✅ text | ✅ text |
+| Chrome | ✅ | ✅ `<b>` in a contenteditable | ✅ arrives (bold there comes from the caret, not checkable) |
+| Edge | ✅ | ✅ `<b>` | ✅ arrives |
+| VS Code | ✅ | ✅ text | ✅ text |
+| Word (Microsoft 365) | ✅ | ✅ bold paragraph | ✅ not bold |
+| Excel (Microsoft 365) | ✅ | ✅ bold cell | ✅ not bold |
+| Windows Terminal (pwsh) | ✅ | ✅ text at the prompt | ✅ text at the prompt |
+
+Not run: WPS (not installed); Teams, Slack, Outlook (a stray Enter would send a message: by hand
+only). Multi-line text into the Terminal (its paste warning) not tried.
+
+Found on the way:
+- **CF_HTML with `StartHTML:-1` / `EndHTML:-1`** (allowed by the HTML Clipboard Format spec when
+  there is no context): `clipboard-rs` then returns the raw clipboard text, so the item stores the
+  header as HTML, and pasting it back writes a different HTML that is captured as a second item.
+  Chrome, Edge, Teams and Office write real offsets (checked in the history), so P2.
+- Keyboard delete in the shelf (Ctrl+Delete / Ctrl+Backspace, empty search or with a query) works
+  on the debug build. Against the installed, elevated Plico, keys injected by a non-elevated QA
+  script reach the hook but Ctrl is not seen (Ctrl+Backspace removed one search character): a
+  test-harness limit, not reproduced with the debug build; run QA against a non-elevated build.
+- The first matrix run let keys reach another window when a target (an Edge window) lost the
+  foreground; the script now sends every key only while its target is in front, skips the app
+  otherwise, and closes its windows by handle. The user found nothing pasted elsewhere.
 
 ## Panic at Windows shutdown (2026-11-17, PC, branch `claude/tao-endsession-panic`)
 
