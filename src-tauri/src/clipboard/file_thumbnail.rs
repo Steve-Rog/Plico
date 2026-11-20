@@ -28,6 +28,8 @@ use sqlx::SqlitePool;
 #[cfg(target_os = "macos")]
 mod image_io;
 mod svg;
+#[cfg(target_os = "windows")]
+mod wic;
 
 use super::blob::write_if_absent;
 use super::storage::{ImageStore, THUMBNAIL_MAX};
@@ -55,8 +57,8 @@ enum Decoder {
     ImageCrate,
     /// `resvg`, on both platforms.
     Svg,
-    /// ImageIO for HEIC / HEIF / AVIF.
-    #[cfg(target_os = "macos")]
+    /// The system decoder for HEIC / HEIF / AVIF: ImageIO on macOS, WIC on Windows.
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     System,
 }
 
@@ -72,8 +74,9 @@ impl Decoder {
             "svg" => Some(Self::Svg),
             #[cfg(target_os = "macos")]
             "heic" | "heif" | "avif" => Some(Self::System),
-            // TODO(windows): HEIC / HEIF / AVIF through WIC (needs the HEIF and AV1 Store
-            // extensions); until then they keep the file icon. Task: wic-heic-avif-thumbnails.
+            // Only when the Store codecs are installed; without them the files keep their icon.
+            #[cfg(target_os = "windows")]
+            "heic" | "heif" | "avif" if wic::available(&ext) => Some(Self::System),
             _ => None,
         }
     }
@@ -85,9 +88,24 @@ impl Decoder {
             Self::Svg => svg::MAX_SOURCE_BYTES,
             #[cfg(target_os = "macos")]
             Self::System => image_io::MAX_SOURCE_BYTES,
+            #[cfg(target_os = "windows")]
+            Self::System => wic::MAX_SOURCE_BYTES,
         }
     }
 }
+
+/// The system decoder lacks the codec of this file (a Store extension on Windows): the card keeps
+/// its icon, and callers log it quietly instead of as a failure.
+#[derive(Debug)]
+pub(super) struct CodecUnavailable;
+
+impl std::fmt::Display for CodecUnavailable {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("image codec not installed")
+    }
+}
+
+impl std::error::Error for CodecUnavailable {}
 
 /// Extension of the marker written next to a thumbnail while it is being made (see [`ensure`]).
 const PENDING_EXTENSION: &str = "pending";
@@ -106,9 +124,25 @@ fn extension(path: &str) -> String {
 }
 
 /// Whether a thumbnail of `path` can be made on this platform, by its extension
-/// (case-insensitive).
+/// (case-insensitive); on Windows HEIC / AVIF also need the Store codecs.
 pub(super) fn is_supported(path: &str) -> bool {
     Decoder::for_path(path).is_some()
+}
+
+/// Whether `path`'s extension may have a thumbnail on this platform, whether or not one can be
+/// made now: deleting an item and sweeping must still find thumbnails made before a codec went
+/// away or Plico was started elevated.
+pub(super) fn may_have_thumbnail(path: &str) -> bool {
+    is_supported(path)
+        || (cfg!(target_os = "windows")
+            && matches!(extension(path).as_str(), "heic" | "heif" | "avif"))
+}
+
+/// Runs the slow first check of the system decoders (the Windows codec probe) so no async task
+/// waits for it. Blocking.
+pub fn warm_up() {
+    #[cfg(target_os = "windows")]
+    wic::available("heic");
 }
 
 /// Whether the `image` crate decodes `path`'s extension; OCR reads only these files.
@@ -176,6 +210,10 @@ pub(super) fn ensure(store: &ImageStore, path: &str) -> anyhow::Result<PathBuf> 
         #[cfg(target_os = "macos")]
         Decoder::System => read_bounded(file, decoder)
             .and_then(|bytes| image_io::thumbnail(bytes, &extension(path))),
+        #[cfg(target_os = "windows")]
+        Decoder::System => {
+            read_bounded(file, decoder).and_then(|bytes| wic::thumbnail(&bytes, &extension(path)))
+        }
     };
     std::fs::remove_file(&pending).ok();
     let bytes = bytes?;
@@ -201,7 +239,7 @@ pub async fn sweep(
         .await?
         .iter()
         .filter_map(|content| single_path(content))
-        .filter(|path| is_supported(path))
+        .filter(|path| may_have_thumbnail(path))
         .map(path_key)
         .collect();
     let store = store.clone();
@@ -368,6 +406,18 @@ mod tests {
             .sum()
     }
 
+    /// Whether this platform's system decoder takes `extension` here (on Windows it depends on the
+    /// Store codecs of the machine running the tests).
+    #[cfg(target_os = "windows")]
+    fn system_decodes(extension: &str) -> bool {
+        wic::available(extension)
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    fn system_decodes(_extension: &str) -> bool {
+        cfg!(target_os = "macos")
+    }
+
     #[test]
     fn single_path_accepts_only_one_path() {
         assert_eq!(single_path("/a.png"), Some("/a.png"));
@@ -381,10 +431,21 @@ mod tests {
         assert!(is_supported("/x/Photo.JPG"));
         assert!(is_supported("/x/a.webp"));
         assert!(is_supported("/x/Logo.SVG"));
-        assert_eq!(is_supported("/x/a.HEIC"), cfg!(target_os = "macos"));
-        assert_eq!(is_supported("/x/a.avif"), cfg!(target_os = "macos"));
+        assert_eq!(is_supported("/x/a.HEIC"), system_decodes("heic"));
+        assert_eq!(is_supported("/x/a.avif"), system_decodes("avif"));
         assert!(!is_supported("/x/a.psd"));
         assert!(!is_supported("/x/noext"));
+    }
+
+    #[test]
+    fn heic_thumbnails_are_cleaned_up_without_the_codecs() {
+        assert!(may_have_thumbnail("/x/a.png"));
+        assert!(may_have_thumbnail("/x/a.svg"));
+        assert_eq!(
+            may_have_thumbnail("/x/a.HEIC"),
+            cfg!(any(target_os = "macos", target_os = "windows"))
+        );
+        assert!(!may_have_thumbnail("/x/a.psd"));
     }
 
     #[test]
@@ -446,6 +507,46 @@ mod tests {
         let thumb = ensure(&store, as_str(&source)).unwrap();
         assert_eq!(image::image_dimensions(&thumb).unwrap(), (150, 300));
         assert_eq!(cached_path(&store, as_str(&source)), Some(thumb));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_heif_file_gets_a_cached_thumbnail_when_wic_can_write_it() {
+        let (dir, store) = setup();
+        let Some(bytes) = wic::tests::heif_fixture(600, 1200, None) else {
+            return;
+        };
+        let source = dir.0.join("photo.HEIF");
+        std::fs::write(&source, bytes).unwrap();
+
+        let thumb = ensure(&store, as_str(&source)).unwrap();
+        assert!(thumb.starts_with(thumbnails_dir(&dir)));
+        assert_eq!(image::image_dimensions(&thumb).unwrap(), (150, 300));
+        assert_eq!(cached_path(&store, as_str(&source)), Some(thumb));
+        assert!(!thumbnails_dir(&dir)
+            .read_dir()
+            .unwrap()
+            .flatten()
+            .flat_map(|shard| shard.path().read_dir().unwrap().flatten())
+            .any(|entry| entry
+                .path()
+                .extension()
+                .is_some_and(|ext| ext == PENDING_EXTENSION)));
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_heif_file_over_its_limit_is_not_read() {
+        let (dir, store) = setup();
+        let source = dir.0.join("big.heif");
+        let file = File::create(&source).unwrap();
+        file.set_len(wic::MAX_SOURCE_BYTES + 1).unwrap();
+
+        let err = ensure(&store, as_str(&source)).unwrap_err();
+        if wic::available("heif") {
+            assert!(format!("{err:#}").contains("too large"), "{err:#}");
+        }
+        assert_eq!(count_thumbnails(&dir), 0);
     }
 
     #[test]

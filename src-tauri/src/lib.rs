@@ -251,6 +251,9 @@ pub fn run() {
                 }
             };
 
+            // Before the first list query and the startup sweep ask which files have thumbnails.
+            tauri::async_runtime::spawn_blocking(clipboard::file_thumbnail::warm_up);
+
             let handle_db = handle.clone();
             tauri::async_runtime::block_on(async move {
                 seed_default_pinboard(&handle_db, &pool).await;

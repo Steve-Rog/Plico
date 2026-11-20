@@ -1,10 +1,10 @@
 {
   "assignee": "steve-rog",
   "base_branch": "main",
-  "branch": null,
+  "branch": "claude/wic-heic-avif-thumbnails",
   "children": [],
   "commit": null,
-  "completedAt": null,
+  "completedAt": "2026-11-20",
   "createdAt": "2026-11-17",
   "creator": "steve-rog",
   "description": "Windows HEIC / HEIF / AVIF files cards get a thumbnail through WIC; to do on the PC.",
@@ -19,7 +19,7 @@
   "priority": "P2",
   "relatedFiles": [],
   "scope": null,
-  "status": "planning",
+  "status": "completed",
   "subtasks": [],
   "title": "WIC thumbnails for HEIC and AVIF on Windows",
   "worktree_path": null

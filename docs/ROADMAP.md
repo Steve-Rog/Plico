@@ -237,7 +237,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | mixed-DPI multi-monitor (M6); acrylic blurred while inactive checked on the PC 2026-11-16 |
 | M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search (dead keys / ⌥ / IME on macOS), Space preview, filter chips, selection ring, pinned cards | CJK search on the Windows shelf (IME text goes to the app) |
 | M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | editable shelf shortcuts and date filter ✅ on both since 2026-11-20 (OCR and Paste Stack since 2026-11-16) · sync (later) |
-| M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac); files cards never load the original (HEIC / AVIF / SVG thumbnails 2026-11-17 Mac, SVG checked on Windows 2026-11-20) | Windows HEIC / AVIF thumbnails (WIC), WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
+| M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac); files cards never load the original (HEIC / AVIF / SVG thumbnails 2026-11-17 Mac, SVG and WIC HEIC / AVIF on Windows 2026-11-20) | WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
 | M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
 
 ## Next
@@ -317,9 +317,9 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 5. **Review leftovers:** closed 2026-11-14 (see "Review leftovers closed"), except the split of
    `List.tsx` (on the PC) and the `/update` route, which stays with the gated updater until the
    M7 updater decision.
-6. ✅ M0 paste matrix on Windows (2026-11-20, see "M0 paste matrix"). Left: M6 leftovers
-   (Windows HEIC / AVIF thumbnails through WIC, task `11-17-wic-heic-avif-thumbnails`, see "HEIC,
-   AVIF and SVG file thumbnails"); M7 prep (signing, release workflow, updater decision).
+6. ✅ M0 paste matrix on Windows (2026-11-20, see "M0 paste matrix"). ✅ Windows HEIC / AVIF
+   thumbnails through WIC (2026-11-20, see "WIC HEIC and AVIF thumbnails on Windows"). Left: M7
+   prep (signing, release workflow, updater decision).
 
 ## Needs the user
 
@@ -349,6 +349,54 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Windows log-off / shutdown: `RunEvent::ExitRequested` never fires on `WM_ENDSESSION`, so
   window states saved there are not saved at shutdown; the exit cleanup in `RunEvent::Exit`
   (pending deletions) does run. With tao 0.37 the process exits right after it.
+
+## WIC HEIC and AVIF thumbnails on Windows (2026-11-20, PC, branch `claude/wic-heic-avif-thumbnails`)
+
+Task `11-17-wic-heic-avif-thumbnails`. On Windows a files card with one HEIC / HEIF / AVIF file
+now gets the same 300 px PNG thumbnail as on macOS (`file_thumbnail/wic.rs`, `Decoder::System`),
+with the same cache, names, size gate, `.pending` marker and sweeps. The original never reaches the
+webview.
+- Codecs are probed once per launch on a thread of its own, warmed at startup: Microsoft's HEIF
+  decoder ("HEIF Image Extensions", WIC, checked by class id) and a Media Foundation HEVC / AV1
+  video decoder (`MFTEnumEx`). `.heic` needs HEIF + HEVC, `.avif` HEIF + AV1, `.heif` only HEIF
+  (a generic container may hold any codec). Without them the card stays a file row with its icon;
+  the probe result is logged once at info, a per-file codec failure at debug, no toast.
+- **Not when elevated:** when Plico runs as administrator nothing is decoded (icon row), so a bug
+  in the Store parsers cannot give a copied file a high-integrity process (security audit).
+- Bytes from the one open handle (≤ 64 MiB), only still `ftyp` brands (`heic` / `heix` /
+  `avif` / generic `mif1` / `mif2`; sequences and layered `heim` / `heis` keep the icon), only
+  the HEIF decoder is created, so a JPEG renamed `.heic` never reaches another WIC decoder; ≤ 64 MP
+  from `GetSize`; `IWICBitmapScaler` (Fant, never up) + BGRA converter, PNG by the `image` crate.
+  COM is joined (MTA) on the blocking thread for each call and left after every object and error
+  is released; nothing is kept across calls.
+- Orientation: the HEIF decoder already applies `irot` / `imir` and reports `/heifProps` = 1
+  (checked with a WIC-written oriented HEIF and `kimono.rotate90.avif`); the EXIF tag is not read,
+  as it would turn the image twice.
+- Deleting an item and the sweep look at the extension only (`may_have_thumbnail`), so thumbnails
+  made before a codec went away or Plico started elevated are still cleaned up.
+- New `windows` 0.52 features: `Win32_Graphics_Imaging`, `Win32_Media_MediaFoundation`,
+  `Win32_System_Com_StructuredStorage`, `Win32_System_Variant`. No new crates.
+
+Checked on the PC (Windows 11, HEIF / AV1 / HEVC-first-party / WebP / Raw Store extensions;
+`MFTEnumEx` finds **no HEVC decoder** here, so real HEIC cannot be decoded on this PC): fmt,
+clippy `-D warnings`, `cargo test --lib` (386 passed; the WIC tests write an uncompressed HEIF
+with WIC's encoder and skip where it is missing), biome on `src/`, tsc, Vitest (111), i18n.
+Debug build on the `dev` data dir (deleted after), 7 files copied as file drops, shelf
+screenshots in dark and light: `kimono.avif` and `kimono.rotate90.avif` (link-u samples) show the
+same upright thumbnail; a WIC-written `.HEIF` with orientation 6 shows red on top; the CC0 HEVC
+`3B_HEIC_SDR.heic` (nokiatech) and a `.heic` fixture keep the icon (no HEVC); a text file and a
+JPEG renamed `.heif` show the icon (log: "not a still HEIF or AVIF image", item id only). Three
+PNGs in `file-thumbnails`, no file name or path in the log.
+
+Not done / open:
+- A real HEVC HEIC on a PC with an HEVC decoder (the 64 MP gate and timing of a big phone photo).
+- AC3 (WebView2 memory after ~20 HEIC cards) not measured: only 3 thumbnails here.
+- The 64 MP check trusts the decoder's `ispe` size; the codec may allocate more (grid images,
+  bigger sequence headers), and there is no time limit (one slow file holds the decode gate).
+  Same accepted risk as ImageIO on macOS while Plico is not elevated; a helper process with a job
+  object (memory / time limits) is the structural fix.
+- `pnpm lint` reports 368 old errors in `branding/` and `scripts/qa/capture.mjs` on this PC (not
+  touched here); `src/` is clean.
 
 ## M0 paste matrix (2026-11-20, PC, branch `claude/docs-m0-matrix`)
 
@@ -381,7 +429,8 @@ Found on the way:
   test-harness limit, not reproduced with the debug build; run QA against a non-elevated build.
 - The first matrix run let keys reach another window when a target (an Edge window) lost the
   foreground; the script now sends every key only while its target is in front, skips the app
-  otherwise, and closes its windows by handle. The user found nothing pasted elsewhere.
+  otherwise, and closes its windows by handle. A paste + Enter did reach the user's Slack and sent
+  a test message.
 
 ## Panic at Windows shutdown (2026-11-17, PC, branch `claude/tao-endsession-panic`)
 
@@ -967,7 +1016,7 @@ list rows kept their height while thumbnails arrived (user looked too).
 
 Not done / open:
 - ~~HEIC / AVIF / SVG still load the original~~: done 2026-11-17 on macOS, see "HEIC, AVIF and
-  SVG file thumbnails"; Windows HEIC / AVIF through WIC is still open.
+  SVG file thumbnails"; Windows HEIC / AVIF through WIC done 2026-11-20.
 - `canonicalize` fallback, rename-over-open-file and verbatim paths: Windows code path not built
   or run on the PC (CI only).
 - Launch / clean-cache sweeps never stat user files any more; the list still stats each listed
@@ -1030,8 +1079,8 @@ icon (no WIC decoder yet). Three PNGs in `file-thumbnails`, no `.pending` marker
 on Windows: a real HEIC / AVIF (none on the PC), big or hostile-size SVGs, the list window.
 
 Not done / open:
-- Windows: HEIC / AVIF through WIC (needs the Store HEIF / AV1 extensions), on the PC; SVG on
-  Windows is shared code but was not run there (CI / PC).
+- ~~Windows: HEIC / AVIF through WIC~~: done 2026-11-20, see "WIC HEIC and AVIF thumbnails on
+  Windows".
 - SVG text is not drawn (no fonts loaded), by design.
 - No time limit: a slow but allowed SVG still holds the one decode gate. Rendering out of process
   with a timeout (also for ImageIO, or Quick Look) is the structural fix if this ever shows up.
