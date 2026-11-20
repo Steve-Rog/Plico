@@ -81,3 +81,11 @@ and the shelf never loads the user's original file into the WebView any more (M6
   thumbnail and HEIC file row to see there). WIC: task `11-17-wic-heic-avif-thumbnails`.
 - R6 decision: OCR keeps its scope (`is_decoded_by_image_crate`); HEIC OCR would be a new source.
 - R5: the Space preview of a files item lists names and icons only; it never loaded the image.
+
+## Windows check (2026-11-20, PC)
+
+Merged as PR #44 (`7863364`). On the PC: fmt, clippy `-D warnings`, `cargo test --lib` (374),
+biome, tsc, Vitest (111), i18n; debug build on the `dev` data dir: SVG and PNG file cards show
+thumbnails, a hostile SVG renders without any request to a local listener, a fake `.svg` and a
+random-bytes `.heic` keep their icon. Windows HEIC / AVIF thumbnails stay with task
+`11-17-wic-heic-avif-thumbnails`.
