@@ -65,3 +65,15 @@ with the user on 2026-11-17.
 
 - Custom date ranges / calendar, filtering by last use, remembering the chip across restarts.
 - A date column or date grouping in the list.
+
+## Windows check (2026-11-20, PC, installed `ce3344f` build, elevated)
+
+Driven through UI Automation, real data, compared with the database (read-only):
+- Oggi: 0 cards, chip "Oggi", "Niente copiato oggi" (database: 0 items created today).
+- Ieri (mouse click): chip "Ieri", only cards 15–16 h old (database: 55 items yesterday).
+- Testo + Ieri: chips "Testo", "Ieri", only text / HTML cards from yesterday.
+- Backspace in the empty search removed the date chip first; Esc removed the type chip first,
+  as `useShelfKeyboard` orders it (type → app → date → hide).
+- A menu item below the visible part of the filter menu (the menu is taller than the shelf and
+  scrolls) closes the menu on a click outside; scrolled into view it works.
+- Not checked on Windows: Ultimi 7 / 30 giorni, the app chip, a pinboard tab, midnight rollover.
