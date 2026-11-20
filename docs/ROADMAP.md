@@ -1155,6 +1155,15 @@ was.
   known: window state saved on a hide or exit during a slide can hold a slide position (harmless
   for the bottom shelf, laid out on every show); a click during the 180 ms close can still reach
   the shelf (same on macOS). Not tried: "Animation effects" off, a monitor below the shelf.
+- **Fix 2026-11-20 (PC, branch `claude/shelf-no-dwm-transitions`):** the user saw the closing
+  shelf slide down, show again at its resting place and fade out. A 2 ms trace of the window
+  (rect, visible, cloaked) over three closes showed the real window never visible at rest: it
+  slid to ~1170, then hid and moved back to 803 in one step. The fade was DWM's own hide
+  transition (the shelf has `WS_CAPTION`), drawn where the hidden window had just been moved.
+  `apply_shelf_backdrop` now sets `DWMWA_TRANSITIONS_FORCEDISABLED`; the slide is ours anyway.
+  Checked: clippy, `cargo test --lib` 374, release build on real data, the user by eye ("risolto").
+  Same tao / tauri window styles as the build approved on 2026-11-16, so why it was not seen
+  then is unknown.
 - "Resume here — Mac" checks, all done on 2026-11-12 (release build of `ae3b7ed`, light and dark
   theme, `cs-verify` gates green): #1 old data kept; #2 drag onto a pinboard (source dims, tab lights
   up, "Aggiunto a Appunti utili", dot on the card; removed again from the context menu); #3 ring

@@ -221,11 +221,17 @@ pub fn show_taskbar_icon(app_handle: &AppHandle, visible: bool) -> Result<()> {
 
 /// Paste-style shelf backdrop: native acrylic blur behind the (transparent) WebView plus
 /// Windows 11 rounded corners, which borderless popup windows do not get by default.
+///
+/// DWM's own show / hide animations are turned off: the shelf slides itself
+/// (`window/windows_slide.rs`), and after the close slide the hidden window goes back to its
+/// resting top, where DWM's fade-out would otherwise play again.
 pub fn apply_shelf_backdrop(app_handle: &AppHandle) -> Result<()> {
     use tauri::utils::config::WindowEffectsConfig;
     use tauri::window::{Effect, EffectsBuilder};
+    use windows::Win32::Foundation::BOOL;
     use windows::Win32::Graphics::Dwm::{
-        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+        DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_WINDOW_CORNER_PREFERENCE,
+        DWMWCP_ROUND,
     };
 
     let window = get_window(app_handle, CLIPBOARD_WINDOW_LABEL)?;
@@ -247,6 +253,20 @@ pub fn apply_shelf_backdrop(app_handle: &AppHandle) -> Result<()> {
             &preference as *const _ as *const core::ffi::c_void,
             std::mem::size_of_val(&preference) as u32,
         );
+    }
+
+    let disabled = BOOL(1);
+    // SAFETY: valid window handle and a BOOL, as DWMWA_TRANSITIONS_FORCEDISABLED expects.
+    let transitions = unsafe {
+        DwmSetWindowAttribute(
+            hwnd,
+            DWMWA_TRANSITIONS_FORCEDISABLED,
+            &disabled as *const _ as *const core::ffi::c_void,
+            std::mem::size_of_val(&disabled) as u32,
+        )
+    };
+    if let Err(err) = transitions {
+        log::warn!("turn off the shelf's DWM transitions failed: {err}");
     }
 
     Ok(())
