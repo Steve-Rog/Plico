@@ -198,6 +198,10 @@ async fn make_file_thumbnail(store: &ImageStore, id: &str, content: &str) -> Opt
 
     let path = match result {
         Ok(Ok(path)) => path,
+        Ok(Err(err)) if err.is::<super::file_thumbnail::CodecUnavailable>() => {
+            log::debug!("file thumbnail of item {id} not made: {err}");
+            return None;
+        }
         Ok(Err(err)) => {
             log::warn!("file thumbnail of item {id} not made: {err:#}");
             return None;
@@ -454,7 +458,8 @@ async fn attach_file_entries(
     // card showing one image of several files would hide the others.
     let single = super::file_thumbnail::single_path(&item.content).is_some();
     item.files_preview_kind = Some(match item.file_entries.as_deref() {
-        // An image this platform cannot thumbnail (HEIC on Windows) is a plain file row.
+        // An image this platform cannot thumbnail (HEIC on Windows without the Store codecs) is a
+        // plain file row.
         Some([only])
             if single
                 && only.is_image

@@ -238,7 +238,7 @@ async fn finalize(app: &AppHandle, pool: &SqlitePool, item: &ClipboardItem) {
     let file_thumbnail = (item.kind == ClipboardKind::Files)
         .then(|| super::file_thumbnail::single_path(&item.content))
         .flatten()
-        .filter(|path| super::file_thumbnail::is_supported(path));
+        .filter(|path| super::file_thumbnail::may_have_thumbnail(path));
     match item.kind {
         ClipboardKind::Text => return,
         ClipboardKind::Files if file_thumbnail.is_none() => return,

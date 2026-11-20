@@ -14,7 +14,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 |---|---|---|---|
 | Bottom shelf on the cursor monitor, never steals focus | ✅ | this fork: `WindowPosition::Bottom` + non-activating window | — |
 | Horizontal cards, header tinted with the app color, type + relative time | ✅ | `ShelfCard.tsx`, `useAppColor.ts` | — |
-| Large previews: text, image, color swatch, link, files | ✅ | `ShelfCard.tsx` (links with image + title when the link preview is fetched) | — |
+| Large previews: text, image, color swatch, link, files | ✅ | `ShelfCard.tsx` (links with image + title when the link preview is fetched); a card with one image file shows a 300 px thumbnail made by Plico, never the original: `image` crate formats, SVG (`resvg`), HEIC / HEIF / AVIF through ImageIO on macOS and WIC on Windows (needs the Store HEIF + HEVC / AV1 codecs, not when Plico runs elevated; checked on the PC 2026-11-20) | — |
 | Translucent panel (native material) + rounded corners + slide-up entrance | ✅ | macOS `.hudWindow` material (`apply_clipboard_panel_material`), Windows acrylic kept active (`keep_shelf_backdrop_active`), `.shelf-panel`, glass cards on an opaque floor (docs/SHELF-GLASS.md, 2026-11-14); acrylic while inactive still to check on the PC | P1 |
 | Pinboards as named tabs with color dots in the top bar | ✅ | `Group/PinboardTab.tsx` shelf tabs + `clipboard_groups.color` (migration 0002); empty starter pinboard "Appunti utili" created once | — |
 | Light / dark theme | ✅ | Plico identity: coral / deep-coral accent on ink / paper, tinted glass cards per type, glass pills; checked on macOS and on the Windows acrylic 2026-11-11; shelf light theme checked by the user on macOS 2026-11-13 (colorful wallpaper, pinned card, drag onto a pinboard) | — |
