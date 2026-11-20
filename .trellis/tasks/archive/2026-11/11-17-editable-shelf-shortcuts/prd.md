@@ -80,3 +80,17 @@ item 3). Decisions below were taken with the user on 2026-11-17.
   (a held modifier cannot be captured by the screenshot tool).
 - AC6 / AC7: 339 Rust tests, 108 Vitest, clippy, biome, tsc, i18n green on the Mac; Windows code
   read by `cs-rust-reviewer`, not compiled (no Windows target, CI minutes blocked).
+
+## Windows check (2026-11-20, PC, installed `ce3344f` build, elevated)
+
+Driven through UI Automation, real data:
+- Windows clippy `-D warnings` and `cargo test --lib` (353 passed) clean on the first try.
+- Preferences → Scorciatoie → "Nella barra in basso": Fissa field clicked, G pressed →
+  `settings.json` rewritten with `shortcuts.shelf.pinSelected = "G"`.
+- Shelf open over Notepad: Ctrl+G pinned the active card (`is_pinned` 1, `updated_at` unchanged);
+  Ctrl+T reached Notepad (tabs 1 → 2).
+- E on Preferito: "Ctrl + E è già usata da "Modifica il testo""; C: "Ctrl + C è riservata e non
+  si può assegnare"; `favoriteSelected` stayed D.
+- ↺ on Fissa → T in `settings.json`; Ctrl+T with the shelf open then unpinned the card at once and
+  Notepad got no new tab.
+- Not checked on Windows: the context-menu accelerator text, ✕ (clear), the Ctrl-held badges.

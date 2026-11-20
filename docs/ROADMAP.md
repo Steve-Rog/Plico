@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-17 (Mac, `main` at `9fa4059`: PRs #37–#41, handover to the PC).
+Last updated: 2026-11-20 (PC, `main` at `ce3344f`: Windows checks of PRs #37, #40, #41).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -19,20 +19,25 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 `pnpm build:icon` if `src-tauri/icons/` is missing, then the gates and the release build (§1 below).
 CI did **not** check #39–#41 on Windows: Actions are blocked by billing (see "Needs the user").
 
-1. **Compile first.** `cargo clippy --all-targets -- -D warnings` and `cargo test --lib`: the
-   Windows-only code of PR #40 (`keyboard/windows.rs` `set_shelf_letters`, `menu/context_window.rs`
-   `build_groups`) was never compiled; expect small fixes.
-2. **Editable shelf shortcuts (PR #40, task `11-17-editable-shelf-shortcuts`).** Preferences →
-   Scorciatoie → "Nella barra in basso": move Fissa from T to G; with the shelf open Ctrl+G pins
-   the active card and Ctrl+T reaches the app behind (e.g. a new tab in a browser); the right-click
-   menu shows Ctrl+G; change a letter while the shelf is pinned (Ctrl+P) and the new key works at
-   once; E on Preferito and C are refused with a message; ✕ / ↺. Details: "Next" item 3.
-3. **Date filter (PR #41, task `11-17-date-filter`).** Filter menu → Data → Oggi / Ieri / Ultimi 7
-   giorni / Ultimi 30 giorni; chip with ✕; Backspace in the empty search removes date, then app,
-   then type; combined with type, app and a pinboard. Details: "Next" item 4.
-4. **Shutdown panic fix (PR #37).** Sign out of Windows with Plico running; after signing in,
-   `Plico.log` ends with "exit cleanup done" and no "panic". See "Panic at Windows shutdown".
-5. Close each task above (`task.py archive`) once its row passes, with the evidence in `prd.md`.
+Checked on the PC 2026-11-20 (`main` at `ce3344f`, NSIS build installed, elevated, real data,
+driven through UI Automation; evidence in each task's `prd.md`, both tasks archived):
+
+1. ✅ **Compile first.** Windows clippy `-D warnings`, `cargo test --lib` (353 passed), biome,
+   tsc, Vitest (111), i18n: clean on the first try, no fixes needed.
+2. ✅ **Editable shelf shortcuts (PR #40).** Fissa T → G written to `settings.json`; shelf over
+   Notepad: Ctrl+G pinned the card (`updated_at` untouched), Ctrl+T reached Notepad; E on Preferito
+   and C refused with the right messages; ↺ back to T, and Ctrl+T then unpinned at once.
+   Not checked on Windows: the context-menu accelerator text, ✕, the Ctrl-held badges.
+3. ✅ **Date filter (PR #41).** Oggi (0 items today: chip + "Niente copiato oggi"), Ieri, Testo +
+   Ieri match the database; Backspace removes the date first, Esc the type first (as coded).
+   Not checked on Windows: Ultimi 7 / 30 giorni, the app chip, a pinboard tab.
+4. ✅ **Shutdown panic fix (PR #37).** Checked 2026-11-18 on the PC: the Windows shutdown at
+   17:18 UTC logged "exiting" and "exit cleanup done" and no "panic" (installed `44c7736` build).
+   Tray → Esci on the installed `ce3344f` build (elevated, up ~24 h, OCR used) closed it on
+   2026-11-20 07:55:41 UTC: the next launch started 17 s later.
+5. ✅ Tasks `11-17-editable-shelf-shortcuts` and `11-17-date-filter` archived (by hand: no Python
+   on the PC). On the PC the NSIS bundle failed with os error 4395 ("NSIS.exe is outdated.
+   Recreating it."): deleting `%LOCALAPPDATA%\tauri\NSIS` let the CLI download it again.
 
 State: `main` = `origin/main` at `44e4b7b`, no open PRs, no open worktrees. PRs #17–#29 were
 written and checked by hand on macOS only. CI (`.github/workflows/ci.yml`) built and tested every
@@ -231,8 +236,8 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | M2 | Backend | 🔄 | password-manager markers; pinboard colors (0002); item ↔ pinboard N:N (0003); app filter; undo delete; link previews (0004); list order index + narrower FTS trigger (0005); link-preview rows dropped with their item; date filter | read pool separate from write pool; Windows check of the raw DIB capture (see "Raw image capture") |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, acrylic, rounded corners, spring open; tested 1920×1200 + 3440×1440 | mixed-DPI multi-monitor (M6); acrylic blurred while inactive checked on the PC 2026-11-16 |
 | M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search (dead keys / ⌥ / IME on macOS), Space preview, filter chips, selection ring, pinned cards | CJK search on the Windows shelf (IME text goes to the app) |
-| M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | Windows checks of editable shelf shortcuts and date filter (✅ macOS; OCR and Paste Stack ✅ on both since 2026-11-16) · sync (later) |
-| M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac); files cards never load the original (HEIC / AVIF / SVG thumbnails 2026-11-17, Mac) | WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
+| M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | editable shelf shortcuts and date filter ✅ on both since 2026-11-20 (OCR and Paste Stack since 2026-11-16) · sync (later) |
+| M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac); files cards never load the original (HEIC / AVIF / SVG thumbnails 2026-11-17 Mac, SVG checked on Windows 2026-11-20) | Windows HEIC / AVIF thumbnails (WIC), WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
 | M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
 
 ## Next
@@ -284,7 +289,9 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
      the right messages and the settings file unchanged; clear / reset; 339 Rust tests, 108 Vitest.
      `cs-rust-reviewer` (blocker: 8-argument `build_groups` for Windows clippy) and
      `cs-react-reviewer` (click focus on WebKit, layout letter, range modifier, a11y) fixed.
-   - **Not verified:** the Windows hook and Windows clippy (no Windows target on the Mac, CI
+   - ✅ Windows 2026-11-20 (hook, clippy, Preferences field, refusals, ↺): see "Resume here —
+     Windows".
+   - **Not verified (then):** the Windows hook and Windows clippy (no Windows target on the Mac, CI
      minutes blocked); the ⌘-held badges by eye; in the Preferences key field ⌘Q / ⌘H / ⌘M still
      go to the macOS app menu (the hint says to press the letter alone).
 4. **P2 features: done on the Mac.** Paste Stack 2026-11-15 (see "Paste Stack"), OCR 2026-11-14
@@ -307,8 +314,9 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
      like the app chip and is gone after a restart; vertical list total 19 = expected. 343 Rust
      tests, 110 Vitest. `cs-rust-reviewer` / `cs-react-reviewer` findings fixed (a blocker: the
      list hook dropped `dateFilter`).
-   - **Not verified:** Windows (Backspace / Esc go through the same functions via the hook); a
-     shelf left open across midnight keeps the old result until its next reload.
+   - ✅ Windows 2026-11-20 (Oggi, Ieri, type + date, Backspace / Esc order).
+   - **Not verified (then):** Windows (Backspace / Esc go through the same functions via the
+     hook); a shelf left open across midnight keeps the old result until its next reload.
 5. **Review leftovers:** closed 2026-11-14 (see "Review leftovers closed"), except the split of
    `List.tsx` (on the PC) and the `/update` route, which stays with the gated updater until the
    M7 updater decision.
@@ -432,6 +440,16 @@ no hang found; the change only adds logging.**
   hook.
 - Check on the PC: tray → Esci closes Plico, and `Plico.log` ends with "quit chosen from the tray
   menu", "exit requested", "exiting: committing pending deletions", "exit cleanup done".
+- **Seen on the PC 2026-11-18, not reproduced:** the installed build (tauri 2.12, `44c7736`,
+  running elevated, up ~2 h, Windows OCR used once) logged all four lines at 10:51:32 UTC, but the
+  process and its WebView2 were still alive 1–2 min later and gone before 10:58:27 (the next launch
+  started). No event log entry, no crash dump; stacks could not be read (elevated process, gone
+  before the elevated stack script ran). So the stall is after our `RunEvent::Exit` callback: in
+  tauri's `cleanup_before_exit` (tray icon drop, window hide) or in `ExitProcess` (DLL detach).
+  The same release build from `main` (`ce3344f`), not elevated, closed at once twice: fresh
+  launch, and right after an OCR run on a test image. Still to try: an elevated run, a long
+  uptime. Next time it stalls: `scripts/qa/stacks.ps1 -TargetPid <pid> -Out stacks.txt`
+  (elevated when Plico is) before ending the process.
 
 ## OCR: text in copied images (2026-11-14, Mac, branch `claude/ocr-264c83`)
 
@@ -973,6 +991,14 @@ original open in Plico or WebContent; the log names item ids only. WebContent `f
 walking the 26 cards: 150 MB peak, 121 MB a few seconds later (JPEG run: 118 MB). 25 new Rust
 tests, 2 changed (HEIC / AVIF fixtures made with `sips` at test time; they skip when `sips`
 cannot write the format, e.g. on a CI runner without an HEVC encoder).
+
+Checked on Windows 2026-11-20 (PC, debug build on the `dev` data dir, deleted after): fmt,
+clippy `-D warnings`, `cargo test --lib` (374 passed), biome, tsc, Vitest (111), i18n. Five files
+copied as file drops: `ok.svg` and a PNG show their thumbnails; `hostile.svg` (http and `file://`
+`<image>`) renders only its own shapes and a local HTTP listener got no request; a text file
+named `.svg` keeps its icon (log: "invalid SVG", item id only); a random-bytes `.heic` keeps its
+icon (no WIC decoder yet). Three PNGs in `file-thumbnails`, no `.pending` marker left. Not checked
+on Windows: a real HEIC / AVIF (none on the PC), big or hostile-size SVGs, the list window.
 
 Not done / open:
 - Windows: HEIC / AVIF through WIC (needs the Store HEIF / AV1 extensions), on the PC; SVG on

@@ -2,8 +2,8 @@
 
 Goal: on Windows 11, the closest possible equivalent of Paste for macOS, in looks and behavior.
 Sources: Paste features as publicly documented; OpenPaste (`openwarelabs/open-paste` @ `164115e`) and
-EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-11-17 (Mac: date filter and editable shelf shortcuts done on macOS, Windows
-checks listed in ROADMAP "Resume here — Windows").
+EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-11-20 (PC: date filter and editable shelf shortcuts
+checked on Windows too).
 
 Legend: ✅ done in the shelf · 🟡 exists (backend or old vertical UI) but not yet in the shelf / partial · ❌ missing.
 Priority: **P0** first iteration · **P1** next · **P2** later.
@@ -58,7 +58,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Instant full-text search | ✅ | SQLite FTS5 trigram | — |
 | Filter by type | ✅ | Testo / Link / Immagine / File / Colore: chip in the search bar (filter menu) and five quick icons in the top bar, same state; Rust `ClipboardTypeFilter` (text excludes links and colors). Icons checked on macOS; Windows pending | — |
 | Filter by app | ✅ | app chip from the filter menu (apps with history items, `list_history_apps`); `app:name` / `app:"two words"` still typed by hand | — |
-| Filter by date | ✅ | "Data" group in the filter menu: Oggi / Ieri / Ultimi 7 giorni / Ultimi 30 giorni, by copy time in local calendar days (DST-safe), chip with ✕, transient; Rust `ClipboardDateFilter`. Checked on macOS 2026-11-17; Windows pending | — |
+| Filter by date | ✅ | "Data" group in the filter menu: Oggi / Ieri / Ultimi 7 giorni / Ultimi 30 giorni, by copy time in local calendar days (DST-safe), chip with ✕, transient; Rust `ClipboardDateFilter`. Checked on macOS 2026-11-17 and Windows 2026-11-20 | — |
 
 ## History, privacy, storage
 
