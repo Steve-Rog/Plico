@@ -114,13 +114,5 @@
     "openClipboard": "Command+Shift+V",
     "openPreference": "Alt+X",
     "winV": false
-  },
-  "update": {
-    "autoCheck": false,
-    "frequency": "daily",
-    "includeBeta": false,
-    "includeNightly": false,
-    "lastCheckedAt": null,
-    "skippedVersion": null
   }
 }

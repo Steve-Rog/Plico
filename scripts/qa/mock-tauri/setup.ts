@@ -32,7 +32,6 @@ const ROUTE_LABELS: Record<string, string> = {
   "/preference": "preference",
   "/preview": "clipboard-preview",
   "/text-editor": "text-editor",
-  "/update": "update",
 };
 const label = params.get("label") ?? ROUTE_LABELS[route] ?? "clipboard";
 

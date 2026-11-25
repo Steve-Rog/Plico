@@ -63,8 +63,6 @@ export type WindowOpenGroupSelection = "preserve" | "all" | `group:${string}`;
 
 export type PreviewHoverDelayMs = "ms300" | "ms500" | "ms1000";
 
-export type UpdateFrequency = "daily" | "weekly" | "monthly";
-
 export type OnboardingLegacyImportType = "normal" | "favorite";
 
 export interface General {
@@ -229,22 +227,12 @@ export interface Clipboard {
   ocr: OcrSettings;
 }
 
-export interface Update {
-  autoCheck: boolean;
-  frequency: UpdateFrequency;
-  includeBeta: boolean;
-  includeNightly: boolean;
-  lastCheckedAt: string | null;
-  skippedVersion: string | null;
-}
-
 export interface Settings {
   general: General;
   appearance: Appearance;
   shortcuts: Shortcuts;
   clipboard: Clipboard;
   onboarding: Onboarding;
-  update: Update;
 }
 
 /**

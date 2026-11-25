@@ -20,13 +20,10 @@ const PREFERENCE_TABS: PreferenceTab[] = [
 ];
 
 /**
- * Hidden for now: Plico has no update channel yet (the inherited updater points to an expired
- * upstream domain) and its repository is private, so the GitHub link would show a 404. The window
+ * Hidden for now: Plico's repository is private, so the GitHub link would show a 404. The window
  * lifecycle table is a developer tool, shown in dev builds only.
  */
-const HIDDEN_SECTIONS = new Set(["updates"]);
 const HIDDEN_SETTINGS = new Set([
-  "about.checkUpdates",
   "about.github",
   ...(isDev ? [] : ["diagnostics.windowLifecycle"]),
 ]);
@@ -34,9 +31,6 @@ const HIDDEN_SETTINGS = new Set([
 /** Sections and tabs left with no setting are dropped too (the About tab, for now). */
 export const preferenceTabs: PreferenceTab[] = PREFERENCE_TABS.map((tab) => {
   const sections = tab.sections
-    .filter((section) => {
-      return !HIDDEN_SECTIONS.has(section.id);
-    })
     .map((section) => {
       const settings = section.settings.filter((setting) => {
         return !HIDDEN_SETTINGS.has(setting.id);

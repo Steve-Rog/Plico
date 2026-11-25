@@ -1,7 +1,4 @@
 {
-  "about": {
-    "checkUpdates": "Controlla aggiornamenti"
-  },
   "backup": {
     "export": {
       "confirmPassword": "Conferma password",
@@ -127,19 +124,12 @@
       "source": {
         "title": "Filtri per app"
       },
-      "updates": {
-        "title": "Aggiornamenti"
-      },
       "window": {
         "title": "Finestra degli appunti"
       }
     },
     "settings": {
       "about": {
-        "checkUpdates": {
-          "controlLabel": "Controlla",
-          "title": "Controlla aggiornamenti"
-        },
         "github": {
           "controlLabel": "Apri",
           "title": "GitHub"
@@ -360,8 +350,7 @@
             "contextSubmenu": "Sottomenu contestuale",
             "onboarding": "Configurazione iniziale",
             "preference": "Impostazioni",
-            "preview": "Anteprima",
-            "update": "Aggiornamenti software"
+            "preview": "Anteprima"
           }
         }
       },
@@ -546,25 +535,6 @@
         "excludedApps": {
           "description": "Ciò che copi da queste app non viene salvato nella cronologia.",
           "title": "App ignorate"
-        }
-      },
-      "updates": {
-        "autoCheck": {
-          "title": "Controlla automaticamente"
-        },
-        "beta": {
-          "title": "Versioni beta"
-        },
-        "frequency": {
-          "options": {
-            "daily": "Ogni giorno",
-            "monthly": "Ogni mese",
-            "weekly": "Ogni settimana"
-          },
-          "title": "Frequenza di controllo"
-        },
-        "nightly": {
-          "title": "Versioni nightly"
         }
       },
       "window": {

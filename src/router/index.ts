@@ -71,16 +71,6 @@ const PAGE_ROUTES = [
     },
     path: "/text-editor",
   },
-  // Only opened while the Rust updater is on (`update::UPDATES_ENABLED`, off until Plico has its
-  // own signed update channel); kept so turning the flag on needs no UI work.
-  {
-    lazy: async () => {
-      const { default: Component } = await import("@/pages/Update");
-
-      return { Component };
-    },
-    path: "/update",
-  },
 ];
 
 export const router = createHashRouter([

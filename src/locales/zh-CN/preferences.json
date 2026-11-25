@@ -1,7 +1,4 @@
 {
-  "about": {
-    "checkUpdates": "检查更新"
-  },
   "backup": {
     "export": {
       "confirmPassword": "确认密码",
@@ -127,19 +124,12 @@
       "source": {
         "title": "应用过滤"
       },
-      "updates": {
-        "title": "更新"
-      },
       "window": {
         "title": "剪贴板窗口"
       }
     },
     "settings": {
       "about": {
-        "checkUpdates": {
-          "controlLabel": "检查更新",
-          "title": "检查更新"
-        },
         "github": {
           "controlLabel": "打开",
           "title": "GitHub"
@@ -360,8 +350,7 @@
             "contextSubmenu": "右键子菜单窗口",
             "onboarding": "引导窗口",
             "preference": "偏好设置窗口",
-            "preview": "剪贴板预览窗口",
-            "update": "软件更新窗口"
+            "preview": "剪贴板预览窗口"
           }
         }
       },
@@ -546,25 +535,6 @@
         "excludedApps": {
           "description": "从这些应用复制的内容不会进入历史。",
           "title": "忽略应用"
-        }
-      },
-      "updates": {
-        "autoCheck": {
-          "title": "自动检查更新"
-        },
-        "beta": {
-          "title": "接收测试版更新"
-        },
-        "frequency": {
-          "options": {
-            "daily": "每天",
-            "monthly": "每月",
-            "weekly": "每周"
-          },
-          "title": "自动检查频率"
-        },
-        "nightly": {
-          "title": "接收每日构建更新"
         }
       },
       "window": {

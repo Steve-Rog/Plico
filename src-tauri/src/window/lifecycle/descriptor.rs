@@ -7,9 +7,9 @@
 use tauri::AppHandle;
 
 use super::super::{
-    build_onboarding_window, build_preference_window, build_update_window, paste_stack, preview,
-    text_editor, CLIPBOARD_PREVIEW_WINDOW_LABEL, CLIPBOARD_WINDOW_LABEL, ONBOARDING_WINDOW_LABEL,
-    PREFERENCE_WINDOW_LABEL, UPDATE_WINDOW_LABEL,
+    build_onboarding_window, build_preference_window, paste_stack, preview, text_editor,
+    CLIPBOARD_PREVIEW_WINDOW_LABEL, CLIPBOARD_WINDOW_LABEL, ONBOARDING_WINDOW_LABEL,
+    PREFERENCE_WINDOW_LABEL,
 };
 use crate::core::Result;
 
@@ -67,11 +67,6 @@ static DESCRIPTORS: &[WindowDescriptor] = &[
         label: ONBOARDING_WINDOW_LABEL,
         retain_policy: RetainPolicy::DestroyWhenIdle,
         build: Some(build_onboarding_window),
-    },
-    WindowDescriptor {
-        label: UPDATE_WINDOW_LABEL,
-        retain_policy: RetainPolicy::DestroyWhenIdle,
-        build: Some(build_update_window),
     },
     WindowDescriptor {
         label: CLIPBOARD_PREVIEW_WINDOW_LABEL,

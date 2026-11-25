@@ -22,9 +22,7 @@ cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings &
 ## 2. Build (Windows)
 
 ```powershell
-# no signing key on the dev PCs: build without the updater artifacts
-'{"bundle":{"createUpdaterArtifacts":false}}' | Set-Content "$env:TEMP\plico-no-updater.json"
-pnpm tauri build --no-bundle -c "$env:TEMP\plico-no-updater.json"   # --bundles nsis for the installer
+pnpm tauri build --no-bundle   # --bundles nsis for the installer
 # then launch the test build without the UAC prompt (when "run as administrator" is on):
 Start-Process src-tauri\target\release\Plico.exe -ArgumentList '--plico-admin-restarted'
 ```

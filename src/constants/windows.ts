@@ -34,8 +34,4 @@ export const WINDOW_LABEL = {
    * Text editor window above the shelf.
    */
   TEXT_EDITOR: "text-editor",
-  /**
-   * Software update window.
-   */
-  UPDATE: "update",
 } as const;

@@ -13,7 +13,6 @@ mod onboarding;
 mod paste_stack;
 mod settings;
 mod storage;
-pub mod update;
 mod window;
 
 // Glob re-export: `#[tauri::command]` generates hidden helpers (`__cmd__*`) next to each function
@@ -30,5 +29,4 @@ pub use onboarding::*;
 pub use paste_stack::*;
 pub use settings::*;
 pub use storage::*;
-pub use update::*;
 pub use window::*;

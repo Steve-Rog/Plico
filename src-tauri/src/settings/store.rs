@@ -686,6 +686,17 @@ mod tests {
     }
 
     #[test]
+    fn leftover_update_section_is_ignored_and_dropped_on_save() {
+        let old = r#"{"general": {"autoStart": true},
+            "update": {"autoCheck": true, "frequency": "weekly", "skippedVersion": "1.0.0"}}"#;
+        let parsed: Settings = serde_json::from_str(old).unwrap();
+        assert!(parsed.general.auto_start);
+
+        let saved = serde_json::to_value(&parsed).unwrap();
+        assert!(saved.get("update").is_none());
+    }
+
+    #[test]
     fn missing_fields_fall_back_to_defaults() {
         let partial = r#"{"general": {"autoStart": true}}"#;
         let parsed: Settings = serde_json::from_str(partial).unwrap();
@@ -696,10 +707,6 @@ mod tests {
         assert!(
             parsed.clipboard.feedback.copy_sound,
             "copy sound on by default"
-        );
-        assert_eq!(
-            parsed.update.frequency,
-            crate::settings::UpdateFrequency::Daily
         );
         assert_eq!(
             parsed.clipboard.content.sort,

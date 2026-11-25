@@ -50,8 +50,8 @@ show at runtime (focus, WebView2, DWM, the keyboard hook, WinRT OCR).
    crate gained the WinRT `Media_Ocr` / `Graphics_Imaging` features, and `rodio` is now a
    Windows-only dependency).
 2. In `src-tauri`: `cargo clippy --all-targets -- -D warnings`, `cargo test --lib`.
-3. Release build without updater artifacts (see `cs-verify`):
-   `pnpm tauri build --no-bundle -c "$env:TEMP\plico-no-updater.json"`, launch with
+3. Release build (see `cs-verify`):
+   `pnpm tauri build --no-bundle`, launch with
    `--plico-admin-restarted` to skip UAC.
 4. First start on the real data applies migration **0006** (OCR columns) and starts the OCR
    backfill 20 s later. Back up `%LOCALAPPDATA%\app.plico\prod` first if in doubt.
@@ -238,7 +238,7 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | M4 | Paste-style UI | ✅ | horizontal square cards tinted by type, pinboard tabs, type-to-search (dead keys / ⌥ / IME on macOS), Space preview, filter chips, selection ring, pinned cards | CJK search on the Windows shelf (IME text goes to the app) |
 | M5 | Paste features | 🔄 | Ctrl+1…9 + badges, plain paste, drag out, drag onto a pinboard, multi-select, edit text, undo delete, link previews, pin to the top | editable shelf shortcuts and date filter ✅ on both since 2026-11-20 (OCR and Paste Stack since 2026-11-16) · sync (later) |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks; 10k/50k items measured and fixed (2026-11-12, Mac); files cards never load the original (HEIC / AVIF / SVG thumbnails 2026-11-17 Mac, SVG and WIC HEIC / AVIF on Windows 2026-11-20) | WebView memory growth while scrolling images, mixed-DPI monitors, 24–72 h soak, IME, elevated apps, WebView2 RAM (~190 MB private), per-card blur cost |
-| M7 | Release | ⛔ | NSIS installer builds (`--bundles nsis`, unsigned) | code signing ⛔, release workflow (upstream's removed), updater decision, portable build, macOS signed build ⛔ |
+| M7 | Release | 🔄 | NSIS installer builds (`--bundles nsis`, unsigned); updater removed for good and manual `release-windows.yml` workflow (2026-11-25, see "Release prep") | code signing ⛔, first real run of the workflow, portable build, macOS release + signed build ⛔ |
 
 ## Next
 
@@ -315,11 +315,12 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
    - **Not verified (then):** Windows (Backspace / Esc go through the same functions via the
      hook); a shelf left open across midnight keeps the old result until its next reload.
 5. **Review leftovers:** closed 2026-11-14 (see "Review leftovers closed"), except the split of
-   `List.tsx` (on the PC) and the `/update` route, which stays with the gated updater until the
-   M7 updater decision.
+   `List.tsx` (on the PC); the `/update` route and the rest of the updater were removed
+   2026-11-25 (see "Release prep").
 6. ✅ M0 paste matrix on Windows (2026-11-20, see "M0 paste matrix"). ✅ Windows HEIC / AVIF
-   thumbnails through WIC (2026-11-20, see "WIC HEIC and AVIF thumbnails on Windows"). Left: M7
-   prep (signing, release workflow, updater decision).
+   thumbnails through WIC (2026-11-20, see "WIC HEIC and AVIF thumbnails on Windows"). ✅ M7 prep
+   without the certificate: updater removed and a manual release workflow (2026-11-25, see
+   "Release prep"). Left: code signing, the first real workflow run, a macOS release.
 
 ## Needs the user
 
@@ -329,7 +330,6 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 | Code-signing certificate (OV/EV or Azure Trusted Signing) | Defender false positives on unsigned builds (upstream #1380) | M7 signed installer |
 | A macOS CI runner | macOS builds are checked by hand | M7 macOS |
 | GitHub Actions minutes: payment method or spending limit (Settings → Billing), or wait for the monthly reset | private repo; jobs stopped on 2026-11-17 after ~67 runs (~2100 billed minutes) in November | CI on PRs |
-| Updater decision: off for good, or own endpoint + signing key | the inherited key is upstream's | M7 |
 | Network policy for sync (link previews decided 2026-11-11: on by default, never for sensitive items, local addresses or links with tokens / one-time links) | privacy | sync |
 
 ## Risks
@@ -349,6 +349,38 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Windows log-off / shutdown: `RunEvent::ExitRequested` never fires on `WM_ENDSESSION`, so
   window states saved there are not saved at shutdown; the exit cleanup in `RunEvent::Exit`
   (pending deletions) does run. With tao 0.37 the process exits right after it.
+
+## Release prep (2026-11-25, PC, branch `claude/m7-release-prep`)
+
+Decisions by the user: updater **off for good** (no own endpoint or key for now); release workflow
+**Windows only, manual**.
+
+- **Updater removed end to end.** Rust `update.rs`, `commands/update.rs` (`check_for_updates`,
+  `download_update`, `install_update`, `skip_update_version`, `open_update_window`),
+  `tauri-plugin-updater`, the update window and its lifecycle descriptor, the tray "Controlla
+  aggiornamenti" item (`CheckForUpdates` in the three Rust locales), `createUpdaterArtifacts` and
+  `plugins.updater` (it held EcoPaste's public key) in `tauri.conf.json`. Frontend: `pages/Update`,
+  `commands/update.ts`, the `/update` route, the "Updates" preferences section, the About "check
+  updates" action and their strings, constants and types. Builds no longer need `-c` with
+  `createUpdaterArtifacts: false` (`cs-verify`, `scripts/build-mac-app.sh`).
+- **Settings contract:** `settings.update` is gone. Old `settings.json` files that still hold it
+  load fine (`#[serde(default)]`, no `deny_unknown_fields`) and the key disappears on the next
+  save; nothing else read it.
+- **`.github/workflows/release-windows.yml`**: `workflow_dispatch` only (inputs: `tag`, empty =
+  `v` + `package.json` version; `draft`, default true). It checks the tag format and that it matches
+  the app version, builds `pnpm tauri build --bundles nsis`, uploads the installer and
+  `SHA256SUMS.txt` as an artifact and creates the GitHub Release (draft by default) with a note
+  that the installer is unsigned and that there is no auto-update. No macOS job (10x minutes, no
+  signing). Needs Actions minutes (see "Needs the user").
+- Checked on the PC: fmt, clippy `-D warnings`, `cargo test --lib` (381: the 6 updater tests gone,
+  1 new pinning that an old `update` settings section loads and is dropped on save), biome, tsc,
+  Vitest (111), i18n; `pnpm tauri build --bundles nsis` with no `-c` file and no signing key gives
+  `Plico_1.1.0_x64-setup.exe` (7.8 MiB) and no `.sig`. `cs-rust-reviewer`: approve;
+  `cs-react-reviewer`: dead icon entries removed.
+- **Not checked:** the built installer was not installed or run, and the tray menu and Preferences
+  were not looked at in the running app. The workflow has never run (Actions are blocked by
+  billing): only its YAML parse and the tag checks were run locally. macOS not compiled. Open: the NSIS installer language list
+  (`tauri.windows.conf.json`) offers English and Simplified Chinese but not Italian.
 
 ## WIC HEIC and AVIF thumbnails on Windows (2026-11-20, PC, branch `claude/wic-heic-avif-thumbnails`)
 
