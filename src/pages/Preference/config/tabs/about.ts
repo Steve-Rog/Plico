@@ -10,11 +10,6 @@ export const aboutTab: PreferenceTab = {
       settings: [
         {
           control: { type: "action" },
-          id: "about.checkUpdates",
-          keywords: ["update", "version"],
-        },
-        {
-          control: { type: "action" },
           id: "about.github",
           keywords: ["github", "source", "repository"],
         },

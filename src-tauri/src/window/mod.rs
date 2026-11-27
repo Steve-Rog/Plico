@@ -31,7 +31,6 @@ pub const CLIPBOARD_WINDOW_LABEL: &str = "clipboard";
 pub const PREFERENCE_WINDOW_LABEL: &str = "preference";
 pub const CLIPBOARD_PREVIEW_WINDOW_LABEL: &str = "clipboard-preview";
 pub const ONBOARDING_WINDOW_LABEL: &str = "onboarding";
-pub const UPDATE_WINDOW_LABEL: &str = "update";
 
 /// Preferences highlight event. The frontend switches to the setting's section and scrolls to it.
 const PREFERENCE_HIGHLIGHT_EVENT: &str = "preference://highlight-setting";
@@ -386,43 +385,6 @@ pub fn build_preference_window(app_handle: &AppHandle) -> Result<()> {
     builder
         .build()
         .map_err(|err| anyhow::anyhow!("build preference window: {err}"))?;
-
-    Ok(())
-}
-
-/// Creates the software update window on demand. The update flow is driven by the Rust updater
-/// commands; the window only renders the state.
-pub fn build_update_window(app_handle: &AppHandle) -> Result<()> {
-    if app_handle.get_webview_window(UPDATE_WINDOW_LABEL).is_some() {
-        return Ok(());
-    }
-
-    let builder = WebviewWindowBuilder::new(
-        app_handle,
-        UPDATE_WINDOW_LABEL,
-        WebviewUrl::App("index.html/#/update".into()),
-    )
-    .title("Plico Update")
-    .inner_size(520.0, 230.0)
-    .min_inner_size(520.0, 230.0)
-    .center()
-    .maximizable(false)
-    .resizable(false)
-    .skip_taskbar(true)
-    .accept_first_mouse(true)
-    .disable_drag_drop_handler()
-    .decorations(true)
-    .transparent(false)
-    .visible(false);
-
-    #[cfg(target_os = "macos")]
-    let builder = builder
-        .title_bar_style(tauri::TitleBarStyle::Overlay)
-        .hidden_title(true);
-
-    builder
-        .build()
-        .map_err(|err| anyhow::anyhow!("build update window: {err}"))?;
 
     Ok(())
 }

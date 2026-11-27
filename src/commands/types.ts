@@ -215,31 +215,10 @@ export interface WindowLifecycleSnapshot {
   lastActiveAgoMs: number;
 }
 
-export interface UpdateMetadata {
-  currentVersion: string;
-  version: string;
-  date: string | null;
-  body: string | null;
-  target: string;
-  downloadUrl: string;
-  downloaded: boolean;
-}
-
-export interface AppUpdateStatus {
-  currentVersion: string;
-  update: UpdateMetadata | null;
-}
-
 export interface AdminLaunchStatus {
   configured: boolean;
   runningAsAdmin: boolean;
   taskReady: boolean;
-}
-
-export interface UpdateDownloadProgress {
-  downloaded: number;
-  total: number | null;
-  progress: number | null;
 }
 
 export interface OnboardingLegacyDataDetection {

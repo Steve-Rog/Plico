@@ -19,7 +19,6 @@ pub struct Settings {
     pub shortcuts: Shortcuts,
     pub clipboard: Clipboard,
     pub onboarding: Onboarding,
-    pub update: Update,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -857,24 +856,4 @@ impl Default for Feedback {
     fn default() -> Self {
         Self { copy_sound: true }
     }
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(default, rename_all = "camelCase")]
-pub struct Update {
-    pub auto_check: bool,
-    pub frequency: UpdateFrequency,
-    pub include_beta: bool,
-    pub include_nightly: bool,
-    pub last_checked_at: Option<String>,
-    pub skipped_version: Option<String>,
-}
-
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum UpdateFrequency {
-    #[default]
-    Daily,
-    Weekly,
-    Monthly,
 }

@@ -25,7 +25,7 @@ The database is a log of passwords, tokens, private messages and documents the u
 - File operations on user paths: canonicalise, check existence, no shell commands built from content.
 
 **Network**
-- The app is offline-first. Any new network call (link previews, updater, sync) must be opt-in, documented, and must never send clipboard content. The inherited updater endpoint is an expired domain — keep `update.autoCheck` off until we host our own.
+- The app is offline-first. Any new network call (link previews, sync) must be opt-in, documented, and must never send clipboard content. There is no updater (removed 2026-11-25); adding one back needs its own endpoint and signing key.
 
 **Logs**: never log clipboard content, only ids/kinds/sizes.
 

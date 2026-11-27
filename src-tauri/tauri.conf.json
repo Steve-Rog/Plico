@@ -43,7 +43,6 @@
   "bundle": {
     "active": true,
     "copyright": "Copyright 2026 Plico contributors. Based on EcoPaste by ayangweb (Apache-2.0)",
-    "createUpdaterArtifacts": true,
     "fileAssociations": [
       {
         "description": "Plico history backup",
@@ -71,16 +70,6 @@
   },
   "identifier": "app.plico",
   "mainBinaryName": "Plico",
-  "plugins": {
-    "updater": {
-      "active": true,
-      "endpoints": [],
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIwMzUzRkJCQUI3NjY4RgpSV1NQWnJlNisxTURBbFE2WWJpUlBJR0x0OXJOclVuUGlVYVhoNjJPZitYN0Q4V05GeW1aU2w0Zwo=",
-      "windows": {
-        "installMode": "passive"
-      }
-    }
-  },
   "productName": "Plico",
   "version": "../package.json"
 }

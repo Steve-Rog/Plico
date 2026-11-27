@@ -20,8 +20,7 @@ fi
 
 cd "$(dirname "$0")/.."
 
-APPLE_SIGNING_IDENTITY="${identity}" pnpm tauri build --bundles app \
-  -c '{"bundle":{"createUpdaterArtifacts":false}}'
+APPLE_SIGNING_IDENTITY="${identity}" pnpm tauri build --bundles app
 
 app="src-tauri/target/release/bundle/macos/Plico.app"
 codesign -d -r- "${app}" 2>&1 | grep designated

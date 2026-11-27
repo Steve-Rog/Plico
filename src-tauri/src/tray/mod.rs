@@ -37,7 +37,6 @@ const MENU_PREFERENCE: &str = "tray::preference";
 const MENU_PASTE_STACK: &str = "tray::paste_stack";
 const MENU_TOGGLE_LISTEN: &str = "tray::toggle_listen";
 const MENU_OPEN_SOURCE: &str = "tray::open_source";
-const MENU_CHECK_FOR_UPDATES: &str = "tray::check_for_updates";
 const MENU_RELAUNCH: &str = "tray::relaunch";
 const MENU_EXIT: &str = "tray::exit";
 
@@ -216,14 +215,6 @@ fn build_menu(
         None::<&str>,
     )
     .context("build open_source menu item")?;
-    let check_for_updates = MenuItem::with_id(
-        app,
-        MENU_CHECK_FOR_UPDATES,
-        tray_i18n::label(lang, Key::CheckForUpdates),
-        true,
-        None::<&str>,
-    )
-    .context("build check_for_updates menu item")?;
     let version_item = MenuItem::with_id(
         app,
         "tray::version",
@@ -251,23 +242,17 @@ fn build_menu(
     let sep1 = PredefinedMenuItem::separator(app).context("build separator")?;
     let sep2 = PredefinedMenuItem::separator(app).context("build separator")?;
 
-    let mut items: Vec<&dyn tauri::menu::IsMenuItem<_>> = vec![
+    let items: Vec<&dyn tauri::menu::IsMenuItem<_>> = vec![
         &paste_stack,
         &preference,
         &toggle_listen,
         &sep1,
         &open_source,
-    ];
-    // Hidden until Plico has its own signed update channel.
-    if crate::update::UPDATES_ENABLED {
-        items.push(&check_for_updates);
-    }
-    items.extend([
-        &sep2 as &dyn tauri::menu::IsMenuItem<_>,
+        &sep2,
         &version_item,
         &relaunch,
         &exit,
-    ]);
+    ];
 
     MenuBuilder::new(app)
         .items(&items)
@@ -305,11 +290,6 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         MENU_OPEN_SOURCE => {
             if let Err(err) = app.opener().open_url(GITHUB_URL, None::<&str>) {
                 log::error!("tray open url failed: {err:?}");
-            }
-        }
-        MENU_CHECK_FOR_UPDATES => {
-            if let Err(err) = window::show_window(app, window::UPDATE_WINDOW_LABEL) {
-                log::error!("tray open update window failed: {err:?}");
             }
         }
         MENU_RELAUNCH => app.restart(),

@@ -112,7 +112,7 @@ fn client() -> anyhow::Result<&'static reqwest::Client> {
         return Ok(client);
     }
 
-    // reqwest is built without a bundled crypto provider (same setup as the updater).
+    // reqwest is built without a bundled crypto provider.
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }

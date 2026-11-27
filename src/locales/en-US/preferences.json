@@ -1,7 +1,4 @@
 {
-  "about": {
-    "checkUpdates": "Check for updates"
-  },
   "backup": {
     "export": {
       "confirmPassword": "Confirm password",
@@ -127,19 +124,12 @@
       "source": {
         "title": "App Filters"
       },
-      "updates": {
-        "title": "Updates"
-      },
       "window": {
         "title": "Clipboard Window"
       }
     },
     "settings": {
       "about": {
-        "checkUpdates": {
-          "controlLabel": "Check",
-          "title": "Check for Updates"
-        },
         "github": {
           "controlLabel": "Open",
           "title": "GitHub"
@@ -360,8 +350,7 @@
             "contextSubmenu": "Context Submenu Window",
             "onboarding": "Onboarding Window",
             "preference": "Preferences Window",
-            "preview": "Clipboard Preview Window",
-            "update": "Software Update Window"
+            "preview": "Clipboard Preview Window"
           }
         }
       },
@@ -546,25 +535,6 @@
         "excludedApps": {
           "description": "Content copied from these apps will not be saved to history.",
           "title": "Ignored Apps"
-        }
-      },
-      "updates": {
-        "autoCheck": {
-          "title": "Automatically Check for Updates"
-        },
-        "beta": {
-          "title": "Receive Beta Updates"
-        },
-        "frequency": {
-          "options": {
-            "daily": "Daily",
-            "monthly": "Monthly",
-            "weekly": "Weekly"
-          },
-          "title": "Update Check Frequency"
-        },
-        "nightly": {
-          "title": "Receive Nightly Updates"
         }
       },
       "window": {
