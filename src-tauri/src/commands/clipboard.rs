@@ -511,7 +511,8 @@ pub async fn restore_deleted_clipboard_item(
     crate::clipboard::trash::restore_last(&app, &pool).await
 }
 
-/// Clears the whole history with its image files and link previews (thin wrapper).
+/// Clears the history with its image files and link previews; items in a pinboard always stay
+/// (thin wrapper).
 #[tauri::command]
 pub async fn clear_clipboard_items(
     app: AppHandle,

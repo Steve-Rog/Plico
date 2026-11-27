@@ -2,7 +2,7 @@
 //!
 //! Runs once at startup, then at the interval the user set, reading the latest settings from
 //! `SettingsStore` each time, so a new retention or limit applies without a restart. Pinned and
-//! favorite items are always kept (guaranteed by [`cleanup_history`]).
+//! favorite items and items in a pinboard are always kept (guaranteed by [`cleanup_history`]).
 
 use std::time::{Duration, Instant};
 
@@ -121,8 +121,9 @@ async fn run_once(app: &AppHandle) {
     }
 }
 
-/// Clears the history (favorites / pinned only when asked), deletes the image files, file
-/// thumbnails and link previews of the removed items, then broadcasts a list refresh. Returns how many were removed.
+/// Clears the history (favorites / pinned only when asked, items in a pinboard never), deletes
+/// the image files, file thumbnails and link previews of the removed items, then broadcasts a
+/// list refresh. Returns how many were removed.
 pub async fn clear(
     app: &AppHandle,
     pool: &sqlx::SqlitePool,

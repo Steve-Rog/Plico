@@ -64,7 +64,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 
 | Paste feature | Status | Notes | Prio |
 |---|---|---|---|
-| Retention (day/week/month/year/forever) | ✅ | `history.retention` + `max_count` + periodic cleanup | — |
+| Retention (day/week/month/year/forever) | ✅ | `history.retention` + `max_count` + periodic cleanup; favorite, pinned and pinboard items are kept | — |
 | Pause capture | ✅ | tray | — |
 | Exclude apps | ✅ | `filters.excluded_app_ids` | — |
 | Ignore password managers (clipboard markers) | ✅ | Windows + macOS markers, switch in Preferences → Privacy (`sensitive.ignoreConcealed`, on by default) | — |

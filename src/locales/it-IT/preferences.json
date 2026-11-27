@@ -371,11 +371,11 @@
           "title": "Intervallo di pulizia automatica"
         },
         "maxCount": {
-          "description": "Oltre questo numero gli elementi normali più vecchi vengono eliminati; preferiti e fissati restano sempre. 0 = nessun limite.",
+          "description": "Oltre questo numero gli elementi normali più vecchi vengono eliminati; preferiti, fissati ed elementi nelle raccolte restano sempre. 0 = nessun limite.",
           "title": "Numero massimo di elementi"
         },
         "retention": {
-          "description": "Gli elementi normali più vecchi di questo periodo vengono eliminati; preferiti e fissati restano sempre. 0 disattiva la pulizia per età.",
+          "description": "Gli elementi normali più vecchi di questo periodo vengono eliminati; preferiti, fissati ed elementi nelle raccolte restano sempre. 0 disattiva la pulizia per età.",
           "title": "Conserva la cronologia per"
         }
       },
