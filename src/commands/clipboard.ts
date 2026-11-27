@@ -461,8 +461,8 @@ export const restoreDeletedClipboardItem = async () => {
 };
 
 /**
- * Clears the history; favorites and pinned items stay by default, the confirmation decides
- * whether protected items go too.
+ * Clears the history; items in a pinboard always stay, favorites and pinned items stay by
+ * default and the confirmation decides whether they go too.
  */
 export const clearClipboardItems = async (): Promise<boolean> => {
   const options = await confirmClearClipboardItems();

@@ -1,6 +1,6 @@
 {
   "clearConfirm": {
-    "content": "Matching clipboard history will be removed and cannot be restored. Clear it?",
+    "content": "Matching clipboard history will be removed and cannot be restored; items in a pinboard are kept. Clear it?",
     "deleteFavorites": "Delete favorite records",
     "deletePinned": "Delete pinned records",
     "title": "Clear records"

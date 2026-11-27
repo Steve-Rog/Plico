@@ -1,6 +1,6 @@
 {
   "clearConfirm": {
-    "content": "Gli elementi della cronologia corrispondenti verranno eliminati e non potranno essere recuperati. Procedere?",
+    "content": "Gli elementi della cronologia corrispondenti verranno eliminati e non potranno essere recuperati; gli elementi nelle raccolte restano. Procedere?",
     "deleteFavorites": "Elimina anche i preferiti",
     "deletePinned": "Elimina anche gli elementi fissati",
     "title": "Svuota cronologia"

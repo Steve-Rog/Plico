@@ -526,9 +526,9 @@ pub struct CleanupOutcome {
     pub image_files: Vec<String>,
 }
 
-/// History cleanup by "older than" and "at most N items"; pinned / favorite items always stay.
-/// Returns the rows deleted and the deleted images' file names. `older_than = None` skips the age
-/// rule; `max_count = None` or `Some(0)` skips the count rule.
+/// History cleanup by "older than" and "at most N items"; pinned / favorite items and items in a
+/// pinboard always stay. Returns the rows deleted and the deleted images' file names.
+/// `older_than = None` skips the age rule; `max_count = None` or `Some(0)` skips the count rule.
 pub async fn cleanup_history(
     pool: &SqlitePool,
     older_than: Option<chrono::DateTime<chrono::Utc>>,
@@ -540,6 +540,8 @@ pub async fn cleanup_history(
         let rows = sqlx::query_as::<_, (ClipboardKind, String)>(
             "DELETE FROM clipboard_items \
              WHERE is_pinned = 0 AND is_favorite = 0 AND created_at < ? \
+               AND NOT EXISTS (SELECT 1 FROM clipboard_item_groups AS item_groups \
+                               WHERE item_groups.item_id = clipboard_items.id) \
              RETURNING kind, content",
         )
         .bind(cutoff)
@@ -550,13 +552,15 @@ pub async fn cleanup_history(
     }
 
     if let Some(max) = max_count.filter(|n| *n > 0) {
-        // Among non-pinned / non-favorite items only, keep the newest max by created_at DESC and
-        // delete the rest.
+        // Among items that are not pinned, favorite or in a pinboard only, keep the newest max by
+        // created_at DESC and delete the rest.
         // In SQLite `LIMIT -1 OFFSET n` means "skip the first n, take all the rest".
         let rows = sqlx::query_as::<_, (ClipboardKind, String)>(
             "DELETE FROM clipboard_items WHERE id IN ( \
                  SELECT id FROM clipboard_items \
                  WHERE is_pinned = 0 AND is_favorite = 0 \
+                   AND NOT EXISTS (SELECT 1 FROM clipboard_item_groups AS item_groups \
+                                   WHERE item_groups.item_id = clipboard_items.id) \
                  ORDER BY created_at DESC \
                  LIMIT -1 OFFSET ? \
              ) \
@@ -581,23 +585,24 @@ fn absorb_deleted(outcome: &mut CleanupOutcome, rows: Vec<(ClipboardKind, String
     );
 }
 
-/// Clears records and returns the rows deleted and image file names; favorites / pinned items not
-/// deleted explicitly stay.
+/// Clears records and returns the rows deleted and image file names; items in a pinboard always
+/// stay, favorites / pinned items stay unless deleted explicitly.
 pub async fn clear_items(
     pool: &SqlitePool,
     delete_favorites: bool,
     delete_pinned: bool,
 ) -> Result<CleanupOutcome> {
-    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new("DELETE FROM clipboard_items");
+    let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(
+        "DELETE FROM clipboard_items \
+         WHERE NOT EXISTS (SELECT 1 FROM clipboard_item_groups AS item_groups \
+                           WHERE item_groups.item_id = clipboard_items.id)",
+    );
 
-    let mut has_condition = false;
     if !delete_favorites {
-        qb.push(" WHERE is_favorite = 0");
-        has_condition = true;
+        qb.push(" AND is_favorite = 0");
     }
     if !delete_pinned {
-        qb.push(if has_condition { " AND " } else { " WHERE " });
-        qb.push("is_pinned = 0");
+        qb.push(" AND is_pinned = 0");
     }
     qb.push(" RETURNING kind, content");
 
@@ -2152,6 +2157,105 @@ mod tests {
         let outcome = cleanup_history(&pool, Some(cutoff), None).await.unwrap();
         assert_eq!(outcome.removed, 2);
         assert_eq!(outcome.image_files, vec!["cafe1234.png".to_owned()]);
+    }
+
+    /// Inserts pinboard `g1` and an ordinary item `id` created at `ts` that belongs to it.
+    async fn insert_pinboard_item(pool: &SqlitePool, id: &str, ts: i64) {
+        let now = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
+        let group = ClipboardGroup {
+            id: "g1".to_owned(),
+            name: "G1".to_owned(),
+            icon: "i-lets-icons:folder".to_owned(),
+            color: None,
+            is_hidden: false,
+            sort_order: 0,
+            created_at: now,
+            updated_at: now,
+        };
+        insert_group(pool, &group).await.unwrap();
+
+        let mut item = sample_item(id);
+        item.created_at = DateTime::from_timestamp(ts, 0).unwrap();
+        insert_item(pool, &item).await.unwrap();
+        crate::db::groups::add_item_groups(pool, id, &["g1".to_owned()])
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn cleanup_history_by_retention_keeps_pinboard_items() {
+        let pool = memory_pool().await;
+        insert_pinboard_item(&pool, "old-board", 1_000).await;
+        let mut old = sample_item("old");
+        old.created_at = DateTime::from_timestamp(1_000, 0).unwrap();
+        insert_item(&pool, &old).await.unwrap();
+
+        let cutoff = DateTime::from_timestamp(5_000, 0).unwrap();
+        let outcome = cleanup_history(&pool, Some(cutoff), None).await.unwrap();
+
+        assert_eq!(outcome.removed, 1);
+        let all = query_items(&pool, &ClipboardItemQuery::default())
+            .await
+            .unwrap();
+        assert_eq!(ids(&all), ["old-board"]);
+        assert_eq!(all[0].group_ids.as_deref(), Some("g1"));
+    }
+
+    #[tokio::test]
+    async fn cleanup_history_by_max_count_keeps_pinboard_items() {
+        let pool = memory_pool().await;
+        insert_pinboard_item(&pool, "board", 100).await;
+        for n in 0..3i64 {
+            let mut it = sample_item(&format!("p{n}"));
+            it.created_at = DateTime::from_timestamp(1_000 + n, 0).unwrap();
+            insert_item(&pool, &it).await.unwrap();
+        }
+
+        let outcome = cleanup_history(&pool, None, Some(1)).await.unwrap();
+
+        // The pinboard item neither counts toward max nor gets deleted.
+        assert_eq!(outcome.removed, 2);
+        let all = query_items(&pool, &ClipboardItemQuery::default())
+            .await
+            .unwrap();
+        assert_eq!(ids(&all), ["p2", "board"]);
+    }
+
+    #[tokio::test]
+    async fn clear_items_keeps_pinboard_items() {
+        let pool = memory_pool().await;
+        insert_pinboard_item(&pool, "board", 1_000).await;
+        sqlx::query("UPDATE clipboard_items SET is_favorite = 1 WHERE id = 'board'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        insert_item(&pool, &sample_item("plain")).await.unwrap();
+
+        // Even with favorites and pinned items asked to go, the pinboard item stays.
+        assert_eq!(clear_items(&pool, true, true).await.unwrap().removed, 1);
+        let all = query_items(&pool, &ClipboardItemQuery::default())
+            .await
+            .unwrap();
+        assert_eq!(ids(&all), ["board"]);
+    }
+
+    #[tokio::test]
+    async fn cleanup_history_drops_items_taken_out_of_a_pinboard() {
+        let pool = memory_pool().await;
+        insert_pinboard_item(&pool, "was-board", 1_000).await;
+        let in_board = crate::db::groups::toggle_item_group(&pool, "was-board", "g1")
+            .await
+            .unwrap();
+        assert!(!in_board);
+
+        let cutoff = DateTime::from_timestamp(5_000, 0).unwrap();
+        let outcome = cleanup_history(&pool, Some(cutoff), None).await.unwrap();
+
+        assert_eq!(outcome.removed, 1);
+        assert!(query_items(&pool, &ClipboardItemQuery::default())
+            .await
+            .unwrap()
+            .is_empty());
     }
 
     #[test]
