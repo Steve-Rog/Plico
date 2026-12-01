@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in Plico does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. **Never paste real clipboard content** (passwords, tokens, personal
+        data): describe it or use a made-up example. Security problems go to
+        [private vulnerability reporting](https://github.com/Steve-Rog/Plico/security/advisories/new).
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Windows 11, macOS]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Plico version
+      description: Shown in the tray menu ("Versione") or in Preferences.
+      placeholder: "1.1.0"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Copy some text in …
+        2. Open the shelf with …
+        3. …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log excerpt (optional)
+      description: >-
+        Preferences → Dati (Data) → Cartella log (Log folder), file Plico.log. Check it contains no clipboard content
+        before pasting.
+      render: text

@@ -26,3 +26,13 @@ dist-ssr
 # QA harness output (screenshots, test-window text)
 scripts/qa/run/
 scripts/qa/*.png
+
+# TypeScript incremental build info
+*.tsbuildinfo
+
+# Claude Code: worktrees and personal settings
+.claude/worktrees/
+.claude/settings.local.json
+
+# Private notes repository (Steve-Rog/Plico-notes), cloned here on each machine
+.notes/

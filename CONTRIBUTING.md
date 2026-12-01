@@ -69,7 +69,6 @@ and `window://visibility`.
 - Native dependencies required by Tauri v2. See the
   [Tauri prerequisites](https://tauri.app/start/prerequisites/) for your
   operating system.
-- Trellis workflow docs: [Trellis documentation](https://docs.trytrellis.app).
 
 ### Install
 
@@ -139,6 +138,14 @@ src/
   stores/        # Valtio UI state and settings mirrors
   types/         # TypeScript contract mirrors
 ```
+
+## AI-Assisted Development
+
+The maintainer works with Claude Code. `AGENTS.md` holds the project rules for any AI tool, and
+`.claude/` holds the skills and review agents used day to day; `docs/dev/` has the layer
+guidelines they rely on. Contributors may ignore all of it: it is documentation, not a required
+workflow. Whoever opens a pull request is responsible for every line in it, generated or not:
+read it, run the checks below, and be ready to explain it.
 
 ## Contribution Checklist
 

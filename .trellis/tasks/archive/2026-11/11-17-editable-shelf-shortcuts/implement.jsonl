@@ -1,5 +1,0 @@
-{"file": ".trellis/spec/backend/settings-window-platform.md", "reason": "settings model, persistence, validation and platform window/keyboard rules"}
-{"file": ".trellis/spec/backend/commands-and-events.md", "reason": "update_settings command and settings://updated event contract"}
-{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "shortcut ids shared between Rust constants and src/constants"}
-{"file": ".trellis/spec/frontend/state-management.md", "reason": "settings mirror in Valtio feeding the keymap"}
-{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "Preferences recorder row and antd usage"}

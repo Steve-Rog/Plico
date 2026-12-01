@@ -5,7 +5,7 @@ description: Multi-axis code review for Plico (Tauri 2 + Rust + React). Use befo
 
 # Plico code review
 
-Adapted from addyosmani/agent-skills `code-review-and-quality` and affaan-m/ecc `rust-reviewer` / `react-reviewer` (MIT, see `../THIRD_PARTY.md`), specialised for this repo.
+Adapted from addyosmani/agent-skills `code-review-and-quality` and affaan-m/ecc `rust-reviewer` / `react-reviewer` (MIT, see `THIRD_PARTY.md` at the repository root), specialised for this repo.
 
 ## 1. Gates first (stop and report if any fails)
 

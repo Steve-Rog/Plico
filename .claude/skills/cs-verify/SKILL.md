@@ -5,7 +5,7 @@ description: Proves a Plico change works before claiming it is done — runs lin
 
 # Plico verification loop
 
-Adapted from obra/superpowers' "verification before completion" idea and affaan-m/ecc `verification-loop` / `windows-desktop-e2e` (MIT, see `../THIRD_PARTY.md`).
+Adapted from obra/superpowers' "verification before completion" idea and affaan-m/ecc `verification-loop` / `windows-desktop-e2e` (MIT, see `THIRD_PARTY.md` at the repository root).
 
 **Rule: evidence before claims.** Never say something works without the command output or screenshot that shows it. Say plainly what you could not verify (e.g. macOS).
 

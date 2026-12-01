@@ -19,8 +19,9 @@
     "includes": [
       "**",
       "!**/node_modules",
+      "!branding",
+      "!.claude/worktrees",
       "!**/dist",
-      "!.trellis/.runtime",
       "!src-tauri/target",
       "!src-tauri/.sqlx",
       "!src-tauri/gen",
@@ -70,5 +71,17 @@
         "noExplicitAny": "off"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["scripts/**"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "off"
+          }
+        }
+      }
+    }
+  ]
 }

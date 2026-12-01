@@ -5,7 +5,7 @@ description: Keeps Plico translations complete and consistent in Italian (defaul
 
 # Translations (it-IT · en-US · zh-CN)
 
-Adapted from affaan-m/ecc `i18n-sync` (MIT, see `../THIRD_PARTY.md`).
+Adapted from affaan-m/ecc `i18n-sync` (MIT, see `THIRD_PARTY.md` at the repository root).
 
 - Frontend: `src/locales/{it-IT,en-US,zh-CN}/*.json`, namespaces registered in `src/i18n/index.ts`. Default language `it-IT`.
 - Rust (tray, context menu, command errors): `src-tauri/src/i18n/{it_it,en_us,zh_cn}/*.rs`, dispatched by `Language` in `i18n/{tray,commands,clipboard_menu}.rs`.

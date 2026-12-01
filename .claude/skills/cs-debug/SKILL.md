@@ -5,7 +5,7 @@ description: Systematic root-cause debugging for Plico. Use when something fails
 
 # Systematic debugging
 
-Adapted from addyosmani/agent-skills `debugging-and-error-recovery` and obra/superpowers "systematic debugging" (MIT, see `../THIRD_PARTY.md`).
+Adapted from addyosmani/agent-skills `debugging-and-error-recovery` and obra/superpowers "systematic debugging" (MIT, see `THIRD_PARTY.md` at the repository root).
 
 **No fix without a root cause.** Random fixes waste hours and hide the real bug.
 

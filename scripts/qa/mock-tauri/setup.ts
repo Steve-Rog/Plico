@@ -209,7 +209,6 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
     case "ensure_image_thumbnail":
       return null;
     default:
-      // biome-ignore lint/suspicious/noConsole: dev-only harness
       console.info("[mock-tauri] unhandled", cmd, args);
       return null;
   }

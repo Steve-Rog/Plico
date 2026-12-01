@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest something Plico should do (Paste-like behavior is the reference).
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The situation and what gets in the way today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How should it work?
+      description: If Paste for macOS does it, describe how.
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      multiple: true
+      options: [Windows 11, macOS]

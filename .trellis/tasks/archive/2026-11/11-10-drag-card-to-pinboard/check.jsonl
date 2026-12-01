@@ -1,2 +1,0 @@
-{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "i18n in three locales, no console, cn() usage"}
-{"file": ".trellis/spec/backend/database-and-storage.md", "reason": "query_as fields and filters match schema"}

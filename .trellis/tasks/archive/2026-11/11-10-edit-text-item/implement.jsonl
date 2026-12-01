@@ -1,4 +1,0 @@
-{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "FC props, antd slots, UnoCSS rules for the new chips"}
-{"file": ".trellis/spec/frontend/state-management.md", "reason": "valtio view state shape passed as query params"}
-{"file": ".trellis/spec/backend/commands-and-events.md", "reason": "query contract between TS and Rust"}
-{"file": ".trellis/spec/backend/database-and-storage.md", "reason": "SQL with bound values, sub_kind column"}

@@ -5,7 +5,7 @@ description: Security and privacy hardening for Plico, a local clipboard manager
 
 # Security and privacy
 
-Adapted from addyosmani/agent-skills `security-and-hardening` and affaan-m/ecc `security-reviewer` (MIT, see `../THIRD_PARTY.md`).
+Adapted from addyosmani/agent-skills `security-and-hardening` and affaan-m/ecc `security-reviewer` (MIT, see `THIRD_PARTY.md` at the repository root).
 
 The database is a log of passwords, tokens, private messages and documents the user copied. Treat every byte of clipboard content as **untrusted** and **sensitive**.
 
