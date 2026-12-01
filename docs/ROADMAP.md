@@ -345,7 +345,10 @@ We are in M5 (Paste features) with M1–M4 done; M6 and M7 not started.
 - Unsigned builds flagged by Defender until M7.
 - CI minutes (2026-11-17): the repo is private and runs were billed (Windows 2x, macOS 10x).
   `ci.yml` became `ci-windows.yml` (all gates) and `ci-macos.yml` (Rust only, `src-tauri/`
-  changes): only non-draft PRs that touch code, no run on a push to `main`. Rule in AGENTS.md.
+  changes): only non-draft PRs that touch code, no run on a push to `main`. Since 2026-12-01
+  (asked by the user after the minutes reset started two full runs for a one-line config PR,
+  #49, cancelled by hand): both run only on PRs labelled `ci` / `ci-macos` (job-level `if` +
+  concurrency), labels created on GitHub; when to add them is a table in AGENTS.md.
 - Windows log-off / shutdown: `RunEvent::ExitRequested` never fires on `WM_ENDSESSION`, so
   window states saved there are not saved at shutdown; the exit cleanup in `RunEvent::Exit`
   (pending deletions) does run. With tao 0.37 the process exits right after it.

@@ -23,11 +23,20 @@ Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).
   read a modified file carefully before touching it.
 - **Commits and pushes**: the default branch is `main`. Commit and push only when the user asks.
 - **CI minutes cost money**: the repo is private, so GitHub Actions minutes are billed (Windows
-  2x, macOS 10x; about 32 minutes per full run). `CI Windows` and `CI macOS` run only on
-  non-draft pull requests that touch code (macOS: only `src-tauri/` and its inputs), never on a
-  push to `main`. Run the local gates first; open a PR as **draft** while still pushing fixes and
-  mark it ready once (`gh pr ready`), so it gets one run; batch fix-ups into one push; do not
-  re-run a job without a reason. A manual run: `gh workflow run "CI Windows" --ref <branch>`.
+  2x, macOS 10x; about 32 minutes per full run). `CI Windows` runs only on a pull request with
+  the `ci` label, `CI macOS` only with `ci-macos` (and only when the PR touches code; macOS: only
+  `src-tauri/` and its inputs); never on a push to `main`. While a label stays on, every push
+  re-runs that job, so add it once the branch is final (`gh pr edit <n> --add-label ci`) and
+  remove it after. Local gates always come first. When to add a label:
+
+  | Change | CI |
+  |---|---|
+  | docs, skills, bundle config, i18n text, small fixes checked locally | none |
+  | non-trivial Rust / frontend code checked locally on Windows | none, or `ci` once before merge when it spans several areas |
+  | Rust behind `cfg(macos)`, dependencies, Tauri version, while the Mac is not at hand | `ci-macos` once before merge |
+  | release | `release-windows.yml`, by hand |
+
+  Do not re-run a job without a reason. A manual run: `gh workflow run "CI Windows" --ref <branch>`.
 - **Clean up after test runs**: any activity that creates test data or big build output (seeded
   databases, throwaway `HOME` / data copies, test images and files in `/tmp`, extra `target/`
   folders in worktrees, `src-tauri/target/debug` when the disk is low) ends by deleting what is no
