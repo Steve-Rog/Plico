@@ -81,8 +81,8 @@ After any plan, status or landed slice:
 
 - Code-signing certificate (OV/EV or Azure Trusted Signing) — M7, Defender false positives.
 - A Mac or a macOS CI runner — macOS build verified.
-- GitHub Actions billing on `Steve-Rog/Plico` (private repo: minutes are billed, jobs stop when
-  the monthly minutes or the spending limit run out) and secrets (signing).
+- Secrets on `Steve-Rog/Plico` (signing). The repo is public since 2026-12-01: Actions minutes
+  are free; the old private history is archived in `Steve-Rog/Plico-private`.
 - Rebranding is done (Plico, identifier `app.plico`, crate `plico`); EcoPaste data is migrated on first launch (`core/legacy_migration.rs`). Changing the identifier again would move the data dir and need another migration.
 - Updater: removed for good (2026-11-25); bringing it back means a new decision, own endpoint and signing key.
 - Anything with network access (link previews, sync): opt-in decision and privacy note.

@@ -47,9 +47,9 @@ Load the skill with the Skill tool when the slice starts, not from memory.
 3. Update `docs/ROADMAP.md` (and PARITY when a row changes) with what was done, how it was
    checked and what is still open.
 4. Commit in Conventional Commits (lowercase subject, lines under 100 chars). Push only when the
-   user asked; never merge to `main` without the user's yes. CI minutes are billed (AGENTS.md
-   "CI minutes cost money"): CI runs only with the `ci` / `ci-macos` label; add one only when the
-   AGENTS.md table says so, once the branch is final, and say why in the report.
+   user asked; never merge to `main` without the user's yes. The repo is public (AGENTS.md
+   "Public repository"): open PRs as draft while iterating, mark them ready once final so CI
+   runs, and keep personal data, real clipboard content and secrets out of every push.
 
 ## 5. Report
 
