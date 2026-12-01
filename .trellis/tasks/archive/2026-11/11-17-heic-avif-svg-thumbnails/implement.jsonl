@@ -1,3 +1,0 @@
-{"file": ".trellis/spec/backend/clipboard-pipeline.md", "reason": "image / file thumbnail pipeline and caches"}
-{"file": ".trellis/spec/backend/database-and-storage.md", "reason": "resources folder, sweeps and cleanup"}
-{"file": ".trellis/spec/backend/architecture.md", "reason": "Rust-first boundaries, platform cfg rules"}

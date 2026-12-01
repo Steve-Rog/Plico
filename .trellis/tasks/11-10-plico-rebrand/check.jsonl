@@ -1,3 +1,0 @@
-{"file": ".trellis/spec/backend/database-and-storage.md", "reason": "verify migration keeps published data contract (schema, manifest, identity file)"}
-{"file": ".trellis/spec/backend/settings-window-platform.md", "reason": "verify autostart/admin leftovers handled on both platforms"}
-{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "verify locales complete in it-IT, en-US, zh-CN"}

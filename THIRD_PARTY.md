@@ -24,4 +24,5 @@ MIT License terms (applies to the adapted portions):
 > of the Software.
 > THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED.
 
-The Trellis skills/agents/hooks in `.claude/` come from the upstream EcoPaste repository (Apache-2.0).
+The Trellis workflow files that were in this repository until 2026-12-01 (`mindfold-ai/Trellis`,
+AGPL-3.0) have been removed; none of its code remains in the tree.

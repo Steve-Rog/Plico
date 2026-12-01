@@ -5,9 +5,9 @@ description: Builds and changes Plico's React UI so it looks and behaves like Pa
 
 # Plico frontend (Paste fidelity)
 
-Adapted from addyosmani/agent-skills `frontend-ui-engineering` and affaan-m/ecc `react-performance` (MIT, see `../THIRD_PARTY.md`).
+Adapted from addyosmani/agent-skills `frontend-ui-engineering` and affaan-m/ecc `react-performance` (MIT, see `THIRD_PARTY.md` at the repository root).
 
-Read first: `AGENTS.md` (frontend rules), `.trellis/spec/frontend/*.md`, `docs/PASTE-PARITY.md`.
+Read first: `AGENTS.md` (frontend rules), `docs/dev/frontend/*.md`, `docs/PASTE-PARITY.md`.
 
 ## The Paste reference (what "done" looks like)
 
