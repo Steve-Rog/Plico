@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.8/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
   "assist": {
     "actions": {
       "source": {
@@ -21,6 +21,8 @@
       "!**/node_modules",
       "!branding",
       "!.claude/worktrees",
+      "!.notes",
+      "!**/*.scss",
       "!**/dist",
       "!src-tauri/target",
       "!src-tauri/.sqlx",
@@ -43,10 +45,7 @@
         "noUnusedVariables": "error"
       },
       "nursery": {
-        "useSortedClasses": {
-          "fix": "safe",
-          "level": "error"
-        }
+        "useTailwindSortedClasses": "off"
       },
       "preset": "recommended",
       "security": {
@@ -72,6 +71,14 @@
       }
     }
   },
+  "markdown": {
+    "formatter": {
+      "enabled": false
+    },
+    "linter": {
+      "enabled": false
+    }
+  },
   "overrides": [
     {
       "includes": ["scripts/**"],
@@ -83,5 +90,13 @@
         }
       }
     }
-  ]
+  ],
+  "yaml": {
+    "formatter": {
+      "enabled": false
+    },
+    "linter": {
+      "enabled": false
+    }
+  }
 }

@@ -183,6 +183,10 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
         url: "https://github.com/Steve-Rog/Plico/releases/tag/v1.2.0",
         version: "1.2.0",
       };
+    case "get_paste_stack_status":
+      return { active: false, count: 0 };
+    case "get_paste_stack":
+      return [];
     case "get_storage_location":
       return {
         currentPath: "~/Library/Application Support/app.plico/prod",
