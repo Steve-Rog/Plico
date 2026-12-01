@@ -3,14 +3,94 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-11-20 (PC, `main` at `ce3344f`: Windows checks of PRs #37, #40, #41).
+Last updated: 2026-12-01 (PC, `main` at `e8cbc60`: PRs #47–#50, handover to the Mac).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
-> **Next session on the Windows PC: start at [Resume here — Windows](#resume-here--windows-handover-2026-11-16-from-the-mac).**
-> Back on the Mac later: the open macOS checks are in [Resume here — Mac](#resume-here--mac-handover-2026-11-11-from-the-windows-pc).
+> **Next session on the Mac: start at [Resume here — Mac, 2026-12-01](#resume-here--mac-handover-2026-12-01-from-the-windows-pc).**
+> Older handovers below ([Windows 2026-11-16](#resume-here--windows-handover-2026-11-16-from-the-mac),
+> [Mac 2026-11-11](#resume-here--mac-handover-2026-11-11-from-the-windows-pc)) are kept for their evidence.
 > Since 2026-11-17 Plico is on tauri 2.12 (tao 0.37), checked on both platforms, see
 > [Panic at Windows shutdown](#panic-at-windows-shutdown-2026-11-17-pc-branch-claudetao-endsession-panic).
+
+## Resume here — Mac (handover 2026-12-01, from the Windows PC)
+
+State: `main` = `origin/main` at `e8cbc60`, no open PRs, everything pushed. The Mac last built
+around PRs #43 / #44 (2026-11-17). Since then the PC landed:
+
+| Commit / PR | What | Touches macOS? |
+|---|---|---|
+| `3b9ef00` | shelf no longer reappears at the end of its close slide | no (`window/windows.rs`) |
+| `733be89` | HEIC / AVIF thumbnails through WIC | shared `file_thumbnail.rs`, `lib.rs`: **compile** |
+| #47 `22baf6d` | updater removed end to end + `release-windows.yml` | yes: Rust, settings, tray, Preferences, `tauri.conf.json`, `scripts/build-mac-app.sh` (no `-c` override) |
+| #48 `c3368f5` | history cleanup and "clear history" no longer delete items in a pinboard | yes: shared `db/items.rs`, `clipboard/cleanup.rs` |
+| #49 `0c8b0c8` | NSIS installer offers Italian first | no (Windows bundle config) |
+| #50 `7d4f3cf`, `747d7f3` | CI runs only with the `ci` / `ci-macos` PR label | no (workflows, AGENTS.md, skills) |
+
+**None of #47 / #48 / `733be89` has been compiled on macOS.** Windows: all gates green, installed
+and used by the user; the Italian installer was checked by the user on 2026-12-01.
+
+### 1. Build and check on the Mac
+1. Quit Plico, `git pull`, `pnpm install`, `pnpm build:icon` if the icons are missing.
+2. In `src-tauri`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
+   `cargo test --lib`; then `scripts/build-mac-app.sh` (now without the updater override).
+3. In the running app:
+   - tray menu has no "Controlla aggiornamenti";
+   - Preferences: no "Aggiornamenti" section, no About tab, everything else as before;
+   - an old `settings.json` with an `update` object still loads, and the key is gone after the
+     next save (`~/Library/Application Support/app.plico/prod/settings.json`);
+   - pinboard items survive the startup history cleanup and "Svuota cronologia" (#48);
+   - files cards with HEIC / AVIF still get their ImageIO thumbnails (`733be89` touched the
+     shared code).
+4. Older macOS checks still open: see [Resume here — Mac 2026-11-11](#resume-here--mac-handover-2026-11-11-from-the-windows-pc)
+   and the shelf motion notes; drop what is already done.
+
+### 2. Next: public release with an update notice (decided 2026-12-01 with the user)
+Plan recommended to the user and accepted for the Mac. Each step needs the user where marked.
+
+1. **History audit before going public** (S, read-only). Run `cs-security-auditor` over the
+   whole git history (`git log -p --all`), not only `HEAD`. Look for:
+   - secrets, tokens and keys;
+   - personal data: commit emails, names, real paths, logs or screenshots with real clipboard
+     content;
+   - `.trellis/workspace/` journals and session traces;
+   - docs naming work or clients;
+   - QA and branding files.
+
+   Report a list. If something is serious: rewrite history, or start a fresh public repo from a
+   clean tree. **The user decides and flips the repo to public** (Settings → General); it
+   cannot be undone in practice.
+2. **Why public:** Actions are free and unlimited on public repos, macOS included, which ends the
+   billed-minutes problem and gives a free macOS CI. Releases are downloadable without a token.
+   There is a possible free Windows code signing for open source (SignPath Foundation: terms not
+   verified yet). If the user keeps the code private instead: a separate public `plico-releases`
+   repo for installers + `latest.json` (CI stays billed, signing stays paid).
+3. **Release + update notice** (S/M, P1 before giving Plico to anyone else):
+   - `release-windows.yml` also publishes a `latest.json` (version, date, notes, download URL).
+   - Rust: at startup and then once a day, a single HTTPS `GET` of `latest.json` from GitHub
+     Releases. It compares the semver with the app version and emits an event. The frontend
+     shows "È disponibile la X — Scarica", which opens the release page.
+   - The request sends no clipboard data. A setting "Controlla aggiornamenti" (on by default)
+     turns it off. The first run says so (offline-first rule, `cs-security`).
+   - Texts in it-IT / en-US / zh-CN. No auto-install yet.
+   - **Later, if wanted:** auto-install with `tauri-plugin-updater` and our own minisign key
+     (`pnpm tauri signer generate`; private key only in a GitHub secret). The removed code is
+     in history at `22baf6d^`.
+4. First real release (v1.1.1 or v1.2.0) from the workflow, then the P2 items below.
+
+### 3. Still open after that (P2)
+- CF_HTML with `StartHTML:-1`: the header is stored as HTML and a paste makes a duplicate
+  (see "M0 paste matrix").
+- WebView2 memory while scrolling many images, split of `List.tsx`, 24–72 h soak.
+
+### 4. Needs the user (unchanged)
+Code-signing certificate (unless the open-source route works), `EcoPasteAdmin` task removal on
+the PC, paste in Teams / Slack / Outlook by hand, dead keys with US-International.
+
+### 5. Rules to remember on the Mac
+- CI runs only with the `ci` / `ci-macos` label (AGENTS.md table). On the Mac, local gates replace
+  `ci-macos`.
+- The PC's Claude memory does not travel. Decisions live in this file and in AGENTS.md.
 
 ## Resume here — Windows (handover 2026-11-16, from the Mac)
 
@@ -389,7 +469,7 @@ Decisions by the user: updater **off for good** (no own endpoint or key for now)
   still picks the system language when it is in the list, and then the language saved under
   `HKCU` by an earlier install. Checked: `pnpm tauri build --bundles nsis` passes, and the
   generated `installer.nsi` has `MUI_LANGUAGE "Italian"` first plus Tauri's `Italian.nsh`
-  strings. Not checked: the installer was not run, so the Italian pages were not seen.
+  strings. Checked by the user on 2026-12-01: the installer built from `main` (`e8cbc60`) runs in Italian, with history and pinboards kept.
 
 ## WIC HEIC and AVIF thumbnails on Windows (2026-11-20, PC, branch `claude/wic-heic-avif-thumbnails`)
 
