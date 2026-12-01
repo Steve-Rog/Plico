@@ -1,10 +1,14 @@
 # Monthly dependency updates, grouped so minor and patch bumps arrive as one PR per ecosystem.
+# Major versions are ignored: they can break the app and are upgraded by hand, one at a time.
 version: 2
 updates:
   - package-ecosystem: cargo
     directory: /src-tauri
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       cargo-minor-patch:
         update-types: [minor, patch]
@@ -12,6 +16,9 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-minor-patch:
         update-types: [minor, patch]
@@ -19,6 +26,9 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       actions:
         patterns: ["*"]

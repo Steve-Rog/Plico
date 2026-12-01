@@ -35,6 +35,11 @@ Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).
   again on each push to it; drafts are skipped, so mark the PR ready (`gh pr ready`) once it is
   final. Never on a push to `main`. Local gates always come first. A manual run:
   `gh workflow run "CI Windows" --ref <branch>`. Releases: `release-windows.yml`, by hand.
+  **When to wait for green:** only when the PR changes Rust or frontend code (CI is the only check
+  of the other platform). Docs, version bumps and config merge right after the local gates; if
+  CI fails later, fix it then. Batch small changes into one PR instead of opening many.
+  Dependabot opens monthly grouped minor / patch PRs (majors are ignored and upgraded by hand):
+  merge them once their CI and the local gates pass.
 - **Clean up after test runs**: any activity that creates test data or big build output (seeded
   databases, throwaway `HOME` / data copies, test images and files in `/tmp`, extra `target/`
   folders in worktrees, `src-tauri/target/debug` when the disk is low) ends by deleting what is no
