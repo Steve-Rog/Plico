@@ -8,6 +8,10 @@
 *.tsx text eol=lf
 *.js text eol=lf
 *.jsx text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.html text eol=lf
+*.scss text eol=lf
 *.css text eol=lf
 *.md text eol=lf
 *.yml text eol=lf
