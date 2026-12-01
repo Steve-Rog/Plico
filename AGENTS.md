@@ -36,7 +36,8 @@ Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).
   | Rust behind `cfg(macos)`, dependencies, Tauri version, while the Mac is not at hand | `ci-macos` once before merge |
   | release | `release-windows.yml`, by hand |
 
-  Do not re-run a job without a reason. A manual run: `gh workflow run "CI Windows" --ref <branch>`.
+  Write the choice and its reason in the PR body. Do not re-run a job without a reason. A manual
+  run: `gh workflow run "CI Windows" --ref <branch>`.
 - **Clean up after test runs**: any activity that creates test data or big build output (seeded
   databases, throwaway `HOME` / data copies, test images and files in `/tmp`, extra `target/`
   folders in worktrees, `src-tauri/target/debug` when the disk is low) ends by deleting what is no
