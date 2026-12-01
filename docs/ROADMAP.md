@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Milestones adapted from `../AUDIT-FASE1.md` §7 (Hypothesis C, EcoPaste base). Feature-level status lives in
 `docs/PASTE-PARITY.md`; this file tracks milestones and what blocks them. Maintained with the `cs-pm` skill.
-Last updated: 2026-12-01 (PC, `main` at `e8cbc60`: PRs #47–#50, handover to the Mac).
+Last updated: 2026-12-01 (Mac, `main` at `a720a09`: PRs #47–#51 built and checked on macOS).
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the user.
 
@@ -30,7 +30,26 @@ around PRs #43 / #44 (2026-11-17). Since then the PC landed:
 **None of #47 / #48 / `733be89` has been compiled on macOS.** Windows: all gates green, installed
 and used by the user; the Italian installer was checked by the user on 2026-12-01.
 
-### 1. Build and check on the Mac
+### 1. Build and check on the Mac — ✅ done 2026-12-01 (`a720a09`)
+Result, on the Mac:
+- Gates: `cargo fmt --check`, clippy `-D warnings` clean, `cargo test --lib` 369 passed (9 ignored),
+  `biome check src`, `tsc`, Vitest 111, i18n in sync. No compile fix needed for #47 / #48 /
+  `733be89`. `pnpm lint` (whole repo) fails only on `branding/` (manifest / SVG of the identity
+  kit, there since PR #1, never checked by CI): not a regression.
+- Release build (`scripts/build-mac-app.sh`) run on a throwaway `HOME` copy of the real data:
+  - tray menu built without an update item (source); Preferences show Cattura / Cronologia /
+    Azioni / Interfaccia / Scorciatoie / Dati, no "Aggiornamenti", no About tab;
+  - the real `settings.json` still had the old `update` object: it loaded, and the key was gone
+    after the next save, the other sections untouched;
+  - retention set to 7 days with 36 old items, 3 of them in a pinboard: startup cleanup removed
+    33, kept the 3 and their links; "Svuota cronologia" (with "Elimina anche i preferiti")
+    removed 5 new items and kept the 3 pinboard ones; dialog and Preferences texts say pinboard
+    items stay;
+  - HEIC (system wallpaper, 9 MB), AVIF and `.HEIF` files cards show their ImageIO thumbnails,
+    3 PNGs in the cache, no original open in Plico or WebContent; no error or panic in the log.
+- The user's Plico was rebuilt from `a720a09` and relaunched on the real data.
+
+Original checklist:
 1. Quit Plico, `git pull`, `pnpm install`, `pnpm build:icon` if the icons are missing.
 2. In `src-tauri`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`,
    `cargo test --lib`; then `scripts/build-mac-app.sh` (now without the updater override).
