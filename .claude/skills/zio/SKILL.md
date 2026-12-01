@@ -14,8 +14,10 @@ the user in **Italian**; code, comments and docs stay in English (AGENTS.md).
 git status --short && git branch --show-current && git log --oneline -10
 ```
 
-Read `docs/ROADMAP.md` ("Next", "Needs the user", the latest "Resume here" section) and, when the
-request is about features, `docs/PASTE-PARITY.md`. Say in two lines where the project is and which
+Pull the private notes and read the handover: `git -C .notes pull` (from a worktree:
+`"$(git rev-parse --path-format=absolute --git-common-dir)/../.notes"`), then `.notes/HANDOVER.md`.
+Read `docs/ROADMAP.md` ("Next", "Needs the maintainer") and, when the request is about features,
+`docs/PASTE-PARITY.md`. If `.notes/` is missing, clone `Steve-Rog/Plico-notes` there (private). Say in two lines where the project is and which
 machine we are on (macOS or Windows: each can only build and test its own platform code).
 
 ## 2. Plan with `cs-pm`
@@ -41,11 +43,14 @@ Load the skill with the Skill tool when the slice starts, not from memory.
 
 1. `cs-verify`: static gates, release build, the change checked in the running app, then clean-up. Motion
    and visual feel are judged by the user's eye: page-side timings are not proof (see the shelf
-   slide in ROADMAP); ask the user to look before calling it done.
+   slide in the notes log); ask the user to look before calling it done.
 2. `cs-review`, with the review agents in parallel as relevant: `cs-rust-reviewer`,
    `cs-react-reviewer`, `cs-security-auditor`. Fix what they find, or say why not.
-3. Update `docs/ROADMAP.md` (and PARITY when a row changes) with what was done, how it was
-   checked and what is still open.
+3. Write the branch diary (what was done, how it was checked, what is still open) in
+   `.notes/log/<date>-<topic>.md` and update `.notes/HANDOVER.md`; commit and push the notes.
+   Update the public `docs/ROADMAP.md` only when a milestone, "Next" or a risk changes, PARITY
+   when a row changes, and `CHANGELOG.md` ([Unreleased]) for user-visible changes. Diaries,
+   machine details and personal setup never go in the public repo.
 4. Commit in Conventional Commits (lowercase subject, lines under 100 chars). Push only when the
    user asked; never merge to `main` without the user's yes. The repo is public (AGENTS.md
    "Public repository"): open PRs as draft while iterating, mark them ready once final so CI

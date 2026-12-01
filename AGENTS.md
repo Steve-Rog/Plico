@@ -3,7 +3,9 @@
 > This file is the **single source of truth** for AI coding tools in this project. Other tool
 > entry points, if any, should only point here instead of repeating the rules.
 > Layer guidelines (backend, frontend, cross-layer): `docs/dev/`.
-> Project status and next steps: `docs/ROADMAP.md`; Paste feature checklist: `docs/PASTE-PARITY.md`.
+> Project status and next steps: `docs/ROADMAP.md`; Paste feature checklist: `docs/PASTE-PARITY.md`;
+> user-visible changes: `CHANGELOG.md`. The maintainer's private handovers and branch diaries live
+> in `.notes/` (a separate private repository, gitignored here; contributors do not have it).
 
 Plico is a Paste-style clipboard manager for Windows 11 and macOS, local and offline, with a
 Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).
@@ -26,7 +28,8 @@ Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).
   visible. Experiments stay in local branches until they are worth showing; open a PR as
   **draft** while iterating. Commits use the GitHub noreply address
   (`git config user.email`), never a personal or work email. Never commit secrets, real
-  clipboard data, real paths or logs; secret scanning with push protection is on.
+  clipboard data, real paths or logs; secret scanning with push protection is on. Session
+  diaries, handovers and machine details go in `.notes/`, never in a tracked file.
 - **CI**: Actions minutes are free on a public repo. `CI Windows` (all gates) and `CI macOS` (Rust
   only, `src-tauri/` and its inputs) run on every non-draft pull request that touches code, and
   again on each push to it; drafts are skipped, so mark the PR ready (`gh pr ready`) once it is

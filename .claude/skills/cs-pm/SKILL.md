@@ -8,9 +8,10 @@ description: Project/product manager for Plico. Keeps docs/ROADMAP.md and docs/P
 The PM plans and reports; it does not write feature code. Implementation goes to the other `cs-*` skills.
 
 Sources of truth (read before answering, never from memory):
-- `docs/ROADMAP.md` — milestones M0–M7, current position, "Needs the user".
+- `docs/ROADMAP.md` — milestones M0–M7, current position, "Needs the maintainer" (public, short).
+- `.notes/HANDOVER.md` and `.notes/log/` — private handovers and branch diaries
+  (`Steve-Rog/Plico-notes`, cloned into the gitignored `.notes/`).
 - `docs/PASTE-PARITY.md` — feature rows (✅ / 🟡 / ❌, P0/P1/P2).
-- `../AUDIT-FASE1.md` §7 (original milestones and risks), §9 (baseline numbers).
 - `git log --oneline -15` and `git status --short` — what actually landed. A row is ✅ only if a commit (or a verified uncommitted change the user knows about) backs it.
 - Linked sessions / shared notes folder, if any: work in progress elsewhere is "in corso", not "fatto".
 
@@ -73,7 +74,8 @@ A feature usually chains backend → frontend → i18n → verify → review.
 After any plan, status or landed slice:
 - PARITY row status and "where it lives" match the code; ROADMAP milestone items point to the same rows (same wording, same prio).
 - ROADMAP "Current position" and "Next" reflect `git log`; move finished items to done with the hash.
-- "Needs the user" lists only real open asks; remove the ones resolved.
+- ROADMAP "Needs the maintainer" lists only real open asks; remove the ones resolved (personal
+  ones live in `.notes/HANDOVER.md`).
 - Do not edit a doc another session is editing right now (check linked sessions / `git status`); write the change into the plan or the shared notes instead.
 - Docs-only edits; commit only when the user (or the coordinating session) asks.
 
