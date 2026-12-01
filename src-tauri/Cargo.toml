@@ -51,7 +51,7 @@ image = { version = "0.25", default-features = false, features = ["png", "tiff",
 tauri-plugin-os = "2"
 time = "0.3"
 drag = "2.1"
-zip = { version = "4.6", default-features = false, features = ["deflate"] }
+zip = { version = "9.9", default-features = false, features = ["deflate"] }
 walkdir = "2"
 tempfile = "3"
 argon2 = { version = "0.5", features = ["std"] }
