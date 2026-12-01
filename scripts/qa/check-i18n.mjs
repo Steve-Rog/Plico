@@ -8,7 +8,9 @@ const languages = ["it-IT", "en-US", "zh-CN"];
 
 const flatten = (value, prefix = "") => {
   return Object.entries(value).flatMap(([key, child]) => {
-    return child && typeof child === "object" ? flatten(child, `${prefix}${key}.`) : [`${prefix}${key}`];
+    return child && typeof child === "object"
+      ? flatten(child, `${prefix}${key}.`)
+      : [`${prefix}${key}`];
   });
 };
 
@@ -22,7 +24,9 @@ for (const file of readdirSync(join(root, "en-US"))) {
     }),
   );
   for (const language of languages) {
-    const missing = [...keys["en-US"]].filter((key) => !keys[language].has(key));
+    const missing = [...keys["en-US"]].filter(
+      (key) => !keys[language].has(key),
+    );
     const extra = [...keys[language]].filter((key) => !keys["en-US"].has(key));
     if (missing.length || extra.length) {
       failed = true;

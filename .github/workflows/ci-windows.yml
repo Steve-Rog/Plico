@@ -51,7 +51,7 @@ jobs:
         run: pnpm build:icon
 
       - name: Biome
-        run: pnpm exec biome check src
+        run: pnpm lint
 
       - name: TypeScript
         run: pnpm exec tsc --noEmit

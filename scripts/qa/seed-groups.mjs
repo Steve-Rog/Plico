@@ -2,9 +2,18 @@
 import { DatabaseSync } from "node:sqlite";
 
 const db = new DatabaseSync(process.argv[2]);
-const migrations = db.prepare("SELECT version, description FROM _sqlx_migrations ORDER BY version").all();
-console.log("migrations:", migrations.map((m) => `${m.version}:${m.description}`).join(", "));
-const hasColor = db.prepare("SELECT COUNT(*) AS c FROM pragma_table_info('clipboard_groups') WHERE name = 'color'").get().c;
+const migrations = db
+  .prepare("SELECT version, description FROM _sqlx_migrations ORDER BY version")
+  .all();
+console.log(
+  "migrations:",
+  migrations.map((m) => `${m.version}:${m.description}`).join(", "),
+);
+const hasColor = db
+  .prepare(
+    "SELECT COUNT(*) AS c FROM pragma_table_info('clipboard_groups') WHERE name = 'color'",
+  )
+  .get().c;
 console.log("color column:", hasColor === 1);
 
 const now = new Date().toISOString();
@@ -18,4 +27,11 @@ const insert = db.prepare(
 ].forEach(([id, name, color, order]) => {
   insert.run(id, name, "i-lets-icons:folder", color, order, now, now);
 });
-console.log("groups:", db.prepare("SELECT name, color FROM clipboard_groups ORDER BY sort_order").all().map((g) => `${g.name} ${g.color}`).join(" | "));
+console.log(
+  "groups:",
+  db
+    .prepare("SELECT name, color FROM clipboard_groups ORDER BY sort_order")
+    .all()
+    .map((g) => `${g.name} ${g.color}`)
+    .join(" | "),
+);
