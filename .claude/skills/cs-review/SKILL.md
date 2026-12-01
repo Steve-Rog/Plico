@@ -55,15 +55,9 @@ UI changes need the real app: use `cs-verify` (build + `scripts/qa` checks). "Ty
 
 List findings as `severity · file:line · problem · concrete fix`, severities **Blocker / High / Medium / Nit**, then a one-line verdict (approve / approve with fixes / block). Say explicitly what was not verified.
 
-## 5. CI label (before the PR is opened or marked ready)
+## 5. Before the PR (public repository)
 
-GitHub Actions minutes are billed (Windows 2x, macOS 10x). The checks run only with a label;
-decide it from the table in AGENTS.md ("CI minutes cost money"), never by default:
-
-- no label: docs, skills, bundle config, i18n text, small fixes whose local gates passed;
-- `ci` once before merge: non-trivial code spanning several areas;
-- `ci-macos` once before merge: Rust behind `cfg(macos)`, dependencies or the Tauri version,
-  while the Mac is not at hand.
-
-Add the label only when the branch is final (`gh pr edit <n> --add-label ci`), never re-run a
-job without a reason, and write the choice and its reason in the PR body and the report.
+The repo is public: every pushed commit is visible. Before pushing, check the diff and the
+commit identity (`git log -1 --format='%an <%ae>'` must be the GitHub noreply address) and that
+no secret, real clipboard content, real path or log is included. Open the PR as draft while
+iterating; `gh pr ready` once final starts CI (free, every non-draft PR that touches code).

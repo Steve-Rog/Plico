@@ -1,10 +1,10 @@
-# Full checks on Windows: frontend gates + Rust. Windows minutes count 2x on a private repo,
-# so this runs only on pull requests labelled `ci` that touch code, or by hand (AGENTS.md).
+# Full checks on Windows: frontend gates + Rust. Runs on every ready (non-draft) pull request
+# that touches code, and by hand. Actions minutes are free on this public repo.
 name: CI Windows
 
 on:
   pull_request:
-    types: [labeled, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - "src/**"
       - "src-tauri/**"
@@ -26,13 +26,8 @@ permissions:
 jobs:
   check:
     name: Checks (windows-latest)
-    # Runs only while the PR carries the `ci` label (or by hand). A label added later
-    # starts it at once; another label being added never re-runs or cancels it.
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (contains(github.event.pull_request.labels.*.name, 'ci') &&
-       (github.event.action != 'labeled' || github.event.label.name == 'ci'))
-    # Job-level, so a skipped run (e.g. an unrelated label) never cancels a running one.
+    # Draft pull requests are skipped: mark the PR ready (`gh pr ready`) to run the checks.
+    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
     concurrency:
       group: ci-windows-${{ github.ref }}
       cancel-in-progress: true
