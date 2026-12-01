@@ -1,11 +1,11 @@
 # Rust checks on macOS only: the frontend gates are platform-independent and already run in
-# CI Windows. macOS minutes count 10x on a private repo, so this runs only on ready (non-draft)
-# pull requests that touch the Rust side, or by hand.
+# CI Windows. macOS minutes count 10x on a private repo, so this runs only on pull requests
+# labelled `ci-macos` that touch the Rust side, or by hand (AGENTS.md).
 name: CI macOS
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [labeled, synchronize, reopened]
     paths:
       - "src-tauri/**"
       - "scripts/buildIcon.ts"
@@ -19,14 +19,19 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ci-macos-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   check:
     name: Checks (macos-latest)
-    if: github.event_name == 'workflow_dispatch' || !github.event.pull_request.draft
+    # Runs only while the PR carries the `ci-macos` label (or by hand). A label added later
+    # starts it at once; another label being added never re-runs or cancels it.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (contains(github.event.pull_request.labels.*.name, 'ci-macos') &&
+       (github.event.action != 'labeled' || github.event.label.name == 'ci-macos'))
+    # Job-level, so a skipped run (e.g. an unrelated label) never cancels a running one.
+    concurrency:
+      group: ci-macos-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: macos-latest
 
     steps:

@@ -48,7 +48,8 @@ Load the skill with the Skill tool when the slice starts, not from memory.
    checked and what is still open.
 4. Commit in Conventional Commits (lowercase subject, lines under 100 chars). Push only when the
    user asked; never merge to `main` without the user's yes. CI minutes are billed (AGENTS.md
-   "CI minutes cost money"): open PRs as draft while iterating, mark ready once at the end.
+   "CI minutes cost money"): CI runs only with the `ci` / `ci-macos` label; add one only when the
+   AGENTS.md table says so, once the branch is final, and say why in the report.
 
 ## 5. Report
 
