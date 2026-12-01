@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-01
+
 ### Added
 
 - Update notice: once a day Plico checks GitHub Releases and, when a newer version exists, shows
