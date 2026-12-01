@@ -379,8 +379,14 @@ Decisions by the user: updater **off for good** (no own endpoint or key for now)
   `cs-react-reviewer`: dead icon entries removed.
 - **Not checked:** the built installer was not installed or run, and the tray menu and Preferences
   were not looked at in the running app. The workflow has never run (Actions are blocked by
-  billing): only its YAML parse and the tag checks were run locally. macOS not compiled. Open: the NSIS installer language list
-  (`tauri.windows.conf.json`) offers English and Simplified Chinese but not Italian.
+  billing): only its YAML parse and the tag checks were run locally. macOS not compiled.
+- **NSIS installer in Italian (2026-12-01, branch `claude/nsis-italian`).** The language list in
+  `tauri.windows.conf.json` was English and Simplified Chinese only. It is now Italian, English,
+  Simplified Chinese, so Italian is the fallback, like the app's default locale. The selector
+  still picks the system language when it is in the list, and then the language saved under
+  `HKCU` by an earlier install. Checked: `pnpm tauri build --bundles nsis` passes, and the
+  generated `installer.nsi` has `MUI_LANGUAGE "Italian"` first plus Tauri's `Italian.nsh`
+  strings. Not checked: the installer was not run, so the Italian pages were not seen.
 
 ## WIC HEIC and AVIF thumbnails on Windows (2026-11-20, PC, branch `claude/wic-heic-avif-thumbnails`)
 
