@@ -61,6 +61,7 @@ Current high-value events:
 | `window://before-destroy` | `window/lifecycle/mod.rs` | Destroy protection (phases are not broadcast; diagnostics read `get_window_lifecycle_snapshot`) |
 | `keyboard://nav` | `keyboard/windows.rs` | `useKeyboardEvent` on Windows clipboard window |
 | `backup://received` | `backup/mod.rs` | Preference backup import flow |
+| `update://available` | `update_notice/mod.rs` (payload: `AvailableUpdate` or `null`) | `useAvailableUpdate` (Preferences update card); the tray menu reads the state directly |
 
 When adding an event, define the payload shape in Rust and in TypeScript near
 the consumer. Prefer small payloads that let the frontend fetch the latest state
@@ -96,3 +97,11 @@ When adding an event:
 - Define a typed payload at the consuming module.
 - Decide whether hidden or dormant windows should process it immediately or
   defer work until `window://visibility`.
+
+## Network Requests Outside Clipboard Content
+
+Only two features talk to the network: link previews (`clipboard/link_preview/`, triggered by a
+copied URL) and the update notice (`update_notice/`, a daily `GET` of the release feed). Any new
+one follows the update notice's rules: off-switch in settings, disclosed on first run, generic
+User-Agent, no clipboard data or identifiers, HTTPS only, capped body, and any URL it later opens
+validated in Rust (the frontend never passes it).

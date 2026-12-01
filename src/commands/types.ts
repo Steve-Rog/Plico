@@ -258,3 +258,13 @@ export interface TextEditorSession {
    */
   richText: boolean;
 }
+
+/**
+ * A newer Plico release for this platform, from the daily update check (`update://available`).
+ */
+export interface AvailableUpdate {
+  version: string;
+  /** Plain text, already cut to a short paragraph by Rust. */
+  notes: string;
+  url: string;
+}

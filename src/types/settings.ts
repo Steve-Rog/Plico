@@ -70,6 +70,7 @@ export interface General {
   runAsAdmin: boolean;
   trayIcon: boolean;
   dockIcon: boolean;
+  checkUpdates: boolean;
 }
 
 export interface Appearance {

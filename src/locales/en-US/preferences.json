@@ -251,6 +251,10 @@
             "title": "Launch at Startup"
           }
         },
+        "checkUpdates": {
+          "description": "Once a day Plico asks GitHub whether a new version exists. Nothing you copy is sent.",
+          "title": "Check for updates"
+        },
         "dockIcon": {
           "macos": {
             "title": "Dock Icon"
@@ -644,5 +648,9 @@
     "resetConfirmContent": "Plico will move the current history database, settings, and resource cache back to the default data directory, then delete the current custom data directory after migration succeeds.",
     "resetConfirmTitle": "Reset Data Directory"
   },
-  "systemEditShortcut": "System cut, copy and paste"
+  "systemEditShortcut": "System cut, copy and paste",
+  "update": {
+    "download": "Download",
+    "title": "Plico {{version}} is available"
+  }
 }

@@ -251,6 +251,10 @@
             "title": "Avvio automatico"
           }
         },
+        "checkUpdates": {
+          "description": "Una volta al giorno Plico chiede a GitHub se c'è una versione nuova. Non invia nulla di ciò che copi.",
+          "title": "Controlla aggiornamenti"
+        },
         "dockIcon": {
           "macos": {
             "title": "Icona nel Dock"
@@ -644,5 +648,9 @@
     "resetConfirmContent": "Database della cronologia, impostazioni e cache verranno spostati nella cartella dati predefinita; a migrazione riuscita la cartella personalizzata attuale verrà eliminata.",
     "resetConfirmTitle": "Ripristina cartella dati"
   },
-  "systemEditShortcut": "Taglia, copia e incolla del sistema"
+  "systemEditShortcut": "Taglia, copia e incolla del sistema",
+  "update": {
+    "download": "Scarica",
+    "title": "Plico {{version}} è disponibile"
+  }
 }

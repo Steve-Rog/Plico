@@ -29,6 +29,7 @@ const SETTING_ICON_MAP: Record<string, string> = {
   "capture.rtf": "i-lucide:file-type",
   "capture.text": "i-lucide:clipboard-type",
   "control.autoStart": "i-lucide:log-in",
+  "control.checkUpdates": "i-lucide:circle-arrow-down",
   "control.dockIcon": "i-lucide:panel-bottom",
   "control.reopenOnboarding": "i-lucide:route",
   "control.trayIcon": "i-lucide:panel-top",

@@ -52,6 +52,46 @@ chose a rewritten history in a new public repo:
 **Needs the user on GitHub (Settings → Emails):** "Keep my email addresses private" and "Block
 command line pushes that expose my email".
 
+## Update notice (2026-12-01, Mac, branch `claude/update-notice`)
+
+Task `12-01-update-notice`. Plico now tells the user when a newer release exists; nothing is
+downloaded or installed in the app.
+- Rust `update_notice/`: 30 s + 0–270 s after startup, then hourly ticks; one HTTPS `GET` of
+  `https://github.com/Steve-Rog/Plico/releases/latest/download/latest.json` when
+  `general.checkUpdates` is on, onboarding is done and the planned wall-clock time has come
+  (+24 h after an answer, +3 h after a network failure; `SystemTime`, since `Instant` stops
+  while a Mac sleeps). Generic UA, no cookies, 10 s timeout, ≤ 5 redirects, HTTPS only,
+  ≤ 64 KiB body. `feed.rs` (pure, tested): stable semver strictly newer than the app (no
+  pre-release, no build metadata, ≤ 32 chars), platform listed, URL exactly a tag page of
+  `Steve-Rog/Plico`, notes flattened to ≤ 500 chars.
+- Found: state + `update://available`; tray item "Scarica Plico X" above the version; Preferences
+  sidebar card "Plico X è disponibile" + "Scarica". Both open the stored URL
+  (`open_available_update` takes no argument). Turning the setting off hides both at once.
+- Setting "Controlla aggiornamenti" (Interfaccia → Sistema), new key `general.checkUpdates`, on
+  by default; the inherited `update.autoCheck: false` is never read (test). Onboarding's last
+  step says the check exists and where to turn it off.
+- `release-windows.yml` attaches `latest.json` (version from the tag, `platforms: ["windows"]`)
+  and marks `-suffix` tags as pre-releases, which `/releases/latest` never serves. Until a macOS
+  release exists, macOS never shows a notice.
+- Debug builds only: `PLICO_UPDATE_FEED` points the check at a test server (plain HTTP).
+
+Checked on macOS: 381 Rust tests (12 new), 111 Vitest, clippy, biome, tsc, i18n. Debug build on a
+throwaway `HOME` copy of the real data, feed on a local server: one request 4.5 min after launch;
+tray item and card for "9.9.0"; the tray item opened the browser; off → card and tray item gone,
+on → immediate new request and the card back; a feed with a foreign URL refused ("feed url is
+not a Plico release page", no card); an older version → "up to date (1.1.0)", no card; the saved
+settings hold `checkUpdates` and dropped the old `update` key. Real GitHub (no release yet): 404 → "no published release yet", nothing shown, no error.
+Reviews: `cs-rust-reviewer` (sleep-unaware `Instant`, retry policy, poisoning, tray rebuild on the
+main thread, onboarding wake, build metadata), `cs-react-reviewer` (listener before first read,
+icon, wording, `break-words`, `role="status"`), `cs-security-auditor` (no High; version from the
+tag, jitter, version length) — all applied.
+
+Not verified / open:
+- Windows: same code, not run on the PC (tray menu on Windows, WebView2 card).
+- The GitHub redirect chain to the release asset host with a real `latest.json` (no release yet).
+- Users who finished onboarding before this change get no first-run note; the release notes and
+  the Preferences row say it.
+
 ## Resume here — Mac (handover 2026-12-01, from the Windows PC)
 
 State: `main` = `origin/main` at `e8cbc60`, no open PRs, everything pushed. The Mac last built
@@ -123,7 +163,8 @@ Plan recommended to the user and accepted for the Mac. Each step needs the user 
    There is a possible free Windows code signing for open source (SignPath Foundation: terms not
    verified yet). If the user keeps the code private instead: a separate public `plico-releases`
    repo for installers + `latest.json` (CI stays billed, signing stays paid).
-3. **Release + update notice** (S/M, P1 before giving Plico to anyone else):
+3. **Release + update notice** (S/M, P1 before giving Plico to anyone else): ✅ notice done
+   2026-12-01, see "Update notice"; the first release is still to do.
    - `release-windows.yml` also publishes a `latest.json` (version, date, notes, download URL).
    - Rust: at startup and then once a day, a single HTTPS `GET` of `latest.json` from GitHub
      Releases. It compares the semver with the app version and emits an event. The frontend
@@ -133,7 +174,7 @@ Plan recommended to the user and accepted for the Mac. Each step needs the user 
    - Texts in it-IT / en-US / zh-CN. No auto-install yet.
    - **Later, if wanted:** auto-install with `tauri-plugin-updater` and our own minisign key
      (`pnpm tauri signer generate`; private key only in a GitHub secret). The removed code is
-     in history at `22baf6d^`.
+     in history at `db3b4687^` (rewritten public history).
 4. First real release (v1.1.1 or v1.2.0) from the workflow, then the P2 items below.
 
 ### 3. Still open after that (P2)

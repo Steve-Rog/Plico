@@ -10,6 +10,7 @@ pub fn label(key: Key) -> &'static str {
         Key::StopListening => "Stop Listening",
         Key::OpenSourceAddress => "Open Source Address",
         Key::Version => "Version",
+        Key::DownloadUpdate => "Download Plico",
         Key::Relaunch => "Relaunch",
         Key::Exit => "Exit",
     }

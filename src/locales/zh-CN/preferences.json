@@ -251,6 +251,10 @@
             "title": "开机启动"
           }
         },
+        "checkUpdates": {
+          "description": "Plico 每天向 GitHub 查询一次是否有新版本，不会发送任何复制的内容。",
+          "title": "检查更新"
+        },
         "dockIcon": {
           "macos": {
             "title": "程序坞图标"
@@ -644,5 +648,9 @@
     "resetConfirmContent": "将把当前历史数据库、设置文件和资源缓存迁回默认数据目录，并在迁移成功后删除当前自定义数据目录。",
     "resetConfirmTitle": "还原默认数据目录"
   },
-  "systemEditShortcut": "系统剪切、复制和粘贴"
+  "systemEditShortcut": "系统剪切、复制和粘贴",
+  "update": {
+    "download": "下载",
+    "title": "Plico {{version}} 已发布"
+  }
 }

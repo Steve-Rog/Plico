@@ -31,6 +31,9 @@ pub struct General {
     pub tray_icon: bool,
     /// macOS Dock / Windows taskbar icon.
     pub dock_icon: bool,
+    /// Once a day, ask GitHub Releases whether a newer Plico exists (`update_notice`). A new key:
+    /// the inherited EcoPaste `update` object is never read.
+    pub check_updates: bool,
 }
 
 impl Default for General {
@@ -40,6 +43,7 @@ impl Default for General {
             run_as_admin: false,
             tray_icon: true,
             dock_icon: false,
+            check_updates: true,
         }
     }
 }

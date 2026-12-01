@@ -77,6 +77,7 @@ pub async fn update_settings(app: AppHandle, patch: serde_json::Value) -> Result
 
     // The OCR switch (or the language it recognizes in) may have changed.
     crate::clipboard::ocr::wake(&app);
+    crate::update_notice::wake(&app);
     crate::settings::emit_updated(&app, &next);
 
     Ok(next)
@@ -116,6 +117,7 @@ pub async fn reset_settings(app: AppHandle) -> Result<Settings> {
     apply_reset_side_effects(&app, &next);
     // The OCR switch (or the language it recognizes in) may have changed.
     crate::clipboard::ocr::wake(&app);
+    crate::update_notice::wake(&app);
     crate::settings::emit_updated(&app, &next);
 
     Ok(next)

@@ -175,6 +175,14 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
         settingsBytes: 4_000,
         totalBytes: 358_004_000,
       };
+    // Always an update, so Preferences captures show the sidebar card.
+    case "get_available_update":
+      return {
+        notes:
+          "Update notice, faster shelf on large histories and fixes for pinboard items.",
+        url: "https://github.com/Steve-Rog/Plico/releases/tag/v1.2.0",
+        version: "1.2.0",
+      };
     case "get_storage_location":
       return {
         currentPath: "~/Library/Application Support/app.plico/prod",

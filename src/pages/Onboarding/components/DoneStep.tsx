@@ -39,6 +39,9 @@ const DoneStep: FC = () => {
           />
         );
       })}
+      <p className="col-span-3 m-0 text-center text-ant-secondary text-xs">
+        {t("done.updateNote")}
+      </p>
     </OnboardingStepLayout>
   );
 };

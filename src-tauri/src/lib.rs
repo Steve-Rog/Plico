@@ -17,6 +17,7 @@ mod paste_stack;
 mod settings;
 mod shortcut;
 mod tray;
+mod update_notice;
 mod window;
 
 use tauri::{Manager, WindowEvent};
@@ -183,6 +184,8 @@ pub fn run() {
             commands::clean_resource_cache,
             commands::open_preference_directory,
             commands::set_autostart,
+            commands::get_available_update,
+            commands::open_available_update,
             menu::clipboard_item::popup_clipboard_item_menu,
         ])
         .on_menu_event(|app, event| {
@@ -260,6 +263,8 @@ pub fn run() {
             if let Err(err) = autostart::sync_enabled(&handle, settings.general.auto_start) {
                 log::warn!("autostart setting sync failed: {err}");
             }
+
+            update_notice::init(&handle);
 
             if let Err(err) = tray::init(&handle, &settings) {
                 log::error!("tray initialization failed: {err:?}");

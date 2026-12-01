@@ -11,6 +11,7 @@ import type {
 } from "../types/preferences";
 import { translatePreferenceTab } from "../utils/preferenceI18n";
 import PreferenceStorageUsagePanel from "./PreferenceStorageUsagePanel";
+import PreferenceUpdateCard from "./PreferenceUpdateCard";
 
 interface PreferenceSidebarProps {
   activeTabId: PreferenceTabId;
@@ -104,6 +105,8 @@ const PreferenceSidebar: FC<PreferenceSidebarProps> = (props) => {
           );
         })}
       </nav>
+
+      <PreferenceUpdateCard />
 
       <PreferenceStorageUsagePanel
         state={storageState}
