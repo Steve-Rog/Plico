@@ -1,6 +1,8 @@
-# Manual Windows release: builds the NSIS installer and attaches it to a draft GitHub Release.
-# Never runs by itself (windows-latest minutes are billed 2x on a private repo). The installer is
-# not code-signed yet, so Windows SmartScreen / Defender may warn; the release notes say so.
+# Manual Windows release: builds the NSIS installer and attaches it, with `latest.json` for the
+# in-app update notice, to a draft GitHub Release. Never runs by itself. The installer is not
+# code-signed yet, so Windows SmartScreen / Defender may warn; the release notes say so.
+# A tag with a suffix (v1.2.0-beta.1) becomes a pre-release, which `/releases/latest` (and so the
+# update notice) never serves.
 name: Release Windows
 
 on:
@@ -92,6 +94,30 @@ jobs:
           (cd dist-release && sha256sum "$name" > SHA256SUMS.txt)
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
+      # Read by the app's update notice (src-tauri/src/update_notice): only the version, a short
+      # note, the release page and the platforms this release has an installer for. The version
+      # comes from the tag, so a pre-release tag keeps its suffix and the app never offers it.
+      - name: Write latest.json
+        shell: bash
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("node:fs");
+            const { TAG, REPO } = process.env;
+            const feed = {
+              version: TAG.slice(1),
+              date: new Date().toISOString(),
+              notes: "",
+              url: `https://github.com/${REPO}/releases/tag/${TAG}`,
+              platforms: ["windows"],
+            };
+            fs.writeFileSync("dist-release/latest.json", JSON.stringify(feed, null, 2) + "\n");
+          '
+          cat dist-release/latest.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: plico-windows-installer
@@ -110,8 +136,11 @@ jobs:
           Windows 11 installer (x64). **Not code-signed yet**: Windows SmartScreen or Defender may
           warn on first run; compare the file with `SHA256SUMS.txt` if in doubt.
 
-          Plico has no automatic updater: install new versions by running the new installer.
+          Plico tells you when a new version is out (once a day, from this repository's
+          releases; turn it off in Preferences → Interface → System). Install it by running the new
+          installer.
           EOF
           args=(--target "$GITHUB_SHA" --title "Plico $TAG" --notes-file release-notes.md)
           if [[ "$DRAFT" == "true" ]]; then args+=(--draft); fi
+          if [[ "$TAG" == *-* ]]; then args+=(--prerelease); fi
           gh release create "$TAG" "${args[@]}" dist-release/*

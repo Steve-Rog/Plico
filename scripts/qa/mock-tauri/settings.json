@@ -95,6 +95,7 @@
   },
   "general": {
     "autoStart": false,
+    "checkUpdates": true,
     "dockIcon": false,
     "runAsAdmin": false,
     "trayIcon": true

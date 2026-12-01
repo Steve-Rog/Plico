@@ -3889,6 +3889,7 @@ dependencies = [
  "resvg",
  "rodio",
  "rustls",
+ "semver",
  "serde",
  "serde_json",
  "sqlx",

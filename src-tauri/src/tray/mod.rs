@@ -39,6 +39,7 @@ const MENU_TOGGLE_LISTEN: &str = "tray::toggle_listen";
 const MENU_OPEN_SOURCE: &str = "tray::open_source";
 const MENU_RELAUNCH: &str = "tray::relaunch";
 const MENU_EXIT: &str = "tray::exit";
+const MENU_DOWNLOAD_UPDATE: &str = "tray::download_update";
 
 pub fn init(app: &AppHandle, settings: &Settings) -> Result<()> {
     let lang = settings.appearance.language;
@@ -239,20 +240,41 @@ fn build_menu(
         None::<&str>,
     )
     .context("build exit menu item")?;
+    let download_update = crate::update_notice::available(app)
+        .map(|update| {
+            MenuItem::with_id(
+                app,
+                MENU_DOWNLOAD_UPDATE,
+                format!(
+                    "{} {}",
+                    tray_i18n::label(lang, Key::DownloadUpdate),
+                    update.version
+                ),
+                true,
+                None::<&str>,
+            )
+            .context("build download update menu item")
+        })
+        .transpose()?;
     let sep1 = PredefinedMenuItem::separator(app).context("build separator")?;
     let sep2 = PredefinedMenuItem::separator(app).context("build separator")?;
 
-    let items: Vec<&dyn tauri::menu::IsMenuItem<_>> = vec![
+    let mut items: Vec<&dyn tauri::menu::IsMenuItem<_>> = vec![
         &paste_stack,
         &preference,
         &toggle_listen,
         &sep1,
         &open_source,
         &sep2,
-        &version_item,
+    ];
+    if let Some(download_update) = &download_update {
+        items.push(download_update);
+    }
+    items.extend([
+        &version_item as &dyn tauri::menu::IsMenuItem<_>,
         &relaunch,
         &exit,
-    ];
+    ]);
 
     MenuBuilder::new(app)
         .items(&items)
@@ -290,6 +312,11 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         MENU_OPEN_SOURCE => {
             if let Err(err) = app.opener().open_url(GITHUB_URL, None::<&str>) {
                 log::error!("tray open url failed: {err:?}");
+            }
+        }
+        MENU_DOWNLOAD_UPDATE => {
+            if let Err(err) = crate::update_notice::open_release_page(app) {
+                log::error!("tray open release page failed: {err:?}");
             }
         }
         MENU_RELAUNCH => app.restart(),

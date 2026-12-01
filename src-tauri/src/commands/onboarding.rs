@@ -106,6 +106,8 @@ pub async fn import_legacy_data(
 fn update_onboarding_settings(app: &AppHandle, patch: serde_json::Value) -> Result<Settings> {
     let next = app.state::<SettingsStore>().update(patch)?;
 
+    // Finishing onboarding allows the first update check: no need to wait for the next tick.
+    crate::update_notice::wake(app);
     crate::settings::emit_updated(app, &next);
 
     Ok(next)

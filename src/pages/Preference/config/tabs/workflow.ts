@@ -239,6 +239,15 @@ export const workflowTab: PreferenceTab = {
           },
         },
         {
+          control: { type: "switch" },
+          id: "control.checkUpdates",
+          keywords: ["update", "version", "release", "github", "network"],
+          path: ["general", "checkUpdates"],
+          value: (settings) => {
+            return settings.general.checkUpdates;
+          },
+        },
+        {
           control: { type: "action" },
           id: "control.reopenOnboarding",
           keywords: ["onboarding", "guide", "welcome", "help"],

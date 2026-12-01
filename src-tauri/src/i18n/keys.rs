@@ -76,6 +76,8 @@ pub enum TrayKey {
     StopListening,
     OpenSourceAddress,
     Version,
+    /// Followed by the new version number, e.g. "Scarica Plico 1.2.0".
+    DownloadUpdate,
     Relaunch,
     Exit,
 }

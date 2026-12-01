@@ -80,5 +80,5 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Italian localization | ✅ | it-IT frontend + Rust (tray, menus, errors); default language, system locale `it*` detected | — |
 | macOS build verified | 🟡 | 2026-11-10 on macOS 27.0.1 arm64: release `.app` builds (needs `src-tauri/.cargo/config.toml`, see ROADMAP), gates green; checked capture (text, URL, source app), ⌥C shelf at the bottom without taking focus, type-to-search, Enter and click + Enter paste into TextEdit (needs the accessibility permission, re-granted after each ad-hoc rebuild). Not checked: images/files, Space preview, multi-select, drag out, tray, Preferences. Signed local builds with `scripts/build-mac-app.sh`. The 20 Windows-day commits (2026-11-11) are not built on the Mac yet | P1 |
 | Launch at login, tray | ✅ | | — |
-| Updater pointing to our own releases (or off) | ✅ | removed for good 2026-11-25 (no updater code, plugin or UI); new versions are installed by running the installer from a GitHub Release (`release-windows.yml`) | — |
+| Updater pointing to our own releases (or off) | ✅ | updater removed 2026-11-25; since 2026-12-01 a daily update notice (tray item + Preferences card, setting "Controlla aggiornamenti") opens the GitHub Release page; installing stays manual | — |
 | Signed installer | ❌ | Defender false positives upstream (#1380) | P1 |

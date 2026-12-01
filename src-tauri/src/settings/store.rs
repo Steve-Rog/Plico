@@ -697,6 +697,18 @@ mod tests {
     }
 
     #[test]
+    fn old_update_auto_check_does_not_turn_off_the_update_notice() {
+        let old = r#"{"general": {"autoStart": false},
+            "update": {"autoCheck": false, "frequency": "daily"}}"#;
+        let parsed: Settings = serde_json::from_str(old).unwrap();
+        assert!(parsed.general.check_updates, "new key, on by default");
+
+        let off = r#"{"general": {"checkUpdates": false}}"#;
+        let parsed: Settings = serde_json::from_str(off).unwrap();
+        assert!(!parsed.general.check_updates);
+    }
+
+    #[test]
     fn missing_fields_fall_back_to_defaults() {
         let partial = r#"{"general": {"autoStart": true}}"#;
         let parsed: Settings = serde_json::from_str(partial).unwrap();
