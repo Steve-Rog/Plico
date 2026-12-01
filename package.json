@@ -69,7 +69,7 @@
     "sass": "^1.102.0",
     "simple-git-hooks": "^2.13.1",
     "tsx": "^4.23.12",
-    "typescript": "~5.8.3",
+    "typescript": "~7.0.2",
     "unocss": "^66.7.5",
     "vite": "^7.3.6",
     "vitest": "^5.1.0"
