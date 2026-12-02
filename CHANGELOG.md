@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-02
+
 ### Added
 
 - macOS builds in the release: a universal `.dmg` (Apple Silicon and Intel), not notarized,
