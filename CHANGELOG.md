@@ -6,6 +6,10 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Dependencies: Tauri 2.12.7 with matching plugins, React 19.3, Ant Design 6.7.
+
 ## [1.2.0] - 2026-12-01
 
 ### Added
