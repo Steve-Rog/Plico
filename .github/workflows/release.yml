@@ -131,9 +131,11 @@ jobs:
     environment: release
     outputs:
       leaf: ${{ steps.check.outputs.leaf }}
-    env:
-      KEYCHAIN: ${{ runner.temp }}/plico-release.keychain-db
     steps:
+      # `runner.temp` is not available in job-level env, so the keychain path is set here.
+      - name: Keychain path
+        run: echo "KEYCHAIN=$RUNNER_TEMP/plico-release.keychain-db" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -249,6 +251,7 @@ jobs:
         run: |
           set -euo pipefail
           cd dist-release
+          # shellcheck disable=SC2016 # JavaScript template literals, not shell expansions.
           node -e '
             const fs = require("node:fs");
             const { TAG, REPO } = process.env;
