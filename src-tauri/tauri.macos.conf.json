@@ -1,6 +1,10 @@
 {
   "bundle": {
-    "resources": ["assets/tray-mac.ico"]
+    "resources": {
+      "../LICENSE": "LICENSE",
+      "../NOTICE": "NOTICE",
+      "assets/tray-mac.ico": "assets/tray-mac.ico"
+    }
   },
   "identifier": "app.plico"
 }
