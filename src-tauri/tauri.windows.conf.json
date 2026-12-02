@@ -1,5 +1,6 @@
 {
   "bundle": {
+    "licenseFile": "../LICENSE",
     "resources": {
       "../LICENSE": "LICENSE",
       "../NOTICE": "NOTICE"
@@ -9,8 +10,7 @@
       "nsis": {
         "displayLanguageSelector": true,
         "installMode": "both",
-        "languages": ["Italian", "English", "SimpChinese"],
-        "license": "../LICENSE"
+        "languages": ["Italian", "English", "SimpChinese"]
       }
     }
   },
