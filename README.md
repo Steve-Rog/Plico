@@ -23,6 +23,19 @@ you were using, which keeps the focus.
 Everything stays on your machine: history, images, settings and backups are stored locally, and
 the only network access is the optional link preview.
 
+## Download
+
+Get the latest version from [Releases](https://github.com/Steve-Rog/Plico/releases/latest):
+
+- **Windows 11:** run the `-setup.exe` installer. It is not code-signed yet, so SmartScreen may
+  ask you to confirm (More info → Run anyway).
+- **macOS:** open the `.dmg` and drag Plico to Applications. It is not notarized, so the first
+  launch of each downloaded version is blocked: System Settings → Privacy & Security → Open
+  Anyway. Grant Accessibility when asked (needed to paste); it stays granted across updates.
+
+Plico checks once a day whether a newer version is out and tells you; your history and settings
+are kept when you install over an older version.
+
 ## Features
 
 - History of text, rich text (HTML / RTF), images, files and folders, with the source app.

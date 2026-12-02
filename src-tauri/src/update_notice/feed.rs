@@ -16,7 +16,7 @@ const MAX_NOTES_CHARS: usize = 500;
 /// Every release page lives under this prefix; any other URL in the feed is refused.
 const RELEASE_PAGE_PREFIX: &str = "https://github.com/Steve-Rog/Plico/releases/tag/";
 
-/// `latest.json` as written by `release-windows.yml`.
+/// `latest.json` as written by `.github/workflows/release.yml`.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Feed {

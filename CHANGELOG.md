@@ -6,6 +6,11 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- macOS builds in the release: a universal `.dmg` (Apple Silicon and Intel), not notarized,
+  signed with a stable certificate so the Accessibility permission survives updates.
+
 ### Changed
 
 - Dependencies: Tauri 2.12.7 with matching plugins, React 19.3, Ant Design 6.7.
