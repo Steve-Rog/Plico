@@ -1,11 +1,16 @@
 {
   "bundle": {
+    "resources": {
+      "../LICENSE": "LICENSE",
+      "../NOTICE": "NOTICE"
+    },
     "windows": {
       "digestAlgorithm": "sha256",
       "nsis": {
         "displayLanguageSelector": true,
         "installMode": "both",
-        "languages": ["Italian", "English", "SimpChinese"]
+        "languages": ["Italian", "English", "SimpChinese"],
+        "license": "../LICENSE"
       }
     }
   },
