@@ -85,7 +85,8 @@ EOF
   -keyout "${work}/key.pem" -out "${work}/cert.pem" 2> /dev/null
 password="$("${openssl_bin}" rand -hex 24)"
 export PLICO_P12_PASSWORD="${password}"
-"${openssl_bin}" pkcs12 -export "${legacy[@]}" -name "${name}" \
+# `${legacy[@]+...}`: macOS ships bash 3.2, where an empty array under `set -u` is "unbound".
+"${openssl_bin}" pkcs12 -export ${legacy[@]+"${legacy[@]}"} -name "${name}" \
   -inkey "${work}/key.pem" -in "${work}/cert.pem" \
   -out "${work}/cert.p12" -passout env:PLICO_P12_PASSWORD
 unset PLICO_P12_PASSWORD
