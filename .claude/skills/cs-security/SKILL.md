@@ -25,7 +25,7 @@ The database is a log of passwords, tokens, private messages and documents the u
 - File operations on user paths: canonicalise, check existence, no shell commands built from content.
 
 **Network**
-- The app is offline-first. Any new network call (link previews, sync) must be opt-in, documented, and must never send clipboard content. There is no updater (removed 2026-11-25); adding one back needs its own endpoint and signing key.
+- The app is offline-first. Any new network call (link previews, sync) must be opt-in, documented, and must never send clipboard content. Self-update (`update_notice/`, `tauri-plugin-updater`): daily `GET` of `updater.json`, download only on the user's click, packages only from this repository's release assets, minisign signature bound to the version (`requireSignedVersion`) against `plugins.updater.pubkey`. The private key lives only in the `release` environment and is used only by the `sign` job of `release.yml`, which runs no dependency code; never give it to a job that runs `pnpm install` scripts or `build.rs`.
 
 **Logs**: never log clipboard content, only ids/kinds/sizes.
 

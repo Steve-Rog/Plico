@@ -252,7 +252,7 @@
           }
         },
         "checkUpdates": {
-          "description": "Una volta al giorno Plico chiede a GitHub se c'è una versione nuova. Non invia nulla di ciò che copi.",
+          "description": "Una volta al giorno Plico chiede a GitHub se c'è una versione nuova e, se la trova, te lo segnala con una notifica. Si installa solo quando scegli “Aggiorna e riavvia”. Non invia nulla di ciò che copi.",
           "title": "Controlla aggiornamenti"
         },
         "dockIcon": {
@@ -650,7 +650,11 @@
   },
   "systemEditShortcut": "Taglia, copia e incolla del sistema",
   "update": {
-    "download": "Scarica",
+    "downloading": "Download in corso… {{percent}}%",
+    "downloadingUnknown": "Download in corso…",
+    "install": "Aggiorna e riavvia",
+    "installing": "Installazione in corso… Plico si riavvierà",
+    "releaseNotes": "Novità",
     "title": "Plico {{version}} è disponibile"
   }
 }

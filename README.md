@@ -35,8 +35,9 @@ Get the latest version from [Releases](https://github.com/Steve-Rog/Plico/releas
   To check a download, run `codesign -dr- /Applications/Plico.app`: the requirement must end with
   `certificate leaf = H"7556f2c6b9281e405acb787e3d2e480096d06e13"`.
 
-Plico checks once a day whether a newer version is out and tells you; your history and settings
-are kept when you install over an older version.
+Plico checks once a day whether a newer version is out and tells you with a notification; choose
+**Update and restart** (tray menu or Preferences) and it downloads the update, checks its
+signature, installs it and restarts. Your history and settings are kept.
 
 ## Features
 

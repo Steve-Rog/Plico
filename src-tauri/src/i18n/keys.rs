@@ -76,8 +76,10 @@ pub enum TrayKey {
     StopListening,
     OpenSourceAddress,
     Version,
-    /// Followed by the new version number, e.g. "Scarica Plico 1.2.0".
-    DownloadUpdate,
+    /// Followed by the new version number, e.g. "Aggiorna a Plico 1.2.2".
+    InstallUpdate,
+    /// Shown, disabled, while an update downloads and installs.
+    Updating,
     Relaunch,
     Exit,
 }
@@ -115,4 +117,20 @@ pub enum DragGhostKey {
     Image,
     Files,
     Text,
+}
+
+/// Self-update text: the system notification and the causes of a failed install.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateKey {
+    /// Contains `{version}`.
+    AvailableTitle,
+    AvailableBody,
+    FailedTitle,
+    FailedBody,
+    /// The package failed its signature check: discarded, no release page.
+    RejectedBody,
+    DownloadFailed,
+    SignatureInvalid,
+    InstallFailed,
+    NoUpdate,
 }

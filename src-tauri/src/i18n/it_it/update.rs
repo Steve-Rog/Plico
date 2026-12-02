@@ -1,0 +1,16 @@
+use crate::i18n::keys::UpdateKey as Key;
+
+/// Self-update text, in Italian.
+pub fn label(key: Key) -> &'static str {
+    match key {
+        Key::AvailableTitle => "Plico {version} è disponibile",
+        Key::AvailableBody => "Aggiornalo dal menu di Plico o dalle Impostazioni.",
+        Key::FailedTitle => "Aggiornamento di Plico non riuscito",
+        Key::FailedBody => "Si apre la pagina della versione: puoi installarla a mano.",
+        Key::RejectedBody => "La firma non corrisponde: l'aggiornamento è stato scartato.",
+        Key::DownloadFailed => "Download interrotto: controlla la connessione",
+        Key::SignatureInvalid => "La firma dell'aggiornamento non è valida",
+        Key::InstallFailed => "Installazione interrotta",
+        Key::NoUpdate => "Nessun aggiornamento disponibile",
+    }
+}

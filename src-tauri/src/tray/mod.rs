@@ -39,7 +39,7 @@ const MENU_TOGGLE_LISTEN: &str = "tray::toggle_listen";
 const MENU_OPEN_SOURCE: &str = "tray::open_source";
 const MENU_RELAUNCH: &str = "tray::relaunch";
 const MENU_EXIT: &str = "tray::exit";
-const MENU_DOWNLOAD_UPDATE: &str = "tray::download_update";
+const MENU_INSTALL_UPDATE: &str = "tray::install_update";
 
 pub fn init(app: &AppHandle, settings: &Settings) -> Result<()> {
     let lang = settings.appearance.language;
@@ -240,20 +240,20 @@ fn build_menu(
         None::<&str>,
     )
     .context("build exit menu item")?;
+    let installing = crate::update_notice::is_installing(app);
     let download_update = crate::update_notice::available(app)
         .map(|update| {
-            MenuItem::with_id(
-                app,
-                MENU_DOWNLOAD_UPDATE,
+            let label = if installing {
+                tray_i18n::label(lang, Key::Updating).to_owned()
+            } else {
                 format!(
                     "{} {}",
-                    tray_i18n::label(lang, Key::DownloadUpdate),
+                    tray_i18n::label(lang, Key::InstallUpdate),
                     update.version
-                ),
-                true,
-                None::<&str>,
-            )
-            .context("build download update menu item")
+                )
+            };
+            MenuItem::with_id(app, MENU_INSTALL_UPDATE, label, !installing, None::<&str>)
+                .context("build install update menu item")
         })
         .transpose()?;
     let sep1 = PredefinedMenuItem::separator(app).context("build separator")?;
@@ -314,11 +314,7 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
                 log::error!("tray open url failed: {err:?}");
             }
         }
-        MENU_DOWNLOAD_UPDATE => {
-            if let Err(err) = crate::update_notice::open_release_page(app) {
-                log::error!("tray open release page failed: {err:?}");
-            }
-        }
+        MENU_INSTALL_UPDATE => crate::update_notice::install_from_tray(app),
         MENU_RELAUNCH => app.restart(),
         MENU_EXIT => {
             log::info!("quit chosen from the tray menu");

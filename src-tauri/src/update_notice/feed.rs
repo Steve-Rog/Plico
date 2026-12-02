@@ -1,107 +1,87 @@
-//! The `latest.json` feed attached to each GitHub Release, and the rules that decide whether it
-//! names an update for this copy of Plico. Pure: no network, no app state.
+//! Rules on top of the Tauri updater's feed (`updater.json` attached to each GitHub Release):
+//! which versions are offered, and what the frontend is shown. Pure: no network, no app state.
+//!
+//! The older `latest.json` (read by Plico 1.2.0 and 1.2.1, which only open the release page) is
+//! still attached to every release by `.github/workflows/release.yml`; this copy never reads it.
 
-use serde::{Deserialize, Serialize};
-use url::Url;
+use serde::Serialize;
 
-/// Largest feed body accepted; a real one is a few hundred bytes.
-pub const MAX_FEED_BYTES: usize = 64 * 1024;
-
-/// Longer version strings are refused: they end up in the tray label and the card title.
+/// Longer version strings are refused: they end up in the tray label, the notification and the
+/// card title.
 const MAX_VERSION_CHARS: usize = 32;
 
 /// Release notes are shown as plain text and cut to this many characters.
 const MAX_NOTES_CHARS: usize = 500;
 
-/// Every release page lives under this prefix; any other URL in the feed is refused.
-const RELEASE_PAGE_PREFIX: &str = "https://github.com/Steve-Rog/Plico/releases/tag/";
+/// Every release page lives under this prefix.
+const RELEASE_PAGE_PREFIX: &str = "https://github.com/Steve-Rog/Plico/releases/tag/v";
 
-/// `latest.json` as written by `.github/workflows/release.yml`.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Feed {
-    version: String,
-    #[serde(default)]
-    notes: String,
-    url: String,
-    platforms: Vec<String>,
-}
+/// Every package the official feed may name lives under this prefix, followed by `v<version>/`.
+const RELEASE_ASSET_PREFIX: &str = "https://github.com/Steve-Rog/Plico/releases/download/v";
 
-/// A newer release this platform can install. Sent to the frontend as is.
+/// A newer release this copy can install. Sent to the frontend as is.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AvailableUpdate {
     pub version: String,
     pub notes: String,
+    /// The release page, opened when the user prefers to install by hand or the install fails.
     pub url: String,
 }
 
-/// Parses a feed body and returns the update it offers to `current` on `platform`
-/// (`std::env::consts::OS`), or `None` when it offers nothing usable.
-///
-/// Refused: malformed JSON, a version that is not plain semver, a pre-release, a version not
-/// newer than `current`, build metadata, a feed that does not list `platform`, and a page URL outside this
-/// repository's releases.
-pub fn evaluate(
-    body: &[u8],
-    current: &semver::Version,
-    platform: &str,
-) -> Result<Option<AvailableUpdate>, FeedError> {
-    if body.len() > MAX_FEED_BYTES {
-        return Err(FeedError::TooLarge);
-    }
-    let feed: Feed = serde_json::from_slice(body).map_err(|_| FeedError::Malformed)?;
-
-    if feed.version.len() > MAX_VERSION_CHARS {
-        return Err(FeedError::BadVersion);
-    }
-    let raw = feed.version.strip_prefix('v').unwrap_or(&feed.version);
-    let version = semver::Version::parse(raw).map_err(|_| FeedError::BadVersion)?;
-    // Build metadata (`+ci`) would make `1.1.0+x` sort after `1.1.0` and carry free text.
-    if !version.build.is_empty() {
-        return Err(FeedError::BadVersion);
-    }
-    if !version.pre.is_empty() || version.cmp_precedence(current).is_le() {
-        return Ok(None);
-    }
-    if !feed.platforms.iter().any(|p| p == platform) {
-        return Ok(None);
-    }
-    let url = release_page(&feed.url).ok_or(FeedError::BadUrl)?;
-
-    Ok(Some(AvailableUpdate {
-        version: version.to_string(),
-        notes: plain_notes(&feed.notes),
-        url,
-    }))
+/// Whether the feed's `offered` version is an update for `current`: plain semver, newer, no
+/// pre-release (`-beta`) and no build metadata (`+ci`, which would sort `1.1.0+x` after
+/// `1.1.0` and carry free text), short enough to show.
+pub fn is_offered(current: &semver::Version, offered: &semver::Version) -> bool {
+    offered.pre.is_empty()
+        && offered.build.is_empty()
+        && offered.to_string().len() <= MAX_VERSION_CHARS
+        && offered.cmp_precedence(current).is_gt()
 }
 
-/// Why a feed was refused; logged by kind only (the body is never echoed).
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum FeedError {
-    #[error("feed larger than {MAX_FEED_BYTES} bytes")]
-    TooLarge,
-    #[error("feed is not valid JSON of the expected shape")]
-    Malformed,
-    #[error("feed version is not semver")]
-    BadVersion,
-    #[error("feed url is not a Plico release page")]
-    BadUrl,
+/// What the frontend and the tray show for an update the updater found. The page URL is built
+/// from the version, never taken from the feed.
+pub fn describe(version: &str, notes: Option<&str>) -> AvailableUpdate {
+    AvailableUpdate {
+        version: version.to_owned(),
+        notes: plain_notes(notes.unwrap_or_default()),
+        url: format!("{RELEASE_PAGE_PREFIX}{version}"),
+    }
 }
 
-/// The release page URL, normalized, when it is a tag page of this repository over HTTPS.
-fn release_page(raw: &str) -> Option<String> {
-    let url = Url::parse(raw).ok()?;
-    let normalized = url.as_str();
-    let tag = normalized.strip_prefix(RELEASE_PAGE_PREFIX)?;
-    let tag_ok = !tag.is_empty()
-        && tag
+/// Whether `url` is an asset of this repository's release `v<version>`. The signature already
+/// protects the package; this keeps a tampered feed from sending every client that updates to
+/// another server.
+pub fn is_release_asset(url: &str, version: &str) -> bool {
+    let Some(file) = url
+        .strip_prefix(RELEASE_ASSET_PREFIX)
+        .and_then(|rest| rest.strip_prefix(version))
+        .and_then(|rest| rest.strip_prefix('/'))
+    else {
+        return false;
+    };
+    !file.is_empty()
+        && file
             .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | '+'));
-    if !tag_ok || url.query().is_some() || url.fragment().is_some() {
-        return None;
-    }
-    Some(normalized.to_owned())
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+}
+
+/// Whether `exe` is the main binary of a macOS app bundle (`X.app/Contents/MacOS/x`), the only
+/// place the updater can replace safely: it swaps the whole bundle around the binary.
+#[cfg(any(target_os = "macos", test))]
+pub fn is_app_bundle_executable(exe: &std::path::Path) -> bool {
+    let Some(macos) = exe.parent() else {
+        return false;
+    };
+    let Some(contents) = macos.parent() else {
+        return false;
+    };
+    macos.file_name().is_some_and(|name| name == "MacOS")
+        && contents.file_name().is_some_and(|name| name == "Contents")
+        && contents
+            .parent()
+            .and_then(|bundle| bundle.extension())
+            .is_some_and(|ext| ext == "app")
 }
 
 /// Notes as one plain-text paragraph: control characters dropped, whitespace collapsed, cut to
@@ -124,122 +104,78 @@ fn plain_notes(notes: &str) -> String {
 mod tests {
     use super::*;
 
-    fn current() -> semver::Version {
-        semver::Version::new(1, 1, 0)
-    }
-
-    fn feed(version: &str, url: &str, platforms: &str) -> Vec<u8> {
-        format!(
-            r#"{{"version":"{version}","date":"2026-12-01T10:00:00Z","notes":"Fixes",
-               "url":"{url}","platforms":{platforms}}}"#
-        )
-        .into_bytes()
-    }
-
-    const PAGE: &str = "https://github.com/Steve-Rog/Plico/releases/tag/v1.2.0";
-
-    #[test]
-    fn newer_version_for_this_platform_is_offered() {
-        let update = evaluate(
-            &feed("1.2.0", PAGE, r#"["windows"]"#),
-            &current(),
-            "windows",
-        )
-        .unwrap()
-        .unwrap();
-        assert_eq!(update.version, "1.2.0");
-        assert_eq!(update.url, PAGE);
-        assert_eq!(update.notes, "Fixes");
+    fn v(raw: &str) -> semver::Version {
+        semver::Version::parse(raw).unwrap()
     }
 
     #[test]
-    fn leading_v_is_accepted() {
-        let update = evaluate(&feed("v1.1.1", PAGE, r#"["macos"]"#), &current(), "macos").unwrap();
-        assert_eq!(update.unwrap().version, "1.1.1");
+    fn only_newer_plain_versions_are_offered() {
+        let current = v("1.2.1");
+        assert!(is_offered(&current, &v("1.2.2")));
+        assert!(is_offered(&current, &v("2.0.0")));
+        assert!(!is_offered(&current, &v("1.2.1")));
+        assert!(!is_offered(&current, &v("1.2.0")));
+        assert!(!is_offered(&current, &v("1.3.0-beta.1")));
+        assert!(!is_offered(&current, &v("1.3.0+ci")));
+        assert!(!is_offered(
+            &current,
+            &v("1.3.0-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        ));
     }
 
     #[test]
-    fn same_or_older_version_offers_nothing() {
-        for version in ["1.1.0", "1.0.9", "0.9.0"] {
-            let result = evaluate(
-                &feed(version, PAGE, r#"["windows"]"#),
-                &current(),
-                "windows",
-            );
-            assert_eq!(result, Ok(None), "{version}");
-        }
-    }
-
-    #[test]
-    fn pre_release_offers_nothing() {
-        let result = evaluate(
-            &feed("1.2.0-beta.1", PAGE, r#"["windows"]"#),
-            &current(),
-            "windows",
-        );
-        assert_eq!(result, Ok(None));
-    }
-
-    #[test]
-    fn other_platform_offers_nothing() {
-        let result = evaluate(&feed("1.2.0", PAGE, r#"["windows"]"#), &current(), "macos");
-        assert_eq!(result, Ok(None));
-        let empty = evaluate(&feed("1.2.0", PAGE, "[]"), &current(), "windows");
-        assert_eq!(empty, Ok(None));
-    }
-
-    #[test]
-    fn foreign_or_odd_urls_are_refused() {
-        for url in [
-            "https://evil.example/Steve-Rog/Plico/releases/tag/v1.2.0",
-            "http://github.com/Steve-Rog/Plico/releases/tag/v1.2.0",
-            "https://github.com/Steve-Rog/Other/releases/tag/v1.2.0",
-            "https://github.com/Steve-Rog/Plico/releases/download/v1.2.0/x.exe",
-            "https://github.com/Steve-Rog/Plico/releases/tag/",
-            "https://github.com/Steve-Rog/Plico/releases/tag/v1.2.0?x=1",
-            "https://github.com/Steve-Rog/Plico/releases/tag/v1.2.0#a",
-            "https://github.com/Steve-Rog/Plico/releases/tag/../../../evil",
-            "https://github.com.evil.example/Steve-Rog/Plico/releases/tag/v1.2.0",
-            "https://user@github.com/Steve-Rog/Plico/releases/tag/v1.2.0",
-            "javascript:alert(1)",
-        ] {
-            let result = evaluate(&feed("1.2.0", url, r#"["windows"]"#), &current(), "windows");
-            assert_eq!(result, Err(FeedError::BadUrl), "{url}");
-        }
-    }
-
-    #[test]
-    fn malformed_feeds_are_errors() {
+    fn page_is_built_from_the_version() {
+        let update = describe("1.2.2", Some("  Fixes\n\n- one"));
         assert_eq!(
-            evaluate(b"not json", &current(), "windows"),
-            Err(FeedError::Malformed)
+            update.url,
+            "https://github.com/Steve-Rog/Plico/releases/tag/v1.2.2"
         );
-        assert_eq!(
-            evaluate(br#"{"version":"1.2.0"}"#, &current(), "windows"),
-            Err(FeedError::Malformed)
-        );
-        for version in [
-            "latest",
-            "vv1.2.0",
-            "1.2.0+ci",
-            "1.1.0+x",
-            "1.2.0-alpha.aaaaaaaaaaaaaaaaaaaaaaaaaa",
-        ] {
-            assert_eq!(
-                evaluate(
-                    &feed(version, PAGE, r#"["windows"]"#),
-                    &current(),
-                    "windows"
-                ),
-                Err(FeedError::BadVersion),
-                "{version}"
-            );
-        }
-        let big = vec![b' '; MAX_FEED_BYTES + 1];
-        assert_eq!(
-            evaluate(&big, &current(), "windows"),
-            Err(FeedError::TooLarge)
-        );
+        assert_eq!(update.notes, "Fixes - one");
+        assert_eq!(describe("1.2.2", None).notes, "");
+    }
+
+    #[test]
+    fn packages_only_from_this_release() {
+        let base = "https://github.com/Steve-Rog/Plico/releases/download/v1.2.2/";
+        assert!(is_release_asset(
+            &format!("{base}Plico_1.2.2_x64-setup.exe"),
+            "1.2.2"
+        ));
+        assert!(is_release_asset(
+            &format!("{base}Plico_1.2.2_universal.app.tar.gz"),
+            "1.2.2"
+        ));
+        assert!(!is_release_asset(base, "1.2.2"));
+        assert!(!is_release_asset(&format!("{base}x/../y"), "1.2.2"));
+        assert!(!is_release_asset(&format!("{base}a?b"), "1.2.2"));
+        assert!(!is_release_asset(
+            "https://github.com/Steve-Rog/Plico/releases/download/v1.2.1/Plico.exe",
+            "1.2.2"
+        ));
+        assert!(!is_release_asset(
+            "https://evil.example/Steve-Rog/Plico/releases/download/v1.2.2/Plico.exe",
+            "1.2.2"
+        ));
+        assert!(!is_release_asset(
+            "http://github.com/Steve-Rog/Plico/releases/download/v1.2.2/Plico.exe",
+            "1.2.2"
+        ));
+    }
+
+    #[test]
+    fn only_bundled_binaries_can_update() {
+        use std::path::Path;
+
+        assert!(is_app_bundle_executable(Path::new(
+            "/Applications/Plico.app/Contents/MacOS/Plico"
+        )));
+        assert!(!is_app_bundle_executable(Path::new(
+            "/repo/src-tauri/target/debug/plico"
+        )));
+        assert!(!is_app_bundle_executable(Path::new(
+            "/x/Contents/MacOS/Plico"
+        )));
+        assert!(!is_app_bundle_executable(Path::new("/Plico")));
     }
 
     #[test]

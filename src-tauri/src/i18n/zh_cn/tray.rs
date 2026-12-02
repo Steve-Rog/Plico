@@ -10,7 +10,8 @@ pub fn label(key: Key) -> &'static str {
         Key::StopListening => "停止监听",
         Key::OpenSourceAddress => "开源地址",
         Key::Version => "版本",
-        Key::DownloadUpdate => "下载 Plico",
+        Key::InstallUpdate => "更新到 Plico",
+        Key::Updating => "正在更新 Plico…",
         Key::Relaunch => "重启应用",
         Key::Exit => "退出应用",
     }

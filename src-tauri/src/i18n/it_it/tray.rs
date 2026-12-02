@@ -10,7 +10,8 @@ pub fn label(key: Key) -> &'static str {
         Key::StopListening => "Sospendi registrazione",
         Key::OpenSourceAddress => "Codice sorgente",
         Key::Version => "Versione",
-        Key::DownloadUpdate => "Scarica Plico",
+        Key::InstallUpdate => "Aggiorna a Plico",
+        Key::Updating => "Aggiornamento di Plico…",
         Key::Relaunch => "Riavvia",
         Key::Exit => "Esci",
     }

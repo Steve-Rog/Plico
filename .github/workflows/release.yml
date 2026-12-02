@@ -1,5 +1,14 @@
 # Manual release: builds the Windows NSIS installer and the macOS universal .dmg, then creates one
-# draft GitHub Release with both, SHA256SUMS.txt and `latest.json` for the in-app update notice.
+# draft GitHub Release with both, SHA256SUMS.txt and two feeds:
+# - `updater.json`: the Tauri updater's feed (Plico 1.2.2 and later update themselves from it). It
+#   names the packages (the NSIS installer, the macOS `.app.tar.gz`) and their minisign
+#   signatures, bound to the release version (`requireSignedVersion` in the app) and checked by the
+#   app against `plugins.updater.pubkey` before installing. The key (TAURI_SIGNING_PRIVATE_KEY,
+#   made by scripts/release/create-updater-signing-key.sh) is only ever on the `sign` job's
+#   runner, where no dependency code runs: the build jobs run pnpm install scripts, build.rs and
+#   proc-macros, which could reach a key present on the same runner.
+# - `latest.json`: read by Plico 1.2.0 and 1.2.1, which only open the release page. A published
+#   contract: keep writing it.
 # Never runs by itself.
 #
 # Neither build is signed by a commercial authority yet:
@@ -50,7 +59,7 @@ jobs:
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
@@ -82,13 +91,13 @@ jobs:
     needs: meta
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -107,6 +116,7 @@ jobs:
         with:
           workspaces: src-tauri
 
+      # The installer is also the Windows update package; the `sign` job signs it.
       - name: Build the installer
         run: pnpm tauri build --bundles nsis
 
@@ -117,7 +127,7 @@ jobs:
           mkdir -p dist-release
           cp src-tauri/target/release/bundle/nsis/*-setup.exe dist-release/
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: plico-windows
           path: dist-release/*
@@ -136,13 +146,13 @@ jobs:
       - name: Keychain path
         run: echo "KEYCHAIN=$RUNNER_TEMP/plico-release.keychain-db" >> "$GITHUB_ENV"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: pnpm
@@ -214,8 +224,15 @@ jobs:
           lipo -archs "$bundle/macos/Plico.app/Contents/MacOS/Plico"
           mkdir -p dist-release
           cp "$bundle"/dmg/*.dmg dist-release/
+          # The update package: the signed app, tarred with `Plico.app` as the only top-level entry
+          # (the updater drops the first path component), without AppleDouble `._` files or
+          # extended attributes. One universal file for both Mac targets; the `sign` job signs it.
+          version=$(node -p "require('./package.json').version")
+          COPYFILE_DISABLE=1 tar --no-mac-metadata --no-xattrs -czf \
+            "dist-release/Plico_${version}_universal.app.tar.gz" -C "$bundle/macos" Plico.app
+          tar -tzf "dist-release/Plico_${version}_universal.app.tar.gz" | cut -d/ -f1 | sort -u
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: plico-macos
           path: dist-release/*
@@ -225,18 +242,80 @@ jobs:
         if: always()
         run: security delete-keychain "$KEYCHAIN" || true
 
-  publish:
-    name: Draft release
+  # Signs the update packages on a fresh runner that runs no dependency code: pnpm installs the
+  # locked Tauri CLI with lifecycle scripts off, and the CLI is the only program that sees the key.
+  # Each signature records the release version (`--app-version`), so an older package can never be
+  # announced as a newer release.
+  sign:
+    name: Sign the update packages
     needs: [meta, windows, macos]
-    # Publish when Windows built and macOS either built or was not asked for.
     if: >-
       always() && needs.windows.result == 'success' &&
       (needs.macos.result == 'success' || needs.macos.result == 'skipped')
     runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+
+      - name: Install the Tauri CLI (no install scripts)
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Sign
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$TAURI_SIGNING_PRIVATE_KEY" || -z "$TAURI_SIGNING_PRIVATE_KEY_PASSWORD" ]]; then
+            echo "::error::updater key secrets missing: run scripts/release/create-updater-signing-key.sh"
+            exit 1
+          fi
+          shopt -s nullglob
+          packages=(packages/*-setup.exe packages/*.app.tar.gz)
+          for package in "${packages[@]}"; do
+            pnpm exec tauri signer sign --app-version "${TAG#v}" "$package" > /dev/null
+            echo "signed $(basename "$package")"
+          done
+          mkdir -p signatures
+          mv packages/*.sig signatures/
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: plico-signatures
+          path: signatures/*
+          if-no-files-found: error
+
+  publish:
+    name: Draft release
+    needs: [meta, windows, macos, sign]
+    # Publish when Windows built, macOS either built or was not asked for, and both are signed.
+    if: always() && needs.sign.result == 'success'
+    runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      # Only for CHANGELOG.md (the updater feed's notes).
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          sparse-checkout: CHANGELOG.md
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           path: dist-release
           merge-multiple: true
@@ -244,7 +323,7 @@ jobs:
       # Read by the app's update notice (src-tauri/src/update_notice): only the version, a short
       # note, the release page and the platforms this release has an installer for. The version
       # comes from the tag, so a pre-release tag keeps its suffix and the app never offers it.
-      - name: Write latest.json and SHA256SUMS.txt
+      - name: Write latest.json, updater.json and SHA256SUMS.txt
         env:
           TAG: ${{ needs.meta.outputs.tag }}
           REPO: ${{ github.repository }}
@@ -267,11 +346,47 @@ jobs:
               platforms,
             };
             fs.writeFileSync("latest.json", JSON.stringify(feed, null, 2) + "\n");
+
+            // The Tauri updater feed: one entry per OS-arch, the signature inline (the .sig
+            // files are not attached). The notes are the bullets of this version in CHANGELOG.md.
+            const version = TAG.slice(1);
+            const changelog = fs.readFileSync("../CHANGELOG.md", "utf8").split("\n");
+            const start = changelog.findIndex((l) => l.startsWith(`## [${version}]`));
+            const notes = [];
+            for (const line of start < 0 ? [] : changelog.slice(start + 1)) {
+              if (line.startsWith("## ")) break;
+              if (line.startsWith("- ")) notes.push(line.slice(2));
+              else if (line.startsWith("  ") && notes.length) notes[notes.length - 1] += " " + line.trim();
+            }
+            const entry = (suffix) => {
+              const file = files.find((f) => f.endsWith(suffix));
+              if (!file) return null;
+              return {
+                signature: fs.readFileSync(`${file}.sig`, "utf8").trim(),
+                url: `https://github.com/${REPO}/releases/download/${TAG}/${file}`,
+              };
+            };
+            const updaterPlatforms = {};
+            const windows = entry("-setup.exe");
+            if (windows) updaterPlatforms["windows-x86_64"] = windows;
+            const mac = entry("_universal.app.tar.gz");
+            if (mac) {
+              updaterPlatforms["darwin-aarch64"] = mac;
+              updaterPlatforms["darwin-x86_64"] = mac;
+            }
+            const updater = {
+              version,
+              notes: notes.join("\n"),
+              pub_date: new Date().toISOString(),
+              platforms: updaterPlatforms,
+            };
+            fs.writeFileSync("updater.json", JSON.stringify(updater, null, 2) + "\n");
           '
+          rm -f -- *.sig
           shopt -s nullglob
-          installers=(*-setup.exe *.dmg)
+          installers=(*-setup.exe *.dmg *.app.tar.gz)
           sha256sum -- "${installers[@]}" > SHA256SUMS.txt
-          cat latest.json SHA256SUMS.txt
+          cat latest.json updater.json SHA256SUMS.txt
 
       - name: Create the release
         env:
@@ -302,9 +417,13 @@ jobs:
               echo "Anyway: \`xattr -dr com.apple.quarantine /Applications/Plico.app\`."
             fi
             echo
-            echo "Plico tells you when a new version is out (once a day, from this repository's"
-            echo "releases; turn it off in Preferences → Interface → System). Your history and settings"
-            echo "are kept when you install a new version over the old one."
+            echo "## Updates"
+            echo
+            echo "Plico checks this repository's releases once a day and tells you when a new version"
+            echo "is out (turn it off in Preferences → Interface → System). From 1.2.2 on, choose"
+            echo "**Update and restart** in the tray menu or in Preferences: the update is downloaded,"
+            echo "its signature checked, installed, and Plico restarts. Plico 1.2.0 and 1.2.1 only open"
+            echo "this page: install this version by hand once. Your history and settings are kept."
           } > release-notes.md
           args=(--target "$GITHUB_SHA" --title "Plico $TAG" --notes-file release-notes.md)
           if [[ "$DRAFT" == "true" ]]; then args+=(--draft); fi

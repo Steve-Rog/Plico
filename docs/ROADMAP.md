@@ -29,7 +29,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 | M4 | Paste-style UI | ✅ | square cards tinted by type, pinboard tabs, type-to-search (dead keys / IME on macOS), Space preview, filter chips | CJK search on the Windows shelf |
 | M5 | Paste features | 🔄 | Ctrl/⌘+1…9, plain paste, drag out, drag onto a pinboard, multi-select, edit text, pin to the top, Paste Stack, OCR, date filter, editable shortcuts | sync (later) |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks, 10k / 50k items measured, thumbnails for every image card (HEIC / AVIF / SVG on both platforms) | WebView memory while scrolling images, mixed-DPI, 24–72 h soak, elevated apps, WebView2 RAM |
-| M7 | Release | 🔄 | unsigned NSIS installer, Italian first; updater removed; manual `release.yml` (Windows installer + macOS `.dmg` signed with a stable self-signed certificate) with `latest.json`; in-app update notice; v1.2.0 published | upgrade over an older install checked on Windows, first macOS release, code signing / notarization ⛔, portable build |
+| M7 | Release | 🔄 | unsigned NSIS installer, Italian first; manual `release.yml` (Windows installer + macOS `.dmg` signed with a stable self-signed certificate) with `latest.json`; in-app update notice; v1.2.0 and v1.2.1 (first macOS) published; in-app updates (`updater.json`) | upgrade over an older install checked on Windows, first self-update (1.2.2), code signing / notarization ⛔, portable build |
 
 ## Next
 
@@ -38,11 +38,10 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
    older than 1.2.0 that has the update notice shows "Scarica Plico 1.2.0".
 2. **Code signing.** Try the open-source route (SignPath Foundation) before a paid certificate;
    unsigned installers trigger SmartScreen / Defender warnings.
-3. **macOS release.** `release.yml` builds a universal `.dmg` signed with a stable self-signed
-   certificate (no Apple Developer account): Gatekeeper asks for "Open Anyway" once per downloaded
-   version, Accessibility stays granted across updates. Notarization only with an account.
-   Later: in-app updates (`tauri-plugin-updater` with our own key) would skip the Gatekeeper
-   prompt after the first install, on both platforms.
+3. **In-app updates.** `tauri-plugin-updater` with our own minisign key: `release.yml` attaches
+   `updater.json` and signed packages; the app notifies once per version and installs on
+   "Update and restart". First release with it: 1.2.2 (1.2.0 / 1.2.1 update by hand once). Check
+   the install path on Windows (NSIS passive mode, per-user and per-machine installs).
 4. **P2 fixes.**
    - CF_HTML with `StartHTML:-1`: the header is stored as HTML and a paste makes a duplicate.
    - WebView2 memory while scrolling many images; split `List.tsx`; a 24–72 h soak test.

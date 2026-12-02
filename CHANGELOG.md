@@ -6,6 +6,13 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- In-app updates on Windows and macOS: when a new version is out, Plico shows a system
+  notification (once per version); **Update and restart** in the tray menu or in Preferences
+  downloads it, checks its signature, installs it and restarts Plico. Nothing installs without
+  your click. Plico 1.2.0 and 1.2.1 still need this version installed by hand once.
+
 ## [1.2.1] - 2026-12-02
 
 ### Added

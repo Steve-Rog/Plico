@@ -25,7 +25,7 @@
     "description": "The key setup is ready. You can start recording, searching, and reusing copied content.",
     "logoAlt": "Plico icon",
     "title": "Start Using Plico",
-    "updateNote": "Once a day Plico checks GitHub for a new version, without sending anything you copy. You can turn this off in Preferences → Interface → System."
+    "updateNote": "Once a day Plico checks GitHub for a new version, without sending anything you copy, and lets you know with a notification if there is one: it is installed only when you choose to. You can turn this off in Preferences → Interface → System."
   },
   "ignoreApps": {
     "description": "Choose source apps that should not be recorded. Password managers, key tools, or temporary windows are good candidates; apps on the right will not be written to clipboard history.",
