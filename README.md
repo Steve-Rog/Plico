@@ -32,6 +32,8 @@ Get the latest version from [Releases](https://github.com/Steve-Rog/Plico/releas
 - **macOS:** open the `.dmg` and drag Plico to Applications. It is not notarized, so the first
   launch of each downloaded version is blocked: System Settings → Privacy & Security → Open
   Anyway. Grant Accessibility when asked (needed to paste); it stays granted across updates.
+  To check a download, run `codesign -dr- /Applications/Plico.app`: the requirement must end with
+  `certificate leaf = H"7556f2c6b9281e405acb787e3d2e480096d06e13"`.
 
 Plico checks once a day whether a newer version is out and tells you; your history and settings
 are kept when you install over an older version.
