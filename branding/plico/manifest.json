@@ -1,15 +1,15 @@
 {
   "GUIDELINES.md": {
-    "bytes": 5318,
-    "sha256": "86746c3a59019453c753b9a42ee5601a673451ded18172f141fb0aa4e7dc8328"
+    "bytes": 4963,
+    "sha256": "e49b430dea9a80163f4523c64ccabc116c2b2ca92cf9b04c517136e81a224269"
   },
   "README.md": {
-    "bytes": 3616,
-    "sha256": "66e8cb54cc9faf0ddef0f8fcd0111d5a34f5e0db6cb3a11f137f24dcb91705e4"
+    "bytes": 4122,
+    "sha256": "47abba8e41f4c0f449217c7afc26ac41e632422f0158352ffaff2928f8451033"
   },
   "VALIDATION.md": {
-    "bytes": 2085,
-    "sha256": "9141f4320c8909f2db77a32d5f1aee5d05d503552da4cd3ca7b50ee1760b014f"
+    "bytes": 1798,
+    "sha256": "2e419b5fc9dfb94de3169b26e9d0d25ca139c1c931dc30b910d233f88f85d5b6"
   },
   "favicon/apple-touch-icon.png": {
     "bytes": 27370,

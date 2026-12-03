@@ -1,32 +1,49 @@
 # Plico — Gather. Recall.
 
-Kit di brand identity per macOS e Windows. Il master riprende il concept approvato: tile grafite arrotondato, foglio crema pesca ripiegato, arancio corallo e coda inferiore che sfuma nel fondo. Tutti i file di questa consegna sono confinati a `branding/plico/`.
+Brand identity kit for macOS and Windows. The master follows the approved concept: a rounded
+graphite tile, a folded peach-cream sheet, coral orange and a lower tail that fades into the
+background. Every file of the kit lives in `branding/plico/`.
 
 ![Plico brand board](preview/brand-board.png)
 
-## Contenuto
+## Contents
 
-| Percorso | Contenuto |
+| Path | Contents |
 | --- | --- |
-| `svg/plico-master.svg` | Master editabile 1024 × 1024; curve e gradienti, nessun bitmap |
-| `svg/` | Dark, light, flat, simbolo trasparente, mono nero/bianco, due wordmark e due lockup |
-| `icons/png/{dark,light}/` | 12 PNG RGBA per tema: 16, 20, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024 px |
-| `icons/macos/Plico.iconset/` | 10 rappresentazioni: 16, 32, 128, 256, 512 pt a 1× e 2× |
-| `icons/macos/plico.icns` | Container ICNS con 11 rappresentazioni PNG, fino a 1024 px |
-| `icons/windows/plico.ico` | 9 frame: 16, 20, 24, 32, 40, 48, 64, 128, 256 px |
-| `icons/tray/` | 22 PNG trasparenti, nero/bianco a 16, 18, 20, 22, 24, 32, 36, 40, 44, 48, 64 px; 2 ICO a 7 frame |
+| `svg/plico-master.svg` | Editable 1024 × 1024 master; curves and gradients, no bitmaps |
+| `svg/` | Dark, light, flat, transparent mark, black/white mono, two wordmarks and two lockups |
+| `icons/png/{dark,light}/` | 12 RGBA PNGs per theme: 16, 20, 24, 32, 40, 48, 64, 96, 128, 256, 512, 1024 px |
+| `icons/macos/Plico.iconset/` | 10 representations: 16, 32, 128, 256, 512 pt at 1× and 2× |
+| `icons/macos/plico.icns` | ICNS container with 11 PNG representations, up to 1024 px |
+| `icons/windows/plico.ico` | 9 frames: 16, 20, 24, 32, 40, 48, 64, 128, 256 px |
+| `icons/tray/` | 22 transparent PNGs, black/white at 16, 18, 20, 22, 24, 32, 36, 40, 44, 48, 64 px; 2 ICOs with 7 frames |
 | `favicon/` | SVG, ICO 16/32/48, PNG 16/32/48/192/512, apple-touch 180, manifest |
-| `tokens/` | Palette sorgente JSON, variabili CSS e costante TypeScript con temi semantici |
-| `preview/` | Tavola SVG/PNG 1600 × 1200, template e pagina HTML offline |
-| `GUIDELINES.md` | Costruzione, colori, tipografia, spaziature, usi corretti e integrazione |
-| `scripts/` | Esportazione, verifica e dipendenze isolate |
-| `manifest.json` | Dimensioni e SHA-256 di ogni file consegnato, escluso il manifest stesso |
+| `tokens/` | Source palette as JSON, CSS variables and a TypeScript constant with semantic themes |
+| `preview/` | 1600 × 1200 SVG/PNG board, its template and an offline HTML page |
+| `GUIDELINES.md` | Construction, colors, typography, spacing, correct use and integration |
+| `scripts/` | Export, verification and pinned dependencies |
+| `manifest.json` | Size and SHA-256 of every file in the kit, except the manifest itself |
 
-`plico-master.svg`, i due `plico-wordmark-*.svg`, `tokens/palette.json` e `preview/board-template.svg` sono le sorgenti grafiche. Tutti gli altri asset grafici sono generati. Per vedere il kit, aprire `preview/index.html` oppure `preview/brand-board.png`.
+`plico-master.svg`, the two `plico-wordmark-*.svg`, `tokens/palette.json` and
+`preview/board-template.svg` are the graphic sources; every other graphic asset is generated. To
+look at the kit, open `preview/index.html` or `preview/brand-board.png`.
 
-## Rigenerazione
+## Where the app uses it
 
-Da una cartella qualsiasi, con Python 3.9 o successivo:
+- App icons: `pnpm build:icon` (`scripts/buildIcon.ts`) runs `tauri icon` on
+  `src-tauri/assets/logo.png` (the 1024 px dark PNG) and then copies `icons/windows/plico.ico` and
+  `icons/macos/plico.icns` into `src-tauri/icons/`.
+- In-app logo and favicon: `public/logo.png` (512 px dark PNG) and `public/favicon.ico`.
+- Tray: macOS uses `src-tauri/assets/tray-mac.ico` (`icons/tray/plico-black.ico` as a template
+  image); Windows uses the frames in `src-tauri/assets/tray/`, built from `svg/plico-mark.svg` by
+  `scripts/assets/build-tray-icons.ps1`.
+- Accent colors: `src/constants/brand.ts` mirrors `tokens/palette.json`.
+
+When an asset of the kit changes, regenerate the kit and then copy it to those places again.
+
+## Regenerating
+
+With Python 3.9 or later, from the repository root:
 
 ```sh
 python3 -m venv /tmp/plico-brand-venv
@@ -35,20 +52,29 @@ python3 -m venv /tmp/plico-brand-venv
 /tmp/plico-brand-venv/bin/python branding/plico/scripts/verify.py
 ```
 
-Eseguire questi comandi dalla radice della repo; in alternativa usare percorsi assoluti agli script. Su Windows usare `py -m venv .venv-plico` e `.venv-plico\Scripts\python.exe` al posto di `/tmp/plico-brand-venv/bin/python`. Tenere l'ambiente virtuale fuori dalla cartella del kit e non commetterlo.
+From another folder, use absolute paths to the scripts. On Windows use `py -m venv .venv-plico`
+and `.venv-plico\Scripts\python.exe` instead of `/tmp/plico-brand-venv/bin/python`. Keep the
+virtual environment outside the kit folder and never commit it.
 
-Le versioni di resvg e Pillow sono fissate per rendere ripetibili le icone. L'esportatore non richiede Node, Tauri, un'API key, accesso alla rete o `iconutil`; serve la rete solo per la prima installazione delle dipendenze. La scrittura è limitata alla cartella del kit. Le scritte della tavola di preview usano Arial di sistema: il loro rendering può variare tra macchine. Master, icone e wordmark non dipendono da font installati.
+resvg and Pillow are pinned so the icons are reproducible. The exporter needs no Node, Tauri, API
+key, network access or `iconutil`; the network is only needed to install the dependencies the
+first time. It writes only inside the kit folder. The board captions use the system Arial, so
+their rendering can vary between machines; the master, icons and wordmarks depend on no installed
+font.
 
-Controllo nativo ICNS facoltativo su macOS:
+Optional native ICNS check on macOS:
 
 ```sh
 iconutil -c iconset branding/plico/icons/macos/plico.icns -o /tmp/Plico-check.iconset
 ```
 
-## Uso dei token
+## Using the tokens
 
-Importare `tokens/palette.css` nei materiali che devono adottare il brand. I token primitivi hanno prefisso `--plico-`; gli alias semantici sono attivati da `data-plico-theme="dark"` o `"light"`. Il TypeScript esporta `plico` e il tipo `PlicoColor`. Il kit non importa automaticamente questi token nel prodotto.
+Import `tokens/palette.css` in material that should follow the brand. Primitive tokens use the
+`--plico-` prefix; the semantic aliases are turned on by `data-plico-theme="dark"` or `"light"`.
+The TypeScript file exports `plico` and the `PlicoColor` type. The kit does not inject these
+tokens into the app by itself.
 
-## Stato e verifiche
+## Checks
 
-Vedere `VALIDATION.md` per i controlli eseguiti e i limiti. Non è stato eseguito un rebranding dell'app: gli asset EcoPaste attivi, il codice sorgente e le configurazioni di build restano invariati.
+See `VALIDATION.md` for the checks that were run on the kit and their limits.

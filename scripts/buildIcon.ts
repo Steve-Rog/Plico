@@ -6,13 +6,7 @@ import { copyFileSync } from "node:fs";
  * `.icns` with the hand-tuned ones from the Plico identity kit (better small sizes).
  */
 (() => {
-  const { env, platform } = process;
-
-  const isMac = env.PLATFORM?.startsWith("macos") ?? platform === "darwin";
-
-  const logoName = isMac ? "logo-mac" : "logo";
-
-  execSync(`tauri icon src-tauri/assets/${logoName}.png`, { stdio: "inherit" });
+  execSync("tauri icon src-tauri/assets/logo.png", { stdio: "inherit" });
 
   copyFileSync(
     "branding/plico/icons/windows/plico.ico",

@@ -4,11 +4,18 @@
 //!   tints. Windows: the colored glyph per taskbar theme and display scale, compiled in (see
 //!   [`windows_icon`]).
 //! - Menu text is translated and follows `Appearance.language` live (see [`crate::i18n::tray`]).
+//! - While an update can be installed the icon carries a dot (see [`badge`]) and the tooltip
+//!   names the new version; both follow [`crate::update_notice::available`] on every menu refresh.
 //! - Visibility follows `General.tray_icon`; after a language or visibility change
 //!   `commands/settings.rs` calls [`apply`].
 
+mod badge;
+#[cfg(target_os = "macos")]
+mod mac_dot;
 #[cfg(target_os = "windows")]
 mod windows_icon;
+
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context;
 use tauri::image::Image;
@@ -41,6 +48,10 @@ const MENU_RELAUNCH: &str = "tray::relaunch";
 const MENU_EXIT: &str = "tray::exit";
 const MENU_INSTALL_UPDATE: &str = "tray::install_update";
 
+/// Whether the icon on screen carries the update dot. Read and written on the main thread only,
+/// where every icon swap runs, so the dot and the Windows theme swaps cannot interleave.
+static BADGED: AtomicBool = AtomicBool::new(false);
+
 pub fn init(app: &AppHandle, settings: &Settings) -> Result<()> {
     let lang = settings.appearance.language;
     let version = app.package_info().version.to_string();
@@ -49,14 +60,14 @@ pub fn init(app: &AppHandle, settings: &Settings) -> Result<()> {
         .map(|s| s.is_paused())
         .unwrap_or(false);
 
-    let icon = load_icon(app)?;
+    let icon = load_icon(app, false)?;
     let menu = build_menu(app, lang, &version, paused, false)?;
 
     let tray = TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
         .icon_as_template(cfg!(target_os = "macos"))
         .show_menu_on_left_click(cfg!(target_os = "macos"))
-        .tooltip(format!("Plico v{version}"))
+        .tooltip(tooltip(lang, &version, None))
         .menu(&menu)
         .on_menu_event(|app, event| handle_menu_event(app, event.id().as_ref()))
         .on_tray_icon_event(|tray, event| {
@@ -110,6 +121,7 @@ pub fn apply(app: &AppHandle, settings: &Settings) -> Result<()> {
         crate::paste_stack::is_active(app),
     )?;
     tray.set_menu(Some(menu)).context("tray set_menu failed")?;
+    sync_update_badge(app, settings.appearance.language);
     tray.set_visible(settings.general.tray_icon)
         .context("tray set_visible failed")?;
     Ok(())
@@ -138,6 +150,7 @@ fn rebuild_menu(app: &AppHandle) -> Result<()> {
         crate::paste_stack::is_active(app),
     )?;
     tray.set_menu(Some(menu)).context("tray set_menu failed")?;
+    sync_update_badge(app, lang);
     Ok(())
 }
 
@@ -148,19 +161,84 @@ pub fn refresh(app: &AppHandle) {
     }
 }
 
+/// Shows or hides the update dot and the update tooltip so they match
+/// [`crate::update_notice::available`], on the main thread (see [`BADGED`]).
+fn sync_update_badge(app: &AppHandle, lang: Language) {
+    let main_app = app.clone();
+    if let Err(err) = app.run_on_main_thread(move || sync_update_badge_now(&main_app, lang)) {
+        log::warn!("schedule tray update dot failed: {err}");
+    }
+}
+
+/// [`sync_update_badge`] on the main thread. The icon is swapped only when the dot changes; a
+/// failed swap leaves [`BADGED`] as it was, so the next refresh tries again.
+fn sync_update_badge_now(app: &AppHandle, lang: Language) {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    let update = crate::update_notice::available(app);
+    let version = app.package_info().version.to_string();
+    if let Err(err) = tray.set_tooltip(Some(tooltip(lang, &version, update.as_ref()))) {
+        log::warn!("tray set_tooltip failed: {err}");
+    }
+
+    let wanted = update.is_some();
+    if BADGED.load(Ordering::Relaxed) == wanted {
+        return;
+    }
+    let swapped = load_icon(app, wanted).and_then(|icon| {
+        // One call: a separate set_icon would drop the template flag for a frame (macOS).
+        tray.set_icon_with_as_template(Some(icon), cfg!(target_os = "macos"))
+            .context("tray set_icon")?;
+        #[cfg(target_os = "macos")]
+        mac_dot::show(&tray, wanted)?;
+        Ok(())
+    });
+    match swapped {
+        Ok(()) => BADGED.store(wanted, Ordering::Relaxed),
+        Err(err) => log::warn!("tray update dot swap failed: {err:?}"),
+    }
+}
+
+/// The tray tooltip: the running version, or the version that can be installed.
+fn tooltip(
+    lang: Language,
+    version: &str,
+    update: Option<&crate::update_notice::AvailableUpdate>,
+) -> String {
+    match update {
+        Some(update) => crate::i18n::update::label(lang, crate::i18n::update::Key::AvailableTitle)
+            .replace("{version}", &update.version),
+        None => format!("Plico v{version}"),
+    }
+}
+
+/// `icon` with the update dot (or only its hole, `fill: None`) when `dot`; a non-square icon is
+/// returned as is.
+fn with_update_badge(icon: Image<'static>, dot: bool, fill: Option<[u8; 3]>) -> Image<'static> {
+    if !dot || icon.width() != icon.height() {
+        return icon;
+    }
+    let rgba = badge::with_dot(icon.rgba(), icon.width(), fill);
+    Image::new_owned(rgba, icon.width(), icon.height())
+}
+
+/// The template glyph (black, the menu bar tints it), with the hole for the update dot when one
+/// is due ([`mac_dot`] lays the orange dot over it).
 #[cfg(target_os = "macos")]
-fn load_icon(app: &AppHandle) -> Result<Image<'static>> {
+fn load_icon(app: &AppHandle, dot: bool) -> Result<Image<'static>> {
     let relative = "assets/tray-mac.ico";
     let path = app
         .path()
         .resolve(relative, BaseDirectory::Resource)
         .with_context(|| format!("resolve tray icon resource {relative}"))?;
-    Ok(Image::from_path(&path).with_context(|| format!("load tray icon from {path:?}"))?)
+    let icon = Image::from_path(&path).with_context(|| format!("load tray icon from {path:?}"))?;
+    Ok(with_update_badge(icon, dot, None))
 }
 
 #[cfg(target_os = "windows")]
-fn load_icon(_app: &AppHandle) -> Result<Image<'static>> {
-    windows_icon::current_icon()
+fn load_icon(_app: &AppHandle, dot: bool) -> Result<Image<'static>> {
+    windows_icon::current_icon(dot)
 }
 
 fn build_menu(
@@ -321,5 +399,25 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             app.exit(0);
         }
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::update_notice::AvailableUpdate;
+
+    #[test]
+    fn tooltip_names_the_update() {
+        assert_eq!(tooltip(Language::EnUS, "1.2.2", None), "Plico v1.2.2");
+
+        let update = AvailableUpdate {
+            version: "1.2.3".into(),
+            notes: String::new(),
+            url: String::new(),
+        };
+        let text = tooltip(Language::ItIT, "1.2.2", Some(&update));
+        assert!(text.contains("1.2.3"));
+        assert!(!text.contains("{version}"));
     }
 }

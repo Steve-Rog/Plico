@@ -1,6 +1,6 @@
 // Measures copy -> stored latency.
-// usage: node capture.mjs eco <path-to-clipboard.db> [n]
-//        node capture.mjs op  <path-to-payloads-dir> [n]
+// usage: node capture.mjs db    <path-to-clipboard.db> [n]   (Plico's database)
+//        node capture.mjs files <path-to-payloads-dir> [n]  (an app that writes one file per item)
 import { spawn } from "node:child_process";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -30,7 +30,7 @@ const setClip = (text) =>
   });
 
 let found;
-if (mode === "eco") {
+if (mode === "db") {
   const { DatabaseSync } = await import("node:sqlite");
   const db = new DatabaseSync(target, { readOnly: true });
   const stmt = db.prepare(

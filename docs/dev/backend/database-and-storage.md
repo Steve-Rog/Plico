@@ -18,9 +18,17 @@ Do not create a fresh pool in normal commands. Repository functions accept
 
 ## Migrations and Models
 
-Migrations live in `src-tauri/migrations/`. `0001_init.sql` defines
-`clipboard_groups`, `clipboard_apps`, `clipboard_items`, and `file_type_icons`.
-`0002_fts.sql` defines the FTS5 table and triggers.
+Migrations live in `src-tauri/migrations/`:
+
+- `0001_init.sql`: `clipboard_groups`, `clipboard_apps`, `clipboard_items`,
+  `file_type_icons`, and the `clipboard_items_fts` FTS5 table with its triggers.
+- `0002_group_color.sql`: `clipboard_groups.color`.
+- `0003_item_groups.sql`: `clipboard_item_groups` (an item in several pinboards).
+- `0004_link_previews.sql`: `link_previews`.
+- `0005_list_order_index.sql`: the list order index; the FTS update trigger fires
+  only when `search_text` or `note` change.
+- `0006_ocr_text.sql`: `clipboard_items.ocr_text` / `ocr_status` and the pending
+  OCR index.
 
 The app has shipped a stable release line, so schema changes must be expressed
 as new migrations with an explicit upgrade path. When changing schema, update all

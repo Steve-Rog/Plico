@@ -61,7 +61,7 @@ Current high-value events:
 | `window://before-destroy` | `window/lifecycle/mod.rs` | Destroy protection (phases are not broadcast; diagnostics read `get_window_lifecycle_snapshot`) |
 | `keyboard://nav` | `keyboard/windows.rs` | `useKeyboardEvent` on Windows clipboard window |
 | `backup://received` | `backup/mod.rs` | Preference backup import flow |
-| `update://available` | `update_notice/mod.rs` (payload: `AvailableUpdate` or `null`) | `useAvailableUpdate` (Preferences update card); the tray menu reads the state directly |
+| `update://available` | `update_notice/mod.rs` (payload: `AvailableUpdate` or `null`) | `useAvailableUpdate` (Preferences update card); the tray menu, icon dot and tooltip read the state directly |
 | `update://progress` | `update_notice/mod.rs` (payload: `UpdateProgress` or `null` when no install runs) | `useUpdateProgress` (Preferences update card) |
 
 When adding an event, define the payload shape in Rust and in TypeScript near

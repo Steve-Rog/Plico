@@ -1,6 +1,6 @@
 [package]
 name = "plico"
-version = "1.2.2"
+version = "1.2.3"
 description = "A Paste-style clipboard manager for Windows and macOS, local and offline."
 # Fork of EcoPaste by ayangweb (Apache-2.0).
 authors = ["Plico contributors", "ayangweb"]
@@ -72,7 +72,7 @@ core-graphics = "0.25"
 # "exception": Objective-C exceptions from Vision become errors instead of aborting the app.
 objc2 = { version = "0.6", features = ["exception"] }
 objc2-foundation = { version = "0.3", features = ["NSString", "NSData", "NSDictionary", "NSURL", "NSArray", "NSGeometry", "NSAttributedString", "NSUserDefaults", "NSBundle", "NSLocale"] }
-objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSRunningApplication", "NSImage", "NSView", "NSWindow", "NSEvent", "NSApplication", "NSResponder", "NSPasteboard", "NSPasteboardItem", "NSDraggingItem", "NSDraggingSession", "NSAttributedString", "NSStringDrawing", "NSColor", "NSFont", "NSParagraphStyle", "NSBezierPath", "NSGraphics", "NSSound"] }
+objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSRunningApplication", "NSImage", "NSView", "NSWindow", "NSEvent", "NSApplication", "NSResponder", "NSPasteboard", "NSPasteboardItem", "NSDraggingItem", "NSDraggingSession", "NSAttributedString", "NSStringDrawing", "NSColor", "NSFont", "NSParagraphStyle", "NSBezierPath", "NSGraphics", "NSSound", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSCell", "NSImageView"] }
 tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", branch = "v2.1" }
 plist = { version = "1", default-features = false }
 tauri-plugin-macos-permissions = "2"

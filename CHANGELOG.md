@@ -6,6 +6,13 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-03
+
+### Added
+
+- The tray icon shows an orange dot while a new version is ready to install; its tooltip names the
+  version.
+
 ## [1.2.2] - 2026-12-03
 
 ### Added

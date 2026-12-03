@@ -55,7 +55,7 @@ interface ShelfCardProps {
 }
 
 /**
- * Paste-style card for the bottom shelf: a header tinted with the source app's color
+ * Paste-style card for the bottom shelf: a header tinted with the content type's color
  * (type + relative time + large app icon), a big content preview, and a metadata footer.
  */
 const ShelfCard: FC<ShelfCardProps> = (props) => {
