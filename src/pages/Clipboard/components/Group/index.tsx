@@ -588,6 +588,7 @@ const Group: FC = () => {
       </div>
 
       <ClipboardGroupModal
+        compact={isShelf}
         group={editingGroup}
         mode={modalMode}
         onCancel={closeModal}

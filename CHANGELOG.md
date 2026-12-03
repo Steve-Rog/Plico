@@ -11,6 +11,11 @@ All notable changes to Plico are listed here. The format follows
 - Rename: Enter saves the title, Shift+Enter starts a new line, Esc cancels; a hint under the
   field says so.
 - Pinboard dialog (new / edit): Enter in the name field saves.
+
+### Changed
+
+- The pinboard dialog opened from the shelf is compact and fits inside the shelf: name, color and
+  icon on one row each, the custom SVG icon as a tile next to the presets.
 - Windows: the item context menu works from the keyboard while it is open. ↑ / ↓ (or Tab) move,
   Enter or Space pick, → opens "Move to pinboard" and ← closes it, Esc closes the menu.
 
