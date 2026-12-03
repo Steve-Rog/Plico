@@ -53,6 +53,21 @@ describe("resolveMenuKey", () => {
     });
   });
 
+  it("goes to the first / last row with Home / End", () => {
+    expect(resolveMenuKey("Home", false, context({ activeIndex: 2 }))).toEqual({
+      id: "highlight",
+      index: 0,
+    });
+    expect(resolveMenuKey("End", false, context())).toEqual({
+      id: "highlight",
+      index: 3,
+    });
+    expect(resolveSubmenuKey("End", false, 0, 3)).toEqual({
+      id: "highlight",
+      index: 2,
+    });
+  });
+
   it("picks the highlighted row with Enter or Space", () => {
     expect(resolveMenuKey("Enter", false, context({ activeIndex: 1 }))).toEqual(
       { id: "pick", index: 1 },

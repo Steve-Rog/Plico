@@ -41,6 +41,8 @@ export interface ContextMenuShowPayload {
   isFavorite: boolean;
   isPinned: boolean;
   groups: Array<Array<ContextMenuItemPayload>>;
+  /** Opened from the keyboard: the first row starts highlighted. */
+  highlightFirst: boolean;
 }
 
 export interface ShowContextSubmenuInput {

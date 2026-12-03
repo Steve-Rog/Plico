@@ -99,6 +99,7 @@ pub fn run() {
             commands::set_run_as_admin,
             commands::restart_as_admin,
             commands::list_clipboard_items,
+            commands::list_clipboard_item_ids,
             commands::ensure_image_thumbnail,
             commands::open_external_url,
             commands::list_clipboard_groups,

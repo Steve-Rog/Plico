@@ -275,7 +275,8 @@ export const getClipboardPreviewPayload = (itemId: string) => {
 };
 
 /**
- * Shows the item context menu at the cursor in the shelf (Rust owns the menu instance).
+ * Shows the item context menu at the cursor in the shelf (Rust owns the menu instance), or at
+ * `anchor` (a point of the shelf's viewport, CSS px) when it is opened from the keyboard.
  *
  * After a click Rust emits `clipboard://menu-action` with `{action, itemId}`,
  * which `List.tsx` listens to once and dispatches to the existing handlers (toast / confirm
@@ -291,12 +292,14 @@ export const popupClipboardItemMenu = (
   isFavorite: boolean,
   isPinned: boolean,
   hasNote: boolean,
+  anchor?: { x: number; y: number },
 ) => {
   return call<void>(
     TAURI_COMMAND.POPUP_CLIPBOARD_ITEM_MENU,
     "commands:labels.openMenu",
     {
       input: {
+        anchor,
         availableActions,
         currentGroupIds,
         hasNote,

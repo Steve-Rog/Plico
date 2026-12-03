@@ -52,6 +52,9 @@ export function resolveMenuKey(
     return { id: "highlight", index: moveMenuIndex(activeIndex, count, step) };
   }
 
+  const edge = getMenuEdge(key, count);
+  if (edge !== null) return { id: "highlight", index: edge };
+
   if (activeIndex < 0 || activeIndex >= count) return null;
 
   if (key === "ArrowRight") {
@@ -81,6 +84,9 @@ export function resolveSubmenuKey(
     return { id: "highlight", index: moveMenuIndex(activeIndex, count, step) };
   }
 
+  const edge = getMenuEdge(key, count);
+  if (edge !== null) return { id: "highlight", index: edge };
+
   if (key !== "Enter" && key !== " ") return null;
   if (activeIndex < 0 || activeIndex >= count) return null;
 
@@ -101,6 +107,17 @@ export function moveMenuIndex(
     return step === 1 ? 0 : count - 1;
 
   return (activeIndex + step + count) % count;
+}
+
+/**
+ * Home / End highlight the first / last row; null for any other key or an empty menu.
+ */
+function getMenuEdge(key: string, count: number) {
+  if (count <= 0) return null;
+  if (key === "Home") return 0;
+  if (key === "End") return count - 1;
+
+  return null;
 }
 
 /**

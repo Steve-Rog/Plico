@@ -1,7 +1,8 @@
-import { Input, Tabs } from "antd";
-import type { ChangeEvent, FC } from "react";
+import { type GetRef, Input, Tabs } from "antd";
+import type { ChangeEvent, FC, KeyboardEvent, Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/utils/cn";
+import { isCompositionKey } from "@/utils/typeToSearch";
 import { PREFERENCE_TAB_META } from "../constants";
 import type { PreferenceSection, PreferenceTab } from "../types/preferences";
 import {
@@ -14,11 +15,13 @@ import PreferenceSearchResults from "./PreferenceSearchResults";
 interface PreferenceHeaderProps {
   activeSectionId: string;
   activeTab: PreferenceTab;
+  searchInputRef: Ref<GetRef<typeof Input>>;
   searchQuery: string;
   searchResults: PreferenceSearchResult[];
   shouldReduceMotion: boolean;
   onPickSearchResult: (result: PreferenceSearchResult) => void;
   onSearchChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  onSearchClear: () => void;
   onSectionSelect: (sectionId: string) => void;
 }
 
@@ -30,13 +33,41 @@ const PreferenceHeader: FC<PreferenceHeaderProps> = (props) => {
   const {
     activeSectionId,
     activeTab,
+    searchInputRef,
     searchQuery,
     searchResults,
     shouldReduceMotion,
     onPickSearchResult,
     onSearchChange,
+    onSearchClear,
     onSectionSelect,
   } = props;
+
+  /**
+   * Enter opens the first result; Esc clears the query, and a second Esc leaves the field.
+   */
+  const handleSearchKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (isCompositionKey(event.nativeEvent)) return;
+
+    if (event.key === "Enter") {
+      const [first] = searchResults;
+      if (!first || !searchQuery.trim()) return;
+
+      event.preventDefault();
+      onPickSearchResult(first);
+      return;
+    }
+
+    if (event.key !== "Escape") return;
+
+    event.preventDefault();
+    if (searchQuery) {
+      onSearchClear();
+      return;
+    }
+
+    event.currentTarget.blur();
+  };
 
   return (
     <header
@@ -70,6 +101,7 @@ const PreferenceHeader: FC<PreferenceHeaderProps> = (props) => {
               autoCorrect="off"
               className="border-ant-border-secondary bg-ant-fill-quaternary text-ant-text"
               onChange={onSearchChange}
+              onKeyDown={handleSearchKeyDown}
               placeholder={t("preferences:search.placeholder")}
               prefix={
                 <i
@@ -77,6 +109,7 @@ const PreferenceHeader: FC<PreferenceHeaderProps> = (props) => {
                   className="i-lucide:search text-ant-secondary text-base"
                 />
               }
+              ref={searchInputRef}
               spellCheck={false}
               value={searchQuery}
             />

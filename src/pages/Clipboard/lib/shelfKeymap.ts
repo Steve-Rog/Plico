@@ -16,6 +16,8 @@ type KeyFields = Pick<
 >;
 
 export interface ListKeyContext {
+  /** The focused search box has text: Home / End move its caret (macOS; on Windows it has none). */
+  caretInSearch: boolean;
   /** ⌘ / Ctrl + lowercase letter → card action, from the user's keys (`buildCommandLetterActions`). */
   commandLetters: ReadonlyMap<string, CommandLetterId>;
   /** The list has at least one item; most keys need one. */
@@ -25,6 +27,8 @@ export interface ListKeyContext {
   isShelf: boolean;
   /** ⌘C belongs to the browser: a text field or a text selection is the target. */
   nativeCopy: boolean;
+  /** ⌘A belongs to a text field with text in it: the native select all. */
+  nativeSelectAll: boolean;
   /** A query is being typed, so Space types a space instead of previewing. */
   typingQuery: boolean;
   /** ⌘Z belongs to a text field with text in it: the native text undo. */
@@ -41,13 +45,17 @@ type PlainListKeyId =
   | "noteSelected"
   | "openSelected"
   | "pinSelected"
+  | "openMenu"
   | "previewSelected"
+  | "selectAll"
   | "undoDelete";
 
 export type ListKeyAction =
   | { id: PlainListKeyId }
   | { id: "pasteSelected"; plain: boolean }
-  | { direction: -1 | 1; id: "navigate" };
+  | { direction: -1 | 1; id: "navigate" }
+  | { direction: -1 | 1; id: "page" }
+  | { id: "jump"; to: "first" | "last" };
 
 export interface GroupKeyContext {
   /** The lowercase letter of ⌘ / Ctrl + key that switches the range; "" when it has none. */
@@ -119,6 +127,20 @@ export function resolveListKey(
     return { id: "deleteSelected" };
   }
 
+  // Windows: plain Delete removes the card, as in Explorer, but never while a query is typed.
+  // On macOS ⌘⌫ stays the only key.
+  if (!context.isMac && !command && event.key === "Delete") {
+    return context.typingQuery ? null : { id: "deleteSelected" };
+  }
+
+  if (command && letter === "a" && !event.shiftKey) {
+    return context.nativeSelectAll ? null : { id: "selectAll" };
+  }
+
+  if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
+    return { id: "openMenu" };
+  }
+
   if (command && letter === "c" && !context.nativeCopy) {
     return { id: "copySelected" };
   }
@@ -128,7 +150,10 @@ export function resolveListKey(
     if (id) return { id };
   }
 
-  return resolveNavigation(event.key, context.isShelf);
+  return (
+    resolveJump(event.key, context.caretInSearch) ??
+    resolveNavigation(event.key, context.isShelf)
+  );
 }
 
 /**
@@ -200,6 +225,23 @@ export function buildCommandLetterActions(shelf: ShelfShortcuts) {
   }
 
   return actions;
+}
+
+/**
+ * Home / End go to the first / last card and PgUp / PgDn move by a page. Home / End stay with
+ * the search box caret while it has text.
+ */
+function resolveJump(
+  key: string,
+  caretInSearch: boolean,
+): ListKeyAction | null {
+  if (key === "PageUp" || key === "PageDown") {
+    return { direction: key === "PageUp" ? -1 : 1, id: "page" };
+  }
+
+  if (caretInSearch || (key !== "Home" && key !== "End")) return null;
+
+  return { id: "jump", to: key === "Home" ? "first" : "last" };
 }
 
 /**

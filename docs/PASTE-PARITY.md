@@ -28,6 +28,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Type to search without focusing | ✅ | keyboard hook → search box | — |
 | ←/→ navigate, Enter paste, Esc close | ✅ | | — |
 | Ctrl+1…9 quick paste | ✅ | EcoPaste | — |
+| Select all, Home / End, page keys, menu key | 🟡 | ⌘/Ctrl+A selects the view's first 500 cards (`list_clipboard_item_ids`); Home / End, PgUp / PgDn; Shift+F10 / Menu key open the card menu at the card; plain Delete removes the card on Windows. macOS checked 2026-12-03; Windows hook keys compiled by CI, not tried on the PC | — |
 | Paste as plain text (Shift+Enter) | ✅ | hook forwards Shift with Enter; Ctrl+Enter still works | — |
 | Space = full preview (Quick Look) | ✅ | hold Space; panel placed above the shelf, centered on the card (`window/preview.rs`) | — |
 | Multi-select (Shift/Ctrl) and paste several items together | ✅ | Shift+Arrow, Ctrl+click toggle, Shift+click range; Enter pastes all (text joined by newlines, other kinds one after another), Esc cancels; a plain click / plain arrow / filter change drops the selection, as in Paste. Checked by the user on Windows 2026-11-11; macOS pending | — |

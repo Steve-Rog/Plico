@@ -174,6 +174,17 @@ pub struct PopupClipboardItemMenuInput {
     pub is_favorite: bool,
     pub is_pinned: bool,
     pub has_note: bool,
+    /// Opened from the keyboard (Shift+F10 / the Menu key): where to show it instead of the
+    /// cursor, and on Windows the first row starts highlighted.
+    #[serde(default)]
+    pub anchor: Option<MenuAnchor>,
+}
+
+/// A point in the clipboard window's viewport, in logical pixels (CSS px).
+#[derive(Debug, Clone, Copy, Deserialize)]
+pub struct MenuAnchor {
+    pub x: f64,
+    pub y: f64,
 }
 
 /// Builds the full context for the menu: the command arguments and the pinboards read live.
@@ -186,6 +197,7 @@ pub(super) struct ClipboardItemMenuRequest {
     pub is_favorite: bool,
     pub is_pinned: bool,
     pub has_note: bool,
+    pub anchor: Option<MenuAnchor>,
 }
 
 /// Payload emitted to the frontend after a menu click. The Windows custom menu window sends the
@@ -213,7 +225,7 @@ mod native {
     use tauri::menu::{
         CheckMenuItem, IsMenuItem, Menu, MenuBuilder, MenuItem, PredefinedMenuItem, Submenu,
     };
-    use tauri::{AppHandle, Emitter, Manager, Wry};
+    use tauri::{AppHandle, Emitter, LogicalPosition, Manager, Wry};
 
     use crate::core::{AppError, Result};
     use crate::settings::{Language, ShelfShortcuts};
@@ -342,11 +354,15 @@ mod native {
                 let menu_ref = guard
                     .as_ref()
                     .expect("menu just stored above and lock is held");
-                // Near the bottom of the screen the menu opens upwards instead of being cut.
-                let shown = match crate::menu::macos_placement::popup_position(
-                    &window_for_main,
-                    menu_ref,
-                ) {
+                // Near the bottom of the screen the menu opens upwards instead of being cut. A
+                // keyboard-opened menu goes at its card; AppKit keeps it on the screen.
+                let position = match request.anchor {
+                    Some(anchor) => Some(LogicalPosition::new(anchor.x, anchor.y)),
+                    None => {
+                        crate::menu::macos_placement::popup_position(&window_for_main, menu_ref)
+                    }
+                };
+                let shown = match position {
                     Some(position) => window_for_main.popup_menu_at(menu_ref, position),
                     None => window_for_main.popup_menu(menu_ref),
                 };
@@ -560,6 +576,10 @@ pub async fn popup_clipboard_item_menu(
         is_favorite: input.is_favorite,
         is_pinned: input.is_pinned,
         has_note: input.has_note,
+        // A broken point (NaN from a detached card) falls back to the cursor.
+        anchor: input
+            .anchor
+            .filter(|anchor| anchor.x.is_finite() && anchor.y.is_finite()),
     };
 
     #[cfg(target_os = "macos")]

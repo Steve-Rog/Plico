@@ -18,6 +18,13 @@ All notable changes to Plico are listed here. The format follows
   icon on one row each, the custom SVG icon as a tile next to the presets.
 - Windows: the item context menu works from the keyboard while it is open. ↑ / ↓ (or Tab) move,
   Enter or Space pick, → opens "Move to pinboard" and ← closes it, Esc closes the menu.
+- Shelf: ⌘/Ctrl+A selects every card of the view (up to 500); Home / End go to the first / last
+  card, PgUp / PgDn move by a page; Shift+F10 or the Menu key opens the selected card's menu next
+  to the card. Windows: plain Delete removes the selected card.
+- Preferences: ⌘/Ctrl+F goes to the settings search, Enter opens the first result, Esc clears it.
+- Backup: Enter in the password field exports or imports (in export it first moves on to the
+  confirmation).
+- Welcome guide: Enter goes to the next step, Esc closes it.
 
 ### Fixed
 

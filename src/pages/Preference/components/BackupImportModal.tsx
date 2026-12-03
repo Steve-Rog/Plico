@@ -1,5 +1,5 @@
 import { Alert, Checkbox, Form, Input, Modal, Radio } from "antd";
-import type { FC } from "react";
+import type { FC, KeyboardEvent } from "react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -9,6 +9,7 @@ import {
   importHistoryBackup,
 } from "@/commands";
 import { log } from "@/utils/log";
+import { isCompositionKey } from "@/utils/typeToSearch";
 
 const OVERWRITE_READ_SECONDS = 3;
 
@@ -148,6 +149,23 @@ const BackupImportModal: FC<BackupImportModalProps> = (props) => {
     }
   };
 
+  /**
+   * Enter in the password imports, under the OK button's own rule (an overwrite still waits for
+   * its confirmation). The Enter that commits an IME composition is ignored.
+   */
+  const handlePasswordPressEnter = async (event: KeyboardEvent) => {
+    if (isCompositionKey(event.nativeEvent)) return;
+
+    event.preventDefault();
+    if (submitDisabled) return;
+
+    try {
+      await importBackup();
+    } catch {
+      // The form already shows why it is invalid.
+    }
+  };
+
   return (
     <Modal
       cancelText={t("common:actions.cancel")}
@@ -194,7 +212,10 @@ const BackupImportModal: FC<BackupImportModalProps> = (props) => {
               },
             ]}
           >
-            <Input.Password autoComplete="current-password" />
+            <Input.Password
+              autoComplete="current-password"
+              onPressEnter={handlePasswordPressEnter}
+            />
           </Form.Item>
         ) : null}
 

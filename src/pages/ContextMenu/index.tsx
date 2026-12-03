@@ -81,9 +81,13 @@ const ContextMenu: FC = () => {
     setActiveIndex(index);
   };
 
-  const resetHighlight = () => {
+  /**
+   * A new menu starts with no row highlighted, or the first one when it was opened from the
+   * keyboard (Shift+F10 / the Menu key).
+   */
+  const resetHighlight = (next: ContextMenuShowPayload | null) => {
     setActiveSubmenuAction(null);
-    highlight(-1);
+    highlight(next?.highlightFirst ? 0 : -1);
     setSubmenuKeyboard(false);
   };
 
@@ -91,7 +95,7 @@ const ContextMenu: FC = () => {
     TAURI_EVENT.CONTEXT_MENU_SHOW,
     (event) => {
       setPayload(event.payload);
-      resetHighlight();
+      resetHighlight(event.payload);
     },
   );
 
@@ -99,7 +103,7 @@ const ContextMenu: FC = () => {
     if (event.payload.label !== WINDOW_LABEL.CONTEXT_MENU) return;
 
     setPayload(null);
-    resetHighlight();
+    resetHighlight(null);
   };
 
   useTauriListen<BeforeDestroyPayload>(
@@ -112,7 +116,7 @@ const ContextMenu: FC = () => {
     if (!latestPayload) return;
 
     setPayload(latestPayload);
-    resetHighlight();
+    resetHighlight(latestPayload);
   });
 
   const handlePick = async (action: ClipboardAction) => {

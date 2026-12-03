@@ -36,6 +36,8 @@ pub struct ContextMenuShowPayload {
     /// Already filtered and ordered by the backend's action groups; the frontend renders the
     /// nested lists and adds the separators.
     pub groups: Vec<Vec<ContextMenuItemPayload>>,
+    /// Opened from the keyboard: the first row starts highlighted.
+    pub highlight_first: bool,
 }
 
 /// Anchor rectangle relative to the root menu webview viewport.

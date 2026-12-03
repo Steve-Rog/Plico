@@ -83,6 +83,13 @@ export const useShelfSelection = (options: UseShelfSelectionOptions) => {
   };
 
   /**
+   * ⌘ / Ctrl+A: the given cards, in list order, become the multi-selection.
+   */
+  const selectMany = (ids: string[]) => {
+    setMultiIds(ids);
+  };
+
+  /**
    * Drops the multi-selection; skips the state update (and the render) when it is already empty.
    */
   const clearMultiSelection = () => {
@@ -125,6 +132,7 @@ export const useShelfSelection = (options: UseShelfSelectionOptions) => {
     multiIds,
     selectAfterDelete,
     selectedId,
+    selectMany,
     selectRangeTo,
     setFirstVisibleIndex,
     setSelectedId,

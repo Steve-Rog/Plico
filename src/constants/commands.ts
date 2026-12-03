@@ -48,6 +48,7 @@ export const TAURI_COMMAND = {
   INSTALL_AVAILABLE_UPDATE: "install_available_update",
   LIST_ALL_APPS: "list_all_apps",
   LIST_CLIPBOARD_GROUPS: "list_clipboard_groups",
+  LIST_CLIPBOARD_ITEM_IDS: "list_clipboard_item_ids",
   LIST_CLIPBOARD_ITEMS: "list_clipboard_items",
   LIST_HISTORY_APPS: "list_history_apps",
   NOTIFY_WINDOW_READY: "notify_window_ready",

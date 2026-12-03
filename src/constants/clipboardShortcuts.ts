@@ -41,6 +41,9 @@ export const CLIPBOARD_SHORTCUTS: readonly ClipboardShortcut[] = [
     keys: ["Shift", "ArrowLeft", "/", "ArrowRight"],
     layouts: ["shelf"],
   },
+  { id: "jumpToEdge", keys: ["Home", "/", "End"], layouts: BOTH },
+  { id: "pageCards", keys: ["PageUp", "/", "PageDown"], layouts: BOTH },
+  { id: "selectAll", keys: "CmdOrCtrl+A", layouts: BOTH },
   { id: "copySelected", keys: "CmdOrCtrl+C", layouts: BOTH },
   { id: "openSelected", keys: "CmdOrCtrl+O", layouts: BOTH },
   { id: "editSelected", keys: "CmdOrCtrl+E", layouts: BOTH },
@@ -49,6 +52,7 @@ export const CLIPBOARD_SHORTCUTS: readonly ClipboardShortcut[] = [
   { id: "pinSelected", keys: "CmdOrCtrl+T", layouts: BOTH },
   { id: "deleteSelected", keys: ["CmdOrCtrl", "Backspace"], layouts: BOTH },
   { id: "undoDelete", keys: UNDO_DELETE_KEYS, layouts: BOTH },
+  { id: "openMenu", keys: "Shift+F10", layouts: BOTH },
   { id: "focusSearch", keys: "CmdOrCtrl+F", layouts: BOTH },
   { id: "toggleRange", keys: "CmdOrCtrl+Q", layouts: BOTH },
   {

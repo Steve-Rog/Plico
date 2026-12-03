@@ -1,4 +1,4 @@
-import { type RefObject, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import type { VirtuosoHandle } from "react-virtuoso";
 import { hideWindow, restoreDeletedClipboardItem } from "@/commands";
 import { WINDOW_LABEL } from "@/constants/windows";
@@ -31,11 +31,17 @@ interface UseShelfKeyboardOptions {
   closePreview: (reason: string) => void;
   getItem: (index: number) => ClipboardItem | null;
   getItemIndexById: (id: string) => number | null;
+  /** How many cards one PgUp / PgDn moves: about the cards in view. */
+  getPageSize: () => number;
   handleKeyboardPreviewMove: (item: ClipboardItem) => void;
   handlePreviewSpaceDown: (event: KeyboardEvent) => void;
   isShelf: boolean;
   keyword: string;
   loadRange: (start: number, end: number) => void;
+  /** The ids ⌘ / Ctrl+A selects: the first cards of the whole view, not only the loaded ones. */
+  loadSelectAllIds: () => Promise<string[]>;
+  /** Shift+F10 / the Menu key: the card's context menu, shown at the card. */
+  openItemMenu: (item: ClipboardItem) => void;
   previewSession: PreviewSession | null;
   selection: ReturnType<typeof useShelfSelection>;
   total: number;
@@ -55,11 +61,14 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     closePreview,
     getItem,
     getItemIndexById,
+    getPageSize,
     handleKeyboardPreviewMove,
     handlePreviewSpaceDown,
     isShelf,
     keyword,
     loadRange,
+    loadSelectAllIds,
+    openItemMenu,
     previewSession,
     selection,
     total,
@@ -67,7 +76,35 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
   } = options;
   const [isModifierPressed, setIsModifierPressed] = useState(false);
   const [isShiftPressed, setIsShiftPressed] = useState(false);
+  /**
+   * A Home / End / page target the list had not loaded yet, selected once it arrives; with the
+   * query and count it was meant for, since a new query or clip shifts the indexes.
+   */
+  const pendingJumpRef = useRef<PendingJump | null>(null);
   const shelfShortcuts = useShelfShortcuts();
+
+  useEffect(() => {
+    const pending = pendingJumpRef.current;
+    if (pending === null) return;
+
+    if (pending.keyword !== keyword || pending.total !== total) {
+      pendingJumpRef.current = null;
+      return;
+    }
+
+    const item = getItem(pending.index);
+    if (!item) return;
+
+    pendingJumpRef.current = null;
+    selection.setSelectedId(item.id);
+    handleKeyboardPreviewMove(item);
+  }, [
+    getItem,
+    handleKeyboardPreviewMove,
+    keyword,
+    selection.setSelectedId,
+    total,
+  ]);
 
   const commandLetters = buildCommandLetterActions(shelfShortcuts);
 
@@ -155,6 +192,53 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
   };
 
   /**
+   * Home / End / PgUp / PgDn: a plain move to a far card (the multi-selection is dropped). A card
+   * the list has not loaded is selected when it arrives.
+   */
+  const jumpTo = (index: number) => {
+    if (total === 0) return;
+
+    const target = Math.max(0, Math.min(total - 1, index));
+
+    selection.clearMultiSelection();
+    virtuosoRef.current?.scrollToIndex({ align: "center", index: target });
+
+    const next = getItem(target);
+    if (!next) {
+      pendingJumpRef.current = { index: target, keyword, total };
+      loadRange(target, target);
+      return;
+    }
+
+    pendingJumpRef.current = null;
+    selection.setSelectedId(next.id);
+    handleKeyboardPreviewMove(next);
+  };
+
+  /**
+   * The index of the highlighted card (the first visible one without a selection).
+   */
+  const getActiveIndex = () => {
+    const { selectedId } = selection;
+    const selectedIndex =
+      selectedId === null ? null : getItemIndexById(selectedId);
+
+    return selectedIndex ?? selection.firstVisibleIndex;
+  };
+
+  /**
+   * ⌘ / Ctrl+A: every card of the view (up to the Rust cap) joins the multi-selection.
+   */
+  const selectAll = async () => {
+    try {
+      const ids = await loadSelectAllIds();
+      if (ids.length > 0) selection.selectMany(ids);
+    } catch {
+      // `call` already reported the reason.
+    }
+  };
+
+  /**
    * Facts about the page the key map needs: what the event target is and what is typed.
    */
   const readKeyContext = (event: KeyboardEvent): ListKeyContext => {
@@ -162,17 +246,20 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     const searchHasText = Boolean(
       searchField && searchFieldHasText(searchField),
     );
+    // The empty search box is focused only for type-to-search: ⌘Z / ⌘A there still act on cards.
+    const textFieldInUse =
+      isEditableElement(event.target) && (!searchField || searchHasText);
 
     return {
+      caretInSearch: Boolean(searchField && searchHasText),
       commandLetters,
       hasItems: total > 0,
       isMac,
       isShelf,
       nativeCopy: shouldUseNativeCopy(event),
+      nativeSelectAll: textFieldInUse,
       typingQuery: keyword.length > 0 || searchHasText,
-      // The empty search box is focused only for type-to-search: ⌘Z there still undoes a delete.
-      undoInTextField:
-        isEditableElement(event.target) && (!searchField || searchHasText),
+      undoInTextField: textFieldInUse,
     };
   };
 
@@ -196,6 +283,9 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
     const action = resolveListKey(event, readKeyContext(event));
     if (!action) return;
+
+    // Any other key wins over a jump still waiting for its card.
+    pendingJumpRef.current = null;
 
     if (action.id === "previewSelected") {
       handlePreviewSpaceDown(event);
@@ -228,6 +318,21 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
     if (action.id === "navigate") {
       navigate(action.direction, event.shiftKey);
+      return;
+    }
+
+    if (action.id === "jump") {
+      jumpTo(action.to === "first" ? 0 : total - 1);
+      return;
+    }
+
+    if (action.id === "page") {
+      jumpTo(getActiveIndex() + action.direction * getPageSize());
+      return;
+    }
+
+    if (action.id === "selectAll") {
+      void selectAll();
       return;
     }
 
@@ -264,6 +369,10 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
       case "noteSelected":
         actions.openNote(activeItem, "shortcutNote");
         return;
+      case "openMenu":
+        closePreview("shortcutMenu");
+        openItemMenu(activeItem);
+        return;
     }
   };
 
@@ -283,6 +392,12 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
   return { isModifierPressed, isShiftPressed, resetModifiers };
 };
+
+interface PendingJump {
+  index: number;
+  keyword: string;
+  total: number;
+}
 
 /**
  * Whether Cmd/Ctrl+C should be left to the browser's own copy (inputs or a text selection).

@@ -77,6 +77,18 @@ export const listClipboardItems = (query: ClipboardItemQuery) => {
 };
 
 /**
+ * The ids of the first `limit` items of the same list view, in list order (⌘ / Ctrl+A). Rust caps
+ * the count at 500.
+ */
+export const listClipboardItemIds = (query: ClipboardItemQuery) => {
+  return call<string[]>(
+    TAURI_COMMAND.LIST_CLIPBOARD_ITEM_IDS,
+    "commands:labels.selectAllItems",
+    { query },
+  );
+};
+
+/**
  * Makes the missing thumbnail of a listed image card; resolves with its path, or `null` when it
  * cannot be made. No toast on failure: a background fill-in for a card, only logged.
  */
