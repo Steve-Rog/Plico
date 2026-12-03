@@ -252,7 +252,7 @@
           }
         },
         "checkUpdates": {
-          "description": "Once a day Plico asks GitHub whether a new version exists. Nothing you copy is sent.",
+          "description": "Once a day Plico asks GitHub whether a new version exists and, if there is one, lets you know with a notification. It is installed only when you choose “Update and restart”. Nothing you copy is sent.",
           "title": "Check for updates"
         },
         "dockIcon": {
@@ -650,7 +650,11 @@
   },
   "systemEditShortcut": "System cut, copy and paste",
   "update": {
-    "download": "Download",
+    "downloading": "Downloading… {{percent}}%",
+    "downloadingUnknown": "Downloading…",
+    "install": "Update and restart",
+    "installing": "Installing… Plico will restart",
+    "releaseNotes": "What's new",
     "title": "Plico {{version}} is available"
   }
 }

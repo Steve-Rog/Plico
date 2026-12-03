@@ -25,7 +25,7 @@
     "description": "La configurazione di base è pronta. Puoi iniziare a registrare, cercare e riutilizzare ciò che copi.",
     "logoAlt": "Icona dell'app",
     "title": "Inizia a usare Plico",
-    "updateNote": "Una volta al giorno Plico controlla su GitHub se c'è una nuova versione, senza inviare nulla di ciò che copi. Puoi disattivare il controllo in Impostazioni → Interfaccia → Sistema."
+    "updateNote": "Una volta al giorno Plico controlla su GitHub se c'è una nuova versione, senza inviare nulla di ciò che copi, e se la trova te lo segnala con una notifica: l'aggiornamento si installa solo quando lo scegli tu. Puoi disattivare il controllo in Impostazioni → Interfaccia → Sistema."
   },
   "ignoreApps": {
     "description": "Scegli le app da non registrare: password manager, strumenti per chiavi o finestre temporanee sono buoni candidati. Ciò che copi dalle app a destra non finirà nella cronologia.",

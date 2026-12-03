@@ -69,6 +69,15 @@
   },
   "identifier": "app.plico",
   "mainBinaryName": "Plico",
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IERFMjcxNkYzMzMyRjVENTYKUldSV1hTOHo4eFluM3VtLzFzRFJUVzJ0ekw3REpYTFM0dlUrbVJJMXBWZEZhZm1lWkV6VGU5MTAK",
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
   "productName": "Plico",
   "version": "../package.json"
 }

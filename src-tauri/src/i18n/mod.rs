@@ -14,6 +14,7 @@ mod keys;
 #[cfg(target_os = "macos")]
 pub mod system_language;
 pub mod tray;
+pub mod update;
 mod zh_cn;
 
 use std::sync::OnceLock;

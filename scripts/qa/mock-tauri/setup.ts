@@ -183,6 +183,11 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
         url: "https://github.com/Steve-Rog/Plico/releases/tag/v1.2.0",
         version: "1.2.0",
       };
+    // Never resolves in the real app (Plico restarts); a no-op here.
+    case "install_available_update":
+      return null;
+    case "get_update_progress":
+      return null;
     case "get_paste_stack_status":
       return { active: false, count: 0 };
     case "get_paste_stack":

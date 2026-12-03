@@ -1,0 +1,16 @@
+use crate::i18n::keys::UpdateKey as Key;
+
+/// Self-update text, in English.
+pub fn label(key: Key) -> &'static str {
+    match key {
+        Key::AvailableTitle => "Plico {version} is available",
+        Key::AvailableBody => "Update it from the Plico menu or from Preferences.",
+        Key::FailedTitle => "Plico update failed",
+        Key::FailedBody => "The release page opens: you can install it by hand.",
+        Key::RejectedBody => "Its signature does not match: the update was discarded.",
+        Key::DownloadFailed => "Download interrupted: check your connection",
+        Key::SignatureInvalid => "The update's signature is not valid",
+        Key::InstallFailed => "Installation interrupted",
+        Key::NoUpdate => "No update available",
+    }
+}

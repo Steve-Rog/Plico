@@ -268,3 +268,14 @@ export interface AvailableUpdate {
   notes: string;
   url: string;
 }
+
+/**
+ * Self-update progress (`update://progress`); `null` when no install is running.
+ */
+export interface UpdateProgress {
+  downloaded: number;
+  /** Package size, when the server sent it. */
+  total: number | null;
+  /** Downloaded and verified: the installer runs and Plico restarts. */
+  installing: boolean;
+}

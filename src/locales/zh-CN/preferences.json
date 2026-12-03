@@ -252,7 +252,7 @@
           }
         },
         "checkUpdates": {
-          "description": "Plico 每天向 GitHub 查询一次是否有新版本，不会发送任何复制的内容。",
+          "description": "Plico 每天向 GitHub 查询一次是否有新版本，有新版本时以通知提醒你；只有在你选择“更新并重启”时才会安装。不会发送任何复制的内容。",
           "title": "检查更新"
         },
         "dockIcon": {
@@ -650,7 +650,11 @@
   },
   "systemEditShortcut": "系统剪切、复制和粘贴",
   "update": {
-    "download": "下载",
+    "downloading": "正在下载… {{percent}}%",
+    "downloadingUnknown": "正在下载…",
+    "install": "更新并重启",
+    "installing": "正在安装… Plico 将重启",
+    "releaseNotes": "更新内容",
     "title": "Plico {{version}} 已发布"
   }
 }

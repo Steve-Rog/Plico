@@ -21,6 +21,7 @@ export const TAURI_EVENT = {
   SETTINGS_UPDATED: "settings://updated",
   TEXT_EDITOR_SESSION: "text-editor://session",
   UPDATE_AVAILABLE: "update://available",
+  UPDATE_PROGRESS: "update://progress",
   WINDOW_BEFORE_DESTROY: "window://before-destroy",
   WINDOW_VISIBILITY: "window://visibility",
 } as const;
