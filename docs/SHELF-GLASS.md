@@ -1,10 +1,10 @@
 # Shelf glass: why it looks muddy and how to fix it
 
-Research and design options for the shelf material (2026-11-14, Mac, macOS 27.0.1, branch
-`claude/shelf-glass-dcee88`). The user's complaint: what lies behind the bottom shelf bleeds into
-the cards and their text, so the shelf looks muddy and is hard to read.
+Research and design options for the shelf material (November 2026). The problem: what lies
+behind the bottom shelf bleeds into the cards and their text, so the shelf looks muddy and is hard
+to read. Sections 1–4 describe the shelf before the fix; section 5 is what shipped.
 
-## 1. What the shelf does today
+## 1. The shelf before the fix
 
 | Layer | macOS | Windows 11 |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ the text.
 
 ## 4. Design options
 
-Plico identity to keep (`.trellis/tasks/11-11-design-polish/prd.md`): coral / deep coral accent on
+Plico identity to keep: coral / deep coral accent on
 ink (dark) / paper (light), cards tinted by content type (`--card-tint` from
 `TYPE_HEADER_COLORS`), coral-glass pills, frosted chips.
 
@@ -128,7 +128,7 @@ under the tint) so the bottom of a card is never thinner than the floor; keep a 
 
 - Busy wallpaper: blurred colors still move under the cards, readable but livelier; dark text on a
   bright red / blue wallpaper patch is the weakest case. White / dark pages: fine.
-- Identity: the most "glass" of the three, closest to the variant C the user chose on 2026-11-11.
+- Identity: the most "glass" of the three, closest to the earlier design-polish direction.
 - Cost: S. Risk: medium for legibility (depends on the wallpaper); CSS blur cost stays.
 
 ### C. Opaque panel, subtle gradient, no see-through
@@ -147,7 +147,7 @@ fallback if A feels too flat; C only if native materials misbehave on one platfo
 
 A test-only lab (`PLICO_GLASS_LAB=1`, ⌃⌥⌘G) cycled the shelf through A · hudWindow, A · popover,
 B · hudWindow, C and today's look on a release build, over a colorful busy page, a white page and a
-dark page. **The user chose B (2026-11-14)**: the glassy one.
+dark page. **B was chosen**: the glassy one.
 
 Lab caveat, found afterwards: on macOS Tauri's `set_effects(None)` does nothing (only Windows
 clears), so the first material stayed under every later variant. B was seen as designed

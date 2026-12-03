@@ -9,7 +9,6 @@ import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
 import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
-import { isMac } from "@/utils/is";
 import ClipboardQuickActions from "./ClipboardQuickActions";
 import FilesCard from "./FilesCard";
 import ImageCard from "./ImageCard";
@@ -95,11 +94,7 @@ const ClipboardCard: FC<ClipboardCardProps> = (props) => {
       src={sourceAppIconPath}
     />
   ) : (
-    <img
-      alt="Plico"
-      className="pointer-events-none size-4"
-      src={isMac ? "/logo-mac.png" : "/logo.png"}
-    />
+    <img alt="Plico" className="pointer-events-none size-4" src="/logo.png" />
   );
 
   const handleDragStart = async (event: DragEvent) => {

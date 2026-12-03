@@ -1,19 +1,23 @@
-# Verifiche della consegna
+# Kit checks
 
-Eseguite il 10 novembre 2026, dopo il polish della coda sfumata e delle silhouette monocromatiche.
+Run on 10 November 2026, after polishing the fading tail and the monochrome silhouettes.
 
-| Controllo | Esito / evidenza |
+| Check | Result / evidence |
 | --- | --- |
-| SVG | XML valido, ID univoci per documento, riferimenti ai gradienti risolti, nessun raster incorporato, script o risorsa remota |
-| PNG | 63 immagini decodificate; dimensioni reali controllate, compresi tutti i nomi multi-size, iconset Retina e apple-touch 180 |
-| Windows ICO | Decodificati tutti i frame: app 9, tray 7 per tema, favicon 3 |
-| macOS ICNS | Header e lunghezze validi; 11 chunk PNG decodificati e dimensioni controllate per tipo; decodifica nativa con iconutil riuscita |
-| Palette | JSON valido, valori CSS/TS coerenti; combinazioni semantiche testo/fondo, muted/fondo, accent/fondo e on-accent/accent >= 4.5:1 |
-| Esportazione | Script completo eseguito con dipendenze fissate; riesportazione confrontata tramite SHA-256 senza variazioni sulla stessa macchina |
-| Preview | Tavola SVG/PNG e lockup rasterizzati e ispezionati; controllate sagoma, coda, variante chiara, mono e campioni 16–64 px |
-| Review | Review indipendenti asset/frontend, formati nativi e sicurezza; corretti ridimensionamento PNG, rimozione della coda nella variante flat e testi/palette della preview |
-| Inventario | manifest.json include byte e SHA-256 di ogni file consegnato, escluso se stesso; verify.py ne verifica completezza e contenuto |
+| SVG | Valid XML, unique IDs per document, gradient references resolved, no embedded raster, script or remote resource |
+| PNG | 63 images decoded; real sizes checked, including every multi-size name, the Retina iconset and apple-touch 180 |
+| Windows ICO | Every frame decoded: app 9, tray 7 per theme, favicon 3 |
+| macOS ICNS | Valid header and lengths; 11 PNG chunks decoded and sizes checked per type; native decoding with iconutil succeeded |
+| Palette | Valid JSON, consistent CSS / TS values; semantic text/background, muted/background, accent/background and on-accent/accent pairs >= 4.5:1 |
+| Export | Full script run with pinned dependencies; a re-export compared by SHA-256 with no change on the same machine |
+| Preview | SVG/PNG board and lockups rasterized and inspected; shape, tail, light variant, mono and 16–64 px samples checked |
+| Review | Independent reviews of assets, native formats and security; PNG resizing, the tail removal in the flat variant and the preview texts / palette fixed |
+| Inventory | `manifest.json` holds bytes and SHA-256 of every file in the kit except itself; `verify.py` checks it is complete and current |
 
-Gli asset non sono collegati al prodotto. Non sono stati eseguiti build, test Rust/React, prove clipboard o avvio dell'app su Mac/Windows: non verificano questa consegna isolata e non si dichiara un rebranding funzionale. La decodifica ICO è verificata con Pillow; il rendering nella shell Windows e gli stati tray restano da controllare quando si integrano gli asset.
+These checks cover the kit on its own. ICO decoding is verified with Pillow. How the icons look in
+the running app (Windows taskbar and tray states, macOS Dock and menu bar) is checked when the app
+changes, not by these scripts.
 
-La preview è un confronto visivo, non una certificazione di identità pixel-per-pixel con il render iniziale: il master è vettoriale e omette la grana fotografica. Le icone e i wordmark sono indipendenti dai font; solo il testo editoriale della tavola può variare in base ai font installati.
+The preview is a visual comparison, not a pixel-exact match with the initial render: the master
+is vector and leaves out the photographic grain. Icons and wordmarks do not depend on fonts; only
+the editorial text of the board can vary with the installed fonts.
