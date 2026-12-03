@@ -7,6 +7,7 @@ import { UNDO_DELETE_KEYS } from "@/constants/clipboardShortcuts";
 import { TAURI_COMMAND } from "@/constants/commands";
 import i18n from "@/i18n";
 import { settingsState } from "@/stores/settings";
+import { registerShelfDialog } from "@/stores/shelfDialog";
 import type {
   ClipboardApp,
   ClipboardGroupInput,
@@ -408,7 +409,10 @@ export const deleteClipboardItem = async (
 
   if (needConfirm) {
     const ok = await new Promise<boolean>((resolve) => {
+      const closeDialog = registerShelfDialog();
+
       getModalApi().confirm({
+        afterClose: closeDialog,
         cancelText: i18n.t("common:actions.cancel"),
         centered: true,
         content: i18n.t("commands:deleteConfirm.content", {

@@ -162,9 +162,13 @@ pub(super) fn show_for_clipboard_item(
     window
         .emit(CONTEXT_MENU_SHOW_EVENT, payload)
         .map_err(|err| AppError::Other(anyhow::anyhow!("context-menu emit show: {err}")))?;
-    window
-        .show()
-        .map_err(|err| AppError::Other(anyhow::anyhow!("context-menu show: {err}")))?;
+    // Before `show`: a `hide` racing in between then leaves the flag off (the old behaviour),
+    // never on with no menu, which would swallow the shelf's arrows and Enter.
+    crate::keyboard::set_context_menu_keys(true);
+    if let Err(err) = window.show() {
+        crate::keyboard::set_context_menu_keys(false);
+        return Err(AppError::Other(anyhow::anyhow!("context-menu show: {err}")));
+    }
     lifecycle::on_shown(app, CONTEXT_MENU_WINDOW_LABEL);
 
     Ok(())
@@ -443,6 +447,7 @@ fn set_context_submenu_payload(payload: Option<ShowContextSubmenuInput>) {
 
 /// Hides the menu window. For outside triggers such as the mouse hook or the shelf hiding.
 pub fn hide(app: &AppHandle) {
+    crate::keyboard::set_context_menu_keys(false);
     set_context_menu_payload(None);
     set_context_submenu_payload(None);
 

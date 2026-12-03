@@ -177,9 +177,10 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
   };
 
   /**
-   * Order: composition keys belong to the search box, Shift only updates the held state, an open
-   * note editor owns every key, then the key map decides. Every shortcut calls `preventDefault`
-   * except Space (the preview controller decides) and ⌘O without an open action for the card.
+   * Order: composition keys belong to the search box, Shift only updates the held state, then the
+   * key map decides; an open dialog already took every key in `useKeyboardEvent`. Every shortcut
+   * calls `preventDefault` except Space (the preview controller decides) and ⌘O without an open
+   * action for the card.
    */
   const handleKeyDown = (event: KeyboardEvent) => {
     // Keys of an IME / dead-key composition belong to the search box (Enter commits, arrows pick).
@@ -190,9 +191,6 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
       return;
     }
-
-    // An open editor owns the keyboard: Enter must not paste, Esc must not hide the shelf.
-    if (actions.noteTarget) return;
 
     setIsModifierPressed(hasCommandModifier(event, isMac));
 

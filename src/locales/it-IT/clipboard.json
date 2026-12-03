@@ -94,6 +94,7 @@
     "unpin": "Non mantenere aperta"
   },
   "note": {
+    "keyHint": "{{save}} per salvare · {{newLine}} per andare a capo",
     "placeholder": "Dai un titolo a questo elemento…",
     "title": "Rinomina"
   },

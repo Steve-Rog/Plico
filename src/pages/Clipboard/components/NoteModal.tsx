@@ -1,9 +1,12 @@
 import { type GetRef, Input, Modal } from "antd";
-import type { ChangeEvent, FC } from "react";
+import type { ChangeEvent, FC, KeyboardEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { updateClipboardItemNote } from "@/commands";
+import { useShelfDialog } from "@/hooks/useShelfDialog";
 import type { ClipboardItem } from "@/types/clipboard";
+import { formatRecordedShortcut } from "@/utils/shortcut";
+import { isCompositionKey } from "@/utils/typeToSearch";
 
 interface NoteModalProps {
   /**
@@ -26,9 +29,14 @@ interface NoteModalProps {
 
 type TextAreaRef = GetRef<typeof Input.TextArea>;
 
+const SAVE_KEY_LABEL = formatRecordedShortcut("Enter");
+const NEW_LINE_KEY_LABEL = formatRecordedShortcut("Shift+Enter");
+const KEY_HINT_ID = "note-modal-key-hint";
+
 /**
- * Note editor dialog (one per list). OK calls `update_clipboard_item_note`;
- * the backend turns an empty string into NULL and applies the `autoFavorite` setting.
+ * Note editor dialog (one per list), shown as "Rename". OK or Enter calls
+ * `update_clipboard_item_note`, Shift+Enter starts a new line, Esc cancels; the backend turns an
+ * empty string into NULL and applies the `autoFavorite` setting.
  */
 const NoteModal: FC<NoteModalProps> = (props) => {
   const { item, onClose, onSaved } = props;
@@ -37,6 +45,8 @@ const NoteModal: FC<NoteModalProps> = (props) => {
   const [value, setValue] = useState("");
   const [saving, setSaving] = useState(false);
   const textAreaRef = useRef<TextAreaRef>(null);
+
+  useShelfDialog(!!item);
 
   // The item reference is stable and changes only for a new target: then reset the input to that
   // item's note.
@@ -51,7 +61,7 @@ const NoteModal: FC<NoteModalProps> = (props) => {
   };
 
   const handleSave = async () => {
-    if (!item) return;
+    if (!item || saving) return;
 
     setSaving(true);
 
@@ -65,6 +75,23 @@ const NoteModal: FC<NoteModalProps> = (props) => {
       onClose();
     } finally {
       setSaving(false);
+    }
+  };
+
+  /**
+   * Enter saves, as in a rename field; Shift+Enter keeps the textarea's new line. The Enter that
+   * commits an IME composition stays in the field.
+   */
+  const handleKeyDown = async (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    if (isCompositionKey(event.nativeEvent)) return;
+
+    event.preventDefault();
+
+    try {
+      await handleSave();
+    } catch {
+      // `call` already reported why; the dialog stays open with the text.
     }
   };
 
@@ -92,13 +119,22 @@ const NoteModal: FC<NoteModalProps> = (props) => {
       title={t("clipboard:note.title")}
     >
       <Input.TextArea
+        aria-describedby={KEY_HINT_ID}
         autoSize={{ maxRows: 6, minRows: 3 }}
         maxLength={256}
         onChange={handleChange}
+        onKeyDown={handleKeyDown}
         placeholder={t("clipboard:note.placeholder")}
         ref={textAreaRef}
         value={value}
       />
+
+      <p className="mt-2 mb-0 text-ant-secondary text-xs" id={KEY_HINT_ID}>
+        {t("clipboard:note.keyHint", {
+          newLine: NEW_LINE_KEY_LABEL,
+          save: SAVE_KEY_LABEL,
+        })}
+      </p>
     </Modal>
   );
 };

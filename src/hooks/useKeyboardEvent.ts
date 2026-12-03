@@ -1,5 +1,6 @@
 import { useEventListener, useLatest } from "ahooks";
 import { TAURI_EVENT } from "@/constants/events";
+import { isShelfDialogOpen } from "@/stores/shelfDialog";
 import { findEditableElement } from "@/utils/editableTarget";
 import { isWinClipboardWindow } from "@/utils/is";
 import { isCompositionKey } from "@/utils/typeToSearch";
@@ -44,6 +45,8 @@ export const useKeyboardEvent = (
   const handlerRef = useLatest(handler);
 
   const handleBrowserEvent = (event: KeyboardEvent) => {
+    if (dialogOwnsKey(type)) return;
+
     if (isWindowsClipboardWindow) {
       const editableTarget = findEditableElement(event.target);
       if (editableTarget) {
@@ -60,6 +63,7 @@ export const useKeyboardEvent = (
 
   useTauriListen<NavEventPayload>(TAURI_EVENT.KEYBOARD_NAV, (event) => {
     if (!isWindowsClipboardWindow) return;
+    if (dialogOwnsKey(type)) return;
     if (shouldUseNativeEditableKeyboard(document.activeElement)) return;
 
     const { type: payloadType, ...rest } = event.payload;
@@ -71,6 +75,15 @@ export const useKeyboardEvent = (
     );
   });
 };
+
+/**
+ * An open dialog owns every key down: Enter must not paste the selected card behind it, Space must
+ * type a space, Esc must close the dialog only. Key ups still pass, so held-modifier and
+ * Space-preview state is released.
+ */
+function dialogOwnsKey(type: KeyboardEventType) {
+  return type === "keydown" && isShelfDialogOpen();
+}
 
 function shouldUseNativeEditableKeyboard(target: EventTarget | null) {
   return findEditableElement(target) !== null;

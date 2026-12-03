@@ -21,6 +21,7 @@ import { useKeyboardEvent } from "@/hooks/useKeyboardEvent";
 import { useShelfShortcuts } from "@/hooks/useShelfShortcuts";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
+import { registerShelfDialog } from "@/stores/shelfDialog";
 import type {
   ClipboardGroupIcon as ClipboardGroupIconValue,
   ClipboardGroupInput,
@@ -365,7 +366,10 @@ const Group: FC = () => {
   const requestDeleteGroup = (record: ClipboardGroupRecord) => {
     deleteGroupRef.current = record;
 
+    const closeDialog = registerShelfDialog();
+
     getModalApi().confirm({
+      afterClose: closeDialog,
       centered: true,
       content: (
         <span className="text-ant-secondary text-sm">

@@ -1,6 +1,6 @@
 import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
 import { Form, type GetRef, Input, Modal } from "antd";
-import type { FC, MouseEvent } from "react";
+import type { FC, KeyboardEvent, MouseEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -8,12 +8,14 @@ import {
   setClipboardWindowAutoHideSuspended,
 } from "@/commands";
 import CustomIconButton from "@/components/CustomIconButton";
+import { useShelfDialog } from "@/hooks/useShelfDialog";
 import type {
   ClipboardGroupIcon as ClipboardGroupIconValue,
   ClipboardGroupInput,
   ClipboardGroupRecord,
 } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
+import { isCompositionKey } from "@/utils/typeToSearch";
 import ClipboardGroupIcon, { isCustomSvgIcon } from "../ClipboardGroupIcon";
 
 const DEFAULT_GROUP_ICON = "i-lets-icons:folder";
@@ -90,6 +92,8 @@ const ClipboardGroupModal: FC<ClipboardGroupModalProps> = (props) => {
   const icon = Form.useWatch("icon", form) ?? DEFAULT_GROUP_ICON;
   const color = Form.useWatch("color", form) ?? "";
 
+  useShelfDialog(open);
+
   useEffect(() => {
     if (!open) return;
 
@@ -124,6 +128,24 @@ const ClipboardGroupModal: FC<ClipboardGroupModalProps> = (props) => {
       });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  /**
+   * Enter in the name field saves, like OK; the Enter that commits an IME composition (WebKit
+   * sends it with key code 229 after `compositionend`) stays in the field.
+   */
+  const handleNamePressEnter = async (
+    event: KeyboardEvent<HTMLInputElement>,
+  ) => {
+    if (isCompositionKey(event.nativeEvent) || submitting) return;
+
+    event.preventDefault();
+
+    try {
+      await handleSubmit();
+    } catch {
+      // An empty name is shown under the field; a failed save was already reported.
     }
   };
 
@@ -199,6 +221,7 @@ const ClipboardGroupModal: FC<ClipboardGroupModalProps> = (props) => {
         >
           <Input
             maxLength={32}
+            onPressEnter={handleNamePressEnter}
             placeholder={t("clipboard:groups.namePlaceholder")}
             ref={nameInputRef}
           />

@@ -1,5 +1,7 @@
 import { useEffect } from "react";
+import { subscribe } from "valtio";
 import { setClipboardWindowEditing } from "@/commands";
+import { isShelfDialogOpen, shelfDialogState } from "@/stores/shelfDialog";
 import { findEditableElement } from "@/utils/editableTarget";
 import { isWinClipboardWindow } from "@/utils/is";
 
@@ -12,8 +14,9 @@ export const prepareClipboardWindowEditableFocus = async () => {
 };
 
 /**
- * Lets the Windows shelf take focus while an input is active, and makes it not focusable again
- * when editing ends.
+ * Lets the Windows shelf take focus while an input is active or a dialog is open, and makes it
+ * not focusable again when both end. A dialog holds the focus even when its focused control is a
+ * button (a color swatch, OK), so Enter / Esc reach it instead of the keyboard hook.
  */
 export const useClipboardWindowEditableFocus = () => {
   useEffect(() => {
@@ -68,16 +71,40 @@ export const useClipboardWindowEditableFocus = () => {
       restoreTimer = window.setTimeout(() => {
         restoreTimer = 0;
         if (findEditableElement(document.activeElement)) return;
+        if (isShelfDialogOpen()) return;
 
         void setEditing(false);
       }, EDITABLE_BLUR_RESTORE_DELAY_MS);
     };
 
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === "visible") return;
+    const handleDialogChange = () => {
+      if (isShelfDialogOpen()) {
+        clearRestoreTimer();
+        void setEditing(true);
 
+        return;
+      }
+
+      scheduleRestore();
+    };
+
+    /**
+     * Hidden: editing ends. Shown again with a dialog still open: Rust made the shelf not
+     * focusable on show, so editing is claimed again or the dialog would get no keys at all.
+     */
+    const handleVisibilityChange = () => {
       clearRestoreTimer();
-      void setEditing(false);
+
+      if (document.visibilityState !== "visible") {
+        void setEditing(false);
+
+        return;
+      }
+
+      if (!isShelfDialogOpen()) return;
+
+      editing = false;
+      void setEditing(true);
     };
 
     window.addEventListener("pointerdown", handlePointerDown, true);
@@ -85,8 +112,10 @@ export const useClipboardWindowEditableFocus = () => {
     window.addEventListener("focusout", scheduleRestore, true);
     window.addEventListener("blur", scheduleRestore);
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    const unsubscribeDialogs = subscribe(shelfDialogState, handleDialogChange);
 
     return () => {
+      unsubscribeDialogs();
       clearRestoreTimer();
       window.removeEventListener("pointerdown", handlePointerDown, true);
       window.removeEventListener("focusin", handleFocusIn, true);

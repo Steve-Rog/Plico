@@ -6,6 +6,24 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Rename: Enter saves the title, Shift+Enter starts a new line, Esc cancels; a hint under the
+  field says so.
+- Pinboard dialog (new / edit): Enter in the name field saves.
+- Windows: the item context menu works from the keyboard while it is open. ↑ / ↓ (or Tab) move,
+  Enter or Space pick, → opens "Move to pinboard" and ← closes it, Esc closes the menu.
+
+### Fixed
+
+- A dialog over the shelf (pinboard, rename, delete or clear confirmation) now keeps the keyboard:
+  on macOS typing a space in a pinboard name opened the preview and the arrows did not move the
+  caret, and Enter could paste the selected card behind the dialog.
+- Windows: after clicking a color or an icon in the pinboard dialog, Enter and Esc reached the
+  shelf instead of the dialog.
+- Windows: arrows, Enter and Esc pressed with the context menu open moved the selected card,
+  pasted it or closed a filter, instead of acting on the menu.
+
 ## [1.2.3] - 2026-12-03
 
 ### Added

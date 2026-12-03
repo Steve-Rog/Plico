@@ -56,6 +56,10 @@ pub struct ShowContextSubmenuInput {
     pub anchor: ContextSubmenuAnchor,
     pub groups: Vec<ContextSubmenuGroupInput>,
     pub item_id: String,
+    /// Opened from the keyboard (→ / Enter): the first pinboard starts highlighted, as in
+    /// Windows menus. Carried in the payload so a window still loading gets it too.
+    #[serde(default)]
+    pub highlight_first: bool,
 }
 
 /// Returns the latest pending root context-menu payload for a freshly rebuilt window.

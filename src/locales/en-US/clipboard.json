@@ -94,6 +94,7 @@
     "unpin": "Unpin"
   },
   "note": {
+    "keyHint": "{{save}} to save · {{newLine}} for a new line",
     "placeholder": "Add a note for this item…",
     "title": "Edit note"
   },
