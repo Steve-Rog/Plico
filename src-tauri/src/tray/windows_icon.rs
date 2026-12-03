@@ -50,8 +50,8 @@ const LIGHT_FRAMES: &[(u32, &[u8])] = &[
     (64, include_bytes!("../../assets/tray/light-64.png")),
 ];
 
-/// The (light taskbar, pixel size) pair the tray shows now, packed as `size << 1 | light`;
-/// 0 before the first icon.
+/// The (pixel size, light taskbar, update dot) the tray shows now, packed as
+/// `size << 2 | light << 1 | dot`; 0 before the first icon.
 static SHOWN: AtomicU32 = AtomicU32::new(0);
 
 /// True when the taskbar uses the light theme (`SystemUsesLightTheme`; the taskbar follows the
@@ -94,27 +94,38 @@ fn frame_for(frames: &'static [(u32, &'static [u8])], size: u32) -> &'static [u8
         .unwrap_or_default()
 }
 
-fn icon_for(light: bool, size: u32) -> Result<Image<'static>> {
-    let frames = if light { LIGHT_FRAMES } else { DARK_FRAMES };
-    Ok(Image::from_bytes(frame_for(frames, size)).context("decode tray icon frame")?)
+fn icon_for(light: bool, size: u32, dot: bool) -> Result<Image<'static>> {
+    let (frames, fill) = if light {
+        (LIGHT_FRAMES, super::badge::CORAL_DEEP)
+    } else {
+        (DARK_FRAMES, super::badge::CORAL)
+    };
+    let icon = Image::from_bytes(frame_for(frames, size)).context("decode tray icon frame")?;
+    Ok(super::with_update_badge(icon, dot, Some(fill)))
 }
 
-/// The icon for the current taskbar theme and display scale.
-pub fn current_icon() -> Result<Image<'static>> {
+/// The packed [`SHOWN`] value for this icon.
+fn state(light: bool, size: u32, dot: bool) -> u32 {
+    size << 2 | u32::from(light) << 1 | u32::from(dot)
+}
+
+/// The icon for the current taskbar theme and display scale, with the update dot when `dot`.
+pub fn current_icon(dot: bool) -> Result<Image<'static>> {
     let light = taskbar_is_light();
     let size = tray_icon_size();
-    SHOWN.store(size << 1 | u32::from(light), Ordering::Relaxed);
+    SHOWN.store(state(light, size, dot), Ordering::Relaxed);
 
-    icon_for(light, size)
+    icon_for(light, size, dot)
 }
 
 /// Swaps the tray icon when the taskbar theme or the display scale changed since it was set.
 /// The new state is remembered only once the icon is on screen, so a failed swap is retried on
-/// the next change.
+/// the next change. Main thread only, like the update dot swap (see `super::BADGED`).
 fn refresh(app: &AppHandle) {
     let light = taskbar_is_light();
     let size = tray_icon_size();
-    let state = size << 1 | u32::from(light);
+    let dot = super::BADGED.load(Ordering::Relaxed);
+    let state = state(light, size, dot);
     if SHOWN.load(Ordering::Relaxed) == state {
         return;
     }
@@ -122,7 +133,7 @@ fn refresh(app: &AppHandle) {
     let Some(tray) = app.tray_by_id(super::TRAY_ID) else {
         return;
     };
-    let swapped = icon_for(light, size).and_then(|icon| {
+    let swapped = icon_for(light, size, dot).and_then(|icon| {
         tray.set_icon(Some(icon)).context("tray set_icon")?;
         Ok(())
     });
@@ -135,6 +146,14 @@ fn refresh(app: &AppHandle) {
             );
         }
         Err(err) => log::warn!("tray icon swap failed: {err:?}"),
+    }
+}
+
+/// Runs [`refresh`] on the main thread.
+fn schedule_refresh(app: &AppHandle) {
+    let main_app = app.clone();
+    if let Err(err) = app.run_on_main_thread(move || refresh(&main_app)) {
+        log::warn!("tray icon: schedule refresh failed: {err}");
     }
 }
 
@@ -222,7 +241,7 @@ pub fn watch(app: &AppHandle) {
                 key.arm();
             }
             // A change between the first icon and arming the keys would otherwise be missed.
-            refresh(&app);
+            schedule_refresh(&app);
 
             let events: Vec<HANDLE> = watched.iter().map(|key| key.event).collect();
             loop {
@@ -238,10 +257,10 @@ pub fn watch(app: &AppHandle) {
                 };
 
                 key.arm();
-                refresh(&app);
+                schedule_refresh(&app);
                 if key.subtree {
                     std::thread::sleep(SCALE_SETTLE);
-                    refresh(&app);
+                    schedule_refresh(&app);
                 }
             }
         });
