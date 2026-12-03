@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-03
+
 ### Added
 
 - In-app updates on Windows and macOS: when a new version is out, Plico shows a system
