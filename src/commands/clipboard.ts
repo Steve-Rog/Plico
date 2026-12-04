@@ -7,6 +7,7 @@ import { UNDO_DELETE_KEYS } from "@/constants/clipboardShortcuts";
 import { TAURI_COMMAND } from "@/constants/commands";
 import i18n from "@/i18n";
 import { settingsState } from "@/stores/settings";
+import { registerShelfDialog } from "@/stores/shelfDialog";
 import type {
   ClipboardApp,
   ClipboardGroupInput,
@@ -71,6 +72,18 @@ export const listClipboardItems = (query: ClipboardItemQuery) => {
   return call<ClipboardItemPage>(
     TAURI_COMMAND.LIST_CLIPBOARD_ITEMS,
     "commands:labels.loadClipboardList",
+    { query },
+  );
+};
+
+/**
+ * The ids of the first `limit` items of the same list view, in list order (⌘ / Ctrl+A). Rust caps
+ * the count at 500.
+ */
+export const listClipboardItemIds = (query: ClipboardItemQuery) => {
+  return call<string[]>(
+    TAURI_COMMAND.LIST_CLIPBOARD_ITEM_IDS,
+    "commands:labels.selectAllItems",
     { query },
   );
 };
@@ -408,7 +421,10 @@ export const deleteClipboardItem = async (
 
   if (needConfirm) {
     const ok = await new Promise<boolean>((resolve) => {
+      const closeDialog = registerShelfDialog();
+
       getModalApi().confirm({
+        afterClose: closeDialog,
         cancelText: i18n.t("common:actions.cancel"),
         centered: true,
         content: i18n.t("commands:deleteConfirm.content", {

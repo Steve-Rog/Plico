@@ -258,6 +258,24 @@ fn hide_clipboard_window_after_copy(app: &AppHandle) {
     }
 }
 
+/// The ids of the first `limit` items of the list view for `query` (⌘ / Ctrl+A), at most
+/// [`MAX_SELECT_ALL_IDS`]; `offset` is ignored, the selection always starts at the first card.
+#[tauri::command]
+pub async fn list_clipboard_item_ids(
+    db: State<'_, DatabaseState>,
+    query: Option<ClipboardItemQuery>,
+) -> Result<Vec<String>> {
+    let pool = db.pool().await;
+    let mut q = query.unwrap_or_default();
+    q.limit = q.limit.clamp(1, MAX_SELECT_ALL_IDS);
+    q.offset = 0;
+    crate::db::items::query_item_ids(&pool, &q).await
+}
+
+/// The most cards ⌘ / Ctrl+A selects: what a multi-selection can be used for at most (the Paste
+/// Stack takes up to the same number).
+const MAX_SELECT_ALL_IDS: i64 = crate::paste_stack::MAX_STACK_ITEMS as i64;
+
 /// List query (thin wrapper): missing arguments use the Rust defaults (limit=20, offset=0,
 /// updatedAtDesc); a non-empty `keyword` makes `query_items` use FTS5. Returns a
 /// [`ClipboardItemPage`]: the page + the total under the same filter + `hasMore`, so one IPC gives

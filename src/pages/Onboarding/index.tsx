@@ -1,3 +1,4 @@
+import { useEventListener } from "ahooks";
 import type { FC } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -5,6 +6,7 @@ import { useSnapshot } from "valtio";
 import { finishOnboarding, setOnboardingStep } from "@/commands";
 import { settingsState } from "@/stores/settings";
 import { log } from "@/utils/log";
+import { isCompositionKey } from "@/utils/typeToSearch";
 import OnboardingActions from "./components/OnboardingActions";
 import OnboardingShell from "./components/OnboardingShell";
 import { ONBOARDING_STEPS } from "./steps";
@@ -121,6 +123,35 @@ const Onboarding: FC = () => {
     await handleNext();
   };
 
+  /**
+   * Enter goes on (as the main button), Esc closes like the window's close button, only while
+   * nothing has the focus: a focused control (a button Enter clicks, a field, the shortcut
+   * recorder Esc cancels, an open dialog) keeps its keys. A held Enter does not skip steps.
+   */
+  const handleWindowKeyDown = async (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.repeat || isCompositionKey(event)) {
+      return;
+    }
+    if (event.key !== "Enter" && event.key !== "Escape") return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+    if (hasFocusedControl()) return;
+
+    event.preventDefault();
+
+    if (event.key === "Escape") {
+      await handleFinish();
+      return;
+    }
+
+    if (actionLoading || finishLoading || stepActions?.nextDisabled) return;
+
+    await handleStepNext();
+  };
+
+  useEventListener("keydown", handleWindowKeyDown);
+
   return (
     <OnboardingShell
       actions={
@@ -153,6 +184,15 @@ const Onboarding: FC = () => {
 };
 
 export default Onboarding;
+
+/**
+ * Whether a control has the keyboard focus (anything but the page itself).
+ */
+function hasFocusedControl() {
+  const active = document.activeElement;
+
+  return active !== null && active !== document.body;
+}
 
 function clampStepIndex(step: number) {
   return Math.max(0, Math.min(step, LAST_STEP_INDEX));

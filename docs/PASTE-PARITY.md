@@ -28,6 +28,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Type to search without focusing | ✅ | keyboard hook → search box | — |
 | ←/→ navigate, Enter paste, Esc close | ✅ | | — |
 | Ctrl+1…9 quick paste | ✅ | EcoPaste | — |
+| Select all, Home / End, page keys, menu key | 🟡 | ⌘/Ctrl+A selects the view's first 500 cards (`list_clipboard_item_ids`); Home / End, PgUp / PgDn; Shift+F10 / Menu key open the card menu at the card; plain Delete removes the card on Windows. macOS checked 2026-12-03; Windows hook keys compiled by CI, not tried on the PC | — |
 | Paste as plain text (Shift+Enter) | ✅ | hook forwards Shift with Enter; Ctrl+Enter still works | — |
 | Space = full preview (Quick Look) | ✅ | hold Space; panel placed above the shelf, centered on the card (`window/preview.rs`) | — |
 | Multi-select (Shift/Ctrl) and paste several items together | ✅ | Shift+Arrow, Ctrl+click toggle, Shift+click range; Enter pastes all (text joined by newlines, other kinds one after another), Esc cancels; a plain click / plain arrow / filter change drops the selection, as in Paste. Checked by the user on Windows 2026-11-11; macOS pending | — |
@@ -43,7 +44,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Create / rename / recolor / reorder / delete pinboards | ✅ | group modal has a Paste-style color picker | — |
 | Add item to pinboard (menu, drag & drop) | ✅ | menu ✅; drag a card onto a pinboard tab or Preferiti, with an outline on the tab while dragging (`drag_out::tracker` polls the cursor during the native drag). Checked on macOS, and on Windows with synthetic drags 2026-11-11 (live highlight, card-like ghost, one notification); the macOS drag-state fix after the review is not built on the Mac yet | — |
 | Item in several pinboards | ✅ | `clipboard_item_groups` N:N (migration 0003), checkable "Raccolte" menu, colored dots on cards — not yet checked in the running app | — |
-| Rename item (custom title) | ✅ | EcoPaste note shown as card title, labelled "Rinomina" | — |
+| Rename item (custom title) | ✅ | EcoPaste note shown as card title, labelled "Rinomina"; Enter saves, Shift+Enter new line, Esc cancels | — |
 | Edit text item | ✅ | "Modifica testo" in the menu, ⌘E / Ctrl+E (also from the Space preview) opens an editor window above the shelf (2026-11-13: replaces the cramped modal; 1 MB texts stay responsive, line / character count, monospace toggle, ⌘S / ⌘Enter save, Esc asks before dropping changes); full text loaded from Rust, type re-detected, place and metadata kept; rich text saved as plain with a warning; masked sensitive items refused. Checked on macOS; Windows pending | — |
 | Undo delete | ✅ | Ctrl+Z within 10 s (`clipboard/trash.rs`), image file kept until expiry; checked on Windows 2026-11-11 (DB count 1→0→1) | — |
 | Pin an item to the top | ✅ | pinned items come first; glowing accent edge + round pin badge on the app icon (Ctrl+T / ⌘T). Checked on Windows 2026-11-11 | — |

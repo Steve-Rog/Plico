@@ -36,6 +36,8 @@ pub struct ContextMenuShowPayload {
     /// Already filtered and ordered by the backend's action groups; the frontend renders the
     /// nested lists and adds the separators.
     pub groups: Vec<Vec<ContextMenuItemPayload>>,
+    /// Opened from the keyboard: the first row starts highlighted.
+    pub highlight_first: bool,
 }
 
 /// Anchor rectangle relative to the root menu webview viewport.
@@ -56,6 +58,10 @@ pub struct ShowContextSubmenuInput {
     pub anchor: ContextSubmenuAnchor,
     pub groups: Vec<ContextSubmenuGroupInput>,
     pub item_id: String,
+    /// Opened from the keyboard (→ / Enter): the first pinboard starts highlighted, as in
+    /// Windows menus. Carried in the payload so a window still loading gets it too.
+    #[serde(default)]
+    pub highlight_first: bool,
 }
 
 /// Returns the latest pending root context-menu payload for a freshly rebuilt window.

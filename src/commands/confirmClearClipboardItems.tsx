@@ -1,5 +1,6 @@
 import { Checkbox } from "antd";
 import i18n from "@/i18n";
+import { registerShelfDialog } from "@/stores/shelfDialog";
 import { getModalApi } from "@/utils/feedback";
 
 type ClearClipboardItemsChoice = "favorites" | "pinned";
@@ -22,7 +23,10 @@ export const confirmClearClipboardItems =
     };
 
     return await new Promise<ClearClipboardItemsOptions | null>((resolve) => {
+      const closeDialog = registerShelfDialog();
+
       getModalApi().confirm({
+        afterClose: closeDialog,
         cancelText: i18n.t("common:actions.cancel"),
         centered: true,
         content: (

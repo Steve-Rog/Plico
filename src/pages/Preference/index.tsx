@@ -1,5 +1,6 @@
 import { getName, getVersion } from "@tauri-apps/api/app";
 import { useEventListener, useMount } from "ahooks";
+import type { GetRef, Input } from "antd";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ChangeEvent, FC } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -25,6 +26,7 @@ import { settingsState } from "@/stores/settings";
 import { preloadSourceApps, reloadSourceApps } from "@/stores/sourceApps";
 import type { Settings } from "@/types/settings";
 import { cn } from "@/utils/cn";
+import { isMac } from "@/utils/is";
 import { log } from "@/utils/log";
 import BackupImportModal from "./components/BackupImportModal";
 import PreferenceHeader from "./components/PreferenceHeader";
@@ -80,6 +82,7 @@ const Preference: FC = () => {
   const storageMeasuredAtRef = useRef(0);
   const [activeTabId, setActiveTabId] = useState<PreferenceTabId>("record");
   const [activeSectionId, setActiveSectionId] = useState("capture");
+  const searchInputRef = useRef<GetRef<typeof Input>>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [highlightTarget, setHighlightTarget] =
     useState<PreferenceHighlightTarget | null>(null);
@@ -111,6 +114,30 @@ const Preference: FC = () => {
   const handleSearchChange = (event: ChangeEvent<HTMLInputElement>) => {
     setSearchQuery(event.target.value);
   };
+
+  const clearSearch = () => {
+    setSearchQuery("");
+  };
+
+  /**
+   * ⌘F / Ctrl+F goes to the settings search, unless a dialog is open over the page.
+   */
+  const handleWindowKeyDown = (event: KeyboardEvent) => {
+    const command = isMac ? event.metaKey : event.ctrlKey;
+    if (!command || event.altKey || event.shiftKey) return;
+    if (event.key.toLowerCase() !== "f") return;
+    if (
+      event.target instanceof Element &&
+      event.target.closest("[role='dialog']")
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    searchInputRef.current?.focus({ cursor: "all" });
+  };
+
+  useEventListener("keydown", handleWindowKeyDown);
 
   const handleTabSelect = (nextTabId: PreferenceTabId) => {
     const nextTab =
@@ -395,7 +422,9 @@ const Preference: FC = () => {
             activeTab={activeTab}
             onPickSearchResult={handlePickSearchResult}
             onSearchChange={handleSearchChange}
+            onSearchClear={clearSearch}
             onSectionSelect={handleSectionSelect}
+            searchInputRef={searchInputRef}
             searchQuery={searchQuery}
             searchResults={searchResults}
             shouldReduceMotion={reduceMotion}

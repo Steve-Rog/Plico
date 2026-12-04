@@ -1,6 +1,6 @@
 import { save } from "@tauri-apps/plugin-dialog";
 import { Alert, Checkbox, Form, Input, Modal, Segmented } from "antd";
-import type { FC } from "react";
+import type { FC, KeyboardEvent } from "react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -10,6 +10,7 @@ import {
 } from "@/commands";
 import { BACKUP_EXTENSION } from "@/constants/backup";
 import { log } from "@/utils/log";
+import { isCompositionKey } from "@/utils/typeToSearch";
 
 const PLAIN_READ_SECONDS = 3;
 
@@ -161,6 +162,36 @@ const BackupExportModal: FC<BackupExportModalProps> = (props) => {
     }
   };
 
+  /**
+   * Exports once both passwords match (the OK button's own rule). The Enter that commits an IME
+   * composition is ignored.
+   */
+  const handleConfirmPressEnter = async (event: KeyboardEvent) => {
+    if (isCompositionKey(event.nativeEvent)) return;
+
+    event.preventDefault();
+    if (submitDisabled) return;
+
+    try {
+      await exportBackup();
+    } catch {
+      // The form already shows why it is invalid.
+    }
+  };
+
+  /**
+   * Enter in the first password moves on to the confirmation while that is still empty.
+   */
+  const handlePasswordPressEnter = async (event: KeyboardEvent) => {
+    if (isCompositionKey(event.nativeEvent) || confirmPassword) {
+      await handleConfirmPressEnter(event);
+      return;
+    }
+
+    event.preventDefault();
+    form.getFieldInstance("confirmPassword")?.focus();
+  };
+
   return (
     <Modal
       cancelText={t("common:actions.cancel")}
@@ -216,7 +247,10 @@ const BackupExportModal: FC<BackupExportModalProps> = (props) => {
                 },
               ]}
             >
-              <Input.Password autoComplete="new-password" />
+              <Input.Password
+                autoComplete="new-password"
+                onPressEnter={handlePasswordPressEnter}
+              />
             </Form.Item>
             <Form.Item
               dependencies={["password"]}
@@ -244,7 +278,10 @@ const BackupExportModal: FC<BackupExportModalProps> = (props) => {
                 },
               ]}
             >
-              <Input.Password autoComplete="new-password" />
+              <Input.Password
+                autoComplete="new-password"
+                onPressEnter={handleConfirmPressEnter}
+              />
             </Form.Item>
           </>
         ) : (

@@ -1,5 +1,6 @@
 import { useEventListener, useLatest, useUnmount } from "ahooks";
 import { type RefObject, useRef } from "react";
+import { isShelfDialogOpen } from "@/stores/shelfDialog";
 
 interface QuietSearchRefocusOptions {
   /** Only the macOS shelf keeps the search box quietly focused. */
@@ -28,6 +29,8 @@ export const useQuietSearchRefocus = (options: QuietSearchRefocusOptions) => {
   const refocusIfIdle = () => {
     const { enabled, onRefocus, visibleRef } = optionsRef.current;
     if (!enabled || !visibleRef.current || pointerDownRef.current) return;
+    // A dialog over the shelf keeps the focus it has, even on its own non-focusable parts.
+    if (isShelfDialogOpen()) return;
 
     const active = document.activeElement;
     const idle =

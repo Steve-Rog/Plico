@@ -32,11 +32,13 @@ const key = (
 };
 
 const mac: ListKeyContext = {
+  caretInSearch: false,
   commandLetters: buildCommandLetterActions(DEFAULT_SHELF_SHORTCUTS),
   hasItems: true,
   isMac: true,
   isShelf: true,
   nativeCopy: false,
+  nativeSelectAll: false,
   typingQuery: false,
   undoInTextField: false,
 };
@@ -106,6 +108,53 @@ describe("resolveListKey", () => {
       resolveListKey(key("c", cmd), { ...mac, nativeCopy: true }),
     ).toBeNull();
     expect(resolveListKey(key(" "), { ...mac, typingQuery: true })).toBeNull();
+  });
+
+  it("selects all cards with ⌘A unless a text field with text owns it", () => {
+    expect(resolveListKey(key("a", cmd), mac)).toEqual({ id: "selectAll" });
+    expect(resolveListKey(key("a", ctrl), win)).toEqual({ id: "selectAll" });
+    expect(
+      resolveListKey(key("a", cmd), { ...mac, nativeSelectAll: true }),
+    ).toBeNull();
+  });
+
+  it("jumps with Home / End and pages with PgUp / PgDn", () => {
+    expect(resolveListKey(key("Home"), mac)).toEqual({
+      id: "jump",
+      to: "first",
+    });
+    expect(resolveListKey(key("End"), win)).toEqual({ id: "jump", to: "last" });
+    expect(resolveListKey(key("PageDown"), mac)).toEqual({
+      direction: 1,
+      id: "page",
+    });
+    expect(resolveListKey(key("PageUp"), mac)).toEqual({
+      direction: -1,
+      id: "page",
+    });
+    expect(
+      resolveListKey(key("Home"), { ...mac, caretInSearch: true }),
+    ).toBeNull();
+  });
+
+  it("deletes with plain Delete on Windows only", () => {
+    expect(resolveListKey(key("Delete"), win)).toEqual({
+      id: "deleteSelected",
+    });
+    expect(resolveListKey(key("Delete"), mac)).toBeNull();
+    expect(
+      resolveListKey(key("Delete"), { ...win, typingQuery: true }),
+    ).toBeNull();
+  });
+
+  it("opens the card menu with the Menu key or Shift+F10", () => {
+    expect(resolveListKey(key("ContextMenu"), win)).toEqual({
+      id: "openMenu",
+    });
+    expect(resolveListKey(key("F10", { shiftKey: true }), mac)).toEqual({
+      id: "openMenu",
+    });
+    expect(resolveListKey(key("F10"), mac)).toBeNull();
   });
 
   it("ignores plain letters and unknown keys", () => {
@@ -290,6 +339,10 @@ describe("shortcut table", () => {
       "navigate",
       "navigateCards",
       "multiSelect",
+      "selectAll",
+      "jumpToEdge",
+      "pageCards",
+      "openMenu",
       "toggleRange",
       "switchCategory",
       "switchCustomGroup",

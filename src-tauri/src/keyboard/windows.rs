@@ -13,13 +13,14 @@ use winapi::um::winuser::{
     CallNextHookEx, GetAsyncKeyState, GetForegroundWindow, GetKeyState, GetKeyboardLayout,
     GetMessageW, GetWindowThreadProcessId, PostThreadMessageW, SendMessageTimeoutW,
     SetWindowsHookExW, ToUnicodeEx, UnhookWindowsHookEx, KBDLLHOOKSTRUCT, MSG, SMTO_ABORTIFHUNG,
-    SMTO_BLOCK, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_ESCAPE, VK_LCONTROL,
-    VK_LEFT, VK_LMENU, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RWIN,
-    VK_SHIFT, VK_SPACE, VK_TAB, VK_UP, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_QUIT,
-    WM_SYSKEYDOWN, WM_SYSKEYUP,
+    SMTO_BLOCK, VK_APPS, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE,
+    VK_F10, VK_HOME, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR,
+    VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+    WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
-use super::{dead_keys, NAV_EVENT};
+use super::{dead_keys, MENU_NAV_EVENT, NAV_EVENT};
+use crate::menu::context_window::CONTEXT_MENU_WINDOW_LABEL;
 
 static NAV_ENABLED: AtomicBool = AtomicBool::new(false);
 /// Set by the frontend while the search query is non-empty: Space then types a space
@@ -28,6 +29,17 @@ static SEARCH_TYPING: AtomicBool = AtomicBool::new(false);
 
 pub fn set_search_typing(active: bool) {
     SEARCH_TYPING.store(active, Ordering::Relaxed);
+}
+
+/// Set while the item context menu window is open: its keys go to the menu, not the shelf.
+static CONTEXT_MENU_KEYS: AtomicBool = AtomicBool::new(false);
+/// The menu key still held down (0: none): its auto-repeat after the menu closed (Enter picked,
+/// Esc closed) must not reach the shelf and paste or hide it.
+static MENU_HELD_VK: AtomicU32 = AtomicU32::new(0);
+
+/// Routes the menu keys ([`menu_key`]) to the context menu window while it is open.
+pub fn set_context_menu_keys(active: bool) {
+    CONTEXT_MENU_KEYS.store(active, Ordering::Relaxed);
 }
 
 fn key_down(vk: i32) -> bool {
@@ -177,9 +189,10 @@ pub fn set_shelf_letters(mask: u32) {
     SHELF_LETTERS.store(mask, Ordering::Relaxed);
 }
 
-/// Only the Ctrl shortcuts the frontend uses pass: the fixed C (copy), Z (undo delete), F (search),
-/// K (cheat sheet), Enter, Backspace, Delete, comma and digits 0-9, plus the letters the user gave
-/// the editable actions (open, edit text, note, favorite, pin, range, new pinboard, pin window).
+/// Only the Ctrl shortcuts the frontend uses pass: the fixed A (select all), C (copy), Z (undo
+/// delete), F (search), K (cheat sheet), Enter, Backspace, Delete, comma and digits 0-9, plus the
+/// letters the user gave the editable actions (open, edit text, note, favorite, pin, range, new
+/// pinboard, pin window).
 /// Any other Ctrl+key reaches the app behind.
 fn ctrl_shortcut_key(vk: u32) -> Option<String> {
     if (0x41..=0x5A).contains(&vk)
@@ -189,6 +202,7 @@ fn ctrl_shortcut_key(vk: u32) -> Option<String> {
     }
 
     match vk as i32 {
+        0x41 => Some("a".to_string()),
         0x43 => Some("c".to_string()),
         0x5A => Some("z".to_string()),
         0x46 => Some("f".to_string()),
@@ -202,13 +216,41 @@ fn ctrl_shortcut_key(vk: u32) -> Option<String> {
     }
 }
 
-fn nav_key(vk: u32) -> Option<&'static str> {
+/// The shelf's keys without Ctrl, by the frontend's `KeyboardEvent.key` name: moving (arrows,
+/// Home / End, PgUp / PgDn), Enter, Esc, Tab, Delete (removes the card) and the Menu key or
+/// Shift+F10 (opens the card's menu). Plain F10 is left to the app behind (its menu bar).
+fn nav_key(vk: u32, shift_down: bool) -> Option<&'static str> {
     match vk as i32 {
         VK_LEFT => Some("ArrowLeft"),
         VK_RIGHT => Some("ArrowRight"),
         VK_UP => Some("ArrowUp"),
         VK_DOWN => Some("ArrowDown"),
+        VK_HOME => Some("Home"),
+        VK_END => Some("End"),
+        VK_PRIOR => Some("PageUp"),
+        VK_NEXT => Some("PageDown"),
         VK_RETURN => Some("Enter"),
+        VK_ESCAPE => Some("Escape"),
+        VK_TAB => Some("Tab"),
+        VK_DELETE => Some("Delete"),
+        VK_APPS => Some("ContextMenu"),
+        VK_F10 if shift_down => Some("F10"),
+        _ => None,
+    }
+}
+
+/// The key the open context menu handles, by the frontend's `KeyboardEvent.key` name: arrows move,
+/// Enter / Space pick, → / ← open and close the submenu, Esc closes.
+fn menu_key(vk: u32) -> Option<&'static str> {
+    match vk as i32 {
+        VK_HOME => Some("Home"),
+        VK_END => Some("End"),
+        VK_LEFT => Some("ArrowLeft"),
+        VK_RIGHT => Some("ArrowRight"),
+        VK_UP => Some("ArrowUp"),
+        VK_DOWN => Some("ArrowDown"),
+        VK_RETURN => Some("Enter"),
+        VK_SPACE => Some(" "),
         VK_ESCAPE => Some("Escape"),
         VK_TAB => Some("Tab"),
         _ => None,
@@ -260,6 +302,8 @@ pub fn enable_navigation_keys(app: &AppHandle) {
 
 pub fn disable_navigation_keys() {
     NAV_ENABLED.store(false, Ordering::Relaxed);
+    CONTEXT_MENU_KEYS.store(false, Ordering::Relaxed);
+    MENU_HELD_VK.store(0, Ordering::Relaxed);
     take_pending_dead();
     IME_PASSTHROUGH.store(false, Ordering::Relaxed);
 
@@ -290,6 +334,22 @@ fn emit_nav(payload: serde_json::Value) {
         if let Err(err) = app.emit(NAV_EVENT, payload) {
             log::warn!("emit nav event failed: {err:?}");
         }
+    }
+}
+
+fn emit_menu_nav(payload: serde_json::Value) {
+    if let Some(app) = APP_HANDLE.get() {
+        if let Err(err) = app.emit_to(CONTEXT_MENU_WINDOW_LABEL, MENU_NAV_EVENT, payload) {
+            log::warn!("emit menu nav event failed: {err:?}");
+        }
+    }
+}
+
+/// A key that goes on to the shelf while the menu is open (a Ctrl shortcut, Ctrl+arrow, typed
+/// text) closes the menu first, as a click elsewhere does.
+fn dismiss_context_menu() {
+    if CONTEXT_MENU_KEYS.load(Ordering::Relaxed) {
+        emit_menu_nav(json!({ "type": "keydown", "key": "Dismiss" }));
     }
 }
 
@@ -349,7 +409,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         return CallNextHookEx(null_mut(), code, wparam, lparam);
     }
 
-    let nav_key = nav_key(vk);
+    let nav_key = nav_key(vk, (GetAsyncKeyState(VK_SHIFT) as u16) & 0x8000 != 0);
     let preview_key = preview_key(vk);
     let shortcut_key = if ctrl_down {
         ctrl_shortcut_key(vk)
@@ -358,6 +418,46 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
     };
 
     if msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN {
+        // ── Item context menu ─────────────────────────────────────────────
+        // While it is open its keys go to it alone: an arrow must not move the card under the
+        // menu, Enter must not paste. A Ctrl shortcut closes it and still acts on the card, like
+        // the accelerator the menu shows next to the item.
+        if !CONTEXT_MENU_KEYS.load(Ordering::Relaxed) && MENU_HELD_VK.load(Ordering::Relaxed) == vk
+        {
+            return 1;
+        }
+
+        if CONTEXT_MENU_KEYS.load(Ordering::Relaxed) {
+            if let Some(key) = menu_key(vk).filter(|_| !ctrl_down) {
+                take_pending_dead();
+                let shift_down = (GetAsyncKeyState(VK_SHIFT) as u16) & 0x8000 != 0;
+                emit_menu_nav(json!({ "type": "keydown", "key": key, "shiftKey": shift_down }));
+                MENU_HELD_VK.store(vk, Ordering::Relaxed);
+                consumed_keys()
+                    .lock()
+                    .expect("consumed keys poisoned")
+                    .insert(vk);
+                return 1;
+            }
+
+            // Another shelf key (Delete, PgUp / PgDn, the Menu key) only closes the menu: it must
+            // not also delete or move the card under it.
+            if nav_key.is_some() && !ctrl_down {
+                take_pending_dead();
+                dismiss_context_menu();
+                MENU_HELD_VK.store(vk, Ordering::Relaxed);
+                consumed_keys()
+                    .lock()
+                    .expect("consumed keys poisoned")
+                    .insert(vk);
+                return 1;
+            }
+
+            if shortcut_key.is_some() || menu_key(vk).is_some() || nav_key.is_some() {
+                dismiss_context_menu();
+            }
+        }
+
         // ── Input method composition in the app behind ────────────────────
         if IME_PASSTHROUGH.load(Ordering::Relaxed) && !ctrl_down {
             if matches!(vk as i32, VK_RETURN | VK_ESCAPE) {
@@ -372,6 +472,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         // Plain Backspace edits the search query instead of reaching the app behind; after a
         // dead key it only cancels the accent, as in a text field.
         if vk as i32 == VK_BACK && !ctrl_down {
+            dismiss_context_menu();
             if take_pending_dead().is_none() {
                 emit_nav(json!({ "type": "keydown", "key": "Backspace" }));
             }
@@ -414,6 +515,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                     }
                 };
                 if let Some(text) = text {
+                    dismiss_context_menu();
                     // `key` stays neutral so existing handlers (Space = preview, digits, …)
                     // ignore it; the search box reads `text`.
                     emit_nav(json!({ "type": "keydown", "key": "Unidentified", "text": text }));
@@ -472,7 +574,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
             if let Some(app) = APP_HANDLE.get() {
                 let shift_down = matches!(
                     nav_key,
-                    "Tab" | "Enter" | "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown"
+                    "Tab" | "Enter" | "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "F10"
                 ) && (GetAsyncKeyState(VK_SHIFT) as u16) & 0x8000 != 0;
 
                 if let Err(err) = app.emit(
@@ -491,6 +593,10 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
             return 1;
         }
     } else if msg == WM_KEYUP || msg == WM_SYSKEYUP {
+        if MENU_HELD_VK.load(Ordering::Relaxed) == vk {
+            MENU_HELD_VK.store(0, Ordering::Relaxed);
+        }
+
         if let Some(preview_key) = preview_key {
             if consumed_keys()
                 .lock()
@@ -520,4 +626,32 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
     }
 
     CallNextHookEx(null_mut(), code, wparam, lparam)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shelf_gets_jump_delete_and_menu_keys_but_not_plain_f10() {
+        assert_eq!(nav_key(VK_HOME as u32, false), Some("Home"));
+        assert_eq!(nav_key(VK_NEXT as u32, false), Some("PageDown"));
+        assert_eq!(nav_key(VK_DELETE as u32, false), Some("Delete"));
+        assert_eq!(nav_key(VK_APPS as u32, false), Some("ContextMenu"));
+        assert_eq!(nav_key(VK_F10 as u32, true), Some("F10"));
+        assert_eq!(nav_key(VK_F10 as u32, false), None);
+        assert_eq!(ctrl_shortcut_key(0x41).as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn context_menu_gets_navigation_pick_and_close_keys() {
+        assert_eq!(menu_key(VK_DOWN as u32), Some("ArrowDown"));
+        assert_eq!(menu_key(VK_RIGHT as u32), Some("ArrowRight"));
+        assert_eq!(menu_key(VK_RETURN as u32), Some("Enter"));
+        assert_eq!(menu_key(VK_SPACE as u32), Some(" "));
+        assert_eq!(menu_key(VK_ESCAPE as u32), Some("Escape"));
+        assert_eq!(menu_key(VK_END as u32), Some("End"));
+        assert_eq!(menu_key(VK_BACK as u32), None);
+        assert_eq!(menu_key(0x41), None);
+    }
 }

@@ -18,7 +18,8 @@
 use std::sync::{LazyLock, Mutex};
 
 use tauri::{
-    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl, WebviewWindowBuilder,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, WebviewUrl,
+    WebviewWindowBuilder,
 };
 
 use crate::commands::{
@@ -27,10 +28,10 @@ use crate::commands::{
 };
 use crate::core::{AppError, Result};
 use crate::settings::{Language, ShelfShortcuts};
-use crate::window::lifecycle;
+use crate::window::{lifecycle, CLIPBOARD_WINDOW_LABEL};
 
 use super::clipboard_item::{
-    ClipboardItemMenuRequest, ClipboardMenuAction, ClipboardMenuGroup, ACTION_GROUPS,
+    ClipboardItemMenuRequest, ClipboardMenuAction, ClipboardMenuGroup, MenuAnchor, ACTION_GROUPS,
 };
 
 pub const CONTEXT_MENU_WINDOW_LABEL: &str = "context-menu";
@@ -140,6 +141,7 @@ pub(super) fn show_for_clipboard_item(
         is_favorite: request.is_favorite,
         is_pinned: request.is_pinned,
         groups,
+        highlight_first: request.anchor.is_some(),
     };
     set_context_menu_payload(Some(payload.clone()));
 
@@ -150,7 +152,13 @@ pub(super) fn show_for_clipboard_item(
         .get_webview_window(CONTEXT_MENU_WINDOW_LABEL)
         .ok_or_else(|| AppError::Other(anyhow::anyhow!("context-menu window missing")))?;
 
-    let (x, y) = compute_position(&window, width, height)?;
+    let origin = match request.anchor {
+        Some(anchor) => anchor_screen_point(app, anchor)?,
+        None => window
+            .cursor_position()
+            .map_err(|err| AppError::Other(anyhow::anyhow!("cursor_position: {err}")))?,
+    };
+    let (x, y) = compute_position(&window, origin, width, height)?;
 
     window
         .set_size(LogicalSize::new(width as f64, height as f64))
@@ -162,9 +170,13 @@ pub(super) fn show_for_clipboard_item(
     window
         .emit(CONTEXT_MENU_SHOW_EVENT, payload)
         .map_err(|err| AppError::Other(anyhow::anyhow!("context-menu emit show: {err}")))?;
-    window
-        .show()
-        .map_err(|err| AppError::Other(anyhow::anyhow!("context-menu show: {err}")))?;
+    // Before `show`: a `hide` racing in between then leaves the flag off (the old behaviour),
+    // never on with no menu, which would swallow the shelf's arrows and Enter.
+    crate::keyboard::set_context_menu_keys(true);
+    if let Err(err) = window.show() {
+        crate::keyboard::set_context_menu_keys(false);
+        return Err(AppError::Other(anyhow::anyhow!("context-menu show: {err}")));
+    }
     lifecycle::on_shown(app, CONTEXT_MENU_WINDOW_LABEL);
 
     Ok(())
@@ -285,13 +297,34 @@ fn add_surface_border(width: u32, height: u32) -> (u32, u32) {
     (width, height + SURFACE_BORDER)
 }
 
-/// Takes the monitor under the cursor and clamps the menu rectangle inside it (the cursor is the
-/// menu's top-left corner when possible,
-/// flipped to the other side past the right / bottom edge). Returns logical coordinates.
-fn compute_position(window: &tauri::WebviewWindow, width: u32, height: u32) -> Result<(i32, i32)> {
-    let cursor = window
-        .cursor_position()
-        .map_err(|err| AppError::Other(anyhow::anyhow!("cursor_position: {err}")))?;
+/// A point of the clipboard window's viewport (logical) as a physical screen point, for a menu
+/// opened from the keyboard at its card.
+fn anchor_screen_point(app: &AppHandle, anchor: MenuAnchor) -> Result<PhysicalPosition<f64>> {
+    let shelf = app
+        .get_webview_window(CLIPBOARD_WINDOW_LABEL)
+        .ok_or_else(|| AppError::Other(anyhow::anyhow!("clipboard window missing")))?;
+    let origin = shelf
+        .inner_position()
+        .map_err(|err| AppError::Other(anyhow::anyhow!("clipboard inner_position: {err}")))?;
+    let scale = shelf
+        .scale_factor()
+        .map_err(|err| AppError::Other(anyhow::anyhow!("clipboard scale_factor: {err}")))?;
+
+    Ok(PhysicalPosition::new(
+        origin.x as f64 + anchor.x * scale,
+        origin.y as f64 + anchor.y * scale,
+    ))
+}
+
+/// Takes the monitor under `cursor` (physical) and clamps the menu rectangle inside it (that point
+/// is the menu's top-left corner when possible, flipped to the other side past the right / bottom
+/// edge). Returns logical coordinates.
+fn compute_position(
+    window: &tauri::WebviewWindow,
+    cursor: PhysicalPosition<f64>,
+    width: u32,
+    height: u32,
+) -> Result<(i32, i32)> {
     let scale = window
         .scale_factor()
         .map_err(|err| AppError::Other(anyhow::anyhow!("scale_factor: {err}")))?;
@@ -443,6 +476,7 @@ fn set_context_submenu_payload(payload: Option<ShowContextSubmenuInput>) {
 
 /// Hides the menu window. For outside triggers such as the mouse hook or the shelf hiding.
 pub fn hide(app: &AppHandle) {
+    crate::keyboard::set_context_menu_keys(false);
     set_context_menu_payload(None);
     set_context_submenu_payload(None);
 

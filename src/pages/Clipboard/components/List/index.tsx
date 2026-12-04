@@ -11,6 +11,7 @@ import {
   type VirtuosoHandle,
 } from "react-virtuoso";
 import { useSnapshot } from "valtio";
+import { listClipboardItemIds, popupClipboardItemMenu } from "@/commands";
 import VirtuosoScroller, {
   type VirtuosoScrollerChildrenProps,
 } from "@/components/VirtuosoScroller";
@@ -19,8 +20,9 @@ import { useClipboardGroups } from "@/hooks/useClipboardGroups";
 import { useClipboardItems } from "@/hooks/useClipboardItems";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
-import type { ClipboardItem } from "@/types/clipboard";
+import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
 import type { ItemAction } from "@/types/settings";
+import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
 import { useCardDrop } from "../../hooks/useCardDrop";
 import { useClipboardPreviewController } from "../../hooks/useClipboardPreviewController";
@@ -52,6 +54,12 @@ const KEY_HINTS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
 /** Stand-in cards shown before the first page arrives: more than fit on a wide screen. */
 const LOADING_PLACEHOLDERS = [0, 1, 2, 3, 4, 5, 6, 7];
 
+/** ⌘ / Ctrl+A asks for this many ids; Rust caps it at the same number (the Paste Stack size). */
+const SELECT_ALL_LIMIT = 500;
+
+/** A keyboard-opened menu starts this far below the card's top edge (CSS px). */
+const MENU_ANCHOR_INSET = 24;
+
 /**
  * Clipboard history list: virtual scrolling + cards per type + paged loading of the visible range,
  * searching by the keyword (already debounced by Header). The behaviour lives in the hooks: data
@@ -75,6 +83,16 @@ const List: FC = () => {
   // Paste-style shelf: horizontal card strip docked to the bottom of the screen.
   const isShelf = windowSettings.position === "bottom";
   const quickActionLabels = buildItemActionLabels(t);
+  /** About the cards in view, for PgUp / PgDn; set from Virtuoso's visible range. */
+  const pageSizeRef = useRef(1);
+  const itemQuery: ClipboardItemQuery = {
+    dateFilter: dateFilter ?? void 0,
+    favorite: range === "favorite" ? true : void 0,
+    groupId: groupId ?? void 0,
+    keyword: composeSearchKeyword(appFilter, keyword),
+    sort: content.sort,
+    typeFilter: category ?? void 0,
+  };
 
   const {
     findItemById,
@@ -88,14 +106,7 @@ const List: FC = () => {
     reloadCurrentRange,
     removeItemById,
     total,
-  } = useClipboardItems({
-    dateFilter: dateFilter ?? void 0,
-    favorite: range === "favorite" ? true : void 0,
-    groupId: groupId ?? void 0,
-    keyword: composeSearchKeyword(appFilter, keyword),
-    sort: content.sort,
-    typeFilter: category ?? void 0,
-  });
+  } = useClipboardItems(itemQuery);
   const selection = useShelfSelection({
     findItemById,
     getItem,
@@ -135,11 +146,14 @@ const List: FC = () => {
       closePreview,
       getItem,
       getItemIndexById,
+      getPageSize,
       handleKeyboardPreviewMove: preview.handleKeyboardPreviewMove,
       handlePreviewSpaceDown: preview.handlePreviewSpaceDown,
       isShelf,
       keyword,
       loadRange,
+      loadSelectAllIds,
+      openItemMenu: openItemMenuFromKeyboard,
       previewSession: preview.previewSession,
       selection,
       total,
@@ -210,6 +224,7 @@ const List: FC = () => {
     endIndex: number;
   }) => {
     setFirstVisibleIndex(startIndex);
+    pageSizeRef.current = Math.max(1, endIndex - startIndex);
 
     preview.closeHoverPreviewForScroll();
     loadRange(startIndex, endIndex);
@@ -402,6 +417,44 @@ const List: FC = () => {
           showOriginalOnHover={content.showOriginalPreview}
         />
       </div>
+    );
+  }
+
+  function getPageSize() {
+    return pageSizeRef.current;
+  }
+
+  /**
+   * The first cards of the whole view for ⌘ / Ctrl+A, in list order; Rust caps the count.
+   */
+  function loadSelectAllIds() {
+    return listClipboardItemIds({ ...itemQuery, limit: SELECT_ALL_LIMIT });
+  }
+
+  /**
+   * Shift+F10 / the Menu key: the card's context menu, at the card instead of the cursor.
+   */
+  function openItemMenuFromKeyboard(item: ClipboardItem) {
+    const actions =
+      getAllowedClipboardActions(item.availableActions, canDeleteItem(item)) ??
+      [];
+    if (actions.length === 0) return;
+
+    const rect = itemElementMapRef.current
+      .get(item.id)
+      ?.getBoundingClientRect();
+    const anchor = rect
+      ? { x: rect.left + rect.width / 2, y: rect.top + MENU_ANCHOR_INSET }
+      : void 0;
+
+    void popupClipboardItemMenu(
+      item.id,
+      [...actions],
+      getItemGroupIds(item),
+      item.isFavorite,
+      item.isPinned,
+      Boolean(item.note),
+      anchor,
     );
   }
 

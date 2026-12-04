@@ -25,6 +25,7 @@ import { useShelfShortcuts } from "@/hooks/useShelfShortcuts";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
+import { isShelfDialogOpen } from "@/stores/shelfDialog";
 import { shelfSelectionState } from "@/stores/shelfSelection";
 import { cn } from "@/utils/cn";
 import { isWinClipboardWindow } from "@/utils/is";
@@ -264,7 +265,7 @@ const Header: FC = () => {
   };
 
   useTauriListen<NavTypingPayload>(TAURI_EVENT.KEYBOARD_NAV, (event) => {
-    if (!isWinClipboardWindow()) return;
+    if (!isWinClipboardWindow() || isShelfDialogOpen()) return;
 
     const active = document.activeElement;
     if (
@@ -300,7 +301,7 @@ const Header: FC = () => {
    * first key cannot start a dead-key or IME composition.
    */
   const handleBrowserTyping = (event: KeyboardEvent) => {
-    if (!isMacShelf || event.isComposing) return;
+    if (!isMacShelf || event.isComposing || isShelfDialogOpen()) return;
 
     const target = event.target;
     if (

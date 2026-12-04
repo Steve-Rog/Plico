@@ -806,6 +806,37 @@ async fn fetch_items(
     qb.push(" WHERE 1 = 1");
     push_filter_clauses(&mut qb, q, &search);
 
+    push_order_and_page(&mut qb, q);
+
+    let items = qb
+        .build_query_as::<ClipboardItem>()
+        .fetch_all(pool)
+        .await
+        .context("failed to query clipboard items")?;
+    Ok(items)
+}
+
+/// The ids of the page [`query_items_page`] would return for `q`, in list order, without loading
+/// the rows: ⌘ / Ctrl+A selects the cards of the whole view, not only the ones the list loaded.
+pub async fn query_item_ids(pool: &SqlitePool, q: &ClipboardItemQuery) -> Result<Vec<String>> {
+    let search = SearchFilter::new(q, &Local::now());
+    let mut qb: QueryBuilder<Sqlite> =
+        QueryBuilder::new("SELECT clipboard_items.id FROM clipboard_items");
+    qb.push(" WHERE 1 = 1");
+    push_filter_clauses(&mut qb, q, &search);
+    push_order_and_page(&mut qb, q);
+
+    let ids = qb
+        .build_query_scalar::<String>()
+        .fetch_all(pool)
+        .await
+        .context("failed to query clipboard item ids")?;
+    Ok(ids)
+}
+
+/// The list order (pinned first, then the chosen sort) and the page window, shared by the rows
+/// and the ids.
+fn push_order_and_page(qb: &mut QueryBuilder<Sqlite>, q: &ClipboardItemQuery) {
     qb.push(" ORDER BY clipboard_items.is_pinned DESC, ");
     match q.sort {
         ClipboardItemSort::CreatedAt => {
@@ -818,16 +849,11 @@ async fn fetch_items(
             qb.push("clipboard_items.use_count DESC, clipboard_items.created_at DESC");
         }
     }
+    // Equal times (a backup import) must still give the rows and the ids the same order.
+    qb.push(", clipboard_items.id DESC");
 
     qb.push(" LIMIT ").push_bind(q.limit);
     qb.push(" OFFSET ").push_bind(q.offset);
-
-    let items = qb
-        .build_query_as::<ClipboardItem>()
-        .fetch_all(pool)
-        .await
-        .context("failed to query clipboard items")?;
-    Ok(items)
 }
 
 /// Counts the rows matching the same filters (no order / paging); shares [`push_filter_clauses`]
@@ -1033,6 +1059,37 @@ mod tests {
 
     fn ids(items: &[ClipboardItem]) -> Vec<&str> {
         items.iter().map(|item| item.id.as_str()).collect()
+    }
+
+    #[tokio::test]
+    async fn item_ids_follow_the_list_filter_order_and_limit() {
+        let pool = memory_pool().await;
+        for (id, minute, pinned) in [("old", 1, false), ("new", 3, false), ("pin", 0, true)] {
+            let mut item = sample_item(id);
+            item.created_at = DateTime::from_timestamp(1_700_000_000 + minute * 60, 0).unwrap();
+            item.updated_at = item.created_at;
+            item.is_pinned = pinned;
+            item.is_favorite = id == "old";
+            insert_item(&pool, &item).await.unwrap();
+        }
+        let query = |limit, favorite| ClipboardItemQuery {
+            favorite,
+            limit,
+            ..ClipboardItemQuery::default()
+        };
+
+        let page = query_items_page(&pool, &query(10, None)).await.unwrap().0;
+        let all = query_item_ids(&pool, &query(10, None)).await.unwrap();
+        assert_eq!(all, ids(&page));
+        assert_eq!(all, ["pin", "new", "old"]);
+        assert_eq!(
+            query_item_ids(&pool, &query(2, None)).await.unwrap(),
+            ["pin", "new"]
+        );
+        assert_eq!(
+            query_item_ids(&pool, &query(10, Some(true))).await.unwrap(),
+            ["old"]
+        );
     }
 
     #[tokio::test]
