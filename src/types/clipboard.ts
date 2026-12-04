@@ -33,6 +33,10 @@ export type ClipboardAction =
   | "pasteAsRichText"
   | "pasteAsJsonPretty"
   | "pasteAsJsonCompact"
+  | "pasteAsColoredCode"
+  | "pasteAsSqlFormatted"
+  | "pasteAsXmlIndented"
+  | "pasteAsWithoutPrompts"
   | "copy"
   | "copyText"
   | "saveImage"
@@ -58,7 +62,11 @@ export type PasteFormat =
   | "codeBlock"
   | "inlineCode"
   | "jsonPretty"
-  | "jsonCompact";
+  | "jsonCompact"
+  | "coloredCode"
+  | "sqlFormatted"
+  | "xmlIndented"
+  | "withoutPrompts";
 
 export interface LinkPreview {
   title: string | null;

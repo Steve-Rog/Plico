@@ -44,6 +44,10 @@ pub enum ClipboardMenuAction {
     PasteAsRichText,
     PasteAsJsonPretty,
     PasteAsJsonCompact,
+    PasteAsColoredCode,
+    PasteAsSqlFormatted,
+    PasteAsXmlIndented,
+    PasteAsWithoutPrompts,
     Copy,
     CopyText,
     SaveImage,
@@ -83,6 +87,10 @@ impl ClipboardMenuAction {
             Self::PasteAsRichText => Key::FormatRichText,
             Self::PasteAsJsonPretty => Key::FormatJsonPretty,
             Self::PasteAsJsonCompact => Key::FormatJsonCompact,
+            Self::PasteAsColoredCode => Key::FormatColoredCode,
+            Self::PasteAsSqlFormatted => Key::FormatSqlFormatted,
+            Self::PasteAsXmlIndented => Key::FormatXmlIndented,
+            Self::PasteAsWithoutPrompts => Key::FormatWithoutPrompts,
             Self::Copy => Key::Copy,
             Self::CopyText => Key::CopyText,
             Self::SaveImage => Key::SaveImage,
@@ -137,7 +145,11 @@ impl ClipboardMenuAction {
             | Self::PasteAsInlineCode
             | Self::PasteAsRichText
             | Self::PasteAsJsonPretty
-            | Self::PasteAsJsonCompact => None,
+            | Self::PasteAsJsonCompact
+            | Self::PasteAsColoredCode
+            | Self::PasteAsSqlFormatted
+            | Self::PasteAsXmlIndented
+            | Self::PasteAsWithoutPrompts => None,
             Self::OpenLink | Self::SendEmail | Self::RevealInFinder | Self::RevealInExplorer => {
                 letter(&shelf.open_selected)
             }
@@ -163,6 +175,10 @@ impl ClipboardMenuAction {
             PasteFormat::RichText => Self::PasteAsRichText,
             PasteFormat::JsonPretty => Self::PasteAsJsonPretty,
             PasteFormat::JsonCompact => Self::PasteAsJsonCompact,
+            PasteFormat::ColoredCode => Self::PasteAsColoredCode,
+            PasteFormat::SqlFormatted => Self::PasteAsSqlFormatted,
+            PasteFormat::XmlIndented => Self::PasteAsXmlIndented,
+            PasteFormat::WithoutPrompts => Self::PasteAsWithoutPrompts,
         }
     }
 }
@@ -195,6 +211,10 @@ impl PasteFormatEntry {
             (PasteFormat::RichText, false) => Key::FormatRichText,
             (PasteFormat::JsonPretty, false) => Key::FormatJsonPretty,
             (PasteFormat::JsonCompact, false) => Key::FormatJsonCompact,
+            (PasteFormat::ColoredCode, false) => Key::FormatColoredCode,
+            (PasteFormat::SqlFormatted, false) => Key::FormatSqlFormatted,
+            (PasteFormat::XmlIndented, false) => Key::FormatXmlIndented,
+            (PasteFormat::WithoutPrompts, false) => Key::FormatWithoutPrompts,
             (PasteFormat::Markdown, true) => Key::PasteAsMarkdown,
             (PasteFormat::MarkdownLink, true) => Key::PasteAsMarkdownLink,
             (PasteFormat::CodeBlock, true) => Key::PasteAsCodeBlock,
@@ -202,6 +222,10 @@ impl PasteFormatEntry {
             (PasteFormat::RichText, true) => Key::PasteAsRichText,
             (PasteFormat::JsonPretty, true) => Key::PasteAsJsonPretty,
             (PasteFormat::JsonCompact, true) => Key::PasteAsJsonCompact,
+            (PasteFormat::ColoredCode, true) => Key::PasteAsColoredCode,
+            (PasteFormat::SqlFormatted, true) => Key::PasteAsSqlFormatted,
+            (PasteFormat::XmlIndented, true) => Key::PasteAsXmlIndented,
+            (PasteFormat::WithoutPrompts, true) => Key::PasteAsWithoutPrompts,
         };
         let base = crate::i18n::clipboard_menu::label(lang, key);
         let label = match option.language {
@@ -358,6 +382,10 @@ mod native {
                 Self::PasteAsRichText => "cim::pasteAsRichText",
                 Self::PasteAsJsonPretty => "cim::pasteAsJsonPretty",
                 Self::PasteAsJsonCompact => "cim::pasteAsJsonCompact",
+                Self::PasteAsColoredCode => "cim::pasteAsColoredCode",
+                Self::PasteAsSqlFormatted => "cim::pasteAsSqlFormatted",
+                Self::PasteAsXmlIndented => "cim::pasteAsXmlIndented",
+                Self::PasteAsWithoutPrompts => "cim::pasteAsWithoutPrompts",
                 Self::Copy => "cim::copy",
                 Self::CopyText => "cim::copyText",
                 Self::SaveImage => "cim::saveImage",
@@ -387,6 +415,10 @@ mod native {
                 ClipboardMenuAction::PasteAsRichText,
                 ClipboardMenuAction::PasteAsJsonPretty,
                 ClipboardMenuAction::PasteAsJsonCompact,
+                ClipboardMenuAction::PasteAsColoredCode,
+                ClipboardMenuAction::PasteAsSqlFormatted,
+                ClipboardMenuAction::PasteAsXmlIndented,
+                ClipboardMenuAction::PasteAsWithoutPrompts,
                 ClipboardMenuAction::Copy,
                 ClipboardMenuAction::CopyText,
                 ClipboardMenuAction::SaveImage,

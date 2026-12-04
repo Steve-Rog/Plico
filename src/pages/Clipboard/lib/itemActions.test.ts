@@ -118,6 +118,10 @@ describe("getPasteFormat", () => {
     expect(getPasteFormat("pasteAsRichText")).toBe("richText");
     expect(getPasteFormat("pasteAsJsonPretty")).toBe("jsonPretty");
     expect(getPasteFormat("pasteAsJsonCompact")).toBe("jsonCompact");
+    expect(getPasteFormat("pasteAsColoredCode")).toBe("coloredCode");
+    expect(getPasteFormat("pasteAsSqlFormatted")).toBe("sqlFormatted");
+    expect(getPasteFormat("pasteAsXmlIndented")).toBe("xmlIndented");
+    expect(getPasteFormat("pasteAsWithoutPrompts")).toBe("withoutPrompts");
     expect(getPasteFormat("pasteAs")).toBe(void 0);
     expect(getPasteFormat("paste")).toBe(void 0);
   });
