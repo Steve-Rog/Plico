@@ -18,7 +18,9 @@ The database is a log of passwords, tokens, private messages and documents the u
 
 **Rendering**
 - HTML only after DOMPurify; no `dangerouslySetInnerHTML` with raw content; links validated (`http`/`https`/`mailto` only) before opening.
-- Known debt: `tauri.conf.json` has `csp: null` and `assetProtocol.scope: ["**/*"]` — an XSS would read any file. Tighten (scope to the data dir, add a CSP) when touching that area.
+- Keep the strict `csp` in `tauri.conf.json` (no remote origins, no `unsafe-eval`) and the empty
+  static `assetProtocol` scope: the only grant is the resources dir at runtime
+  (`core/paths.rs` `allow_asset_scope`). Widening either needs a security reason.
 
 **Storage / backup**
 - Parameterised SQL only. Backups: encrypted by default (argon2 + chacha20poly1305); never log passwords or content.

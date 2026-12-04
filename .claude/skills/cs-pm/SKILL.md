@@ -22,7 +22,7 @@ Talk to the user in **Italian**; keep the docs in English.
 ```bash
 git log --oneline -15
 git status --short
-gh run list --limit 10   # CI runs; "job was not started" = billing / minutes used up
+gh run list --limit 10   # CI runs
 ```
 
 Output (Italian, ≤ 20 lines):
@@ -56,18 +56,10 @@ Priority rules: **P0** = breaks the Paste feel or the core loop (capture → she
 
 ## 3. Routing
 
-| Slice is about | Skill |
-|---|---|
-| Choosing / delivering a Paste feature end to end | `cs-paste-parity` |
-| Shelf UI, cards, tabs, preview, settings screens | `cs-frontend` |
-| `src-tauri/`: capture, DB/migrations, commands, windows, keyboard hook | `cs-rust-backend` |
-| Any user-visible text | `cs-i18n` |
-| Capture/storage/rendering/CSP/updater/network/new deps | `cs-security` |
-| A bug or failing check | `cs-debug` first |
-| Proof it works (gates, build, `scripts/qa/`) | `cs-verify` |
-| Before commit/push | `cs-review` (+ agents `cs-rust-reviewer`, `cs-react-reviewer`, `cs-security-auditor`) |
-
-A feature usually chains backend → frontend → i18n → verify → review.
+Use the routing table in `zio` §3 (bug → `cs-debug` first; `src-tauri/` → `cs-rust-backend`;
+`src/` → `cs-frontend`; text → `cs-i18n`; capture/storage/network/deps → `cs-security`; Paste
+feature end to end → `cs-paste-parity`). A feature usually chains backend → frontend → i18n →
+`cs-verify` → `cs-review`.
 
 ## 4. Keeping the docs consistent
 
@@ -81,16 +73,16 @@ After any plan, status or landed slice:
 
 ## 5. Things that need the user (never assume them)
 
-- Code-signing certificate (OV/EV or Azure Trusted Signing) — M7, Defender false positives.
-- A Mac or a macOS CI runner — macOS build verified.
-- Secrets on `Steve-Rog/Plico` (signing). The repo is public since 2026-12-01: Actions minutes
-  are free; the old private history is archived in `Steve-Rog/Plico-private`.
-- Rebranding is done (Plico, identifier `app.plico`, crate `plico`); EcoPaste data is migrated on first launch (`core/legacy_migration.rs`). Changing the identifier again would move the data dir and need another migration.
-- Updater: removed for good (2026-11-25); bringing it back means a new decision, own endpoint and signing key.
+- Code-signing: a Windows certificate (OV/EV or Azure Trusted Signing, Defender warnings) and an
+  Apple Developer account (notarization). Today: unsigned Windows, self-signed macOS.
+- Secrets in the `release` environment (macOS certificate, updater key): only the user rotates
+  them; losing the updater key means every install updates by hand once.
+- Changing the app identifier (`app.plico`): moves the data dir, needs a migration.
 - Anything with network access (link previews, sync): opt-in decision and privacy note.
-- Pushing to `origin`, releases, installing new toolchains.
+- Pushing, merging to `main`, publishing a release, installing new toolchains.
 
-Ask once, as one concrete question with a default, and record the answer in ROADMAP.
+Ask once, as one concrete question with a default, and record the answer in ROADMAP (personal
+details in `.notes/HANDOVER.md`).
 
 ## 6. Scope creep and risks
 
@@ -101,4 +93,6 @@ Flag (don't silently accept) when a request:
 - adds network calls, telemetry or new heavy dependencies;
 - diverges from upstream EcoPaste in files that change often upstream (merge cost).
 
-Standing risks to re-check in every status: IME / dead keys in type-to-search, macOS unverified, WebView2 RAM (~190 MB private), Defender false positives without signing, upstream merge drift.
+Standing risks to re-check in every status: IME / dead keys in type-to-search, Windows-only code
+checked only by CI until tried on the PC, WebView2 RAM (~190 MB private), Defender / Gatekeeper
+warnings without commercial signing, updater key loss.

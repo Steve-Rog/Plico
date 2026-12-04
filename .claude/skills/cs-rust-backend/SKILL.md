@@ -7,7 +7,9 @@ description: Implements and changes Plico's Rust / Tauri 2 backend — clipboard
 
 Adapted from affaan-m/ecc `rust-patterns` / `rust-reviewer` (MIT, see `THIRD_PARTY.md` at the repository root), specialised for this repo.
 
-Read first: `AGENTS.md` (Rust rules), `docs/dev/backend/` — especially `clipboard-pipeline.md`, `database-and-storage.md`, `commands-and-events.md`, `settings-window-platform.md`.
+`AGENTS.md` (Rust rules) is already in context. Read the `docs/dev/backend/` page for the area you
+touch: `clipboard-pipeline.md`, `database-and-storage.md`, `commands-and-events.md` or
+`settings-window-platform.md`.
 
 ## Map
 
