@@ -4,11 +4,12 @@ import {
   addToPasteStack,
   copyClipboardItemText,
   deleteClipboardItem,
+  getMenuPasteAsIds,
   openClipboardItemLink,
   openTextEditor,
   pasteClipboardItem,
-  pasteClipboardItemAs,
   pasteClipboardItems,
+  pasteClipboardItemsAs,
   revealClipboardItem,
   saveClipboardImageToFile,
   toggleClipboardItemFavorite,
@@ -116,10 +117,14 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     return pasteClipboardItem(id, plain);
   };
 
+  /**
+   * "Paste as…" from the menu of `id`: converts the multi-selection the menu was opened for, or
+   * the item alone.
+   */
   const pasteAs = (id: string, format: PasteFormat) => {
     closePreview("pasteAs");
 
-    return pasteClipboardItemAs(id, format);
+    return pasteClipboardItemsAs(getMenuPasteAsIds(id), format);
   };
 
   const pasteMany = (ids: string[], plain: boolean) => {
@@ -373,15 +378,16 @@ export const useItemActions = (options: UseItemActionsOptions) => {
    */
   const handleMenuAction = (event: { payload: ClipboardMenuActionPayload }) => {
     const { action, groupId: targetGroupId, itemId } = event.payload;
+    // A multi-selection's menu may come from a card the list has not loaded (⌘ / Ctrl+A).
+    const format = getPasteFormat(action);
+    if (format) {
+      void pasteAs(itemId, format);
+      return;
+    }
+
     const target = findItemById(itemId);
 
     if (!target) return;
-
-    const format = getPasteFormat(action);
-    if (format) {
-      void pasteAs(target.id, format);
-      return;
-    }
 
     switch (action) {
       case "paste":

@@ -339,14 +339,8 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
       return;
     }
 
-    // "Paste as" converts one item; a multi-selection has nothing to show.
     // A held ⌥ / Alt+Enter must not reopen the menu (or paste) on every auto-repeat.
-    if (
-      action.id === "pasteAsMenu" &&
-      (event.repeat || selection.multiIds.length > 0)
-    ) {
-      return;
-    }
+    if (action.id === "pasteAsMenu" && event.repeat) return;
 
     if (action.id === "pasteSelected" && selection.multiIds.length > 0) {
       const ids = selection.multiIds;
@@ -387,7 +381,10 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
         return;
       case "pasteAsMenu":
         // Images and files have no other form: ⌥ / Alt+Enter pastes them as Enter does.
-        if (!activeItem.availableActions?.includes("pasteAs")) {
+        if (
+          selection.multiIds.length === 0 &&
+          !activeItem.availableActions?.includes("pasteAs")
+        ) {
           actions.paste(activeItem.id, false, "enterPaste");
           return;
         }

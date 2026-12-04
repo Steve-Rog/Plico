@@ -41,6 +41,9 @@ pub enum ClipboardMenuAction {
     PasteAsMarkdownLink,
     PasteAsCodeBlock,
     PasteAsInlineCode,
+    PasteAsRichText,
+    PasteAsJsonPretty,
+    PasteAsJsonCompact,
     Copy,
     CopyText,
     SaveImage,
@@ -77,6 +80,9 @@ impl ClipboardMenuAction {
             Self::PasteAsMarkdownLink => Key::FormatMarkdownLink,
             Self::PasteAsCodeBlock => Key::FormatCodeBlock,
             Self::PasteAsInlineCode => Key::FormatInlineCode,
+            Self::PasteAsRichText => Key::FormatRichText,
+            Self::PasteAsJsonPretty => Key::FormatJsonPretty,
+            Self::PasteAsJsonCompact => Key::FormatJsonCompact,
             Self::Copy => Key::Copy,
             Self::CopyText => Key::CopyText,
             Self::SaveImage => Key::SaveImage,
@@ -128,7 +134,10 @@ impl ClipboardMenuAction {
             Self::PasteAsMarkdown
             | Self::PasteAsMarkdownLink
             | Self::PasteAsCodeBlock
-            | Self::PasteAsInlineCode => None,
+            | Self::PasteAsInlineCode
+            | Self::PasteAsRichText
+            | Self::PasteAsJsonPretty
+            | Self::PasteAsJsonCompact => None,
             Self::OpenLink | Self::SendEmail | Self::RevealInFinder | Self::RevealInExplorer => {
                 letter(&shelf.open_selected)
             }
@@ -151,6 +160,9 @@ impl ClipboardMenuAction {
             PasteFormat::MarkdownLink => Self::PasteAsMarkdownLink,
             PasteFormat::CodeBlock => Self::PasteAsCodeBlock,
             PasteFormat::InlineCode => Self::PasteAsInlineCode,
+            PasteFormat::RichText => Self::PasteAsRichText,
+            PasteFormat::JsonPretty => Self::PasteAsJsonPretty,
+            PasteFormat::JsonCompact => Self::PasteAsJsonCompact,
         }
     }
 }
@@ -180,10 +192,16 @@ impl PasteFormatEntry {
             (PasteFormat::MarkdownLink, false) => Key::FormatMarkdownLink,
             (PasteFormat::CodeBlock, false) => Key::FormatCodeBlock,
             (PasteFormat::InlineCode, false) => Key::FormatInlineCode,
+            (PasteFormat::RichText, false) => Key::FormatRichText,
+            (PasteFormat::JsonPretty, false) => Key::FormatJsonPretty,
+            (PasteFormat::JsonCompact, false) => Key::FormatJsonCompact,
             (PasteFormat::Markdown, true) => Key::PasteAsMarkdown,
             (PasteFormat::MarkdownLink, true) => Key::PasteAsMarkdownLink,
             (PasteFormat::CodeBlock, true) => Key::PasteAsCodeBlock,
             (PasteFormat::InlineCode, true) => Key::PasteAsInlineCode,
+            (PasteFormat::RichText, true) => Key::PasteAsRichText,
+            (PasteFormat::JsonPretty, true) => Key::PasteAsJsonPretty,
+            (PasteFormat::JsonCompact, true) => Key::PasteAsJsonCompact,
         };
         let base = crate::i18n::clipboard_menu::label(lang, key);
         let label = match option.language {
@@ -251,6 +269,10 @@ pub struct PopupClipboardItemMenuInput {
     /// Opens only the "paste as" entries, as a menu of their own (⌥ / Alt+Enter).
     #[serde(default)]
     pub paste_as_only: bool,
+    /// The multi-selection the item belongs to, in paste order: "paste as" converts them all.
+    /// Empty for a single card.
+    #[serde(default)]
+    pub paste_as_ids: Vec<String>,
     /// Opened from the keyboard (Shift+F10 / the Menu key): where to show it instead of the
     /// cursor, and on Windows the first row starts highlighted.
     #[serde(default)]
@@ -333,6 +355,9 @@ mod native {
                 Self::PasteAsMarkdownLink => "cim::pasteAsMarkdownLink",
                 Self::PasteAsCodeBlock => "cim::pasteAsCodeBlock",
                 Self::PasteAsInlineCode => "cim::pasteAsInlineCode",
+                Self::PasteAsRichText => "cim::pasteAsRichText",
+                Self::PasteAsJsonPretty => "cim::pasteAsJsonPretty",
+                Self::PasteAsJsonCompact => "cim::pasteAsJsonCompact",
                 Self::Copy => "cim::copy",
                 Self::CopyText => "cim::copyText",
                 Self::SaveImage => "cim::saveImage",
@@ -359,6 +384,9 @@ mod native {
                 ClipboardMenuAction::PasteAsMarkdownLink,
                 ClipboardMenuAction::PasteAsCodeBlock,
                 ClipboardMenuAction::PasteAsInlineCode,
+                ClipboardMenuAction::PasteAsRichText,
+                ClipboardMenuAction::PasteAsJsonPretty,
+                ClipboardMenuAction::PasteAsJsonCompact,
                 ClipboardMenuAction::Copy,
                 ClipboardMenuAction::CopyText,
                 ClipboardMenuAction::SaveImage,
@@ -710,7 +738,12 @@ pub async fn popup_clipboard_item_menu(
             .contains(&ClipboardMenuAction::PasteAs);
     let paste_formats = if wants_formats {
         let lang = crate::i18n::current_language(&app);
-        paste_format_entries(&pool, &input.item_id, lang, input.paste_as_only).await?
+        let ids = if input.paste_as_ids.is_empty() {
+            std::slice::from_ref(&input.item_id)
+        } else {
+            input.paste_as_ids.as_slice()
+        };
+        paste_format_entries(&pool, ids, lang, input.paste_as_only).await?
     } else {
         Vec::new()
     };
@@ -758,20 +791,23 @@ pub async fn popup_clipboard_item_menu(
     }
 }
 
-/// The "paste as" entries for an item, read from the database so the code block can name the
-/// language of the full text (the list only holds a summary).
+/// The "paste as" entries for one item or a multi-selection, read from the database so the code
+/// block can name the language of the full text (the list only holds a summary).
 async fn paste_format_entries(
     pool: &sqlx::SqlitePool,
-    item_id: &str,
+    ids: &[String],
     lang: Language,
     standalone: bool,
 ) -> Result<Vec<PasteFormatEntry>> {
-    let Some(item) = crate::db::items::find_item_by_id(pool, item_id).await? else {
-        return Ok(Vec::new());
-    };
+    let mut items = Vec::with_capacity(ids.len());
+    for id in ids {
+        if let Some(item) = crate::db::items::find_item_by_id(pool, id).await? {
+            items.push(item);
+        }
+    }
     let last = transform::last_format();
 
-    Ok(transform::options_for(&item)
+    Ok(transform::options_for(&items)
         .into_iter()
         .map(|option| PasteFormatEntry::new(option, lang, standalone, last))
         .collect())

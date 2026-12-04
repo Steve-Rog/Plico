@@ -310,14 +310,15 @@ export const pasteClipboardItem = (id: string, plain: boolean) => {
 };
 
 /**
- * "Paste as…": converts a text item to `format` (Markdown, code block, ...) in Rust and pastes
- * the result; the history keeps the original.
+ * "Paste as…": converts text items (one card, or a multi-selection in paste order) to `format`
+ * (Markdown, rich text, code block, ...) in Rust and pastes the result; the history keeps the
+ * originals.
  */
-export const pasteClipboardItemAs = (id: string, format: PasteFormat) => {
+export const pasteClipboardItemsAs = (ids: string[], format: PasteFormat) => {
   return call<void>(
-    TAURI_COMMAND.PASTE_CLIPBOARD_ITEM_AS,
+    TAURI_COMMAND.PASTE_CLIPBOARD_ITEMS_AS,
     "commands:labels.pasteAs",
-    { format, id },
+    { format, ids },
   );
 };
 

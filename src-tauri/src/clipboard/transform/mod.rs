@@ -1,12 +1,15 @@
-//! "Paste as…": turns a text item into another text form at paste time (Markdown from HTML, a
-//! Markdown code block, an inline code span, a Markdown link).
+//! "Paste as…": turns text items into another form at paste time (Markdown from HTML, rich text
+//! from Markdown, a Markdown code block, an inline code span, a Markdown link, indented or
+//! compact JSON). Several selected items are converted together.
 //!
-//! Everything here is pure and local: no network, nothing executed. The result is plain text,
-//! written by [`crate::clipboard::paste::paste_item_as`]; the item in the history never changes.
+//! Everything here is pure and local: no network, nothing executed. The result is written by
+//! [`crate::clipboard::paste::paste_items_as`]; the items in the history never change.
 
 mod html;
+mod json;
 pub mod language;
 mod markdown;
+mod rich;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
@@ -16,9 +19,10 @@ use serde::{Deserialize, Serialize};
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use language::Language;
 
-/// Largest HTML converted to Markdown. Copied pages and Office documents stay well below; a
-/// bigger source would take long and give Markdown nobody pastes by hand.
-pub const MAX_HTML_BYTES: usize = 2 * 1024 * 1024;
+/// Largest source converted (HTML, or the text of all selected items). Copied pages and Office
+/// documents stay well below; a bigger source would take long and give text nobody pastes by
+/// hand.
+pub const MAX_SOURCE_BYTES: usize = 2 * 1024 * 1024;
 
 /// How long a conversion may run before the paste gives up.
 const TRANSFORM_TIMEOUT: Duration = Duration::from_secs(5);
@@ -32,18 +36,24 @@ const TRANSFORM_STACK_BYTES: usize = 16 * 1024 * 1024;
 #[serde(rename_all = "camelCase")]
 pub enum PasteFormat {
     Markdown,
+    RichText,
     MarkdownLink,
     CodeBlock,
     InlineCode,
+    JsonPretty,
+    JsonCompact,
 }
 
 impl PasteFormat {
     /// Fixed menu order: the entries never move, so muscle memory works.
-    pub const ALL: [PasteFormat; 4] = [
+    pub const ALL: [PasteFormat; 7] = [
         PasteFormat::Markdown,
+        PasteFormat::RichText,
         PasteFormat::MarkdownLink,
         PasteFormat::CodeBlock,
         PasteFormat::InlineCode,
+        PasteFormat::JsonPretty,
+        PasteFormat::JsonCompact,
     ];
 
     fn index(self) -> u8 {
@@ -52,6 +62,9 @@ impl PasteFormat {
             PasteFormat::MarkdownLink => 2,
             PasteFormat::CodeBlock => 3,
             PasteFormat::InlineCode => 4,
+            PasteFormat::RichText => 5,
+            PasteFormat::JsonPretty => 6,
+            PasteFormat::JsonCompact => 7,
         }
     }
 }
@@ -61,6 +74,19 @@ impl PasteFormat {
 pub struct FormatOption {
     pub format: PasteFormat,
     pub language: Option<Language>,
+}
+
+/// A converted paste: the text, and for rich text the HTML written next to it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Converted {
+    pub text: String,
+    pub html: Option<String>,
+}
+
+impl Converted {
+    fn text(text: String) -> Self {
+        Self { text, html: None }
+    }
 }
 
 /// Why an item could not be pasted as the asked format.
@@ -104,71 +130,137 @@ pub fn last_format() -> Option<PasteFormat> {
     PasteFormat::ALL.into_iter().find(|f| f.index() == index)
 }
 
-/// The formats that change something for `item`, in menu order. Only text items qualify.
-pub fn options_for(item: &ClipboardItem) -> Vec<FormatOption> {
-    if item.kind != ClipboardKind::Text {
+/// The formats that change something for `items` (one card, or a multi-selection in paste
+/// order), in menu order. Only text items qualify. Several items are joined first: blank lines
+/// between Markdown parts, a line break between links or code lines; a code span and JSON apply
+/// to one item only. Runs on every menu open: a source over [`MAX_SOURCE_BYTES`] skips the text
+/// checks and keeps only the formats its kind allows, which [`transform`] then refuses as too
+/// large.
+pub fn options_for(items: &[ClipboardItem]) -> Vec<FormatOption> {
+    if items.is_empty() || items.iter().any(|item| item.kind != ClipboardKind::Text) {
+        return Vec::new();
+    }
+    if items.iter().all(|item| plain_text(item).trim().is_empty()) {
         return Vec::new();
     }
 
-    let plain = plain_text(item);
-    if plain.trim().is_empty() {
-        return Vec::new();
-    }
+    let single = items.len() == 1;
+    let is_html = |item: &ClipboardItem| item.sub_kind == Some(ClipboardSubKind::Html);
+    let is_rich = |item: &ClipboardItem| {
+        matches!(
+            item.sub_kind,
+            Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf)
+        )
+    };
+    let large = items.iter().map(|item| item.content.len()).sum::<usize>() > MAX_SOURCE_BYTES;
+    let joined = if large {
+        String::new()
+    } else {
+        join_plain(items, "\n")
+    };
+    let language = language::detect(&joined);
+    let json = single && !large && json::is_json(&joined);
 
     PasteFormat::ALL
         .into_iter()
         .filter_map(|format| {
             let applies = match format {
-                PasteFormat::Markdown => item.sub_kind == Some(ClipboardSubKind::Html),
-                PasteFormat::MarkdownLink => item.sub_kind == Some(ClipboardSubKind::Url),
+                PasteFormat::Markdown => items.iter().any(is_html),
+                PasteFormat::RichText => {
+                    !large
+                        && !items.iter().any(is_rich)
+                        && rich::looks_like_markdown(&joined, language.is_some())
+                }
+                PasteFormat::MarkdownLink => items
+                    .iter()
+                    .all(|item| item.sub_kind == Some(ClipboardSubKind::Url)),
                 PasteFormat::CodeBlock => true,
-                PasteFormat::InlineCode => markdown::is_single_line(plain),
+                PasteFormat::InlineCode => single && markdown::is_single_line(&joined),
+                PasteFormat::JsonPretty => json && json::is_one_line(&joined),
+                PasteFormat::JsonCompact => {
+                    json && json::compact(&joined).len() < joined.trim().len()
+                }
             };
             applies.then(|| FormatOption {
                 format,
                 language: (format == PasteFormat::CodeBlock)
-                    .then(|| language::detect(plain))
+                    .then_some(language)
                     .flatten(),
             })
         })
         .collect()
 }
 
-/// Converts `item` to `format`. `link_title` is the stored link-preview title of a URL item.
+/// Converts `items` to `format`. `link_titles` holds the stored link-preview title of each URL
+/// item, in the same order.
 pub fn transform(
-    item: &ClipboardItem,
+    items: &[ClipboardItem],
     format: PasteFormat,
-    link_title: Option<&str>,
-) -> Result<String, TransformError> {
-    let Some(option) = options_for(item)
+    link_titles: &[Option<String>],
+) -> Result<Converted, TransformError> {
+    let total: usize = items.iter().map(|item| item.content.len()).sum();
+    if total > MAX_SOURCE_BYTES {
+        return Err(TransformError::TooLarge);
+    }
+
+    let Some(option) = options_for(items)
         .into_iter()
         .find(|option| option.format == format)
     else {
         return Err(TransformError::Unsupported);
     };
 
-    let plain = plain_text(item);
-    match format {
+    let joined = join_plain(items, "\n");
+    let converted = match format {
         PasteFormat::Markdown => {
-            if item.content.len() > MAX_HTML_BYTES {
-                return Err(TransformError::TooLarge);
+            let mut parts = Vec::with_capacity(items.len());
+            for item in items {
+                if item.sub_kind == Some(ClipboardSubKind::Html) {
+                    parts.push(html::to_markdown(&item.content)?);
+                } else {
+                    parts.push(plain_text(item).trim().to_owned());
+                }
             }
-            html::to_markdown(&item.content)
+            Converted::text(parts.join("\n\n"))
         }
-        PasteFormat::MarkdownLink => Ok(markdown::link(&item.content, link_title)),
-        PasteFormat::CodeBlock => Ok(markdown::code_block(plain, option.language)),
-        PasteFormat::InlineCode => Ok(markdown::inline_code(plain)),
-    }
+        PasteFormat::RichText => {
+            let source = join_plain(items, "\n\n");
+            let html = rich::to_html(&source);
+            Converted {
+                text: source,
+                html: Some(html),
+            }
+        }
+        PasteFormat::MarkdownLink => Converted::text(
+            items
+                .iter()
+                .enumerate()
+                .map(|(index, item)| {
+                    let title = link_titles.get(index).and_then(Option::as_deref);
+                    markdown::link(&item.content, title)
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+        PasteFormat::CodeBlock => Converted::text(markdown::code_block(&joined, option.language)),
+        PasteFormat::InlineCode => Converted::text(markdown::inline_code(&joined)),
+        PasteFormat::JsonPretty => {
+            Converted::text(json::pretty(&joined).ok_or(TransformError::TooLarge)?)
+        }
+        PasteFormat::JsonCompact => Converted::text(json::compact(&joined)),
+    };
+
+    Ok(converted)
 }
 
 /// Runs [`transform`] on its own thread (a big stack for deep HTML) with a time limit, so a
 /// hostile document can neither overflow the async runtime's stack nor hang the paste. The limit
 /// does not stop the thread: until it ends, a new conversion is refused ([`CONVERTING`]).
 pub async fn transform_in_background(
-    item: ClipboardItem,
+    items: Vec<ClipboardItem>,
     format: PasteFormat,
-    link_title: Option<String>,
-) -> Result<String, TransformError> {
+    link_titles: Vec<Option<String>>,
+) -> Result<Converted, TransformError> {
     if CONVERTING
         .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
         .is_err()
@@ -183,7 +275,7 @@ pub async fn transform_in_background(
         .stack_size(TRANSFORM_STACK_BYTES)
         .spawn(move || {
             let _converting = ConvertingGuard;
-            let _ = sender.send(transform(&item, format, link_title.as_deref()));
+            let _ = sender.send(transform(&items, format, &link_titles));
         });
     if let Err(err) = spawned {
         CONVERTING.store(false, Ordering::Release);
@@ -214,6 +306,20 @@ fn plain_text(item: &ClipboardItem) -> &str {
     }
 }
 
+/// The plain text of all `items`, in order, joined with `separator`; one item is not copied
+/// around its own edges.
+fn join_plain(items: &[ClipboardItem], separator: &str) -> String {
+    if let [item] = items {
+        return plain_text(item).to_owned();
+    }
+
+    items
+        .iter()
+        .map(|item| plain_text(item).trim_matches(['\n', '\r']))
+        .collect::<Vec<_>>()
+        .join(separator)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -230,14 +336,18 @@ mod tests {
         build_item(&store, &payload).unwrap().unwrap()
     }
 
-    fn formats(item: &ClipboardItem) -> Vec<PasteFormat> {
-        options_for(item).into_iter().map(|o| o.format).collect()
+    fn formats(items: &[ClipboardItem]) -> Vec<PasteFormat> {
+        options_for(items).into_iter().map(|o| o.format).collect()
+    }
+
+    fn text(items: &[ClipboardItem], format: PasteFormat) -> String {
+        transform(items, format, &[]).unwrap().text
     }
 
     #[test]
     fn offers_only_formats_that_change_something() {
         assert_eq!(
-            formats(&item("Hello world", Some("<b>Hello</b> world"))),
+            formats(&[item("Hello world", Some("<b>Hello</b> world"))]),
             vec![
                 PasteFormat::Markdown,
                 PasteFormat::CodeBlock,
@@ -245,7 +355,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            formats(&item("https://example.com", None)),
+            formats(&[item("https://example.com", None)]),
             vec![
                 PasteFormat::MarkdownLink,
                 PasteFormat::CodeBlock,
@@ -253,14 +363,31 @@ mod tests {
             ]
         );
         assert_eq!(
-            formats(&item("line one\nline two", None)),
+            formats(&[item("line one\nline two", None)]),
             vec![PasteFormat::CodeBlock]
+        );
+        assert_eq!(
+            formats(&[item("# Title\n\nText", None)]),
+            vec![PasteFormat::RichText, PasteFormat::CodeBlock]
+        );
+        assert_eq!(
+            formats(&[item("{\"a\": 1}", None)]),
+            vec![
+                PasteFormat::CodeBlock,
+                PasteFormat::InlineCode,
+                PasteFormat::JsonPretty,
+                PasteFormat::JsonCompact
+            ]
+        );
+        assert_eq!(
+            formats(&[item("{\n  \"a\": 1\n}", None)]),
+            vec![PasteFormat::CodeBlock, PasteFormat::JsonCompact]
         );
     }
 
     #[test]
     fn code_block_option_carries_the_language() {
-        let options = options_for(&item("SELECT * FROM users WHERE id = 1", None));
+        let options = options_for(&[item("SELECT * FROM users WHERE id = 1", None)]);
         let block = options
             .iter()
             .find(|o| o.format == PasteFormat::CodeBlock)
@@ -270,34 +397,75 @@ mod tests {
 
     #[test]
     fn transforms_each_format() {
-        let html = item("Hello world", Some("<p><b>Hello</b> world</p>"));
-        assert_eq!(
-            transform(&html, PasteFormat::Markdown, None).unwrap(),
-            "**Hello** world"
-        );
-        assert_eq!(
-            transform(&html, PasteFormat::InlineCode, None).unwrap(),
-            "`Hello world`"
-        );
+        let html = [item("Hello world", Some("<p><b>Hello</b> world</p>"))];
+        assert_eq!(text(&html, PasteFormat::Markdown), "**Hello** world");
+        assert_eq!(text(&html, PasteFormat::InlineCode), "`Hello world`");
 
-        let url = item("https://example.com", None);
+        let url = [item("https://example.com", None)];
         assert_eq!(
-            transform(&url, PasteFormat::MarkdownLink, Some("Example")).unwrap(),
+            transform(&url, PasteFormat::MarkdownLink, &[Some("Example".into())])
+                .unwrap()
+                .text,
             "[Example](https://example.com)"
         );
         assert_eq!(
-            transform(&url, PasteFormat::Markdown, None),
+            transform(&url, PasteFormat::Markdown, &[]),
             Err(TransformError::Unsupported)
+        );
+
+        let markdown = [item("# Title", None)];
+        let rich = transform(&markdown, PasteFormat::RichText, &[]).unwrap();
+        assert_eq!(rich.text, "# Title");
+        assert!(rich.html.unwrap().contains("<h1>Title</h1>"));
+
+        let json = [item("{\"a\":[1,2]}", None)];
+        assert_eq!(
+            text(&json, PasteFormat::JsonPretty),
+            "{\n  \"a\": [\n    1,\n    2\n  ]\n}"
         );
     }
 
     #[test]
-    fn refuses_html_over_the_limit() {
-        let big = format!("<p>{}</p>", "a".repeat(MAX_HTML_BYTES));
+    fn joins_a_multi_selection() {
+        let mixed = [
+            item("Intro", Some("<h2>Intro</h2>")),
+            item("plain line", None),
+        ];
+        assert_eq!(
+            formats(&mixed),
+            vec![PasteFormat::Markdown, PasteFormat::CodeBlock]
+        );
+        assert_eq!(
+            text(&mixed, PasteFormat::Markdown),
+            "## Intro\n\nplain line"
+        );
+
+        let code = [item("let a = 1;\n", None), item("let b = 2;", None)];
+        assert_eq!(
+            text(&code, PasteFormat::CodeBlock),
+            "```\nlet a = 1;\nlet b = 2;\n```"
+        );
+
+        let links = [item("https://a.dev", None), item("https://b.dev", None)];
+        assert_eq!(
+            transform(&links, PasteFormat::MarkdownLink, &[Some("A".into()), None])
+                .unwrap()
+                .text,
+            "[A](https://a.dev)\n<https://b.dev>"
+        );
+
+        let notes = [item("# One", None), item("- a\n- b", None)];
+        let rich = transform(&notes, PasteFormat::RichText, &[]).unwrap();
+        assert_eq!(rich.text, "# One\n\n- a\n- b");
+    }
+
+    #[test]
+    fn refuses_sources_over_the_limit() {
+        let big = format!("<p>{}</p>", "a".repeat(MAX_SOURCE_BYTES));
         let mut html = item("visible", Some("<p>visible</p>"));
         html.content = big;
         assert_eq!(
-            transform(&html, PasteFormat::Markdown, None),
+            transform(&[html], PasteFormat::Markdown, &[]),
             Err(TransformError::TooLarge)
         );
     }
@@ -310,17 +478,18 @@ mod tests {
 
     #[tokio::test]
     async fn background_transform_returns_the_result() {
-        let code = item("let x = 1;", None);
+        let code = vec![item("let x = 1;", None)];
         assert_eq!(
-            transform_in_background(code.clone(), PasteFormat::InlineCode, None)
+            transform_in_background(code.clone(), PasteFormat::InlineCode, Vec::new())
                 .await
-                .unwrap(),
+                .unwrap()
+                .text,
             "`let x = 1;`"
         );
 
         CONVERTING.store(true, Ordering::Release);
         assert_eq!(
-            transform_in_background(code, PasteFormat::InlineCode, None).await,
+            transform_in_background(code, PasteFormat::InlineCode, Vec::new()).await,
             Err(TransformError::Busy)
         );
         CONVERTING.store(false, Ordering::Release);
