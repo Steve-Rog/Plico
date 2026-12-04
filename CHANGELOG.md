@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.7] - 2026-12-04
+
 ### Added
 
 - Check for updates on demand: a **Check now** button under "Check for updates" in Preferences →
