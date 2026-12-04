@@ -31,22 +31,17 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 | M4 | Paste-style UI | ✅ | square cards tinted by type, pinboard tabs, type-to-search (dead keys / IME on macOS), Space preview, filter chips, keyboard control of shelf dialogs and menus | CJK search on the Windows shelf |
 | M5 | Paste features | 🔄 | Ctrl/⌘+1…9, plain paste, drag out, drag onto a pinboard, multi-select, edit text, pin to the top, Paste Stack, OCR, date filter, editable shortcuts, "Paste As" (Markdown, code, JSON, SQL, XML, colored code), colored code cards | sync (later), "Paste As" shortcuts per form |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks, 10k / 50k items measured, thumbnails for every image card (HEIC / AVIF / SVG on both platforms) | WebView memory while scrolling images, mixed-DPI, 24–72 h soak, elevated apps, WebView2 RAM |
-| M7 | Release | 🔄 | unsigned NSIS installer, Italian first; manual `release.yml` (Windows installer + universal `.dmg` signed with a stable self-signed certificate); in-app updates since 1.2.2 (`updater.json`, own minisign key), in-app update to 1.2.6 confirmed; upgrade over 1.1.0 on Windows kept the data; check for updates on demand; elevated launch at login without UAC (1.2.7) | Windows checks by hand (see Next), code signing / notarization ⛔, portable build |
+| M7 | Release | 🔄 | unsigned NSIS installer, Italian first; manual `release.yml` (Windows installer + universal `.dmg` signed with a stable self-signed certificate); in-app updates since 1.2.2 (`updater.json`, own minisign key), in-app update to 1.2.6 confirmed; upgrade over 1.1.0 on Windows kept the data; check for updates on demand; elevated launch at login without UAC (1.2.7); installer language, license page, tray update to 1.2.7 checked on Windows | code signing / notarization ⛔, portable build |
 
 ## Next
 
-1. **Windows checks by hand.** Built and released, compiled by CI, not yet tried on a Windows
-   machine: "Paste As" (menu rows, Alt+Enter on one card and on a multi-selection, formatted
-   text and colored code into Word / Outlook), Paste Stack, OCR, link previews, elevated launch
-   at login without a UAC prompt (on battery too), the tray "Check for Updates…" item and its
-   notifications, the installer language and license page.
-2. **Code signing.** Try the open-source route (SignPath Foundation) before a paid certificate;
+1. **Code signing.** Try the open-source route (SignPath Foundation) before a paid certificate;
    unsigned installers trigger SmartScreen / Defender warnings.
-3. **P2 fixes.**
+2. **P2 fixes.**
    - WebView2 memory while scrolling many images; split `List/index.tsx`; a 24–72 h soak test.
    - A read pool separate from the write pool.
    - "Paste As" shortcuts per form.
-4. **Windows input.** Dead keys work in the hook but were not tried with a dead-key layout in the
+3. **Windows input.** Dead keys work in the hook but were not tried with a dead-key layout in the
    running app; CJK IME text goes to the app behind the shelf (macOS composes in the search box).
 
 ## Needs the maintainer
