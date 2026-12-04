@@ -108,3 +108,16 @@ matches `plugins.updater.pubkey`). Any new
 one follows the update notice's rules: off-switch in settings, disclosed on first run, generic
 User-Agent, no clipboard data or identifiers, HTTPS only, capped body, and any URL it later opens
 validated in Rust (the frontend never passes it).
+
+The Windows update notification uses protocol activation: `update_notice/toast.rs` registers
+`plico://` for the current user (`HKCU\Software\Classes\plico`) and the toast opens
+`plico://update/open` (click) or `plico://update/install?token=…` (button). Windows starts a
+second `Plico.exe` with the link; the single-instance callback hands it to
+`update_notice::handle_link_args`. Any program can open such a link, so only a link with the
+running process's random token installs (and only the update already found and signed); anything
+else opens Preferences. A Plico running as administrator shows the plain notification instead
+(the `Plico.exe` a link starts has no administrator rights and cannot reach it). A link launch
+never asks for elevation: `admin::handle_startup_auto_elevation` lets it through to a running Plico
+it can reach and drops it when the running Plico is elevated (its single-instance mutex cannot be
+opened, so it would start a second Plico) or when "Run as administrator" is on and none runs. The
+uninstaller deletes the `plico` key. macOS uses the notification plugin's in-process actions.

@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.8] - 2026-12-04
+
 ### Added
 
 - A privacy policy ([PRIVACY.md](./PRIVACY.md)): what Plico keeps on your computer, the two
@@ -20,8 +22,14 @@ All notable changes to Plico are listed here. The format follows
   when the clipboard hands over a slightly larger buffer than the editor wrote.
 - Privacy: when something inside Plico fails unexpectedly, the log keeps only messages written in
   the code, never a message that could quote what you copied.
-- Windows: uninstalling Plico now also removes its launch-at-login entry and the scheduled
-  tasks of "Run as administrator", so nothing is left trying to start a removed Plico.
+- Windows: uninstalling Plico now also removes its launch-at-login entry, the scheduled tasks of
+  "Run as administrator" and the `plico://` link of the update notification, so nothing is left
+  trying to start a removed Plico.
+- The "Plico … is available" notification now acts on the update: its **Update and restart**
+  button downloads and installs it, and a click on the notification opens Preferences with the
+  update card. On Windows this also works from the notification center, where a click used to do
+  nothing; Plico registers a `plico://` link for the current user to make that possible. With
+  "Run as administrator" on, the notification stays as before (no button).
 
 ## [1.2.7] - 2026-12-04
 

@@ -1,8 +1,9 @@
 //! Self-update: once a day, one HTTPS `GET` of the `updater.json` attached to the newest GitHub
 //! Release (Tauri updater). A newer version shows a tray item, a Preferences card and, once per
-//! version, a system notification. Nothing is downloaded until the user chooses "update": then
-//! the package is downloaded, its signature checked against the public key built into the app
-//! (`plugins.updater.pubkey`), installed, and Plico restarts. "Check for updates" in the tray
+//! version, a system notification with an "Update and restart" button (`toast`). Nothing is
+//! downloaded until the user chooses "update": then the package is downloaded, its signature
+//! checked against the public key built into the app (`plugins.updater.pubkey`), installed, and
+//! Plico restarts. "Check for updates" in the tray
 //! menu and in Preferences runs the same check at once.
 //!
 //! The request carries no clipboard data, settings or identifier beyond a generic User-Agent, and
@@ -10,6 +11,8 @@
 //! tells the user about it) is done; a check the user asks for skips that last test.
 
 mod feed;
+mod link;
+mod toast;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -66,6 +69,8 @@ pub struct UpdateNotice {
     check_lock: tokio::sync::Mutex<()>,
     /// How many checks the user asked for are running (the tray item shows it, disabled).
     checking: AtomicUsize,
+    /// Proves that a `plico://update/install` link comes from this process's notification.
+    link_token: String,
 }
 
 impl UpdateNotice {
@@ -126,9 +131,13 @@ impl InstallFailure {
 
 /// Registers the state and starts the scheduler. Call once in setup, after the settings store.
 pub fn init(app: &AppHandle) {
-    let notice = UpdateNotice::default();
+    let notice = UpdateNotice {
+        link_token: link::new_token(),
+        ..UpdateNotice::default()
+    };
     let wake = notice.wake.clone();
     app.manage(notice);
+    toast::init(app);
 
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
@@ -254,11 +263,7 @@ pub fn check_from_tray(app: &AppHandle) {
         let lang = crate::i18n::current_language(&app);
         let text = |key| crate::i18n::update::label(lang, key);
         match result {
-            Ok(Some(update)) => notify(
-                &app,
-                &text(TextKey::AvailableTitle).replace("{version}", &update.version),
-                text(TextKey::AvailableBody),
-            ),
+            Ok(Some(update)) => notify_available(&app, &update.version),
             // Turned off meanwhile: the item is gone, nothing to say.
             Ok(None) if !check_updates_on(&app) => {}
             Ok(None) => {
@@ -633,15 +638,107 @@ fn notify_once(app: &AppHandle, version: &str) {
         return;
     }
 
-    let lang = crate::i18n::current_language(app);
-    let title =
-        crate::i18n::update::label(lang, TextKey::AvailableTitle).replace("{version}", version);
-    notify(
-        app,
-        &title,
-        crate::i18n::update::label(lang, TextKey::AvailableBody),
-    );
+    notify_available(app, version);
     remember_notified(app, version);
+}
+
+/// The notification for a newer `version`, with its "Update and restart" button.
+fn notify_available(app: &AppHandle, version: &str) {
+    let lang = crate::i18n::current_language(app);
+    let text = |key| crate::i18n::update::label(lang, key);
+    let title = text(TextKey::AvailableTitle).replace("{version}", version);
+    toast::show_available(
+        app,
+        &toast::AvailableText {
+            title: &title,
+            body: text(TextKey::AvailableBody),
+            plain_body: text(TextKey::AvailableBodyPlain),
+            button: text(TextKey::InstallButton),
+        },
+    );
+}
+
+/// The notification's "Update and restart": installs the update found by the last check. While
+/// an install runs, or when the update is gone (check turned off, newer check), it opens
+/// Preferences instead, where the card shows what is going on.
+fn install_from_notification(app: &AppHandle) {
+    if is_installing(app) || available(app).is_none() {
+        open_preferences(app);
+        return;
+    }
+    log::info!("update: install chosen from the notification");
+    install_from_tray(app);
+}
+
+/// Shows Preferences, whose sidebar has the update card. Safe from any thread.
+fn open_preferences(app: &AppHandle) {
+    let main_app = app.clone();
+    let scheduled = app.run_on_main_thread(move || {
+        let shown = crate::window::show_window(&main_app, crate::window::PREFERENCE_WINDOW_LABEL);
+        if let Err(err) = shown {
+            log::warn!("update notification: open Preferences failed: {err:?}");
+        }
+    });
+    if let Err(err) = scheduled {
+        log::warn!("update notification: schedule opening Preferences failed: {err}");
+    }
+}
+
+/// The token the notification puts in its install link.
+#[cfg(target_os = "windows")]
+fn link_token(app: &AppHandle) -> String {
+    app.try_state::<UpdateNotice>()
+        .map(|notice| notice.link_token.clone())
+        .unwrap_or_default()
+}
+
+/// A `plico://update/…` link among a second instance's arguments (a click on the Windows
+/// notification): installs for the button's link when it carries this process's token, opens
+/// Preferences for anything else. Returns whether there was a link.
+pub fn handle_link_args(app: &AppHandle, args: &[String]) -> bool {
+    let Some(link) = link::find(args) else {
+        return false;
+    };
+    let token_ok = |token: &str| {
+        app.try_state::<UpdateNotice>()
+            .is_some_and(|notice| !token.is_empty() && notice.link_token == token)
+    };
+    match link {
+        link::Link::Install { token } if token_ok(&token) => install_from_notification(app),
+        link::Link::Install { .. } => {
+            log::info!("update link without this session's token: opening Preferences");
+            open_preferences(app);
+        }
+        link::Link::Open => open_preferences(app),
+    }
+    true
+}
+
+/// Whether `args` carry a `plico://` link (a launch by a click on the update notification, or by
+/// any program that opens such a link).
+#[cfg(target_os = "windows")]
+pub fn is_link_launch(args: &[String]) -> bool {
+    link::find(args).is_some()
+}
+
+/// Plico started by a click on an update notification shown before it quit: opens Preferences
+/// and checks at once, so the update card fills in without waiting for the daily check. The
+/// link's token belonged to the old process: nothing is installed from it. Returns whether there
+/// was a link.
+#[cfg(target_os = "windows")]
+pub fn handle_launch_link(app: &AppHandle, args: &[String]) -> bool {
+    if link::find(args).is_none() {
+        return false;
+    }
+    log::info!("update: started from an update notification");
+    open_preferences(app);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(key) = check_now(&app).await {
+            log::warn!("update check after a notification launch failed: {key:?}");
+        }
+    });
+    true
 }
 
 /// Records `version` as announced, so [`notify_once`] stays quiet for it.

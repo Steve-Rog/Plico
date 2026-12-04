@@ -38,7 +38,7 @@ Get the latest version from [Releases](https://github.com/Steve-Rog/Plico/releas
 
 Plico checks once a day whether a newer version is out and tells you with a notification and a
 dot on its tray icon; choose
-**Update and restart** (tray menu or Preferences) and it downloads the update, checks its
+**Update and restart** (in the notification, the tray menu or Preferences) and it downloads the update, checks its
 signature, installs it and restarts. Your history and settings are kept.
 
 ## Features

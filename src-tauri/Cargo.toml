@@ -1,6 +1,6 @@
 [package]
 name = "plico"
-version = "1.2.7"
+version = "1.2.8"
 description = "A Paste-style clipboard manager for Windows and macOS, local and offline."
 # Fork of EcoPaste by ayangweb (Apache-2.0).
 authors = ["Plico contributors", "ayangweb"]
@@ -108,6 +108,9 @@ winapi = { version = "0.3", features = [
 windows-registry = "0.6"
 windows-result = "0.4"
 windows = { version = "0.52", features = [
+    # The update notification (toast XML with protocol activation).
+    "Data_Xml_Dom",
+    "UI_Notifications",
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
     "Win32_Graphics_Gdi",
