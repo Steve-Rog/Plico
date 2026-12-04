@@ -23,7 +23,9 @@ export interface ContextSubmenuAnchor {
   height: number;
 }
 
+/** A submenu row: a pinboard, or a "paste as" format that sends its own `action`. */
 export interface ContextSubmenuGroupInput {
+  action?: ClipboardAction;
   checked: boolean;
   id: string;
   label: string;
@@ -41,8 +43,11 @@ export interface ContextMenuShowPayload {
   isFavorite: boolean;
   isPinned: boolean;
   groups: Array<Array<ContextMenuItemPayload>>;
-  /** Opened from the keyboard: the first row starts highlighted. */
-  highlightFirst: boolean;
+  /**
+   * Row highlighted when the menu opens: the first one from Shift+F10 / the Menu key, the last
+   * "paste as" format from ⌥ / Alt+Enter, none under the mouse.
+   */
+  highlightIndex: number | null;
 }
 
 export interface ShowContextSubmenuInput {

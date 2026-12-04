@@ -18,10 +18,11 @@ import {
 const key = (
   value: string,
   modifiers: Partial<
-    Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKey" | "shiftKey">
+    Pick<KeyboardEvent, "altKey" | "code" | "ctrlKey" | "metaKey" | "shiftKey">
   > = {},
 ) => {
   return {
+    altKey: false,
     code: "",
     ctrlKey: false,
     key: value,
@@ -145,6 +146,25 @@ describe("resolveListKey", () => {
     expect(
       resolveListKey(key("Delete"), { ...win, typingQuery: true }),
     ).toBeNull();
+  });
+
+  it("opens the paste-as menu with Alt+Enter only", () => {
+    expect(resolveListKey(key("Enter", { altKey: true }), mac)).toEqual({
+      id: "pasteAsMenu",
+    });
+    expect(resolveListKey(key("Enter", { altKey: true }), win)).toEqual({
+      id: "pasteAsMenu",
+    });
+    expect(
+      resolveListKey(key("Enter", { altKey: true, shiftKey: true }), mac),
+    ).toEqual({ id: "pasteSelected", plain: true });
+    expect(
+      resolveListKey(key("Enter", { altKey: true, metaKey: true }), mac),
+    ).toEqual({ id: "pasteSelected", plain: true });
+    expect(resolveListKey(key("Enter"), mac)).toEqual({
+      id: "pasteSelected",
+      plain: false,
+    });
   });
 
   it("opens the card menu with the Menu key or Shift+F10", () => {
@@ -343,6 +363,7 @@ describe("shortcut table", () => {
       "jumpToEdge",
       "pageCards",
       "openMenu",
+      "pasteAsMenu",
       "toggleRange",
       "switchCategory",
       "switchCustomGroup",

@@ -12,6 +12,11 @@ pub fn label(key: Key) -> &'static str {
         }
         Key::EditedTextEmpty => "文本不能为空",
         Key::RecognizedTextMissing => "此图片中未找到文字",
+        Key::PasteAsTooLarge => "文本太大，无法转换",
+        Key::PasteAsTooComplex => "内容过于复杂，无法转换",
+        Key::PasteAsFailed => "无法转换此项目",
+        Key::PasteAsUnavailable => "此项目不支持该格式",
+        Key::PasteAsKeysHeld => "请松开修饰键以粘贴",
         Key::LegacyMigrationFailed => {
             "Plico 无法导入 EcoPaste 的数据。原有数据未被改动：请退出 EcoPaste 后重新打开 Plico 重试。"
         }

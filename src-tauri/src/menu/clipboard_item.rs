@@ -18,6 +18,7 @@
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
+use crate::clipboard::transform::{self, FormatOption, PasteFormat};
 use crate::core::Result;
 use crate::db::DatabaseState;
 use crate::settings::{Language, ShelfShortcuts};
@@ -34,6 +35,12 @@ pub enum ClipboardMenuAction {
     Paste,
     PasteAsPlainText,
     PasteAsPath,
+    /// Opens the "paste as" submenu; never picked itself.
+    PasteAs,
+    PasteAsMarkdown,
+    PasteAsMarkdownLink,
+    PasteAsCodeBlock,
+    PasteAsInlineCode,
     Copy,
     CopyText,
     SaveImage,
@@ -65,6 +72,11 @@ impl ClipboardMenuAction {
             Self::Paste => Key::Paste,
             Self::PasteAsPlainText => Key::PasteAsPlainText,
             Self::PasteAsPath => Key::PasteAsPath,
+            Self::PasteAs => Key::PasteAs,
+            Self::PasteAsMarkdown => Key::FormatMarkdown,
+            Self::PasteAsMarkdownLink => Key::FormatMarkdownLink,
+            Self::PasteAsCodeBlock => Key::FormatCodeBlock,
+            Self::PasteAsInlineCode => Key::FormatInlineCode,
             Self::Copy => Key::Copy,
             Self::CopyText => Key::CopyText,
             Self::SaveImage => Key::SaveImage,
@@ -112,6 +124,11 @@ impl ClipboardMenuAction {
             Self::PasteAsPlainText | Self::PasteAsPath => Some("CmdOrCtrl+Enter".into()),
             Self::Copy => Some("CmdOrCtrl+C".into()),
             Self::CopyText | Self::SaveImage => None,
+            Self::PasteAs => Some("Alt+Enter".into()),
+            Self::PasteAsMarkdown
+            | Self::PasteAsMarkdownLink
+            | Self::PasteAsCodeBlock
+            | Self::PasteAsInlineCode => None,
             Self::OpenLink | Self::SendEmail | Self::RevealInFinder | Self::RevealInExplorer => {
                 letter(&shelf.open_selected)
             }
@@ -126,6 +143,62 @@ impl ClipboardMenuAction {
     }
 }
 
+impl ClipboardMenuAction {
+    /// The menu entry of a "paste as" format.
+    fn for_format(format: PasteFormat) -> Self {
+        match format {
+            PasteFormat::Markdown => Self::PasteAsMarkdown,
+            PasteFormat::MarkdownLink => Self::PasteAsMarkdownLink,
+            PasteFormat::CodeBlock => Self::PasteAsCodeBlock,
+            PasteFormat::InlineCode => Self::PasteAsInlineCode,
+        }
+    }
+}
+
+/// One entry of the "paste as" menu. Labels are built when the menu opens: the code block names
+/// the language guessed from the item.
+#[derive(Debug, Clone)]
+pub(super) struct PasteFormatEntry {
+    pub action: ClipboardMenuAction,
+    pub label: String,
+    /// The format pasted with last in this session: checked / highlighted.
+    pub is_last: bool,
+}
+
+impl PasteFormatEntry {
+    /// `standalone` entries are the whole menu (⌥ / Alt+Enter), so their label says "Paste as".
+    fn new(
+        option: FormatOption,
+        lang: Language,
+        standalone: bool,
+        last: Option<PasteFormat>,
+    ) -> Self {
+        use crate::i18n::clipboard_menu::Key;
+
+        let key = match (option.format, standalone) {
+            (PasteFormat::Markdown, false) => Key::FormatMarkdown,
+            (PasteFormat::MarkdownLink, false) => Key::FormatMarkdownLink,
+            (PasteFormat::CodeBlock, false) => Key::FormatCodeBlock,
+            (PasteFormat::InlineCode, false) => Key::FormatInlineCode,
+            (PasteFormat::Markdown, true) => Key::PasteAsMarkdown,
+            (PasteFormat::MarkdownLink, true) => Key::PasteAsMarkdownLink,
+            (PasteFormat::CodeBlock, true) => Key::PasteAsCodeBlock,
+            (PasteFormat::InlineCode, true) => Key::PasteAsInlineCode,
+        };
+        let base = crate::i18n::clipboard_menu::label(lang, key);
+        let label = match option.language {
+            Some(language) => format!("{base} ({})", language.name),
+            None => base.to_owned(),
+        };
+
+        Self {
+            action: ClipboardMenuAction::for_format(option.format),
+            label,
+            is_last: last == Some(option.format),
+        }
+    }
+}
+
 /// Visual groups: a separator between groups; the order inside and between groups is the menu
 /// order. Shared by both platforms.
 pub(super) const ACTION_GROUPS: &[&[ClipboardMenuAction]] = &[
@@ -133,6 +206,7 @@ pub(super) const ACTION_GROUPS: &[&[ClipboardMenuAction]] = &[
         ClipboardMenuAction::Paste,
         ClipboardMenuAction::PasteAsPlainText,
         ClipboardMenuAction::PasteAsPath,
+        ClipboardMenuAction::PasteAs,
         ClipboardMenuAction::Copy,
         ClipboardMenuAction::CopyText,
         ClipboardMenuAction::SaveImage,
@@ -174,6 +248,9 @@ pub struct PopupClipboardItemMenuInput {
     pub is_favorite: bool,
     pub is_pinned: bool,
     pub has_note: bool,
+    /// Opens only the "paste as" entries, as a menu of their own (⌥ / Alt+Enter).
+    #[serde(default)]
+    pub paste_as_only: bool,
     /// Opened from the keyboard (Shift+F10 / the Menu key): where to show it instead of the
     /// cursor, and on Windows the first row starts highlighted.
     #[serde(default)]
@@ -198,6 +275,10 @@ pub(super) struct ClipboardItemMenuRequest {
     pub is_pinned: bool,
     pub has_note: bool,
     pub anchor: Option<MenuAnchor>,
+    /// Entries of the "paste as" submenu, in menu order; empty when nothing applies.
+    pub paste_formats: Vec<PasteFormatEntry>,
+    /// Show only [`Self::paste_formats`], as the whole menu.
+    pub paste_as_only: bool,
 }
 
 /// Payload emitted to the frontend after a menu click. The Windows custom menu window sends the
@@ -233,7 +314,7 @@ mod native {
 
     use super::{
         ClipboardItemMenuRequest, ClipboardMenuAction, ClipboardMenuGroup, MenuActionPayload,
-        ACTION_GROUPS, CLIPBOARD_MENU_ACTION_EVENT,
+        PasteFormatEntry, ACTION_GROUPS, CLIPBOARD_MENU_ACTION_EVENT,
     };
 
     /// Menu item id prefix; `on_menu_event` routes by prefix to this module, so ids never clash
@@ -247,6 +328,11 @@ mod native {
                 Self::Paste => "cim::paste",
                 Self::PasteAsPlainText => "cim::pasteAsPlainText",
                 Self::PasteAsPath => "cim::pasteAsPath",
+                Self::PasteAs => "cim::pasteAs",
+                Self::PasteAsMarkdown => "cim::pasteAsMarkdown",
+                Self::PasteAsMarkdownLink => "cim::pasteAsMarkdownLink",
+                Self::PasteAsCodeBlock => "cim::pasteAsCodeBlock",
+                Self::PasteAsInlineCode => "cim::pasteAsInlineCode",
                 Self::Copy => "cim::copy",
                 Self::CopyText => "cim::copyText",
                 Self::SaveImage => "cim::saveImage",
@@ -269,6 +355,10 @@ mod native {
                 ClipboardMenuAction::Paste,
                 ClipboardMenuAction::PasteAsPlainText,
                 ClipboardMenuAction::PasteAsPath,
+                ClipboardMenuAction::PasteAsMarkdown,
+                ClipboardMenuAction::PasteAsMarkdownLink,
+                ClipboardMenuAction::PasteAsCodeBlock,
+                ClipboardMenuAction::PasteAsInlineCode,
                 ClipboardMenuAction::Copy,
                 ClipboardMenuAction::CopyText,
                 ClipboardMenuAction::SaveImage,
@@ -383,6 +473,20 @@ mod native {
         lang: Language,
         shelf: &ShelfShortcuts,
     ) -> Result<Menu<Wry>> {
+        if request.paste_as_only {
+            let items = format_items(app, &request.paste_formats)?;
+            let refs: Vec<&dyn IsMenuItem<Wry>> = items
+                .iter()
+                .map(|item| item as &dyn IsMenuItem<Wry>)
+                .collect();
+
+            return MenuBuilder::new(app)
+                .items(&refs)
+                .build()
+                .context("build paste-as menu")
+                .map_err(Into::into);
+        }
+
         let mut active: HashSet<ClipboardMenuAction> =
             request.available_actions.iter().copied().collect();
         if !request.groups.is_empty() {
@@ -430,6 +534,24 @@ mod native {
                     continue;
                 }
 
+                if action == ClipboardMenuAction::PasteAs {
+                    let items = format_items(app, &request.paste_formats)?;
+                    let refs: Vec<&dyn IsMenuItem<Wry>> = items
+                        .iter()
+                        .map(|item| item as &dyn IsMenuItem<Wry>)
+                        .collect();
+                    let label = action.label(
+                        lang,
+                        request.is_favorite,
+                        request.is_pinned,
+                        request.has_note,
+                    );
+                    let submenu = Submenu::with_items(app, label, true, &refs)
+                        .context("build paste-as submenu")?;
+                    entries.push(Entry::Submenu(submenu));
+                    continue;
+                }
+
                 let item = MenuItem::with_id(
                     app,
                     action.id(),
@@ -464,6 +586,29 @@ mod native {
             .build()
             .context("build clipboard item menu")
             .map_err(Into::into)
+    }
+
+    /// The "paste as" entries; the last format used this session carries the check mark (an
+    /// NSMenu popped up by code cannot start with a row highlighted).
+    fn format_items(
+        app: &AppHandle,
+        entries: &[PasteFormatEntry],
+    ) -> Result<Vec<CheckMenuItem<Wry>>> {
+        entries
+            .iter()
+            .map(|entry| {
+                CheckMenuItem::with_id(
+                    app,
+                    entry.action.id(),
+                    entry.label.as_str(),
+                    true,
+                    entry.is_last,
+                    None::<&str>,
+                )
+                .with_context(|| format!("build menu item {}", entry.action.id()))
+                .map_err(Into::into)
+            })
+            .collect()
     }
 
     fn build_group_submenu(
@@ -559,6 +704,24 @@ pub async fn popup_clipboard_item_menu(
     input: PopupClipboardItemMenuInput,
 ) -> Result<()> {
     let pool = db.pool().await;
+    let wants_formats = input.paste_as_only
+        || input
+            .available_actions
+            .contains(&ClipboardMenuAction::PasteAs);
+    let paste_formats = if wants_formats {
+        let lang = crate::i18n::current_language(&app);
+        paste_format_entries(&pool, &input.item_id, lang, input.paste_as_only).await?
+    } else {
+        Vec::new()
+    };
+    let mut available_actions = input.available_actions;
+    if paste_formats.is_empty() {
+        if input.paste_as_only {
+            return Ok(());
+        }
+        available_actions.retain(|action| *action != ClipboardMenuAction::PasteAs);
+    }
+
     let groups = crate::db::groups::list_groups(&pool)
         .await?
         .into_iter()
@@ -570,7 +733,7 @@ pub async fn popup_clipboard_item_menu(
         .collect::<Vec<_>>();
     let request = ClipboardItemMenuRequest {
         item_id: input.item_id,
-        available_actions: input.available_actions,
+        available_actions,
         groups,
         current_group_ids: input.current_group_ids,
         is_favorite: input.is_favorite,
@@ -580,6 +743,8 @@ pub async fn popup_clipboard_item_menu(
         anchor: input
             .anchor
             .filter(|anchor| anchor.x.is_finite() && anchor.y.is_finite()),
+        paste_formats,
+        paste_as_only: input.paste_as_only,
     };
 
     #[cfg(target_os = "macos")]
@@ -591,6 +756,25 @@ pub async fn popup_clipboard_item_menu(
     {
         super::context_window::show_for_clipboard_item(&app, &request)
     }
+}
+
+/// The "paste as" entries for an item, read from the database so the code block can name the
+/// language of the full text (the list only holds a summary).
+async fn paste_format_entries(
+    pool: &sqlx::SqlitePool,
+    item_id: &str,
+    lang: Language,
+    standalone: bool,
+) -> Result<Vec<PasteFormatEntry>> {
+    let Some(item) = crate::db::items::find_item_by_id(pool, item_id).await? else {
+        return Ok(Vec::new());
+    };
+    let last = transform::last_format();
+
+    Ok(transform::options_for(&item)
+        .into_iter()
+        .map(|option| PasteFormatEntry::new(option, lang, standalone, last))
+        .collect())
 }
 
 /// Global menu event dispatch (registered on `on_menu_event`). Windows does not go through here.

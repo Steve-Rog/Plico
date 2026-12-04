@@ -11,10 +11,14 @@ use std::time::Duration;
 use sqlx::SqlitePool;
 use tauri::{AppHandle, Emitter, Manager};
 
-use super::{write_to_clipboard, ImageStore, WritebackGuard, CLIPBOARD_UPDATED_EVENT};
+use super::transform::{self, PasteFormat, TransformError};
+use super::{
+    write_plain_text, write_to_clipboard, ImageStore, WritebackGuard, CLIPBOARD_UPDATED_EVENT,
+};
 use crate::core::{AppError, Result};
 use crate::db::items::{find_item_by_id, increment_item_use_count};
 use crate::db::models::{ClipboardItem, ClipboardKind};
+use crate::i18n::commands::Key as CommandKey;
 use crate::settings::SettingsStore;
 use crate::window;
 
@@ -26,6 +30,10 @@ const PANEL_SETTLE: Duration = Duration::from_millis(50);
 /// Pause between two pastes of a multi-item paste, so the target app consumes each paste before
 /// the clipboard is overwritten by the next item.
 pub(crate) const MULTI_PASTE_GAP: Duration = Duration::from_millis(180);
+
+/// How long "paste as" waits for keys still held from the shortcut that opened its menu
+/// (⌥ / Alt+Enter), so the target app gets a plain ⌘V / Ctrl+V and not Ctrl+Alt+V (AltGr+V).
+const PASTE_AS_MODIFIER_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Pastes one history item into the frontmost app ("click an item → paste it").
 pub async fn paste_item(
@@ -63,6 +71,80 @@ pub async fn paste_item(
     }
 
     Ok(())
+}
+
+/// "Paste as…": converts a text item to `format` (see [`super::transform`]) and pastes the
+/// result as plain text. The history keeps the original item; the converted text is a writeback,
+/// so it is not stored, and the paste counts as a use of the original.
+pub async fn paste_item_as(
+    app: &AppHandle,
+    pool: &SqlitePool,
+    guard: &WritebackGuard,
+    id: &str,
+    format: PasteFormat,
+) -> Result<()> {
+    if window::text_editor::is_open() {
+        return window::text_editor::focus(app);
+    }
+
+    let item = find_item_by_id(pool, id)
+        .await?
+        .ok_or_else(|| AppError::Clipboard(format!("clipboard item not found: {id}")))?;
+    let kind = item.kind;
+    let link_title = if format == PasteFormat::MarkdownLink {
+        link_preview_title(pool, &item.content).await
+    } else {
+        None
+    };
+
+    let text = transform::transform_in_background(item, format, link_title)
+        .await
+        .map_err(transform_error)?;
+
+    if !crate::keystroke::wait_modifiers_released(PASTE_AS_MODIFIER_TIMEOUT).await {
+        return Err(AppError::Clipboard(
+            crate::i18n::text(CommandKey::PasteAsKeysHeld).to_owned(),
+        ));
+    }
+
+    write_plain_text(guard, &text)?;
+    transform::remember_last_format(format);
+    mark_reused_if_enabled(app, pool, id, kind).await?;
+
+    let pinned = window::is_clipboard_window_pinned();
+    release_shelf(app, pinned).await;
+    crate::keystroke::simulate_paste()?;
+
+    if pinned {
+        restore_pinned_shelf(app).await;
+    }
+
+    Ok(())
+}
+
+/// The stored link-preview title of `url`, when a preview was fetched; never fetches.
+async fn link_preview_title(pool: &SqlitePool, url: &str) -> Option<String> {
+    let hash = crate::db::link_previews::url_hash(url);
+    match crate::db::link_previews::find_preview(pool, &hash).await {
+        Ok(Some(row)) if row.status == "ok" => row.title,
+        Ok(_) => None,
+        Err(err) => {
+            log::warn!("read link preview for paste as link failed: {err}");
+            None
+        }
+    }
+}
+
+/// The user-readable cause of a failed conversion.
+fn transform_error(err: TransformError) -> AppError {
+    let key = match err {
+        TransformError::Unsupported => CommandKey::PasteAsUnavailable,
+        TransformError::TooLarge => CommandKey::PasteAsTooLarge,
+        TransformError::TooComplex => CommandKey::PasteAsTooComplex,
+        TransformError::Busy | TransformError::Failed => CommandKey::PasteAsFailed,
+    };
+
+    AppError::Clipboard(crate::i18n::text(key).to_owned())
 }
 
 /// Pastes several items in the order given (multi-select). Text-only selections are joined with

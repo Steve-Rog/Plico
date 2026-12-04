@@ -7,6 +7,7 @@ import {
   getAllowedItemActions,
   getItemPinboards,
   getOpenClipboardAction,
+  getPasteFormat,
 } from "./itemActions";
 
 const allowAll: DeleteRules = {
@@ -105,5 +106,16 @@ describe("getItemPinboards", () => {
         return group.id;
       }),
     ).toEqual(["g1", "g3"]);
+  });
+});
+
+describe("getPasteFormat", () => {
+  it("maps the paste-as entries and nothing else", () => {
+    expect(getPasteFormat("pasteAsMarkdown")).toBe("markdown");
+    expect(getPasteFormat("pasteAsMarkdownLink")).toBe("markdownLink");
+    expect(getPasteFormat("pasteAsCodeBlock")).toBe("codeBlock");
+    expect(getPasteFormat("pasteAsInlineCode")).toBe("inlineCode");
+    expect(getPasteFormat("pasteAs")).toBe(void 0);
+    expect(getPasteFormat("paste")).toBe(void 0);
   });
 });

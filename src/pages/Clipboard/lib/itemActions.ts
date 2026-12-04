@@ -2,6 +2,7 @@ import type {
   ClipboardAction,
   ClipboardGroupRecord,
   ClipboardItem,
+  PasteFormat,
 } from "@/types/clipboard";
 import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
@@ -20,6 +21,21 @@ const OPEN_ACTIONS: ClipboardAction[] = [
   "revealInFinder",
   "revealInExplorer",
 ];
+
+/** The "paste as" menu entries and the format each one pastes. */
+const PASTE_AS_FORMATS: Partial<Record<ClipboardAction, PasteFormat>> = {
+  pasteAsCodeBlock: "codeBlock",
+  pasteAsInlineCode: "inlineCode",
+  pasteAsMarkdown: "markdown",
+  pasteAsMarkdownLink: "markdownLink",
+};
+
+/**
+ * The format a "paste as" menu entry pastes, or undefined for any other action.
+ */
+export function getPasteFormat(action: ClipboardAction) {
+  return PASTE_AS_FORMATS[action];
+}
 
 /**
  * Whether the item may be deleted: favorites / pinned items follow their own protection switch.

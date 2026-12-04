@@ -15,6 +15,7 @@ import type {
   ClipboardItem,
   ClipboardItemPage,
   ClipboardItemQuery,
+  PasteFormat,
   UpdateNoteResult,
 } from "@/types/clipboard";
 import { getMessageApi, getModalApi } from "@/utils/feedback";
@@ -305,6 +306,18 @@ export const pasteClipboardItem = (id: string, plain: boolean) => {
     TAURI_COMMAND.PASTE_CLIPBOARD_ITEM,
     "commands:labels.paste",
     { id, plain },
+  );
+};
+
+/**
+ * "Paste as…": converts a text item to `format` (Markdown, code block, ...) in Rust and pastes
+ * the result; the history keeps the original.
+ */
+export const pasteClipboardItemAs = (id: string, format: PasteFormat) => {
+  return call<void>(
+    TAURI_COMMAND.PASTE_CLIPBOARD_ITEM_AS,
+    "commands:labels.pasteAs",
+    { format, id },
   );
 };
 

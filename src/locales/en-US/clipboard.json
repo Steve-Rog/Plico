@@ -163,6 +163,7 @@
     "openPreference": "Open Preferences Window",
     "openSelected": "Open link / email / file location",
     "pageCards": "Move by a page",
+    "pasteAsMenu": "Paste as Markdown, code block…",
     "pasteNth": "Paste one of first 10 items",
     "pasteSelected": "Paste selected item",
     "pasteSelectedPlain": "Paste selected item as plain text",

@@ -66,6 +66,7 @@ semver = "1"
 # SVG files cards: rendered to a PNG thumbnail in Rust, never in the webview. No text, fonts,
 # raster images or svgz: nothing is loaded besides the SVG's own bytes.
 resvg = { version = "0.50", default-features = false }
+htmd = "0.7"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-graphics = "0.25"

@@ -31,7 +31,8 @@ use crate::settings::{Language, ShelfShortcuts};
 use crate::window::{lifecycle, CLIPBOARD_WINDOW_LABEL};
 
 use super::clipboard_item::{
-    ClipboardItemMenuRequest, ClipboardMenuAction, ClipboardMenuGroup, MenuAnchor, ACTION_GROUPS,
+    ClipboardItemMenuRequest, ClipboardMenuAction, ClipboardMenuGroup, MenuAnchor,
+    PasteFormatEntry, ACTION_GROUPS,
 };
 
 pub const CONTEXT_MENU_WINDOW_LABEL: &str = "context-menu";
@@ -141,7 +142,7 @@ pub(super) fn show_for_clipboard_item(
         is_favorite: request.is_favorite,
         is_pinned: request.is_pinned,
         groups,
-        highlight_first: request.anchor.is_some(),
+        highlight_index: highlight_index(request),
     };
     set_context_menu_payload(Some(payload.clone()));
 
@@ -221,11 +222,39 @@ pub fn show_submenu(app: &AppHandle, input: ShowContextSubmenuInput) -> Result<(
     Ok(())
 }
 
+/// The row highlighted when the menu opens; see `ContextMenuShowPayload::highlight_index`.
+fn highlight_index(request: &ClipboardItemMenuRequest) -> Option<usize> {
+    if request.paste_as_only {
+        let last = request.paste_formats.iter().position(|entry| entry.is_last);
+        return Some(last.unwrap_or(0));
+    }
+
+    request.anchor.is_some().then_some(0)
+}
+
 fn build_groups(
     request: &ClipboardItemMenuRequest,
     lang: Language,
     shelf: &ShelfShortcuts,
 ) -> Vec<Vec<ContextMenuItemPayload>> {
+    if request.paste_as_only {
+        let rows = request
+            .paste_formats
+            .iter()
+            .map(|entry| ContextMenuItemPayload {
+                action: entry.action,
+                label: entry.label.clone(),
+                accelerator: None,
+                groups: Vec::new(),
+            })
+            .collect::<Vec<_>>();
+        return if rows.is_empty() {
+            Vec::new()
+        } else {
+            vec![rows]
+        };
+    }
+
     let clipboard_groups = &request.groups;
     let current_group_ids = &request.current_group_ids;
     let mut active = request.available_actions.to_vec();
@@ -250,7 +279,12 @@ fn build_groups(
                         )
                         .into(),
                     accelerator: a.accelerator(shelf),
-                    groups: build_group_items(*a, clipboard_groups, current_group_ids),
+                    groups: build_group_items(
+                        *a,
+                        clipboard_groups,
+                        current_group_ids,
+                        &request.paste_formats,
+                    ),
                 })
                 .collect::<Vec<_>>()
         })
@@ -258,23 +292,34 @@ fn build_groups(
         .collect()
 }
 
+/// Rows of a submenu row: the pinboards, or the "paste as" formats.
 fn build_group_items(
     action: ClipboardMenuAction,
     clipboard_groups: &[ClipboardMenuGroup],
     current_group_ids: &[String],
+    paste_formats: &[PasteFormatEntry],
 ) -> Vec<ContextSubmenuGroupInput> {
-    if action != ClipboardMenuAction::MoveToGroup {
-        return Vec::new();
+    match action {
+        ClipboardMenuAction::MoveToGroup => clipboard_groups
+            .iter()
+            .map(|group| ContextSubmenuGroupInput {
+                checked: current_group_ids.contains(&group.id),
+                id: group.id.clone(),
+                label: group.name.clone(),
+                action: None,
+            })
+            .collect(),
+        ClipboardMenuAction::PasteAs => paste_formats
+            .iter()
+            .map(|entry| ContextSubmenuGroupInput {
+                checked: entry.is_last,
+                id: format!("{:?}", entry.action),
+                label: entry.label.clone(),
+                action: Some(entry.action),
+            })
+            .collect(),
+        _ => Vec::new(),
     }
-
-    clipboard_groups
-        .iter()
-        .map(|group| ContextSubmenuGroupInput {
-            checked: current_group_ids.contains(&group.id),
-            id: group.id.clone(),
-            label: group.name.clone(),
-        })
-        .collect()
 }
 
 fn compute_size(groups: &[Vec<ContextMenuItemPayload>]) -> (u32, u32) {
@@ -573,6 +618,7 @@ mod tests {
                     checked: false,
                     id: "g1".to_owned(),
                     label: "Group".to_owned(),
+                    action: None,
                 }],
             }],
         ];

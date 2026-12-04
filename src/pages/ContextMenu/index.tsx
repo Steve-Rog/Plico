@@ -82,12 +82,12 @@ const ContextMenu: FC = () => {
   };
 
   /**
-   * A new menu starts with no row highlighted, or the first one when it was opened from the
-   * keyboard (Shift+F10 / the Menu key).
+   * A new menu starts on the row Rust picked: none under the mouse, the first from Shift+F10 /
+   * the Menu key, the last "paste as" format from Alt+Enter.
    */
   const resetHighlight = (next: ContextMenuShowPayload | null) => {
     setActiveSubmenuAction(null);
-    highlight(next?.highlightFirst ? 0 : -1);
+    highlight(next?.highlightIndex ?? -1);
     setSubmenuKeyboard(false);
   };
 
@@ -435,16 +435,24 @@ export const ContextSubmenu: FC = () => {
   });
 
   /**
-   * Moves the pinboard to the item and closes the menus.
+   * Sends the picked row to the shelf and closes the menus: a "paste as" format sends its own
+   * action, a pinboard is the parent action's `groupId`.
    */
   const pickGroup = async (groupId: string) => {
     if (!payload) return;
 
-    await emitTo(WINDOW_LABEL.CLIPBOARD, TAURI_EVENT.CLIPBOARD_MENU_ACTION, {
-      action: payload.action,
-      groupId,
-      itemId: payload.itemId,
+    const group = payload.groups.find((candidate) => {
+      return candidate.id === groupId;
     });
+    const message = group?.action
+      ? { action: group.action, itemId: payload.itemId }
+      : { action: payload.action, groupId, itemId: payload.itemId };
+
+    await emitTo(
+      WINDOW_LABEL.CLIPBOARD,
+      TAURI_EVENT.CLIPBOARD_MENU_ACTION,
+      message,
+    );
 
     await hideContextMenus();
   };

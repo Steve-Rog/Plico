@@ -18,6 +18,7 @@ mod secrets;
 mod sound;
 mod source;
 mod storage;
+pub(crate) mod transform;
 pub mod trash;
 pub(crate) mod view;
 mod watcher;

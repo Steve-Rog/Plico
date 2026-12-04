@@ -25,6 +25,11 @@ export type ClipboardAction =
   | "paste"
   | "pasteAsPlainText"
   | "pasteAsPath"
+  | "pasteAs"
+  | "pasteAsMarkdown"
+  | "pasteAsMarkdownLink"
+  | "pasteAsCodeBlock"
+  | "pasteAsInlineCode"
   | "copy"
   | "copyText"
   | "saveImage"
@@ -39,6 +44,15 @@ export type ClipboardAction =
   | "addToPasteStack"
   | "editNote"
   | "delete";
+
+/**
+ * A form a text item can be pasted as ("Paste as…"). Matches Rust `PasteFormat`.
+ */
+export type PasteFormat =
+  | "markdown"
+  | "markdownLink"
+  | "codeBlock"
+  | "inlineCode";
 
 export interface LinkPreview {
   title: string | null;

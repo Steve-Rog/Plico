@@ -361,7 +361,10 @@ pub(crate) fn available_actions(item: &ClipboardItem) -> Vec<ClipboardAction> {
     actions.push(ClipboardAction::Paste);
 
     match item.kind {
-        ClipboardKind::Text => actions.push(ClipboardAction::PasteAsPlainText),
+        ClipboardKind::Text => {
+            actions.push(ClipboardAction::PasteAsPlainText);
+            actions.push(ClipboardAction::PasteAs);
+        }
         ClipboardKind::Files => actions.push(ClipboardAction::PasteAsPath),
         ClipboardKind::Image => {}
     }

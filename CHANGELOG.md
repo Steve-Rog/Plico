@@ -6,6 +6,16 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- "Paste As" for text items, in the item menu or with ⌥/Alt+Enter on the selected card:
+  Markdown (from formatted text copied from a web page, Word or Outlook), Markdown link (for a
+  link, titled with its preview), code block (named after the language Plico recognizes, plain
+  fence when unsure) and inline code (one-line text). The menu shows only the forms that change
+  something; the last one used is checked (macOS) or highlighted (Windows). The conversion runs
+  on the device at paste time, the history keeps the original item and counts the paste as a
+  use; content too large or too deeply nested is refused with a message and nothing is pasted.
+
 ## [1.2.4] - 2026-12-04
 
 ### Added

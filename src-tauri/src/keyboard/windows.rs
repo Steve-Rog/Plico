@@ -36,6 +36,9 @@ static CONTEXT_MENU_KEYS: AtomicBool = AtomicBool::new(false);
 /// The menu key still held down (0: none): its auto-repeat after the menu closed (Enter picked,
 /// Esc closed) must not reach the shelf and paste or hide it.
 static MENU_HELD_VK: AtomicU32 = AtomicU32::new(0);
+/// The Enter of an Alt+Enter still held down (0: none): its auto-repeat must neither open the
+/// "paste as" menu again nor pick the highlighted format in it.
+static MENU_OPENER_VK: AtomicU32 = AtomicU32::new(0);
 
 /// Routes the menu keys ([`menu_key`]) to the context menu window while it is open.
 pub fn set_context_menu_keys(active: bool) {
@@ -304,6 +307,7 @@ pub fn disable_navigation_keys() {
     NAV_ENABLED.store(false, Ordering::Relaxed);
     CONTEXT_MENU_KEYS.store(false, Ordering::Relaxed);
     MENU_HELD_VK.store(0, Ordering::Relaxed);
+    MENU_OPENER_VK.store(0, Ordering::Relaxed);
     take_pending_dead();
     IME_PASSTHROUGH.store(false, Ordering::Relaxed);
 
@@ -424,6 +428,9 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         // the accelerator the menu shows next to the item.
         if !CONTEXT_MENU_KEYS.load(Ordering::Relaxed) && MENU_HELD_VK.load(Ordering::Relaxed) == vk
         {
+            return 1;
+        }
+        if MENU_OPENER_VK.load(Ordering::Relaxed) == vk {
             return 1;
         }
 
@@ -576,10 +583,24 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                     nav_key,
                     "Tab" | "Enter" | "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "F10"
                 ) && (GetAsyncKeyState(VK_SHIFT) as u16) & 0x8000 != 0;
+                // Alt+Enter opens the "paste as" menu. The app behind saw Alt go down and will
+                // see it go up with no key between (this hook ate Enter): that release would open
+                // its menu bar, so a neutral key is tapped while Alt is still held. Left Alt
+                // only: Right Alt is AltGr on most European layouts.
+                let alt_enter = nav_key == "Enter" && plain_alt;
+                if alt_enter {
+                    crate::keystroke::mask_alt_menu();
+                    MENU_OPENER_VK.store(vk, Ordering::Relaxed);
+                }
 
                 if let Err(err) = app.emit(
                     NAV_EVENT,
-                    json!({ "type": "keydown", "key": nav_key, "shiftKey": shift_down }),
+                    json!({
+                        "type": "keydown",
+                        "key": nav_key,
+                        "shiftKey": shift_down,
+                        "altKey": alt_enter,
+                    }),
                 ) {
                     log::warn!("emit nav event failed: {err:?}");
                 }
@@ -595,6 +616,9 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
     } else if msg == WM_KEYUP || msg == WM_SYSKEYUP {
         if MENU_HELD_VK.load(Ordering::Relaxed) == vk {
             MENU_HELD_VK.store(0, Ordering::Relaxed);
+        }
+        if MENU_OPENER_VK.load(Ordering::Relaxed) == vk {
+            MENU_OPENER_VK.store(0, Ordering::Relaxed);
         }
 
         if let Some(preview_key) = preview_key {
