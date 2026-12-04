@@ -270,6 +270,9 @@ pub fn run() {
             if let Err(err) = autostart::sync_enabled(&handle, settings.general.auto_start) {
                 log::warn!("autostart setting sync failed: {err}");
             }
+            // Off the main thread: up to four schtasks runs when elevated.
+            let run_as_admin = settings.general.run_as_admin;
+            std::thread::spawn(move || admin::sync_scheduled_task(run_as_admin));
 
             update_notice::init(&handle);
 

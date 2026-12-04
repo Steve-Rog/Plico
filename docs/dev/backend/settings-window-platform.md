@@ -473,9 +473,13 @@ task. Keep this Rust-owned; React only toggles `general.autoStart`.
   Windows can still start the app.
 - Remove matching `StartupApproved\Run` shadow values best-effort when deleting
   Run values so Task Manager and Autoruns do not keep stale Plico rows.
-- `admin::sync_scheduled_task` owns the `PlicoAdmin` task (the migration removes the old `EcoPasteAdmin`) for administrator
-  relaunch support. Do not use that task as a second normal autostart path
-  without redesigning the interaction with `general.auto_start`.
+- `admin::sync_scheduled_task` owns the `PlicoAdminLaunch` and `PlicoAdminLogin` tasks for
+  administrator relaunch support (the migration removes the old `EcoPasteAdmin`; creating the
+  tasks removes the `PlicoAdmin` task of earlier versions). Both are created from XML so they
+  start on battery and have no run-time limit. `schtasks /Run` passes no arguments, so
+  `PlicoAdminLogin` carries `--auto-launch` for the login item and `PlicoAdminLaunch` serves a
+  plain launch; any other argument relaunches through UAC. Do not use these tasks as a second
+  normal autostart path without redesigning the interaction with `general.auto_start`.
 
 ### 4. Validation & Error Matrix
 
@@ -519,9 +523,10 @@ task. Keep this Rust-owned; React only toggles `general.autoStart`.
   remains.
 - Upgrade validation: seed both HKCU and HKLM `...\Run\Plico` values, launch
   Plico once, and verify duplicate cleanup or single-entry fallback.
-- Administrator validation: with `general.runAsAdmin=true`, confirm
-  `PlicoAdmin` remains a relaunch helper and does not combine with duplicate
-  Run entries to start multiple processes at login.
+- Administrator validation: with `general.runAsAdmin=true` and autostart on, log in twice: only
+  the first login after enabling it shows UAC, on battery too. Confirm the tasks remain relaunch
+  helpers and do not combine with duplicate Run entries to start multiple processes or open
+  Preferences at login.
 
 ### 7. Wrong vs Correct
 
