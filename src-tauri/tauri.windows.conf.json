@@ -1,6 +1,6 @@
 {
   "bundle": {
-    "licenseFile": "../LICENSE",
+    "licenseFile": "windows/installer-license.txt",
     "resources": {
       "../LICENSE": "LICENSE",
       "../NOTICE": "NOTICE"
@@ -9,6 +9,7 @@
       "digestAlgorithm": "sha256",
       "nsis": {
         "displayLanguageSelector": true,
+        "installerHooks": "windows/hooks.nsh",
         "installMode": "both",
         "languages": ["Italian", "English", "SimpChinese"]
       }
