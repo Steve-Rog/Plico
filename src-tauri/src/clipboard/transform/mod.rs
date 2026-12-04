@@ -216,7 +216,8 @@ pub fn transform(
             let mut parts = Vec::with_capacity(items.len());
             for item in items {
                 if item.sub_kind == Some(ClipboardSubKind::Html) {
-                    parts.push(html::to_markdown(&item.content)?);
+                    let source = crate::clipboard::cf_html::strip_header(&item.content);
+                    parts.push(html::to_markdown(&source)?);
                 } else {
                     parts.push(plain_text(item).trim().to_owned());
                 }

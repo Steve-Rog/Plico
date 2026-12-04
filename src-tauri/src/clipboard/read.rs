@@ -139,7 +139,9 @@ impl ClipboardReader {
         } else {
             String::new()
         };
-        let html = read_optional(has_html, || self.ctx.get_html());
+        // clipboard-rs keeps a `StartHTML:-1` CF_HTML header in the HTML (see `cf_html`).
+        let html = read_optional(has_html, || self.ctx.get_html())
+            .map(|html| super::cf_html::strip_header(&html).into_owned());
         let rtf = read_optional(has_rtf, || self.ctx.get_rich_text());
 
         if text.is_empty() && html.is_none() && rtf.is_none() {

@@ -43,7 +43,6 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
    "Update and restart". First release with it: 1.2.2 (1.2.0 / 1.2.1 update by hand once). Check
    the install path on Windows (NSIS passive mode, per-user and per-machine installs).
 4. **P2 fixes.**
-   - CF_HTML with `StartHTML:-1`: the header is stored as HTML and a paste makes a duplicate.
    - WebView2 memory while scrolling many images; split `List/index.tsx`; a 24–72 h soak test.
 5. **Windows input.** Dead keys work in the hook but were not tried with a dead-key layout in the
    running app; CJK IME text goes to the app behind the shelf (macOS composes in the search box).

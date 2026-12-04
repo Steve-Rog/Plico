@@ -1,6 +1,7 @@
 mod app_store;
 mod apps_registry;
 mod blob;
+pub(crate) mod cf_html;
 pub(crate) mod cleanup;
 mod detect;
 mod file_icon_store;

@@ -6,6 +6,13 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: HTML copied from apps that leave out its page context (`StartHTML:-1`) no longer
+  shows the clipboard header as text, and pasting it no longer adds a duplicate card. Cards
+  saved before the fix paste and drag out without the header, but still show it in the card.
+- Windows: pasting an HTML card whose source is only a fragment no longer adds a duplicate card.
+
 ## [1.2.5] - 2026-12-04
 
 ### Added
