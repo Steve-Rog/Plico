@@ -480,6 +480,11 @@ task. Keep this Rust-owned; React only toggles `general.autoStart`.
   `PlicoAdminLogin` carries `--auto-launch` for the login item and `PlicoAdminLaunch` serves a
   plain launch; any other argument relaunches through UAC. Do not use these tasks as a second
   normal autostart path without redesigning the interaction with `general.auto_start`.
+- The NSIS uninstaller (`src-tauri/windows/hooks.nsh`, `NSIS_HOOK_POSTUNINSTALL`) deletes the
+  three `PlicoAdmin*` tasks (asking for elevation once when a per-user uninstall cannot delete a
+  task an elevated Plico made) and the HKCU `StartupApproved\Run` value named `Plico`; Tauri's
+  template deletes the `Run` value. Nothing with `/UPDATE`. Renaming a task or the app name
+  means updating the hook too.
 
 ### 4. Validation & Error Matrix
 

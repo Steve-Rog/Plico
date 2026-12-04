@@ -4,6 +4,8 @@ use crate::core::{windows_args, AppError, Result};
 
 use super::AUTO_LAUNCH_ARG;
 
+/// The uninstaller removes this app's value here (Tauri's NSIS template) and under
+/// StartupApproved (`windows/hooks.nsh`).
 const WINDOWS_RUN_KEY: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
 const WINDOWS_STARTUP_APPROVED_RUN_KEY: &str =
     r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
