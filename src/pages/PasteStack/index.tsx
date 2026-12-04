@@ -23,8 +23,9 @@ import { cn } from "@/utils/cn";
 import { isWin } from "@/utils/is";
 import { formatRecordedShortcut } from "@/utils/shortcut";
 
-/** Icon per content type (`subKind ?? kind`) for rows without a picture. */
+/** Icon per row type (code first, then `subKind ?? kind`) for rows without a picture. */
 const TYPE_ICONS: Record<string, string> = {
+  code: "i-lucide:code",
   color: "i-lucide:palette",
   email: "i-lucide:mail",
   files: "i-lets-icons:folder-file-alt",
@@ -74,7 +75,8 @@ interface StackRowProps {
 const StackRow: FC<StackRowProps> = (props) => {
   const { index, item, onRemove } = props;
   const { t } = useTranslation("clipboard");
-  const typeKey = item.subKind ?? item.kind;
+  // Copied code reads "Code · Rust" and takes the code tint, as on its shelf card.
+  const typeKey = item.codeLanguageName ? "code" : (item.subKind ?? item.kind);
   const isNext = index === 0;
   const tint = TYPE_HEADER_COLORS[typeKey] ?? TYPE_HEADER_COLORS.text;
   const tintStyle = { "--card-tint": tint } as CSSProperties;
@@ -83,7 +85,9 @@ const StackRow: FC<StackRowProps> = (props) => {
     item.kind === "files" ? item.fileEntries?.[0]?.iconPath : void 0;
   const thumbnail = item.imageThumbnailPath ?? picture;
   const label = rowText(item);
-  const typeLabel = t(`types.${typeKey}`);
+  const typeLabel = item.codeLanguageName
+    ? t("types.codeIn", { language: item.codeLanguageName })
+    : t(`types.${typeKey}`);
   // Without text the first line already names the type.
   const details = [label ? typeLabel : void 0, item.sourceAppName]
     .filter(Boolean)

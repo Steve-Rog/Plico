@@ -195,6 +195,7 @@
   },
   "types": {
     "code": "Code",
+    "codeIn": "Code · {{language}}",
     "color": "Color",
     "email": "Email",
     "files": "Files",

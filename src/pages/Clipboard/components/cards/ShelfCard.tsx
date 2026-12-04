@@ -87,7 +87,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   // Copied code reads "Code · Rust", in its own color.
   const typeKey = item.codeLanguageName ? "code" : (item.subKind ?? item.kind);
   const typeName = item.codeLanguageName
-    ? `${t("types.code")} · ${item.codeLanguageName}`
+    ? t("types.codeIn", { language: item.codeLanguageName })
     : t(`types.${typeKey}`);
   const typeLabel = item.note?.trim() || typeName;
   // The card is tinted glass in the color of its type (see `.shelf-card` in global.scss).
