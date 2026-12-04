@@ -6,7 +6,9 @@
 //! - Menu text is translated and follows `Appearance.language` live (see [`crate::i18n::tray`]).
 //! - While an update can be installed the icon carries a dot (see [`badge`]) and the tooltip
 //!   names the new version; both follow [`crate::update_notice::available`] on every menu refresh.
-//! - Visibility follows `General.tray_icon`; after a language or visibility change
+//! - With no update found and checks on, "Check for updates" asks GitHub at once; the answer
+//!   comes as a system notification.
+//! - Visibility follows `General.tray_icon`; after a language, visibility or update check change
 //!   `commands/settings.rs` calls [`apply`].
 
 mod badge;
@@ -47,6 +49,7 @@ const MENU_OPEN_SOURCE: &str = "tray::open_source";
 const MENU_RELAUNCH: &str = "tray::relaunch";
 const MENU_EXIT: &str = "tray::exit";
 const MENU_INSTALL_UPDATE: &str = "tray::install_update";
+const MENU_CHECK_UPDATE: &str = "tray::check_update";
 
 /// Whether the icon on screen carries the update dot. Read and written on the main thread only,
 /// where every icon swap runs, so the dot and the Windows theme swaps cannot interleave.
@@ -334,6 +337,25 @@ fn build_menu(
                 .context("build install update menu item")
         })
         .transpose()?;
+    // With no update found yet, the same place offers a check (only while checks are on).
+    let check_update = (download_update.is_none() && crate::update_notice::check_updates_on(app))
+        .then(|| {
+            let checking = crate::update_notice::is_checking(app);
+            let key = if checking {
+                Key::CheckingUpdates
+            } else {
+                Key::CheckUpdates
+            };
+            MenuItem::with_id(
+                app,
+                MENU_CHECK_UPDATE,
+                tray_i18n::label(lang, key),
+                !checking,
+                None::<&str>,
+            )
+            .context("build check update menu item")
+        })
+        .transpose()?;
     let sep1 = PredefinedMenuItem::separator(app).context("build separator")?;
     let sep2 = PredefinedMenuItem::separator(app).context("build separator")?;
 
@@ -347,6 +369,9 @@ fn build_menu(
     ];
     if let Some(download_update) = &download_update {
         items.push(download_update);
+    }
+    if let Some(check_update) = &check_update {
+        items.push(check_update);
     }
     items.extend([
         &version_item as &dyn tauri::menu::IsMenuItem<_>,
@@ -393,6 +418,7 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             }
         }
         MENU_INSTALL_UPDATE => crate::update_notice::install_from_tray(app),
+        MENU_CHECK_UPDATE => crate::update_notice::check_from_tray(app),
         MENU_RELAUNCH => app.restart(),
         MENU_EXIT => {
             log::info!("quit chosen from the tray menu");

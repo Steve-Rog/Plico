@@ -12,6 +12,8 @@ pub fn label(key: Key) -> &'static str {
         Key::Version => "Versione",
         Key::InstallUpdate => "Aggiorna a Plico",
         Key::Updating => "Aggiornamento di Plico…",
+        Key::CheckUpdates => "Controlla aggiornamenti…",
+        Key::CheckingUpdates => "Controllo aggiornamenti…",
         Key::Relaunch => "Riavvia",
         Key::Exit => "Esci",
     }

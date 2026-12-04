@@ -12,6 +12,8 @@ pub fn label(key: Key) -> &'static str {
         Key::Version => "版本",
         Key::InstallUpdate => "更新到 Plico",
         Key::Updating => "正在更新 Plico…",
+        Key::CheckUpdates => "检查更新…",
+        Key::CheckingUpdates => "正在检查更新…",
         Key::Relaunch => "重启应用",
         Key::Exit => "退出应用",
     }

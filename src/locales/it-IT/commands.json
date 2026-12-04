@@ -15,6 +15,7 @@
     "addToPasteStack": "Aggiungi alla coda di incolla",
     "cancelFavorite": "Rimuovi dai preferiti",
     "changeStorageLocation": "Cambia cartella dati",
+    "checkForUpdate": "Controllo aggiornamenti",
     "cleanCache": "Pulisci cache",
     "clearClipboardItems": "Svuota cronologia",
     "closePreview": "Chiudi anteprima",
@@ -118,6 +119,8 @@
     "storageLocationChanged": "Cartella dati cambiata",
     "storageLocationReset": "Cartella dati ripristinata",
     "textCopied": "Testo copiato",
-    "textSaved": "Testo aggiornato"
+    "textSaved": "Testo aggiornato",
+    "updateAvailable": "Plico {{version}} è disponibile",
+    "upToDate": "Plico è aggiornato"
   }
 }

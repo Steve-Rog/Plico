@@ -9,6 +9,16 @@ pub async fn get_available_update(app: AppHandle) -> Result<Option<AvailableUpda
     Ok(update_notice::available(&app))
 }
 
+/// Checks for a newer release now ("Check for updates" in Preferences): the update, or `None`
+/// when Plico is up to date. Fails only when the feed could not be reached.
+#[tauri::command]
+pub async fn check_for_update(app: AppHandle) -> Result<Option<AvailableUpdate>> {
+    update_notice::check_now(&app).await.map_err(|key| {
+        let lang = crate::i18n::current_language(&app);
+        AppError::Clipboard(crate::i18n::update::label(lang, key).to_owned())
+    })
+}
+
 /// Opens the release page of the update found by the check. Takes no URL: only the one Rust
 /// validated against this repository's releases is ever opened.
 #[tauri::command]

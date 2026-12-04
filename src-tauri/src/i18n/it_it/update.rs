@@ -12,5 +12,9 @@ pub fn label(key: Key) -> &'static str {
         Key::SignatureInvalid => "La firma dell'aggiornamento non è valida",
         Key::InstallFailed => "Installazione interrotta",
         Key::NoUpdate => "Nessun aggiornamento disponibile",
+        Key::UpToDateTitle => "Plico è aggiornato",
+        Key::UpToDateBody => "Hai già l'ultima versione ({version}).",
+        Key::CheckFailedTitle => "Controllo aggiornamenti non riuscito",
+        Key::CheckFailed => "Impossibile contattare GitHub: controlla la connessione",
     }
 }

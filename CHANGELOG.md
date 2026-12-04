@@ -6,6 +6,16 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.7] - 2026-12-04
+
+### Added
+
+- Check for updates on demand: a **Check now** button under "Check for updates" in Preferences →
+  Interface → System and a **Check for Updates…** item in the tray menu, both available while
+  update checks are on. Plico asks GitHub at once instead of waiting for the daily check;
+  Preferences answers with a message, the tray menu with a system notification (also when Plico
+  is up to date or GitHub cannot be reached).
+
 ### Fixed
 
 - Windows: with "Run as administrator" and launch at login both on, Plico no longer asks for
