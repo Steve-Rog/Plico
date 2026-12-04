@@ -158,7 +158,7 @@ pub fn options_for(items: &[ClipboardItem]) -> Vec<FormatOption> {
     } else {
         join_plain(items, "\n")
     };
-    let language = language::detect(&joined);
+    let language = stored_language(items).or_else(|| language::detect(&joined));
     let json = single && !large && json::is_json(&joined);
 
     PasteFormat::ALL
@@ -297,6 +297,21 @@ pub async fn transform_in_background(
     }
 }
 
+/// The language stored at capture (the copying editor's, or the guess then), when every item has
+/// the same one.
+fn stored_language(items: &[ClipboardItem]) -> Option<Language> {
+    let (first, rest) = items.split_first()?;
+    let tag = first.code_language.as_deref()?;
+    if rest
+        .iter()
+        .any(|item| item.code_language.as_deref() != Some(tag))
+    {
+        return None;
+    }
+
+    language::from_tag(tag)
+}
+
 /// The plain text of a text item: the OS plain text for HTML / RTF, the content otherwise.
 fn plain_text(item: &ClipboardItem) -> &str {
     match item.sub_kind {
@@ -333,6 +348,7 @@ mod tests {
             text: text.to_owned(),
             html: html.map(str::to_owned),
             rtf: None,
+            editor_mode: None,
         });
         build_item(&store, &payload).unwrap().unwrap()
     }

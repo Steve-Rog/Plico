@@ -1,6 +1,9 @@
-//! Light guess of the programming language of a text, for the info string of a Markdown code
-//! block. Only clear signals count: when the text could be prose or several languages, the
-//! answer is `None` and the fence gets no language, which is always correct Markdown.
+//! Light guess of the programming language of a text: the info string of a Markdown code block,
+//! the grammar of colored code and the card's "Code · <language>" label. Only clear signals
+//! count: when the text could be prose or several languages, the answer is `None`, which is
+//! always correct (no fence language, no colors).
+//!
+//! An editor that says what it copied wins over the guess: see [`from_editor_mode`].
 
 /// A language the code block can be tagged with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,20 +19,79 @@ const fn lang(tag: &'static str, name: &'static str) -> Language {
 }
 
 pub const BASH: Language = lang("bash", "Bash");
+pub const C: Language = lang("c", "C");
+pub const CPP: Language = lang("cpp", "C++");
 pub const CSHARP: Language = lang("csharp", "C#");
 pub const CSS: Language = lang("css", "CSS");
+pub const DIFF: Language = lang("diff", "Diff");
+pub const DOCKERFILE: Language = lang("dockerfile", "Dockerfile");
 pub const GO: Language = lang("go", "Go");
 pub const HTML: Language = lang("html", "HTML");
 pub const JAVA: Language = lang("java", "Java");
 pub const JAVASCRIPT: Language = lang("javascript", "JavaScript");
 pub const JSON: Language = lang("json", "JSON");
+pub const KOTLIN: Language = lang("kotlin", "Kotlin");
+pub const PHP: Language = lang("php", "PHP");
 pub const POWERSHELL: Language = lang("powershell", "PowerShell");
 pub const PYTHON: Language = lang("python", "Python");
+pub const RUBY: Language = lang("ruby", "Ruby");
 pub const RUST: Language = lang("rust", "Rust");
 pub const SQL: Language = lang("sql", "SQL");
+pub const SWIFT: Language = lang("swift", "Swift");
+pub const TOML: Language = lang("toml", "TOML");
 pub const TYPESCRIPT: Language = lang("typescript", "TypeScript");
 pub const XML: Language = lang("xml", "XML");
 pub const YAML: Language = lang("yaml", "YAML");
+
+/// Every language: its `tag` is what the database stores, so a tag is never renamed.
+pub const ALL: [Language; 24] = [
+    BASH, C, CPP, CSHARP, CSS, DIFF, DOCKERFILE, GO, HTML, JAVA, JAVASCRIPT, JSON, KOTLIN, PHP,
+    POWERSHELL, PYTHON, RUBY, RUST, SQL, SWIFT, TOML, TYPESCRIPT, XML, YAML,
+];
+
+/// The language stored under `tag`; `None` for a tag this version does not know (a newer
+/// version may store more).
+pub fn from_tag(tag: &str) -> Option<Language> {
+    ALL.into_iter().find(|language| language.tag == tag)
+}
+
+/// What an editor's own language id says (VS Code and its forks put it in `mode` of the
+/// `vscode-editor-data` they copy). `Some(None)` for an id that is not code (plain text,
+/// Markdown): the guess must not override the editor. `None` for an id we do not know, where the
+/// guess still runs.
+pub fn from_editor_mode(mode: &str) -> Option<Option<Language>> {
+    let language = match mode {
+        "plaintext" | "markdown" | "log" => return Some(None),
+        "shellscript" | "bash" | "sh" | "zsh" => BASH,
+        "c" => C,
+        "cpp" | "cuda-cpp" | "objective-cpp" => CPP,
+        "csharp" => CSHARP,
+        "css" | "scss" | "less" => CSS,
+        "diff" | "git-commit" => DIFF,
+        "dockerfile" => DOCKERFILE,
+        "dockercompose" => YAML,
+        "go" => GO,
+        "html" | "vue-html" => HTML,
+        "java" => JAVA,
+        "javascript" | "javascriptreact" => JAVASCRIPT,
+        "json" | "jsonc" | "jsonl" => JSON,
+        "kotlin" => KOTLIN,
+        "php" => PHP,
+        "powershell" => POWERSHELL,
+        "python" => PYTHON,
+        "ruby" => RUBY,
+        "rust" => RUST,
+        "sql" => SQL,
+        "swift" => SWIFT,
+        "toml" => TOML,
+        "typescript" | "typescriptreact" => TYPESCRIPT,
+        "xml" | "xsl" => XML,
+        "yaml" => YAML,
+        _ => return None,
+    };
+
+    Some(Some(language))
+}
 
 /// Only the start of a long text is looked at: the guess stays fast on megabytes of text.
 const SAMPLE_BYTES: usize = 16 * 1024;
@@ -49,6 +111,13 @@ pub fn detect(text: &str) -> Option<Language> {
     }
 
     let scores = [
+        (C, score_c(sample)),
+        (CPP, score_cpp(sample)),
+        (SWIFT, score_swift(sample)),
+        (KOTLIN, score_kotlin(sample)),
+        (PHP, score_php(sample)),
+        (RUBY, score_ruby(sample)),
+        (TOML, score_toml(sample)),
         (RUST, score_rust(sample)),
         (TYPESCRIPT, score_typescript(sample)),
         (JAVASCRIPT, score_javascript(sample)),
@@ -82,13 +151,16 @@ pub fn detect(text: &str) -> Option<Language> {
     }
 }
 
-/// Languages recognized by their first characters: a shebang, a JSON document, markup.
+/// Languages recognized by their first characters: a shebang, a JSON document, markup, PHP, a
+/// diff, a Dockerfile.
 fn detect_by_shape(sample: &str) -> Option<Language> {
     if let Some(line) = sample.strip_prefix("#!") {
         let first = line.lines().next().unwrap_or_default();
         return [
             ("python", PYTHON),
             ("node", JAVASCRIPT),
+            ("ruby", RUBY),
+            ("php", PHP),
             ("bash", BASH),
             ("zsh", BASH),
             ("/sh", BASH),
@@ -104,6 +176,16 @@ fn detect_by_shape(sample: &str) -> Option<Language> {
         && sample.len() > 2
     {
         return Some(JSON);
+    }
+
+    if sample.starts_with("<?php") {
+        return Some(PHP);
+    }
+    if is_diff(sample) {
+        return Some(DIFF);
+    }
+    if is_dockerfile(sample) {
+        return Some(DOCKERFILE);
     }
 
     if sample.starts_with('<') {
@@ -127,6 +209,242 @@ fn detect_by_shape(sample: &str) -> Option<Language> {
     }
 
     None
+}
+
+fn is_diff(s: &str) -> bool {
+    s.starts_with("diff --git ")
+        || s.starts_with("Index: ")
+        || (s.starts_with("--- ") && s.contains("\n+++ "))
+        || (s.starts_with("@@ -") && s.contains(" @@"))
+}
+
+/// A `FROM` line first (after comments), then at least one more build instruction.
+fn is_dockerfile(s: &str) -> bool {
+    const INSTRUCTIONS: [&str; 10] = [
+        "RUN ",
+        "COPY ",
+        "ADD ",
+        "WORKDIR ",
+        "CMD ",
+        "ENTRYPOINT ",
+        "EXPOSE ",
+        "ENV ",
+        "ARG ",
+        "USER ",
+    ];
+    let mut lines = s
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'));
+    let Some(first) = lines.next() else {
+        return false;
+    };
+
+    (first.starts_with("FROM ") || first.starts_with("ARG "))
+        && lines.any(|line| INSTRUCTIONS.iter().any(|i| line.starts_with(i)))
+}
+
+/// C-family hints shared by C and C++.
+const C_LIKE: [&str; 9] = [
+    "#include ",
+    "int main(",
+    "void ",
+    "NULL",
+    "struct ",
+    "->",
+    "char *",
+    "sizeof(",
+    "#define ",
+];
+
+/// Hints only C++ has (a C file with one of them is C++).
+const CPP_ONLY: [&str; 11] = [
+    "std::cout",
+    "std::vector",
+    "std::string",
+    "std::endl",
+    "cout <<",
+    "template <",
+    "template<",
+    "nullptr",
+    "public:",
+    "private:",
+    "#include <iostream>",
+];
+
+fn score_c(s: &str) -> u32 {
+    if count(s, &CPP_ONLY) > 0 || !s.contains(';') {
+        return 0;
+    }
+
+    weight(s, &C_LIKE)
+        + 2 * count(
+            s,
+            &[
+                "#include <stdio.h>",
+                "#include <stdlib.h>",
+                "printf(",
+                "malloc(",
+            ],
+        )
+        .min(2)
+}
+
+fn score_cpp(s: &str) -> u32 {
+    let only = count(s, &CPP_ONLY);
+    if only == 0 {
+        return 0;
+    }
+
+    weight(s, &C_LIKE) + 2 * only.min(3)
+}
+
+fn score_swift(s: &str) -> u32 {
+    let strong = count(
+        s,
+        &[
+            "import SwiftUI",
+            "import UIKit",
+            "import Foundation",
+            "guard let ",
+            "@State ",
+            "@Published ",
+            "some View",
+            "@main",
+        ],
+    );
+    let typed_func = s.lines().map(str::trim_start).any(|line| {
+        line.starts_with("func ") && (line.contains(": String") || line.contains(": Int"))
+            || line.starts_with("func ") && line.contains(") -> ")
+    });
+    if strong == 0 && !typed_func {
+        return 0;
+    }
+
+    3 * strong.min(2)
+        + if typed_func { 2 } else { 0 }
+        + count(s, &["let ", "var ", "print(", "?? ", "if let "]).min(2)
+}
+
+fn score_kotlin(s: &str) -> u32 {
+    let funs = s
+        .lines()
+        .map(str::trim_start)
+        .filter(|line| {
+            line.starts_with("fun ")
+                || [
+                    "private fun ",
+                    "override fun ",
+                    "suspend fun ",
+                    "public fun ",
+                ]
+                .iter()
+                .any(|prefix| line.starts_with(prefix))
+        })
+        .count() as u32;
+    let strong = count(
+        s,
+        &[
+            "fun main(",
+            "data class ",
+            "import kotlin",
+            "import android",
+            "companion object",
+        ],
+    );
+    if funs == 0 && strong == 0 {
+        return 0;
+    }
+
+    2 * funs.min(2)
+        + 3 * strong.min(2)
+        + count(
+            s,
+            &["val ", "var ", "?.", "!!", "listOf(", "mapOf(", "println("],
+        )
+        .min(3)
+}
+
+fn score_php(s: &str) -> u32 {
+    let strong = count(
+        s,
+        &[
+            "<?php",
+            "$this->",
+            "echo $",
+            "public function ",
+            "private function ",
+            "=> $",
+        ],
+    );
+    if strong == 0 {
+        return 0;
+    }
+
+    3 * strong.min(2) + count(s, &["function ", "->", "namespace ", "use ", "array("]).min(2)
+}
+
+fn score_ruby(s: &str) -> u32 {
+    let mut score = 0;
+    let mut ends = 0;
+    for line in s.lines().map(str::trim) {
+        if line.starts_with("def ") && !line.ends_with(':') && !line.contains('{') {
+            score += 2;
+        }
+        if line == "end" {
+            ends += 1;
+        }
+        if line.starts_with("require '")
+            || line.starts_with("require \"")
+            || line.starts_with("require_relative ")
+            || line.starts_with("attr_accessor ")
+            || line.starts_with("attr_reader ")
+        {
+            score += 2;
+        }
+        if line.starts_with("puts ") || line.contains(" do |") || line.ends_with(" do") {
+            score += 1;
+        }
+    }
+    if score == 0 {
+        return 0;
+    }
+
+    score + ends.min(3)
+}
+
+/// TOML (or INI): every line a `[section]`, a `key = value` or a comment, with at least one
+/// section, so a few `x = 1` lines of a script are not taken for it.
+fn score_toml(s: &str) -> u32 {
+    let lines: Vec<&str> = s
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .collect();
+    let is_key = |key: &str| {
+        let key = key.trim();
+        !key.is_empty()
+            && key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | '"'))
+    };
+    let is_section = |line: &str| {
+        let inner = line.trim_start_matches('[').trim_end_matches(']');
+        line.starts_with('[') && line.ends_with(']') && is_key(inner)
+    };
+
+    let sections = lines.iter().filter(|line| is_section(line)).count();
+    let toml_like = lines.iter().all(|line| {
+        is_section(line)
+            || line
+                .split_once(" = ")
+                .is_some_and(|(key, value)| is_key(key) && !value.trim().is_empty())
+    });
+    if lines.len() < 2 || sections == 0 || !toml_like || s.contains(';') {
+        return 0;
+    }
+
+    lines.len().min(6) as u32
 }
 
 fn score_rust(s: &str) -> u32 {
@@ -323,7 +641,11 @@ fn score_yaml(s: &str) -> u32 {
                 !key.is_empty() && !key.contains(' ') && (rest.is_empty() || rest.starts_with(' '))
             })
     });
-    if !yaml_like {
+    // Flat `Key: value` lines are as likely a mail header or a note: YAML needs some structure.
+    let structured = lines.iter().any(|line| {
+        line.starts_with([' ', '\t']) || line.starts_with("- ") || line.trim_end().ends_with(':')
+    });
+    if !yaml_like || !structured {
         return 0;
     }
 
@@ -403,6 +725,44 @@ mod tests {
             "Let me know if the function works for you.",
         ] {
             assert_eq!(detect(text), None, "text: {text}");
+        }
+    }
+
+    /// The corpus is invented code shaped like real copies, plus prose that must stay unnamed.
+    #[test]
+    fn corpus_accuracy() {
+        let corpus = include_str!("language_corpus.txt");
+        let mut total = 0;
+        let mut right = 0;
+        let mut wrong = Vec::new();
+        for entry in corpus.split("=== ").skip(1) {
+            let (tag, text) = entry.split_once('\n').unwrap();
+            let expected = (tag != "none").then(|| from_tag(tag).unwrap());
+            let found = detect(text);
+            total += 1;
+            if found == expected {
+                right += 1;
+            } else if found.is_none() {
+                eprintln!("missed {tag}: {}", head(text, 50));
+            } else {
+                wrong.push(format!("{tag} → {found:?}: {}", head(text, 60)));
+            }
+        }
+
+        // Saying nothing is always safe; naming the wrong language or naming prose is not.
+        assert!(wrong.is_empty(), "wrong guesses: {wrong:#?}");
+        assert!(right * 100 / total >= 90, "accuracy {right}/{total}");
+        eprintln!("language corpus: {right}/{total} right");
+    }
+
+    #[test]
+    fn editor_modes_map_to_languages() {
+        assert_eq!(from_editor_mode("typescriptreact"), Some(Some(TYPESCRIPT)));
+        assert_eq!(from_editor_mode("shellscript"), Some(Some(BASH)));
+        assert_eq!(from_editor_mode("plaintext"), Some(None));
+        assert_eq!(from_editor_mode("brainfuck"), None);
+        for language in ALL {
+            assert_eq!(from_tag(language.tag), Some(language));
         }
     }
 

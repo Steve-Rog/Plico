@@ -344,6 +344,11 @@ pub fn build_item_with_settings(
         return Ok(None);
     }
 
+    let code_language = match payload {
+        ClipboardPayload::Text(text) if !is_sensitive => code_language(text, draft.sub_kind),
+        _ => None,
+    };
+
     let now = Utc::now();
     Ok(Some(ClipboardItem {
         id: uuid::Uuid::new_v4().to_string(),
@@ -381,7 +386,37 @@ pub fn build_item_with_settings(
         ocr_text: None,
         ocr_status: None,
         has_ocr_text: false,
+        code_language,
     }))
+}
+
+/// The language tag of copied code: what the copying editor said, else the local guess. Links,
+/// emails, colors and paths are not code.
+fn code_language(text: &TextPayload, sub_kind: Option<ClipboardSubKind>) -> Option<String> {
+    use crate::clipboard::transform::language;
+
+    if matches!(
+        sub_kind,
+        Some(
+            ClipboardSubKind::Url
+                | ClipboardSubKind::Email
+                | ClipboardSubKind::Color
+                | ClipboardSubKind::Path
+        )
+    ) {
+        return None;
+    }
+
+    let from_editor = text
+        .editor_mode
+        .as_deref()
+        .and_then(language::from_editor_mode);
+    let found = match from_editor {
+        Some(said) => said,
+        None => language::detect(&text.text),
+    };
+
+    found.map(|language| language.tag.to_owned())
 }
 
 #[cfg(test)]
@@ -394,6 +429,7 @@ mod tests {
             text: text.to_owned(),
             html: html.map(str::to_owned),
             rtf: rtf.map(str::to_owned),
+            editor_mode: None,
         })
     }
 
@@ -402,6 +438,28 @@ mod tests {
         let dir = TempDir::new();
         let store = ImageStore::for_test(dir.path().join("resources").join("clipboard-images"));
         (dir, store)
+    }
+
+    #[test]
+    fn code_language_prefers_the_editor_then_the_guess() {
+        let (_d, s) = store();
+        let with_mode = |text: &str, mode: Option<&str>| {
+            let payload = ClipboardPayload::Text(TextPayload {
+                text: text.to_owned(),
+                html: None,
+                rtf: None,
+                editor_mode: mode.map(str::to_owned),
+            });
+            build_item(&s, &payload).unwrap().unwrap().code_language
+        };
+        let rust = "fn main() {\n    let mut x = 1;\n    println!(\"{x}\");\n}";
+
+        assert_eq!(with_mode("x = 1", Some("ruby")).as_deref(), Some("ruby"));
+        assert_eq!(with_mode(rust, Some("plaintext")), None);
+        assert_eq!(with_mode(rust, Some("unknown-id")).as_deref(), Some("rust"));
+        assert_eq!(with_mode(rust, None).as_deref(), Some("rust"));
+        assert_eq!(with_mode("https://example.com", Some("rust")), None);
+        assert_eq!(with_mode("See you at 10 tomorrow.", None), None);
     }
 
     #[test]

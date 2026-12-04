@@ -4,6 +4,7 @@ mod blob;
 pub(crate) mod cf_html;
 pub(crate) mod cleanup;
 mod detect;
+mod editor_hint;
 mod file_icon_store;
 pub(crate) mod file_thumbnail;
 mod guard;

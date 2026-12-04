@@ -436,6 +436,7 @@ mod tests {
             ocr_text: None,
             ocr_status: None,
             has_ocr_text: false,
+            code_language: None,
         };
         insert_item(&pool, &item).await.unwrap();
 
@@ -527,6 +528,7 @@ mod tests {
             ocr_text: None,
             ocr_status: None,
             has_ocr_text: false,
+            code_language: None,
         };
         insert_item(pool, &item).await.unwrap();
         item

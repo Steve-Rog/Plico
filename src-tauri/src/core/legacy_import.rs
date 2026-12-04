@@ -614,6 +614,7 @@ fn map_legacy_row_to_item(
                 text,
                 html: None,
                 rtf: None,
+                editor_mode: None,
             })
         }
         Some("files") => {

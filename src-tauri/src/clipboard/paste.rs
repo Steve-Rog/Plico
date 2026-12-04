@@ -340,6 +340,7 @@ mod tests {
             text: text.to_owned(),
             html: html.map(str::to_owned),
             rtf: None,
+            editor_mode: None,
         });
         build_item(store, &payload).unwrap().unwrap()
     }

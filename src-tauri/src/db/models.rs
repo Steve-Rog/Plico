@@ -162,6 +162,11 @@ pub struct ClipboardItem {
     #[sqlx(default)]
     #[serde(skip)]
     pub has_ocr_text: bool,
+    /// Programming language tag of a text item (migration 0007), see
+    /// `clipboard::transform::language`; read by both SELECTs, written by `insert_item`.
+    #[sqlx(default)]
+    #[serde(skip)]
+    pub code_language: Option<String>,
 }
 
 /// Link preview as the card shows it; paths are absolute files under the resources dir.
