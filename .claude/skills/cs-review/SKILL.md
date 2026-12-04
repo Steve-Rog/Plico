@@ -7,57 +7,71 @@ description: Multi-axis code review for Plico (Tauri 2 + Rust + React). Use befo
 
 Adapted from addyosmani/agent-skills `code-review-and-quality` and affaan-m/ecc `rust-reviewer` / `react-reviewer` (MIT, see `THIRD_PARTY.md` at the repository root), specialised for this repo.
 
-## 1. Gates first (stop and report if any fails)
+## 1. Gates and diff
 
-Run from the repo root (`app/`):
+Reuse the gate results from `cs-verify` if the code has not changed since; otherwise run the
+gates of `cs-verify` §1 once. Stop and report if any fails. Then read the change: `git diff`
+(uncommitted) or `git diff origin/main...HEAD` (branch).
 
-```bash
-pnpm exec biome check src
-pnpm tsc
-pnpm test
-cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --lib
-```
+## 2. Who reviews (size the effort to the change)
 
-Then look at the change: `git diff` (uncommitted) or `git diff origin/main...HEAD` (branch).
+| Change | Review |
+|---|---|
+| Docs, config, small single-layer diff (≲150 lines) without capture / storage / network | inline, this skill only |
+| Larger change in `src-tauri/` or `src/` | the matching agent: `cs-rust-reviewer` / `cs-react-reviewer` |
+| Cross-layer change | both, in parallel |
+| Capture, storage, backup, rendering, CSP, updater, file paths, network, new deps | add `cs-security-auditor` |
 
-## 2. Review axes
+Brief each agent with: the diff range, the gate results (so it does not re-run cargo or pnpm),
+and what the change is meant to do. Check their findings before reporting them.
 
-Approve when the change clearly improves code health and follows the conventions; don't block on taste.
+## 3. Review axes
 
-**Correctness** — does it do what the task says, edge cases (empty clipboard, huge text/images, missing source app, deleted files), error paths, races between the watcher thread, the async runtime and the UI.
+Approve when the change clearly improves code health and follows the conventions; don't block on
+taste. Conventions are in `AGENTS.md` (already in context): check them, don't restate them.
+
+**Correctness**: does it do what the task says; edge cases (empty clipboard, huge text/images,
+missing source app, deleted files); error paths; races between the watcher thread, the async
+runtime and the UI.
 
 **Project invariants (blockers if broken)**
-- The clipboard window stays **non-activating** on Windows (`focusable: false` + keyboard hook) and an `NSPanel` on macOS. Anything that calls `set_focus()` on the shelf, or makes the paste target lose focus, is a bug.
-- Typing in the shelf must never leak keys into the app behind it (hook returns `1` for consumed keys, keyup paired).
-- **Cross-platform**: new Windows code under `#[cfg(target_os = "windows")]` has a macOS path or an explicit TODO; frontend platform checks only via `@/utils/is`.
-- **Schema**: every schema change is a new file in `src-tauri/migrations/` (never edit a shipped one); all `SELECT`/`INSERT`/`UPDATE`/`bind`/test literals updated; backup import (`backup/merge.rs`) handles old backups without the new column.
-- **Settings**: new fields have a `Default` and `#[serde(default)]`, are mirrored in `src/types/settings.ts`, and exposed in `preferenceSchema.ts` when user-facing.
-- **i18n**: every new key exists in `it-IT`, `en-US`, `zh-CN` (run the `cs-i18n` check); Rust-side user text goes through `src-tauri/src/i18n/`.
-- **Commands/events**: literals centralised (Rust constant + `src/constants/`); `commands/` stays a thin validation layer.
+- The shelf stays **non-activating** on Windows (`focusable: false` + keyboard hook) and an
+  `NSPanel` on macOS. Any `set_focus()` on the shelf, or the paste target losing focus, is a bug.
+- Typing in the shelf never leaks keys into the app behind it (hook returns `1` for consumed
+  keys, keyup paired).
+- **Cross-platform**: Windows code under `#[cfg(target_os = "windows")]` has a macOS path or an
+  explicit TODO; frontend platform checks only via `@/utils/is`.
+- **Schema**: a new file in `src-tauri/migrations/` (never edit a shipped one); every
+  `SELECT`/`INSERT`/`UPDATE`/`bind`/test literal updated; `backup/merge.rs` handles old backups.
+- **Settings**: new fields have a `Default` and `#[serde(default)]`, mirrored in
+  `src/types/settings.ts`, exposed in `preferenceSchema.ts` when user-facing.
+- **i18n**: every key in `it-IT`, `en-US`, `zh-CN`; Rust-side user text via `src-tauri/src/i18n/`.
+- **Commands/events**: literals centralised (Rust constant + `src/constants/`); `commands/` thin.
 
-**Conventions (AGENTS.md)** — `FC<Props>` with props destructured in the body; arrow functions with `{}` + explicit `return`; `void 0` not `undefined`; no `.then()` chains; logging via `@/utils/log`; colors only antd token classes; no arbitrary `px` classes; Rust deps by major version; `sqlx::query` / `query_as` without macros; no dynamic SQL strings.
+**Rust**: no `unwrap()`/`expect()` on runtime paths; errors carry context; no blocking work on
+the async runtime or in the keyboard hook (slow hooks get removed by Windows); `unsafe` has a
+reason; mutex poisoning handled.
 
-**Rust specifics** — no `unwrap()`/`expect()` on runtime paths (tests ok); errors carry context; no blocking work on the async runtime or inside the keyboard hook (it must return fast or Windows unhooks it); `unsafe` blocks have a reason; mutex poisoning handled.
+**React**: hook rules and dependency arrays; no state duplicated between valtio and `useState`;
+refs for values read in Tauri listeners; stable Virtuoso keys; no list remount on show.
 
-**React specifics** — hooks rules and dependency arrays; no state duplicated between valtio and `useState`; refs for values read inside Tauri event listeners (stale closures); virtualized lists keep stable keys; no remount of the list on show (it reloads data).
+**Security / privacy** (`cs-security`): clipboard content is untrusted; HTML only through
+DOMPurify; no content in logs; no network call without an opt-in setting.
 
-**Security / privacy** — see `cs-security`. Clipboard content is untrusted: HTML only through DOMPurify; no new network calls without an opt-in setting.
+**Performance**: no per-keystroke DB round-trips beyond the debounced query; no sync image work
+on the UI thread; shelf open latency.
 
-**Performance** — no per-keystroke DB round-trips beyond the existing debounced query; no sync image work on the UI thread; watch shelf open latency (~10 ms today).
+**Simplicity**: fewer moving parts; dead code, pass-through wrappers, files past ~1000 lines.
 
-**Simplicity** — could it be fewer moving parts? Dead code, pass-through wrappers, feature logic leaking into shared modules, files growing past ~1000 lines.
-
-## 3. Verify, don't trust
-
-UI changes need the real app: use `cs-verify` (build + `scripts/qa` checks). "Types pass" is not "it works".
+UI changes need the real app (`cs-verify`): "types pass" is not "it works".
 
 ## 4. Report
 
-List findings as `severity · file:line · problem · concrete fix`, severities **Blocker / High / Medium / Nit**, then a one-line verdict (approve / approve with fixes / block). Say explicitly what was not verified.
+Findings as `severity · file:line · problem · concrete fix` (**Blocker / High / Medium / Nit**),
+then a one-line verdict (approve / approve with fixes / block) and what was not verified.
 
 ## 5. Before the PR (public repository)
 
-The repo is public: every pushed commit is visible. Before pushing, check the diff and the
-commit identity (`git log -1 --format='%an <%ae>'` must be the GitHub noreply address) and that
-no secret, real clipboard content, real path or log is included. Open the PR as draft while
-iterating; `gh pr ready` once final starts CI (free, every non-draft PR that touches code).
+Check the diff and the commit identity (`git log -1 --format='%an <%ae>'` must be the GitHub
+noreply address); no secret, real clipboard content, real path or log. Open the PR as draft while
+iterating; `gh pr ready` once final starts CI.

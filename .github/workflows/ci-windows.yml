@@ -1,10 +1,28 @@
 # Full checks on Windows: frontend gates + Rust. Runs on every ready (non-draft) pull request
-# that touches code, and by hand. Actions minutes are free on this public repo.
+# that touches code, on pushes to main (cache + merged-result check) and by hand. Actions minutes
+# are free on this public repo.
 name: CI Windows
 
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "src/**"
+      - "src-tauri/**"
+      - "scripts/buildIcon.ts"
+      - "scripts/qa/check-i18n.mjs"
+      - "branding/plico/icons/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "rust-toolchain.toml"
+      - "biome.json"
+      - "tsconfig*.json"
+      - "*.config.ts"
+      - ".github/workflows/ci-windows.yml"
+  # Runs on main only to fill the Rust cache that every new pull request starts from (a PR
+  # cannot read another PR's cache), and as a check of the merged result.
+  push:
+    branches: [main]
     paths:
       - "src/**"
       - "src-tauri/**"
@@ -32,6 +50,10 @@ jobs:
       group: ci-windows-${{ github.ref }}
       cancel-in-progress: true
     runs-on: windows-latest
+    env:
+      # No debug info in CI builds: faster compile and link, smaller cache. Panics still
+      # report file:line.
+      CARGO_PROFILE_DEV_DEBUG: "0"
 
     steps:
       - uses: actions/checkout@v4
@@ -66,9 +88,12 @@ jobs:
       - name: Rust toolchain
         run: rustup toolchain install
 
+      # Only main saves the cache: PR runs restore it (saving took ~45 s per run and PR caches
+      # would evict main's from the 10 GB quota).
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: rustfmt
         working-directory: src-tauri

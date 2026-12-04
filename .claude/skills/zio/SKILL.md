@@ -16,14 +16,16 @@ git status --short && git branch --show-current && git log --oneline -10
 
 Pull the private notes and read the handover: `git -C .notes pull` (from a worktree:
 `"$(git rev-parse --path-format=absolute --git-common-dir)/../.notes"`), then `.notes/HANDOVER.md`.
-Read `docs/ROADMAP.md` ("Next", "Needs the maintainer") and, when the request is about features,
-`docs/PASTE-PARITY.md`. If `.notes/` is missing, clone `Steve-Rog/Plico-notes` there (private). Say in two lines where the project is and which
+Read `docs/ROADMAP.md` ("Next", "Needs the maintainer") only for planning or status requests, and
+`docs/PASTE-PARITY.md` only when the request is about features. Branch diaries in `.notes/log/`
+only when the handover points to one that the request continues. If `.notes/` is missing, clone `Steve-Rog/Plico-notes` there (private). Say in two lines where the project is and which
 machine we are on (macOS or Windows: each can only build and test its own platform code).
 
 ## 2. Plan with `cs-pm`
 
-Load `cs-pm` and turn the request into slices (P0/P1/P2, effort, dependencies, what needs the
-user). Before touching code, tell the user in one or two lines what each slice changes. If a slice
+When the request has more than one slice or touches the roadmap, load `cs-pm` and turn it into
+slices (P0/P1/P2, effort, dependencies, what needs the user); a single obvious slice or a question
+is planned inline. Before touching code, tell the user in one or two lines what each slice changes. If a slice
 needs a decision only the user can make, ask it as one concrete question with a default.
 
 ## 3. Route each slice
@@ -44,10 +46,15 @@ Load the skill with the Skill tool when the slice starts, not from memory.
 1. `cs-verify`: static gates, release build, the change checked in the running app, then clean-up. Motion
    and visual feel are judged by the user's eye: page-side timings are not proof (see the shelf
    slide in the notes log); ask the user to look before calling it done.
-2. `cs-review`, with the review agents in parallel as relevant: `cs-rust-reviewer`,
-   `cs-react-reviewer`, `cs-security-auditor`. Fix what they find, or say why not.
+   The gates run once per code state; later steps reuse the result.
+2. `cs-review`, which sizes the review to the change (inline for small diffs, the matching
+   `cs-rust-reviewer` / `cs-react-reviewer` / `cs-security-auditor` in parallel for bigger or
+   sensitive ones, briefed with the gate results so they do not re-run them). Fix what they find,
+   or say why not.
 3. Write the branch diary (what was done, how it was checked, what is still open) in
    `.notes/log/<date>-<topic>.md` and update `.notes/HANDOVER.md`; commit and push the notes.
+   The handover is read at every session start: keep it to the current state (≲60 lines), point
+   to diaries instead of copying them, and move finished items to `.notes/log/`.
    Update the public `docs/ROADMAP.md` only when a milestone, "Next" or a risk changes, PARITY
    when a row changes, and `CHANGELOG.md` ([Unreleased]) for user-visible changes. Diaries,
    machine details and personal setup never go in the public repo.

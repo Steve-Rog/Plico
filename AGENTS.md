@@ -33,8 +33,10 @@ Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).
 - **CI**: Actions minutes are free on a public repo. `CI Windows` (all gates) and `CI macOS` (Rust
   only, `src-tauri/` and its inputs) run on every non-draft pull request that touches code, and
   again on each push to it; drafts are skipped, so mark the PR ready (`gh pr ready`) once it is
-  final. Never on a push to `main`. Local gates always come first. A manual run:
-  `gh workflow run "CI Windows" --ref <branch>`. Releases: `release.yml` (Windows installer + macOS `.dmg`), by hand.
+  final. They also run on pushes to `main`: only those save the Rust cache every PR starts from
+  (~3 min warm vs ~10 min cold). Local gates always come first. A manual run
+  (`gh workflow run "CI Windows" --ref <branch>`) only for a branch without a ready PR: marking
+  the PR ready runs CI anyway. Releases: `release.yml` (Windows installer + macOS `.dmg`), by hand.
   **When to wait for green:** only when the PR changes Rust or frontend code (CI is the only check
   of the other platform). Docs, version bumps and config merge right after the local gates; if
   CI fails later, fix it then. Batch small changes into one PR instead of opening many.
