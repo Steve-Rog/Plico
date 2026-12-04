@@ -1,7 +1,7 @@
 {
   "name": "plico",
   "private": true,
-  "version": "1.2.7",
+  "version": "1.2.8",
   "description": "A Paste-style clipboard manager for Windows and macOS, local and offline.",
   "author": "Plico contributors",
   "license": "Apache-2.0",

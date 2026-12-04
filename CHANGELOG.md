@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.8] - 2026-12-04
+
 ### Added
 
 - A privacy policy ([PRIVACY.md](./PRIVACY.md)): what Plico keeps on your computer, the two
