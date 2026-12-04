@@ -148,7 +148,23 @@ impl ClipboardReader {
             return Ok(None);
         }
 
-        Ok(Some(TextPayload { text, html, rtf }))
+        Ok(Some(TextPayload {
+            text,
+            html,
+            rtf,
+            editor_mode: self.read_editor_mode(),
+        }))
+    }
+
+    /// The language id a code editor put next to the text, if any (see `editor_hint`).
+    fn read_editor_mode(&self) -> Option<String> {
+        let format = super::editor_hint::CUSTOM_DATA_FORMAT;
+        if !self.ctx.has(ContentFormat::Other(format.to_owned())) {
+            return None;
+        }
+
+        let data = self.ctx.get_buffer(format).ok()?;
+        super::editor_hint::editor_mode(&data)
     }
 
     /// Reads the image without decoding it.
@@ -336,6 +352,7 @@ mod tests {
             text: String::new(),
             html: Some("<b>only html</b>".to_owned()),
             rtf: Some(r"{\rtf1 only rtf}".to_owned()),
+            editor_mode: None,
         };
 
         assert!(!text_contains_kind(&text, CaptureKind::Html));

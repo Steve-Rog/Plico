@@ -68,6 +68,12 @@ semver = "1"
 resvg = { version = "0.50", default-features = false }
 htmd = "0.7"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+quick-xml = "0.42"
+sqlformat = "0.5"
+# Code coloring: Sublime grammars on the pure-Rust regex engine (no onig C library); two-face adds
+# grammars syntect lacks (TypeScript, TOML, Dockerfile, Kotlin, Swift, PowerShell).
+syntect = { version = "5", default-features = false, features = ["parsing", "regex-fancy"] }
+two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-graphics = "0.25"

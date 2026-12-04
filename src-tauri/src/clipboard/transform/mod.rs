@@ -1,15 +1,18 @@
 //! "Paste as…": turns text items into another form at paste time (Markdown from HTML, rich text
 //! from Markdown, a Markdown code block, an inline code span, a Markdown link, indented or
-//! compact JSON). Several selected items are converted together.
+//! compact JSON, colored code, laid-out SQL, indented XML, code without prompts or line
+//! numbers). Several selected items are converted together.
 //!
 //! Everything here is pure and local: no network, nothing executed. The result is written by
 //! [`crate::clipboard::paste::paste_items_as`]; the items in the history never change.
 
+pub mod highlight;
 mod html;
 mod json;
 pub mod language;
 mod markdown;
 mod rich;
+mod tidy;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
@@ -42,18 +45,26 @@ pub enum PasteFormat {
     InlineCode,
     JsonPretty,
     JsonCompact,
+    ColoredCode,
+    SqlFormatted,
+    XmlIndented,
+    WithoutPrompts,
 }
 
 impl PasteFormat {
     /// Fixed menu order: the entries never move, so muscle memory works.
-    pub const ALL: [PasteFormat; 7] = [
+    pub const ALL: [PasteFormat; 11] = [
         PasteFormat::Markdown,
         PasteFormat::RichText,
         PasteFormat::MarkdownLink,
+        PasteFormat::ColoredCode,
         PasteFormat::CodeBlock,
         PasteFormat::InlineCode,
         PasteFormat::JsonPretty,
         PasteFormat::JsonCompact,
+        PasteFormat::SqlFormatted,
+        PasteFormat::XmlIndented,
+        PasteFormat::WithoutPrompts,
     ];
 
     fn index(self) -> u8 {
@@ -65,11 +76,16 @@ impl PasteFormat {
             PasteFormat::RichText => 5,
             PasteFormat::JsonPretty => 6,
             PasteFormat::JsonCompact => 7,
+            PasteFormat::SqlFormatted => 8,
+            PasteFormat::XmlIndented => 9,
+            PasteFormat::WithoutPrompts => 10,
+            PasteFormat::ColoredCode => 11,
         }
     }
 }
 
-/// A format offered for an item; the code block carries the language its label shows.
+/// A format offered for an item; the code block and colored code carry the language their label
+/// shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FormatOption {
     pub format: PasteFormat,
@@ -158,8 +174,14 @@ pub fn options_for(items: &[ClipboardItem]) -> Vec<FormatOption> {
     } else {
         join_plain(items, "\n")
     };
-    let language = language::detect(&joined);
+    // A secret is never named or colored: it would add an HTML copy of it to the clipboard.
+    let sensitive = items.iter().any(|item| item.is_sensitive);
+    let language = (!sensitive)
+        .then(|| stored_language(items).or_else(|| language::detect(&joined)))
+        .flatten();
     let json = single && !large && json::is_json(&joined);
+    let tidy_sql = single && !large && language == Some(language::SQL);
+    let tidy_xml = single && !large && language == Some(language::XML);
 
     PasteFormat::ALL
         .into_iter()
@@ -174,16 +196,24 @@ pub fn options_for(items: &[ClipboardItem]) -> Vec<FormatOption> {
                 PasteFormat::MarkdownLink => items
                     .iter()
                     .all(|item| item.sub_kind == Some(ClipboardSubKind::Url)),
+                PasteFormat::ColoredCode => {
+                    !large
+                        && language.is_some_and(highlight::supports)
+                        && joined.len() <= highlight::MAX_HIGHLIGHT_BYTES
+                }
                 PasteFormat::CodeBlock => true,
                 PasteFormat::InlineCode => single && markdown::is_single_line(&joined),
                 PasteFormat::JsonPretty => json && json::is_one_line(&joined),
                 PasteFormat::JsonCompact => {
                     json && json::compact(&joined).len() < joined.trim().len()
                 }
+                PasteFormat::SqlFormatted => tidy_sql && tidy::sql(&joined).is_some(),
+                PasteFormat::XmlIndented => tidy_xml && tidy::xml(&joined).is_some(),
+                PasteFormat::WithoutPrompts => !large && tidy::without_prompts(&joined).is_some(),
             };
             applies.then(|| FormatOption {
                 format,
-                language: (format == PasteFormat::CodeBlock)
+                language: matches!(format, PasteFormat::CodeBlock | PasteFormat::ColoredCode)
                     .then_some(language)
                     .flatten(),
             })
@@ -243,12 +273,30 @@ pub fn transform(
                 .collect::<Vec<_>>()
                 .join("\n"),
         ),
+        PasteFormat::ColoredCode => {
+            let language = option.language.ok_or(TransformError::Unsupported)?;
+            let html =
+                highlight::to_inline_html(&joined, language).ok_or(TransformError::Failed)?;
+            Converted {
+                text: joined,
+                html: Some(html),
+            }
+        }
         PasteFormat::CodeBlock => Converted::text(markdown::code_block(&joined, option.language)),
         PasteFormat::InlineCode => Converted::text(markdown::inline_code(&joined)),
         PasteFormat::JsonPretty => {
             Converted::text(json::pretty(&joined).ok_or(TransformError::TooLarge)?)
         }
         PasteFormat::JsonCompact => Converted::text(json::compact(&joined)),
+        PasteFormat::SqlFormatted => {
+            Converted::text(tidy::sql(&joined).ok_or(TransformError::Failed)?)
+        }
+        PasteFormat::XmlIndented => {
+            Converted::text(tidy::xml(&joined).ok_or(TransformError::Failed)?)
+        }
+        PasteFormat::WithoutPrompts => {
+            Converted::text(tidy::without_prompts(&joined).ok_or(TransformError::Failed)?)
+        }
     };
 
     Ok(converted)
@@ -297,6 +345,21 @@ pub async fn transform_in_background(
     }
 }
 
+/// The language stored at capture (the copying editor's, or the guess then), when every item has
+/// the same one.
+fn stored_language(items: &[ClipboardItem]) -> Option<Language> {
+    let (first, rest) = items.split_first()?;
+    let tag = first.code_language.as_deref()?;
+    if rest
+        .iter()
+        .any(|item| item.code_language.as_deref() != Some(tag))
+    {
+        return None;
+    }
+
+    language::from_tag(tag)
+}
+
 /// The plain text of a text item: the OS plain text for HTML / RTF, the content otherwise.
 fn plain_text(item: &ClipboardItem) -> &str {
     match item.sub_kind {
@@ -333,6 +396,7 @@ mod tests {
             text: text.to_owned(),
             html: html.map(str::to_owned),
             rtf: None,
+            editor_mode: None,
         });
         build_item(&store, &payload).unwrap().unwrap()
     }
@@ -374,6 +438,7 @@ mod tests {
         assert_eq!(
             formats(&[item("{\"a\": 1}", None)]),
             vec![
+                PasteFormat::ColoredCode,
                 PasteFormat::CodeBlock,
                 PasteFormat::InlineCode,
                 PasteFormat::JsonPretty,
@@ -382,7 +447,11 @@ mod tests {
         );
         assert_eq!(
             formats(&[item("{\n  \"a\": 1\n}", None)]),
-            vec![PasteFormat::CodeBlock, PasteFormat::JsonCompact]
+            vec![
+                PasteFormat::ColoredCode,
+                PasteFormat::CodeBlock,
+                PasteFormat::JsonCompact
+            ]
         );
     }
 
@@ -469,6 +538,52 @@ mod tests {
             transform(&[html], PasteFormat::Markdown, &[]),
             Err(TransformError::TooLarge)
         );
+    }
+
+    #[test]
+    fn colored_code_needs_a_language() {
+        let code = [item(
+            "fn main() {\n    let mut x = 1;\n    println!(\"{x}\");\n}",
+            None,
+        )];
+        let colored = options_for(&code)
+            .into_iter()
+            .find(|o| o.format == PasteFormat::ColoredCode)
+            .unwrap();
+        assert_eq!(colored.language, Some(language::RUST));
+
+        let pasted = transform(&code, PasteFormat::ColoredCode, &[]).unwrap();
+        assert_eq!(pasted.text, code[0].content);
+        assert!(pasted.html.unwrap().contains("<pre style="));
+
+        let prose = [item("line one\nline two", None)];
+        assert!(!formats(&prose).contains(&PasteFormat::ColoredCode));
+    }
+
+    #[test]
+    fn offers_tidying_for_sql_xml_and_prompts() {
+        let sql = [item("select id from users where id = 1", None)];
+        assert!(formats(&sql).contains(&PasteFormat::SqlFormatted));
+        assert_eq!(
+            text(&sql, PasteFormat::SqlFormatted),
+            "select\n  id\nfrom\n  users\nwhere\n  id = 1"
+        );
+
+        let xml = [item("<?xml version=\"1.0\"?><a><b/></a>", None)];
+        assert!(formats(&xml).contains(&PasteFormat::XmlIndented));
+
+        let shell = [item("$ cargo build\n$ cargo test", None)];
+        assert!(formats(&shell).contains(&PasteFormat::WithoutPrompts));
+        assert_eq!(
+            text(&shell, PasteFormat::WithoutPrompts),
+            "cargo build\ncargo test"
+        );
+
+        let prose = [item("Just a sentence.", None)];
+        assert!(!formats(&prose).iter().any(|f| matches!(
+            f,
+            PasteFormat::SqlFormatted | PasteFormat::XmlIndented | PasteFormat::WithoutPrompts
+        )));
     }
 
     #[test]

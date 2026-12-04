@@ -194,6 +194,7 @@
     "title": "Edit text"
   },
   "types": {
+    "code": "Code",
     "color": "Color",
     "email": "Email",
     "files": "Files",

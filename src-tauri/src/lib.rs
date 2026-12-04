@@ -206,6 +206,7 @@ pub fn run() {
             let handle = app.handle().clone();
             core::panic_log::install();
             i18n::init(&handle);
+            clipboard::transform::highlight::warm_up();
 
             // macOS: the plugin must be registered before to_panel.
             #[cfg(target_os = "macos")]

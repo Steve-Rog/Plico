@@ -29,7 +29,7 @@ The database is a log of passwords, tokens, private messages and documents the u
 
 **Logs**: never log clipboard content, only ids/kinds/sizes.
 
-**Dependencies**: major-version ranges per AGENTS.md; check new crates/npm packages for maintenance and licence; run `cargo audit` if available.
+**Dependencies**: major-version ranges per AGENTS.md; check new crates/npm packages for maintenance and licence; run `cargo audit` if available. Known and accepted: `bincode` 1 (RUSTSEC-2025-0141, unmaintained) via syntect, which only decodes the grammar dump compiled into the app; drop it when syntect moves off it.
 
 **Windows specifics**: running as administrator is opt-in only (needed to paste into elevated apps); the keyboard hook must only consume keys while the shelf is visible.
 

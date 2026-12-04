@@ -354,6 +354,52 @@ html body {
   color: #fff;
 }
 
+// Colored code in cards and the preview (`hl-*` spans made by Rust, see `transform/highlight.rs`).
+// The antd palettes follow the theme: steps 7-8 are darker than the base in the light palettes and
+// brighter in the dark ones, so the same step keeps its contrast on both card backgrounds.
+.code-lines {
+  tab-size: 4;
+
+  .hl-comment {
+    color: var(--ant-color-text-secondary);
+  }
+
+  .hl-keyword {
+    color: var(--ant-magenta-7);
+  }
+
+  .hl-string,
+  .hl-inserted {
+    color: var(--ant-green-8);
+  }
+
+  .hl-number,
+  .hl-attribute {
+    color: var(--ant-blue-7);
+  }
+
+  .hl-function {
+    color: var(--ant-purple-7);
+  }
+
+  .hl-type {
+    color: var(--ant-orange-8);
+  }
+
+  .hl-tag {
+    color: var(--ant-cyan-8);
+  }
+
+  .hl-inserted {
+    background: var(--ant-green-1);
+  }
+
+  .hl-deleted {
+    color: var(--ant-red-7);
+    background: var(--ant-red-1);
+  }
+}
+
 // Small top-bar status pills (multi-selection count) appear with a short pop, not a jump.
 .shelf-pop-in {
   animation: shelf-pop-in 160ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;

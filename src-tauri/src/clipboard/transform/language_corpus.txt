@@ -1,0 +1,360 @@
+# Language detection corpus: invented snippets shaped like real copies (no clipboard data).
+# Each entry starts with a line of three `=` signs and the tag; `none` means prose or text that must get no language.
+=== rust
+use std::collections::HashMap;
+
+pub fn count_words(text: &str) -> HashMap<&str, usize> {
+    let mut counts = HashMap::new();
+    for word in text.split_whitespace() {
+        *counts.entry(word).or_insert(0) += 1;
+    }
+    counts
+}
+=== rust
+#[derive(Debug, Clone)]
+pub struct Config {
+    pub name: String,
+    pub retries: u32,
+}
+
+impl Config {
+    pub fn new(name: &str) -> Self {
+        Self { name: name.to_owned(), retries: 3 }
+    }
+}
+=== rust
+match result {
+    Ok(value) => println!("got {value}"),
+    Err(err) => eprintln!("failed: {err}"),
+}
+=== python
+import json
+from pathlib import Path
+
+
+def load_settings(path: Path) -> dict:
+    with path.open() as handle:
+        return json.load(handle)
+=== python
+class Cart:
+    def __init__(self):
+        self.items = []
+
+    def add(self, item, qty=1):
+        self.items.append((item, qty))
+=== python
+for index, name in enumerate(names):
+    if name is None:
+        continue
+    print(index, name)
+=== javascript
+const express = require('express');
+const app = express();
+
+app.get('/health', (req, res) => {
+  res.json({ ok: true });
+});
+
+app.listen(3000, () => console.log('listening'));
+=== javascript
+export function debounce(fn, wait) {
+  let timer;
+  return (...args) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => fn(...args), wait);
+  };
+}
+=== typescript
+interface Item {
+  id: string;
+  title: string;
+  done: boolean;
+}
+
+export const toggle = (item: Item): Item => ({ ...item, done: !item.done });
+=== typescript
+type Status = 'idle' | 'loading' | 'error';
+
+export function label(status: Status): string {
+  const names = { idle: 'Idle', loading: 'Loading', error: 'Error' } as const;
+  return names[status];
+}
+=== go
+package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {
+	name := os.Getenv("USER")
+	fmt.Println("hello", name)
+}
+=== go
+func (s *Server) handle(w http.ResponseWriter, r *http.Request) {
+	data, err := s.store.Load(r.Context())
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	fmt.Fprintf(w, "%v", data)
+}
+=== java
+import java.util.List;
+
+public class Main {
+    public static void main(String[] args) {
+        List<String> names = List.of("a", "b");
+        System.out.println(names.size());
+    }
+}
+=== java
+@Override
+public boolean equals(Object other) {
+    if (this == other) return true;
+    if (!(other instanceof Point)) return false;
+    Point p = (Point) other;
+    return x == p.x && y == p.y;
+}
+=== csharp
+using System;
+using System.Linq;
+
+namespace Shop
+{
+    public class Order
+    {
+        public int Id { get; set; }
+        public decimal Total { get; set; }
+    }
+}
+=== csharp
+var totals = orders.Where(o => o.Total > 10).Select(o => o.Id).ToList();
+Console.WriteLine(totals.Count);
+=== c
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    int *values = malloc(10 * sizeof(int));
+    if (values == NULL) {
+        return 1;
+    }
+    printf("ok\n");
+    free(values);
+    return 0;
+}
+=== c
+struct node {
+    int value;
+    struct node *next;
+};
+
+void push(struct node **head, int value) {
+    struct node *n = malloc(sizeof(struct node));
+    n->value = value;
+    n->next = *head;
+    *head = n;
+}
+=== cpp
+#include <iostream>
+#include <vector>
+
+int main() {
+    std::vector<int> values{1, 2, 3};
+    for (int v : values) {
+        std::cout << v << std::endl;
+    }
+    return 0;
+}
+=== cpp
+template <typename T>
+class Stack {
+public:
+    void push(const T& value) { items.push_back(value); }
+    bool empty() const { return items.empty(); }
+private:
+    std::vector<T> items;
+};
+=== swift
+import SwiftUI
+
+struct ContentView: View {
+    @State private var count = 0
+
+    var body: some View {
+        Button("Tap \(count)") { count += 1 }
+    }
+}
+=== swift
+func greet(name: String) -> String {
+    guard let first = name.first else { return "Hi" }
+    return "Hi \(first)"
+}
+=== kotlin
+data class User(val name: String, val age: Int)
+
+fun main() {
+    val users = listOf(User("Ada", 36), User("Linus", 28))
+    println(users.filter { it.age > 30 })
+}
+=== kotlin
+class Repo(private val api: Api) {
+    suspend fun load(id: String): Item? {
+        return api.fetch(id)?.let { Item(it.id, it.title) }
+    }
+}
+=== php
+<?php
+
+namespace App\Http;
+
+class HomeController
+{
+    public function index($request)
+    {
+        return view('home', ['user' => $request->user()]);
+    }
+}
+=== php
+public function save(array $data): bool
+{
+    $this->title = $data['title'];
+    return $this->repository->store($this);
+}
+=== ruby
+require 'json'
+
+class Report
+  attr_reader :rows
+
+  def initialize(rows)
+    @rows = rows
+  end
+
+  def to_json
+    rows.map(&:to_h).to_json
+  end
+end
+=== ruby
+items.each do |item|
+  puts item.name
+end
+=== toml
+[package]
+name = "demo"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+=== toml
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+=== dockerfile
+FROM node:22-alpine
+WORKDIR /app
+COPY package.json pnpm-lock.yaml ./
+RUN corepack enable && pnpm install --frozen-lockfile
+COPY . .
+CMD ["node", "server.js"]
+=== dockerfile
+# build stage
+FROM rust:1.85 AS build
+RUN cargo build --release
+=== diff
+diff --git a/src/main.rs b/src/main.rs
+index 1a2b3c4..5d6e7f8 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1,3 +1,3 @@
+ fn main() {
+-    println!("old");
++    println!("new");
+ }
+=== diff
+--- a/notes.txt
++++ b/notes.txt
+@@ -2 +2 @@
+-first draft
++second draft
+=== sql
+SELECT u.id, u.name, COUNT(o.id) AS orders
+FROM users u
+LEFT JOIN orders o ON o.user_id = u.id
+WHERE u.active = 1
+GROUP BY u.id, u.name;
+=== sql
+CREATE TABLE notes (
+    id INTEGER PRIMARY KEY,
+    body TEXT NOT NULL
+);
+=== json
+{
+  "name": "demo",
+  "private": true,
+  "scripts": { "build": "vite build" }
+}
+=== html
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Demo</title></head>
+<body><p>Hello</p></body>
+</html>
+=== xml
+<?xml version="1.0" encoding="UTF-8"?>
+<project>
+  <modelVersion>4.0.0</modelVersion>
+  <artifactId>demo</artifactId>
+</project>
+=== css
+.button {
+  display: inline-flex;
+  padding: 4px 12px;
+  border-radius: 6px;
+}
+=== bash
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+echo "building"
+=== bash
+git fetch origin
+git rebase origin/main
+cargo test
+=== powershell
+Get-ChildItem -Path $env:TEMP -Filter *.log |
+  Where-Object { $_.Length -gt 1MB } |
+  Remove-Item -ErrorAction SilentlyContinue
+=== yaml
+name: CI
+on:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+=== none
+Ciao Marco, ti mando il file domani mattina. Fammi sapere se va bene.
+=== none
+The meeting is moved to Thursday at 3 pm; please bring the printed report.
+=== none
+Shopping list: milk, eggs, bread, coffee
+=== none
+Remember: the function of this team is to help customers, not to write reports.
+=== none
+https://example.com/docs/getting-started
+=== none
+In 2024 we shipped 3 releases; the next one is planned for March.
+=== none
+Dear support, my order #4521 has not arrived yet. Could you check?
+=== none
+Version 2.0 - what's new: faster sync, dark mode, fewer crashes.
+=== none
+Total: 42,50 EUR (IVA inclusa)
+=== none
+To: team
+Subject: release notes
+Body: see attached file

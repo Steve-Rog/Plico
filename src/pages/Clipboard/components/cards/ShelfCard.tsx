@@ -6,6 +6,7 @@ import type {
   PointerEvent,
   Ref,
 } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnapshot } from "valtio";
 import { popupClipboardItemMenu, startDragClipboardItem } from "@/commands";
@@ -18,6 +19,7 @@ import { dragState } from "@/stores/dragState";
 import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
+import { sanitizeCodeHtml } from "@/utils/codeHtml";
 import { isWin } from "@/utils/is";
 import { log } from "@/utils/log";
 
@@ -82,8 +84,12 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   const { t, i18n } = useTranslation("clipboard");
   const { itemId: dragItemId } = useSnapshot(dragState);
   const isDragSource = dragItemId === item.id;
-  const typeKey = item.subKind ?? item.kind;
-  const typeLabel = item.note?.trim() || t(`types.${typeKey}`);
+  // Copied code reads "Code · Rust", in its own color.
+  const typeKey = item.codeLanguageName ? "code" : (item.subKind ?? item.kind);
+  const typeName = item.codeLanguageName
+    ? `${t("types.code")} · ${item.codeLanguageName}`
+    : t(`types.${typeKey}`);
+  const typeLabel = item.note?.trim() || typeName;
   // The card is tinted glass in the color of its type (see `.shelf-card` in global.scss).
   const cardStyle = {
     "--card-index": Math.min(Math.max(0, enterOrder), MAX_ENTER_STAGGER),
@@ -235,6 +241,11 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
 const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
   const { item } = props;
   const { keyword } = useSnapshot(clipboardViewState);
+  const codeHtml = useMemo(() => {
+    return item.codeLines
+      ? sanitizeCodeHtml(item.codeLines.join("\n"))
+      : void 0;
+  }, [item.codeLines]);
 
   if (item.kind === "image") {
     return (
@@ -358,6 +369,28 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
           <Highlight keyword={keyword} text={text} />
         </span>
       </div>
+    );
+  }
+
+  const codeClass =
+    "size-full overflow-hidden whitespace-pre p-3 font-mono text-ant-text text-xs leading-4.5";
+
+  // While searching, code stays monospace but shows the matches instead of the colors.
+  if (codeHtml !== void 0 && keyword) {
+    return (
+      <div className={codeClass}>
+        <Highlight keyword={keyword} text={item.summary ?? ""} />
+      </div>
+    );
+  }
+
+  if (codeHtml !== void 0) {
+    return (
+      <div
+        className={cn("code-lines", codeClass)}
+        // Rust-made spans, sanitized to `<span class="hl-*">` only.
+        dangerouslySetInnerHTML={{ __html: codeHtml }}
+      />
     );
   }
 

@@ -13,6 +13,7 @@ const SELECT_ITEM: &str = "SELECT id, kind, sub_kind, group_id, source_app_id, c
      content_hash, search_text, summary, file_types, size, width, height, use_count, is_favorite, is_pinned, \
      is_sensitive, platform, note, created_at, updated_at, \
      ocr_text, ocr_status, (ocr_text IS NOT NULL AND is_sensitive = 0) AS has_ocr_text, \
+     code_language, \
      (SELECT group_concat(item_groups.group_id, ',') FROM clipboard_item_groups AS item_groups \
       WHERE item_groups.item_id = clipboard_items.id) AS group_ids \
      FROM clipboard_items";
@@ -40,6 +41,7 @@ const LIST_SELECT_ITEM: &str = "SELECT clipboard_items.id, clipboard_items.kind,
      clipboard_items.platform, clipboard_items.note, \
      clipboard_items.created_at, clipboard_items.updated_at, \
      (clipboard_items.ocr_text IS NOT NULL AND clipboard_items.is_sensitive = 0) AS has_ocr_text, \
+     clipboard_items.code_language, \
      clipboard_apps.name AS source_app_name, \
      clipboard_apps.icon_file AS source_app_icon_file, \
      (SELECT group_concat(item_groups.group_id, ',') FROM clipboard_item_groups AS item_groups \
@@ -91,6 +93,14 @@ pub async fn upsert_item(
         if item.is_sensitive && !existing.is_sensitive {
             mark_item_sensitive(pool, &existing.id).await?;
         }
+        // Rows from before migration 0007 learn their language when copied again.
+        if existing.code_language.is_none() && item.code_language.is_some() {
+            if let Err(err) =
+                set_code_language(pool, &existing.id, item.code_language.as_deref()).await
+            {
+                log::warn!("set code language of a repeated copy failed: {err:?}");
+            }
+        }
         return Ok(UpsertResult {
             id: existing.id,
             deduplicated: true,
@@ -102,6 +112,17 @@ pub async fn upsert_item(
         id: item.id.clone(),
         deduplicated: false,
     })
+}
+
+/// Sets the programming language of an item; metadata, so `updated_at` stays.
+async fn set_code_language(pool: &SqlitePool, id: &str, language: Option<&str>) -> Result<()> {
+    sqlx::query("UPDATE clipboard_items SET code_language = ? WHERE id = ?")
+        .bind(language)
+        .bind(id)
+        .execute(pool)
+        .await
+        .context("failed to set the code language")?;
+    Ok(())
 }
 
 /// The latest record with this `content_hash` (uses the `idx_clipboard_items_content_hash`
@@ -129,8 +150,8 @@ pub async fn insert_item(pool: &SqlitePool, item: &ClipboardItem) -> Result<()> 
         "INSERT INTO clipboard_items \
          (id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
           summary, file_types, size, width, height, use_count, is_favorite, is_pinned, is_sensitive, platform, note, \
-          created_at, updated_at, ocr_text, ocr_status) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          created_at, updated_at, ocr_text, ocr_status, code_language) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(item.id.as_str())
     .bind(item.kind)
@@ -155,6 +176,7 @@ pub async fn insert_item(pool: &SqlitePool, item: &ClipboardItem) -> Result<()> 
     .bind(item.updated_at)
     .bind(item.ocr_text.as_deref())
     .bind(item.ocr_status.as_deref())
+    .bind(item.code_language.as_deref())
     .execute(pool)
     .await
     .context("failed to insert clipboard item")?;
@@ -329,7 +351,9 @@ pub async fn update_item_text(
 ) -> Result<()> {
     let result = sqlx::query(
         "UPDATE clipboard_items SET content = ?, content_hash = ?, sub_kind = ?, search_text = ?, \
-         summary = ?, size = ?, is_sensitive = (is_sensitive OR ?) WHERE id = ? AND kind = ?",
+         summary = ?, size = ?, is_sensitive = (is_sensitive OR ?), \
+         code_language = CASE WHEN is_sensitive OR ? THEN NULL ELSE ? END \
+         WHERE id = ? AND kind = ?",
     )
     .bind(&text.content)
     .bind(content_hash(ClipboardKind::Text, &text.content))
@@ -338,6 +362,8 @@ pub async fn update_item_text(
     .bind(&text.summary)
     .bind(text.size)
     .bind(text.contains_secret)
+    .bind(text.contains_secret)
+    .bind(text.code_language.as_deref())
     .bind(id)
     .bind(ClipboardKind::Text)
     .execute(pool)
@@ -1054,6 +1080,9 @@ mod tests {
             ocr_text: None,
             ocr_status: None,
             has_ocr_text: false,
+            code_language: None,
+            code_language_name: None,
+            code_lines: None,
         }
     }
 
@@ -1148,6 +1177,26 @@ mod tests {
                 .use_count,
             1
         );
+    }
+
+    #[tokio::test]
+    async fn upsert_dedup_fills_a_missing_code_language() {
+        let pool = memory_pool().await;
+        let first = sample_item("first");
+        upsert_item(&pool, &first, Utc::now()).await.unwrap();
+
+        let mut again = sample_item("second");
+        again.content = first.content.clone();
+        again.content_hash = first.content_hash.clone();
+        again.code_language = Some("rust".to_owned());
+        upsert_item(&pool, &again, Utc::now()).await.unwrap();
+
+        let stored = find_item_by_id(&pool, "first").await.unwrap().unwrap();
+        assert_eq!(stored.code_language.as_deref(), Some("rust"));
+        let listed = query_items(&pool, &ClipboardItemQuery::default())
+            .await
+            .unwrap();
+        assert_eq!(listed[0].code_language.as_deref(), Some("rust"));
     }
 
     #[tokio::test]

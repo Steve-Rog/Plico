@@ -234,6 +234,9 @@ mod tests {
             ocr_text: None,
             ocr_status: None,
             has_ocr_text: false,
+            code_language: None,
+            code_language_name: None,
+            code_lines: None,
         }
     }
 
@@ -345,6 +348,9 @@ mod tests {
             ocr_text: None,
             ocr_status: None,
             has_ocr_text: false,
+            code_language: None,
+            code_language_name: None,
+            code_lines: None,
         };
 
         write_to_clipboard(&store, &guard, &item, false).unwrap();

@@ -25,12 +25,16 @@ const OPEN_ACTIONS: ClipboardAction[] = [
 /** The "paste as" menu entries and the format each one pastes. */
 const PASTE_AS_FORMATS: Partial<Record<ClipboardAction, PasteFormat>> = {
   pasteAsCodeBlock: "codeBlock",
+  pasteAsColoredCode: "coloredCode",
   pasteAsInlineCode: "inlineCode",
   pasteAsJsonCompact: "jsonCompact",
   pasteAsJsonPretty: "jsonPretty",
   pasteAsMarkdown: "markdown",
   pasteAsMarkdownLink: "markdownLink",
   pasteAsRichText: "richText",
+  pasteAsSqlFormatted: "sqlFormatted",
+  pasteAsWithoutPrompts: "withoutPrompts",
+  pasteAsXmlIndented: "xmlIndented",
 };
 
 /**

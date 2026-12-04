@@ -13,6 +13,7 @@ import VirtuosoScroller, {
   type VirtuosoScrollerChildrenProps,
 } from "@/components/VirtuosoScroller";
 import { cn } from "@/utils/cn";
+import { sanitizeCodeHtml } from "@/utils/codeHtml";
 import { formatBytes } from "@/utils/format";
 import { isMac } from "@/utils/is";
 import { buildTextPreviewRows, looksLikeCode } from "../text";
@@ -133,12 +134,20 @@ const TextViewer: FC<PayloadViewerProps> = (props) => {
   const { payload } = props;
   const { t } = useTranslation("preview");
   const text = payload.text ?? "";
+  const codeLines = payload.codeLines;
+  // Colored code first (Rust colors the start of a long text), then the rest as plain rows.
+  const codeRows = useMemo(() => {
+    return (codeLines ?? []).map(sanitizeCodeHtml);
+  }, [codeLines]);
   const rows = useMemo(() => {
-    return buildTextPreviewRows(text);
-  }, [text]);
+    if (codeRows.length === 0) return buildTextPreviewRows(text);
+
+    const rest = text.split("\n").slice(codeRows.length).join("\n");
+    return rest.length > 0 ? buildTextPreviewRows(rest) : [];
+  }, [codeRows, text]);
   const isCode = useMemo(() => {
-    return looksLikeCode(text);
-  }, [text]);
+    return codeRows.length > 0 || looksLikeCode(text);
+  }, [codeRows, text]);
 
   if (text.length === 0) {
     return (
@@ -162,7 +171,7 @@ const TextViewer: FC<PayloadViewerProps> = (props) => {
         computeItemKey={computeTextRowKey}
         itemContent={renderTextRow}
         scrollerRef={scrollerRef}
-        totalCount={rows.length}
+        totalCount={codeRows.length + rows.length}
       />
     );
   }
@@ -172,7 +181,18 @@ const TextViewer: FC<PayloadViewerProps> = (props) => {
   }
 
   function renderTextRow(index: number) {
-    const row = rows[index] ?? "";
+    const codeRow = codeRows[index];
+    if (codeRow !== void 0) {
+      return (
+        <div
+          className="code-lines min-h-5.5 whitespace-pre-wrap break-words px-4 font-mono text-xs leading-5.5"
+          // Rust-made spans, sanitized to `<span class>` only.
+          dangerouslySetInnerHTML={{ __html: codeRow || " " }}
+        />
+      );
+    }
+
+    const row = rows[index - codeRows.length] ?? "";
 
     return (
       <div
@@ -373,6 +393,10 @@ function previewTitle(
 
   if (payload.kind === "image") {
     return t("title.image");
+  }
+
+  if (payload.codeLanguageName) {
+    return `${t("clipboard:types.code")} · ${payload.codeLanguageName}`;
   }
 
   return t(`clipboard:types.${payload.subKind ?? payload.kind}`);

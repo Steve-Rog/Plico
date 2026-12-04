@@ -33,6 +33,10 @@ export type ClipboardAction =
   | "pasteAsRichText"
   | "pasteAsJsonPretty"
   | "pasteAsJsonCompact"
+  | "pasteAsColoredCode"
+  | "pasteAsSqlFormatted"
+  | "pasteAsXmlIndented"
+  | "pasteAsWithoutPrompts"
   | "copy"
   | "copyText"
   | "saveImage"
@@ -58,7 +62,11 @@ export type PasteFormat =
   | "codeBlock"
   | "inlineCode"
   | "jsonPretty"
-  | "jsonCompact";
+  | "jsonCompact"
+  | "coloredCode"
+  | "sqlFormatted"
+  | "xmlIndented"
+  | "withoutPrompts";
 
 export interface LinkPreview {
   title: string | null;
@@ -123,6 +131,11 @@ export interface ClipboardItem {
   displayCreatedAt?: string;
   /** Preview of a copied link, when one was fetched (Rust `LinkPreviewView`). */
   linkPreview?: LinkPreview;
+  /** Name of the programming language of copied code ("Rust"), when Rust knows it. */
+  codeLanguageName?: string;
+  /** The summary as colored code, one HTML line each (`<span class="hl-…">`, sanitized before
+   * rendering). */
+  codeLines?: string[];
 }
 
 export interface ClipboardApp {

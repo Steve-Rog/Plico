@@ -25,6 +25,8 @@ pub struct TextPayload {
     pub html: Option<String>,
     /// RTF form, only when the clipboard has a non-empty one.
     pub rtf: Option<String>,
+    /// Language id the copying editor gave (VS Code `mode`), see `editor_hint`.
+    pub editor_mode: Option<String>,
 }
 
 /// Image payload. `bytes` are always PNG: the clipboard's own bytes when the source is PNG

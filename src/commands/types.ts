@@ -120,6 +120,11 @@ export interface ClipboardPreviewPayload {
   imageExists: boolean;
   files: ClipboardPreviewFileEntry[];
   totalFiles: number;
+  /** Name of the programming language of copied code, when known. */
+  codeLanguageName: string | null;
+  /** The first lines of `text` as colored code (sanitized before rendering); later lines are
+   * plain. */
+  codeLines: string[] | null;
 }
 
 export interface StorageUsage {
