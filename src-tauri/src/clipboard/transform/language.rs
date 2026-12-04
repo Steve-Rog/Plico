@@ -737,6 +737,7 @@ mod tests {
         let mut wrong = Vec::new();
         for entry in corpus.split("=== ").skip(1) {
             let (tag, text) = entry.split_once('\n').unwrap();
+            let tag = tag.trim_end();
             let expected = (tag != "none").then(|| from_tag(tag).unwrap());
             let found = detect(text);
             total += 1;
