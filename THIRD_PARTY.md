@@ -37,3 +37,14 @@ own license. Crates that a single feature is built on:
   Pulls in **ego-tree** (ISC License) and **html5ever** (MIT OR Apache-2.0, already used by Tauri).
 - **pulldown-cmark** (Markdown → formatted text for "Paste As") — Copyright 2015 Google Inc. and
   the pulldown-cmark authors — MIT License. https://github.com/pulldown-cmark/pulldown-cmark
+- **syntect** (syntax coloring for "Paste As → Colored code" and code cards) — Copyright 2016
+  Tristan Hume — MIT License. https://github.com/trishume/syntect
+  Pulls in **fancy-regex** (MIT License) and **bincode** 1 (MIT License, unmaintained:
+  RUSTSEC-2025-0141; only reads the grammar dump built into the app, never clipboard data).
+- **two-face** (the grammars of `bat` packaged for syntect) — MIT OR Apache-2.0.
+  https://codeberg.org/CosmicHarper/two-face
+  Each embedded grammar keeps its own license; the full list is in the crate's
+  `acknowledgements_full.md` and its `acknowledgement` module.
+- **sqlformat** ("Paste As → Formatted SQL") — MIT OR Apache-2.0.
+  https://github.com/shssoichiro/sqlformat-rs
+- **quick-xml** ("Paste As → Indented XML") — MIT License. https://github.com/tafia/quick-xml

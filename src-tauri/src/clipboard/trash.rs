@@ -312,6 +312,8 @@ mod tests {
             ocr_status: None,
             has_ocr_text: false,
             code_language: None,
+            code_language_name: None,
+            code_lines: None,
         }
     }
 

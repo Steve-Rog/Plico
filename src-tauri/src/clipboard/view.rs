@@ -10,6 +10,7 @@ use sqlx::SqlitePool;
 use tauri::AppHandle;
 
 use super::storage::validate_image_file_name;
+use super::transform::{highlight, language};
 use super::{sanitize_css_color, AppIconStore, FileIconStore, ImageStore};
 use crate::core::{AppError, Result};
 use crate::db::models::{
@@ -62,6 +63,7 @@ impl<'a> ListView<'a> {
         attach_file_image_preview(self.image_store, item).await;
         super::link_preview::attach(self.app, self.pool, self.previews_dir.as_deref(), item).await;
         attach_color_preview(item);
+        attach_code(item);
         attach_display_created_at(item, &self.now);
         redact_sensitive_list_item(item, self.redact_sensitive);
         item.available_actions = available_actions(item);
@@ -90,6 +92,11 @@ pub struct ClipboardPreviewPayload {
     pub image_exists: bool,
     pub files: Vec<ClipboardPreviewFileEntry>,
     pub total_files: usize,
+    /// Name of the code language (see the list item's `code_language_name`).
+    pub code_language_name: Option<String>,
+    /// The first lines of `text` as colored code (see [`highlight::PREVIEW_HIGHLIGHT_BYTES`]);
+    /// the lines after them show as plain text.
+    pub code_lines: Option<Vec<String>>,
 }
 
 /// One file in the preview window; keeps more files than the list card and adds the size.
@@ -266,6 +273,23 @@ fn attach_color_preview(item: &mut ClipboardItem) {
 
     let source = item.summary.as_deref().unwrap_or(&item.content);
     item.color_preview = sanitize_css_color(source);
+}
+
+/// For code (a text item with a known language): the language name, and the summary colored for
+/// the card. Sensitive items are never colored: their summary may be masked.
+fn attach_code(item: &mut ClipboardItem) {
+    let Some(language) = item.code_language.as_deref().and_then(language::from_tag) else {
+        return;
+    };
+    if item.kind != ClipboardKind::Text || item.is_sensitive {
+        return;
+    }
+
+    item.code_language_name = Some(language.name.to_owned());
+    item.code_lines = item
+        .summary
+        .as_deref()
+        .and_then(|summary| highlight::class_lines(summary, language));
 }
 
 /// With redaction on, sensitive text items get a masked summary, so the list never shows the
@@ -489,10 +513,25 @@ pub async fn preview_payload(
     let mut image_exists = false;
     let mut files = Vec::new();
     let mut total_files = 0;
+    let mut code_language_name = None;
+    let mut code_lines = None;
 
     match item.kind {
         ClipboardKind::Text => {
-            text = Some(preview_text(&item, redact_sensitive));
+            let plain = preview_text(&item, redact_sensitive);
+            let language = item.code_language.as_deref().and_then(language::from_tag);
+            if let Some(language) = language.filter(|_| !item.is_sensitive) {
+                code_language_name = Some(language.name.to_owned());
+                let head = highlight::preview_head(&plain).to_owned();
+                // Grammars are CPU work: off the async runtime.
+                code_lines = tauri::async_runtime::spawn_blocking(move || {
+                    highlight::class_lines(&head, language)
+                })
+                .await
+                .ok()
+                .flatten();
+            }
+            text = Some(plain);
         }
         ClipboardKind::Image => {
             let path = image_store.origin_path(&item.content)?;
@@ -520,6 +559,8 @@ pub async fn preview_payload(
         image_exists,
         files,
         total_files,
+        code_language_name,
+        code_lines,
     })
 }
 
@@ -691,6 +732,36 @@ mod tests {
     use super::*;
     use crate::db::items::content_hash;
 
+    #[test]
+    fn code_items_get_a_name_and_colored_lines_unless_sensitive() {
+        let mut code = text_item(None, false);
+        code.summary = Some("let x = 1;".to_owned());
+        code.code_language = Some("rust".to_owned());
+        attach_code(&mut code);
+        assert_eq!(code.code_language_name.as_deref(), Some("Rust"));
+        assert_eq!(
+            code.code_lines.as_deref(),
+            Some(
+                &[
+                    "<span class=\"hl-keyword\">let</span> x = <span class=\"hl-number\">1</span>;"
+                        .to_owned()
+                ][..]
+            )
+        );
+
+        let mut secret = text_item(None, true);
+        secret.summary = Some("let x = 1;".to_owned());
+        secret.code_language = Some("rust".to_owned());
+        attach_code(&mut secret);
+        assert_eq!(secret.code_language_name, None);
+        assert_eq!(secret.code_lines, None);
+
+        let mut unknown = text_item(None, false);
+        unknown.code_language = Some("cobol".to_owned());
+        attach_code(&mut unknown);
+        assert_eq!(unknown.code_language_name, None);
+    }
+
     fn text_item(sub_kind: Option<ClipboardSubKind>, is_sensitive: bool) -> ClipboardItem {
         let content = "<b>secret</b>".to_owned();
 
@@ -731,6 +802,8 @@ mod tests {
             ocr_status: None,
             has_ocr_text: false,
             code_language: None,
+            code_language_name: None,
+            code_lines: None,
         }
     }
 

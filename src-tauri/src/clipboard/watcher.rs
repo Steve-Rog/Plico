@@ -362,6 +362,9 @@ impl Ingest {
         item.created_at = copied_at;
         item.updated_at = copied_at;
         item.is_sensitive |= concealed;
+        if item.is_sensitive {
+            item.code_language = None;
+        }
 
         // A change caused by our own writeback: not stored, no loop. Image writebacks put PNG on
         // the clipboard, so they are checked on the watcher thread, well within the guard's TTL.

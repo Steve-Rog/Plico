@@ -6,6 +6,18 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Code in the shelf: a card of copied code reads "Code · <language>" and shows the code in color,
+  in the card and in the preview, in the light and dark theme. The language comes from VS Code
+  (and editors built on it) when it says so, otherwise from a guess; C, C++, Swift, Kotlin, PHP,
+  Ruby, TOML, Dockerfile and diffs are now recognized too. Items copied before keep no language
+  until they are copied again.
+- "Paste As" gets four more forms: colored code (for Word, Outlook, Notes and other apps that
+  paste formatted text; not PowerShell), formatted SQL, indented XML, and code without the
+  prompts (`$`, `>>>`, `PS C:\>`) and line numbers of a terminal or a listing. Each is offered only
+  when it changes something.
+
 ### Fixed
 
 - Windows: HTML copied from apps that leave out its page context (`StartHTML:-1`) no longer

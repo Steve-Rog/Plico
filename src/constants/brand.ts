@@ -23,6 +23,7 @@ export const PLICO_FONT_FAMILY =
  * All keep white text at WCAG AA (≥ 4.5:1); none is coral, which marks the selection.
  */
 export const TYPE_HEADER_COLORS: Record<string, string> = {
+  code: "#4A5568",
   color: "#2F7D3A",
   email: "#0E7499",
   files: "#A8641A",

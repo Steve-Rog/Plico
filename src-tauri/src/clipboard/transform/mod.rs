@@ -1,8 +1,7 @@
 //! "Paste as…": turns text items into another form at paste time (Markdown from HTML, rich text
 //! from Markdown, a Markdown code block, an inline code span, a Markdown link, indented or
 //! compact JSON, colored code, laid-out SQL, indented XML, code without prompts or line
-//! numbers). Several
-//! selected items are converted together.
+//! numbers). Several selected items are converted together.
 //!
 //! Everything here is pure and local: no network, nothing executed. The result is written by
 //! [`crate::clipboard::paste::paste_items_as`]; the items in the history never change.
@@ -175,7 +174,11 @@ pub fn options_for(items: &[ClipboardItem]) -> Vec<FormatOption> {
     } else {
         join_plain(items, "\n")
     };
-    let language = stored_language(items).or_else(|| language::detect(&joined));
+    // A secret is never named or colored: it would add an HTML copy of it to the clipboard.
+    let sensitive = items.iter().any(|item| item.is_sensitive);
+    let language = (!sensitive)
+        .then(|| stored_language(items).or_else(|| language::detect(&joined)))
+        .flatten();
     let json = single && !large && json::is_json(&joined);
     let tidy_sql = single && !large && language == Some(language::SQL);
     let tidy_xml = single && !large && language == Some(language::XML);
@@ -194,7 +197,8 @@ pub fn options_for(items: &[ClipboardItem]) -> Vec<FormatOption> {
                     .iter()
                     .all(|item| item.sub_kind == Some(ClipboardSubKind::Url)),
                 PasteFormat::ColoredCode => {
-                    language.is_some_and(highlight::supports)
+                    !large
+                        && language.is_some_and(highlight::supports)
                         && joined.len() <= highlight::MAX_HIGHLIGHT_BYTES
                 }
                 PasteFormat::CodeBlock => true,

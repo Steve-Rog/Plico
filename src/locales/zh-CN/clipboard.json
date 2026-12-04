@@ -194,6 +194,7 @@
     "title": "编辑文本"
   },
   "types": {
+    "code": "代码",
     "color": "颜色",
     "email": "邮箱",
     "files": "文件",

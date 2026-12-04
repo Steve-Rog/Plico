@@ -6,13 +6,18 @@ use quick_xml::events::Event;
 use quick_xml::{Reader, Writer};
 use sqlformat::{FormatOptions, Indent, QueryParams};
 
-/// Largest SQL / XML tidied: both run when the menu opens, so they must stay quick.
-pub const MAX_TIDY_BYTES: usize = 256 * 1024;
+/// Largest text tidied: every check runs when the menu opens, so it must stay quick.
+pub const MAX_TIDY_BYTES: usize = 64 * 1024;
+
+/// Deepest bracket / element nesting tidied: deeper input is not hand-written code, and both
+/// third-party parsers recurse or grow with it.
+const MAX_NESTING: usize = 64;
+const MAX_XML_DEPTH: usize = 256;
 
 /// `sql` laid out with one clause per line and indented blocks; keywords keep their case.
 pub fn sql(sql: &str) -> Option<String> {
     let sql = sql.trim();
-    if sql.len() > MAX_TIDY_BYTES {
+    if sql.len() > MAX_TIDY_BYTES || bracket_depth(sql) > MAX_NESTING {
         return None;
     }
 
@@ -29,8 +34,28 @@ pub fn sql(sql: &str) -> Option<String> {
     changed(sql, formatted)
 }
 
+/// The deepest `(` nesting in `text`, counting every bracket (also those in strings: an upper
+/// bound is enough).
+fn bracket_depth(text: &str) -> usize {
+    let mut depth = 0usize;
+    let mut deepest = 0;
+    for byte in text.bytes() {
+        match byte {
+            b'(' => {
+                depth += 1;
+                deepest = deepest.max(depth);
+            }
+            b')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+
+    deepest
+}
+
 /// `xml` indented by two spaces per level. Whitespace-only text between tags is replaced by the
-/// indentation, other text is kept. `None` for XML that does not parse.
+/// indentation, other text is kept. `None` for XML that does not parse, nests deeper than
+/// [`MAX_XML_DEPTH`] or would grow past four times [`MAX_TIDY_BYTES`].
 pub fn xml(xml: &str) -> Option<String> {
     let xml = xml.trim();
     if xml.len() > MAX_TIDY_BYTES {
@@ -49,7 +74,13 @@ pub fn xml(xml: &str) -> Option<String> {
             Event::End(_) => depth = depth.checked_sub(1)?,
             _ => {}
         }
+        if depth > MAX_XML_DEPTH {
+            return None;
+        }
         writer.write_event(event).ok()?;
+        if writer.get_ref().len() > 4 * MAX_TIDY_BYTES {
+            return None;
+        }
     }
     if depth != 0 {
         return None;
@@ -58,16 +89,49 @@ pub fn xml(xml: &str) -> Option<String> {
     changed(xml, String::from_utf8(writer.into_inner()).ok()?)
 }
 
-/// `text` without shell / REPL prompts (`$ `, `% `, `>>> `, `... `, `PS C:\>`, `C:\>`) at the
-/// start of its lines, and without line numbers when every line has one, counting up (`12 |`,
-/// `12:`, `12<tab>`). A bare `> ` is left alone: it is just as likely a Markdown quote.
+/// `text` without shell / REPL prompts (`$ `, `>>> `, `... `, `PS C:\>`, `C:\>`) at the start
+/// of its lines, and without line numbers when every line has one, counting up (`12 |`, `12:`,
+/// `12<tab>`). Prompts are only removed when the first non-empty line has one, so a `$ ` inside
+/// ordinary text stays. A bare `> ` is left alone: it is just as likely a Markdown quote. Line
+/// breaks keep their style (`\r\n` or `\n`).
 pub fn without_prompts(text: &str) -> Option<String> {
+    if text.len() > MAX_TIDY_BYTES {
+        return None;
+    }
+
     let lines: Vec<&str> = text.lines().collect();
     let numbered = strip_line_numbers(&lines);
-    let lines: Vec<&str> = numbered.as_deref().unwrap_or(&lines).to_vec();
+    let lines: Vec<&str> = numbered.clone().unwrap_or(lines);
+    let prompted = lines
+        .iter()
+        .find(|line| !line.trim().is_empty())
+        .is_some_and(|first| has_prompt(first));
+    if numbered.is_none() && !prompted {
+        return None;
+    }
 
+    let stripped = if prompted {
+        strip_prompts(&lines)
+    } else {
+        lines
+    };
+    let line_break = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let mut result = stripped.join(line_break);
+    if text.ends_with('\n') {
+        result.push_str(line_break);
+    }
+
+    changed(text, result)
+}
+
+fn has_prompt(line: &str) -> bool {
+    line.starts_with(">>> ") || strip_shell_prompt(line).len() != line.len()
+}
+
+/// The lines without their prompts; `... ` only counts as one right after a `>>> ` line.
+fn strip_prompts<'a>(lines: &[&'a str]) -> Vec<&'a str> {
     let mut in_python = false;
-    let stripped: Vec<&str> = lines
+    lines
         .iter()
         .map(|line| {
             if let Some(rest) = line.strip_prefix(">>> ") {
@@ -82,18 +146,11 @@ pub fn without_prompts(text: &str) -> Option<String> {
             in_python = false;
             strip_shell_prompt(line)
         })
-        .collect();
-
-    let mut result = stripped.join("\n");
-    if text.ends_with('\n') {
-        result.push('\n');
-    }
-
-    changed(text, result)
+        .collect()
 }
 
 fn strip_shell_prompt(line: &str) -> &str {
-    if let Some(rest) = line.strip_prefix("$ ").or_else(|| line.strip_prefix("% ")) {
+    if let Some(rest) = line.strip_prefix("$ ") {
         return rest;
     }
     if let Some(rest) = line.strip_prefix("PS>") {
@@ -116,7 +173,8 @@ fn strip_shell_prompt(line: &str) -> &str {
 }
 
 /// The lines without their numbers, when every line (two or more) starts with a number, the
-/// numbers count up by one and all use the same separator.
+/// numbers count up by one and all use the same separator: `|` or `:` (spaces allowed before
+/// it), or a tab. A bare space is no separator: `3 apples` is ordinary text.
 fn strip_line_numbers<'a>(lines: &[&'a str]) -> Option<Vec<&'a str>> {
     if lines.len() < 2 {
         return None;
@@ -147,7 +205,6 @@ fn strip_line_numbers<'a>(lines: &[&'a str]) -> Option<Vec<&'a str>> {
             continue;
         }
 
-        // `12 | code` and `12: code` (spaces allowed before the bar), `12<tab>code`, `12 code`.
         let after_spaces = rest.trim_start_matches(' ');
         let (this, code) = match after_spaces.chars().next() {
             Some(bar @ ('|' | ':')) => {
@@ -155,7 +212,6 @@ fn strip_line_numbers<'a>(lines: &[&'a str]) -> Option<Vec<&'a str>> {
                 (bar, code.strip_prefix(' ').unwrap_or(code))
             }
             _ if rest.starts_with('\t') => ('\t', &rest[1..]),
-            _ if rest.starts_with(' ') => (' ', &rest[1..]),
             _ => return None,
         };
         if *separator.get_or_insert(this) != this {
@@ -212,6 +268,27 @@ mod tests {
         );
         assert_eq!(without_prompts("> a quote\n> in Markdown"), None);
         assert_eq!(without_prompts("costs $5 now"), None);
+        assert_eq!(without_prompts("% of users\n% of admins"), None);
+        assert_eq!(without_prompts("Run this:\n$ make"), None);
+    }
+
+    #[test]
+    fn keeps_crlf_line_breaks() {
+        assert_eq!(
+            without_prompts("$ cd app\r\n$ make\r\n").as_deref(),
+            Some("cd app\r\nmake\r\n")
+        );
+        assert_eq!(without_prompts("fn main() {\r\n}\r\n"), None);
+    }
+
+    #[test]
+    fn refuses_deep_nesting() {
+        let deep_sql = format!("select {}1{}", "(".repeat(65), ")".repeat(65));
+        assert_eq!(sql(&deep_sql), None);
+        let deep_xml = format!("{}{}", "<a>".repeat(257), "</a>".repeat(257));
+        assert_eq!(xml(&deep_xml), None);
+        let fine_xml = format!("{}{}", "<a>".repeat(3), "</a>".repeat(3));
+        assert!(xml(&fine_xml).is_some());
     }
 
     #[test]
@@ -226,5 +303,6 @@ mod tests {
         );
         assert_eq!(without_prompts("1. buy milk\n2. call Anna"), None);
         assert_eq!(without_prompts("3 apples\n5 pears"), None);
+        assert_eq!(without_prompts("3 apples\n4 pears"), None);
     }
 }

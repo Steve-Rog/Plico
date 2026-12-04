@@ -901,6 +901,8 @@ mod tests {
             ocr_status: None,
             has_ocr_text: false,
             code_language: None,
+            code_language_name: None,
+            code_lines: None,
         };
         insert_item(&backup, &item).await.unwrap();
 
@@ -973,6 +975,8 @@ mod tests {
             ocr_status: None,
             has_ocr_text: false,
             code_language: None,
+            code_language_name: None,
+            code_lines: None,
         };
         insert_item(&backup, &image("good", &valid_image))
             .await

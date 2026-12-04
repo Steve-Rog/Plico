@@ -95,7 +95,11 @@ pub async fn upsert_item(
         }
         // Rows from before migration 0007 learn their language when copied again.
         if existing.code_language.is_none() && item.code_language.is_some() {
-            set_code_language(pool, &existing.id, item.code_language.as_deref()).await?;
+            if let Err(err) =
+                set_code_language(pool, &existing.id, item.code_language.as_deref()).await
+            {
+                log::warn!("set code language of a repeated copy failed: {err:?}");
+            }
         }
         return Ok(UpsertResult {
             id: existing.id,
@@ -347,7 +351,9 @@ pub async fn update_item_text(
 ) -> Result<()> {
     let result = sqlx::query(
         "UPDATE clipboard_items SET content = ?, content_hash = ?, sub_kind = ?, search_text = ?, \
-         summary = ?, size = ?, is_sensitive = (is_sensitive OR ?) WHERE id = ? AND kind = ?",
+         summary = ?, size = ?, is_sensitive = (is_sensitive OR ?), \
+         code_language = CASE WHEN is_sensitive OR ? THEN NULL ELSE ? END \
+         WHERE id = ? AND kind = ?",
     )
     .bind(&text.content)
     .bind(content_hash(ClipboardKind::Text, &text.content))
@@ -356,6 +362,8 @@ pub async fn update_item_text(
     .bind(&text.summary)
     .bind(text.size)
     .bind(text.contains_secret)
+    .bind(text.contains_secret)
+    .bind(text.code_language.as_deref())
     .bind(id)
     .bind(ClipboardKind::Text)
     .execute(pool)
@@ -1073,6 +1081,8 @@ mod tests {
             ocr_status: None,
             has_ocr_text: false,
             code_language: None,
+            code_language_name: None,
+            code_lines: None,
         }
     }
 

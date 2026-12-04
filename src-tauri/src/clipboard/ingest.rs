@@ -179,18 +179,28 @@ pub(crate) struct EditedText {
     pub size: Option<i64>,
     /// The edited text contains a key or token, like a captured secret (masked, never previewed).
     pub contains_secret: bool,
+    /// The language guessed again from the new text (the editor's hint no longer applies).
+    pub code_language: Option<String>,
 }
 
 /// Derives the stored fields for `text` typed in the editor.
 pub(crate) fn edited_text_fields(text: &str) -> EditedText {
     let draft = draft_plain_text(text, Some(text.to_owned()), make_summary(text));
+    let contains_secret = contains_secret(text);
+    let code_language = if contains_secret {
+        None
+    } else {
+        code_language(text, None, draft.sub_kind)
+    };
+
     EditedText {
         content: draft.content,
         sub_kind: draft.sub_kind,
         search_text: draft.search_text,
         summary: draft.summary,
         size: draft.size,
-        contains_secret: contains_secret(text),
+        contains_secret,
+        code_language,
     }
 }
 
@@ -345,7 +355,9 @@ pub fn build_item_with_settings(
     }
 
     let code_language = match payload {
-        ClipboardPayload::Text(text) if !is_sensitive => code_language(text, draft.sub_kind),
+        ClipboardPayload::Text(text) if !is_sensitive => {
+            code_language(&text.text, text.editor_mode.as_deref(), draft.sub_kind)
+        }
         _ => None,
     };
 
@@ -387,12 +399,18 @@ pub fn build_item_with_settings(
         ocr_status: None,
         has_ocr_text: false,
         code_language,
+        code_language_name: None,
+        code_lines: None,
     }))
 }
 
 /// The language tag of copied code: what the copying editor said, else the local guess. Links,
 /// emails, colors and paths are not code.
-fn code_language(text: &TextPayload, sub_kind: Option<ClipboardSubKind>) -> Option<String> {
+fn code_language(
+    text: &str,
+    editor_mode: Option<&str>,
+    sub_kind: Option<ClipboardSubKind>,
+) -> Option<String> {
     use crate::clipboard::transform::language;
 
     if matches!(
@@ -407,13 +425,9 @@ fn code_language(text: &TextPayload, sub_kind: Option<ClipboardSubKind>) -> Opti
         return None;
     }
 
-    let from_editor = text
-        .editor_mode
-        .as_deref()
-        .and_then(language::from_editor_mode);
-    let found = match from_editor {
+    let found = match editor_mode.and_then(language::from_editor_mode) {
         Some(said) => said,
-        None => language::detect(&text.text),
+        None => language::detect(text),
     };
 
     found.map(|language| language.tag.to_owned())

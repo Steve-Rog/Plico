@@ -167,6 +167,15 @@ pub struct ClipboardItem {
     #[sqlx(default)]
     #[serde(skip)]
     pub code_language: Option<String>,
+    /// Display name of `code_language` (the card says "Code · <name>"), filled by the commands.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_language_name: Option<String>,
+    /// The card's `summary` as colored code, one HTML line each (`<span class="hl-…">` only),
+    /// filled by the commands.
+    #[sqlx(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_lines: Option<Vec<String>>,
 }
 
 /// Link preview as the card shows it; paths are absolute files under the resources dir.
