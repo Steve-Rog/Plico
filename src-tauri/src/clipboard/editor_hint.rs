@@ -58,16 +58,21 @@ struct PickleReader<'a> {
     at: usize,
 }
 
+/// The header of a plain `base::Pickle`, which web custom data uses: the payload size alone.
+const PICKLE_HEADER_SIZE: usize = 4;
+
 impl<'a> PickleReader<'a> {
+    /// The payload follows the fixed header. Chromium derives the header size from the buffer
+    /// length instead, but a clipboard buffer can be longer than what was written (on Windows
+    /// the size of the global memory block may be rounded up), which would shift the payload:
+    /// bytes after the payload are ignored here.
     fn new(data: &'a [u8]) -> Option<Self> {
-        let payload_size = u32::from_le_bytes(data.get(..4)?.try_into().ok()?) as usize;
-        let header_size = data.len().checked_sub(payload_size)?;
-        if header_size < 4 || header_size % 4 != 0 {
-            return None;
-        }
+        let size_bytes = data.get(..PICKLE_HEADER_SIZE)?;
+        let payload_size = u32::from_le_bytes(size_bytes.try_into().ok()?) as usize;
+        let end = PICKLE_HEADER_SIZE.checked_add(payload_size)?;
 
         Some(Self {
-            payload: &data[header_size..],
+            payload: data.get(PICKLE_HEADER_SIZE..end)?,
             at: 0,
         })
     }
@@ -130,6 +135,20 @@ mod tests {
     }
 
     #[test]
+    fn ignores_bytes_after_the_payload() {
+        let data = pickle(&[("vscode-editor-data", r#"{"mode":"python"}"#)]);
+        for extra in [1, 3, 4, 8, 16] {
+            let mut longer = data.clone();
+            longer.extend(std::iter::repeat_n(0xAB, extra));
+            assert_eq!(
+                editor_mode(&longer).as_deref(),
+                Some("python"),
+                "{extra} extra bytes"
+            );
+        }
+    }
+
+    #[test]
     fn malformed_data_gives_nothing() {
         let data = pickle(&[("vscode-editor-data", r#"{"mode":"go"}"#)]);
         assert_eq!(editor_mode(&data[..data.len() - 3]), None);
@@ -140,6 +159,10 @@ mod tests {
             None
         );
         assert_eq!(editor_mode(&pickle(&[("text/plain", "x")])), None);
+
+        let mut huge_size = pickle(&[("vscode-editor-data", r#"{"mode":"go"}"#)]);
+        huge_size[..4].copy_from_slice(&u32::MAX.to_le_bytes());
+        assert_eq!(editor_mode(&huge_size), None);
 
         let mut huge_count = pickle(&[]);
         huge_count[4..8].copy_from_slice(&u32::MAX.to_le_bytes());

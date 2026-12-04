@@ -396,7 +396,9 @@ function previewTitle(
   }
 
   if (payload.codeLanguageName) {
-    return `${t("clipboard:types.code")} · ${payload.codeLanguageName}`;
+    return t("clipboard:types.codeIn", {
+      language: payload.codeLanguageName,
+    });
   }
 
   return t(`clipboard:types.${payload.subKind ?? payload.kind}`);

@@ -195,6 +195,7 @@
   },
   "types": {
     "code": "代码",
+    "codeIn": "代码 · {{language}}",
     "color": "颜色",
     "email": "邮箱",
     "files": "文件",
