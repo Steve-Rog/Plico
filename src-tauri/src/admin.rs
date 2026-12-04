@@ -184,9 +184,25 @@ pub fn handle_startup_auto_elevation() {
             return;
         }
 
-        let Ok(configured) = early_run_as_admin_enabled() else {
-            return;
-        };
+        let configured = early_run_as_admin_enabled().unwrap_or(false);
+
+        // A plico:// link (update notification, or any page) never asks for administrator rights.
+        // A running Plico this process can reach gets the link from the single-instance plugin.
+        // An elevated one cannot be reached (its window and mutex are off limits): without this
+        // check the launch would start a second Plico. Checked before `configured`: "Restart as
+        // administrator" elevates without the setting.
+        let args = std::env::args_os()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        if crate::update_notice::is_link_launch(&args) && !is_running_as_admin() {
+            match running_instance() {
+                Some(RunningInstance::Reachable) => return,
+                Some(RunningInstance::Unreachable) => std::process::exit(0),
+                None if configured => std::process::exit(0),
+                None => return,
+            }
+        }
+
         if !configured {
             return;
         }
@@ -196,13 +212,6 @@ pub fn handle_startup_auto_elevation() {
             return;
         }
 
-        // A plico:// link (update notification, or any page) must not ask for administrator
-        // rights, and a process without them cannot reach the elevated Plico (window messages
-        // and its single-instance mutex are off limits): drop the launch.
-        if crate::update_notice::is_link_launch(&std::env::args().collect::<Vec<_>>()) {
-            std::process::exit(0);
-        }
-
         if has_admin_restart_marker() {
             return;
         }
@@ -210,6 +219,36 @@ pub fn handle_startup_auto_elevation() {
         if try_launch_elevated_current_process() {
             std::process::exit(0);
         }
+    }
+}
+
+/// A Plico already running, as seen by this process.
+#[cfg(target_os = "windows")]
+enum RunningInstance {
+    /// The single-instance plugin can hand it this launch's arguments.
+    Reachable,
+    /// Elevated while this process is not: its single-instance mutex cannot be opened.
+    Unreachable,
+}
+
+/// Looks for the single-instance plugin's mutex (`<identifier>-sim`).
+#[cfg(target_os = "windows")]
+fn running_instance() -> Option<RunningInstance> {
+    use windows::core::HSTRING;
+    use windows::Win32::Foundation::{CloseHandle, BOOL, ERROR_ACCESS_DENIED};
+    use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
+
+    // `tauri-plugin-single-instance` names it after `identifier` in tauri.conf.json.
+    let name = HSTRING::from("app.plico-sim");
+    match unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, BOOL::from(false), &name) } {
+        Ok(handle) => {
+            let _ = unsafe { CloseHandle(handle) };
+            Some(RunningInstance::Reachable)
+        }
+        Err(err) if err.code() == ERROR_ACCESS_DENIED.to_hresult() => {
+            Some(RunningInstance::Unreachable)
+        }
+        Err(_) => None,
     }
 }
 

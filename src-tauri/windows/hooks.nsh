@@ -14,8 +14,8 @@
 !macroend
 
 ; On uninstall, remove what Plico itself registered outside its install folder: the scheduled
-; tasks of "Run as administrator" and the launch-at-login approval value (the template already
-; deletes the `Run` value). Names must match `src-tauri/src/admin.rs` (TASK_NAME,
+; tasks of "Run as administrator", the launch-at-login approval value (the template already
+; deletes the `Run` value) and the `plico://` link of the update notification. Names must match `src-tauri/src/admin.rs` (TASK_NAME,
 ; LOGIN_TASK_NAME, PREVIOUS_TASK_NAME) and the app name the autostart module registers
 ; (`productName`).
 ;
@@ -41,5 +41,7 @@
     ${EndIf}
 
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Plico"
+    ; The plico:// link the update notification opens (`update_notice/toast.rs`).
+    DeleteRegKey HKCU "Software\Classes\plico"
   ${EndIf}
 !macroend
