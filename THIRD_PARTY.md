@@ -35,3 +35,5 @@ own license. Crates that a single feature is built on:
 - **htmd** (HTML → Markdown for "Paste As", a Rust port of turndown.js) — Copyright 2024
   letmutex — Apache License 2.0. https://github.com/letmutex/htmd
   Pulls in **ego-tree** (ISC License) and **html5ever** (MIT OR Apache-2.0, already used by Tauri).
+- **pulldown-cmark** (Markdown → formatted text for "Paste As") — Copyright 2015 Google Inc. and
+  the pulldown-cmark authors — MIT License. https://github.com/pulldown-cmark/pulldown-cmark

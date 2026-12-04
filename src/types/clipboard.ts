@@ -30,6 +30,9 @@ export type ClipboardAction =
   | "pasteAsMarkdownLink"
   | "pasteAsCodeBlock"
   | "pasteAsInlineCode"
+  | "pasteAsRichText"
+  | "pasteAsJsonPretty"
+  | "pasteAsJsonCompact"
   | "copy"
   | "copyText"
   | "saveImage"
@@ -50,9 +53,12 @@ export type ClipboardAction =
  */
 export type PasteFormat =
   | "markdown"
+  | "richText"
   | "markdownLink"
   | "codeBlock"
-  | "inlineCode";
+  | "inlineCode"
+  | "jsonPretty"
+  | "jsonCompact";
 
 export interface LinkPreview {
   title: string | null;

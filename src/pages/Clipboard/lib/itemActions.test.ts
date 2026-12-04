@@ -115,6 +115,9 @@ describe("getPasteFormat", () => {
     expect(getPasteFormat("pasteAsMarkdownLink")).toBe("markdownLink");
     expect(getPasteFormat("pasteAsCodeBlock")).toBe("codeBlock");
     expect(getPasteFormat("pasteAsInlineCode")).toBe("inlineCode");
+    expect(getPasteFormat("pasteAsRichText")).toBe("richText");
+    expect(getPasteFormat("pasteAsJsonPretty")).toBe("jsonPretty");
+    expect(getPasteFormat("pasteAsJsonCompact")).toBe("jsonCompact");
     expect(getPasteFormat("pasteAs")).toBe(void 0);
     expect(getPasteFormat("paste")).toBe(void 0);
   });

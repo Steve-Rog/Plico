@@ -15,6 +15,9 @@ All notable changes to Plico are listed here. The format follows
   something; the last one used is checked (macOS) or highlighted (Windows). The conversion runs
   on the device at paste time, the history keeps the original item and counts the paste as a
   use; content too large or too deeply nested is refused with a message and nothing is pasted.
+- "Paste As" also offers formatted text (Markdown pasted into Notes, Word or Outlook arrives with
+  headings, bold, lists and tables), indented JSON and compact JSON (keys and numbers kept as
+  written), and works on a multi-selection: the selected cards are joined, then converted.
 
 ## [1.2.4] - 2026-12-04
 

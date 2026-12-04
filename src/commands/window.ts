@@ -274,10 +274,38 @@ export const getClipboardPreviewPayload = (itemId: string) => {
   );
 };
 
+/** Where and what the item menu shows besides the item's own actions. */
+export interface ItemMenuOptions {
+  /** A point of the shelf's viewport (CSS px) for a menu opened from the keyboard. */
+  anchor?: { x: number; y: number };
+  /** The multi-selection the item belongs to, in paste order (2+ ids). */
+  pasteAsIds?: string[];
+  /** Only the "paste as" formats, as a menu of their own (⌥ / Alt+Enter). */
+  pasteAsOnly?: boolean;
+}
+
+/** The multi-selection the last item menu was opened for. */
+let menuPasteAsTarget: { ids: string[]; itemId: string } = {
+  ids: [],
+  itemId: "",
+};
+
+/**
+ * The items a "paste as" pick from the menu of `itemId` converts: the multi-selection the menu
+ * was opened for, or the item alone.
+ */
+export const getMenuPasteAsIds = (itemId: string) => {
+  const { ids, itemId: target } = menuPasteAsTarget;
+
+  return target === itemId && ids.length > 1 ? ids : [itemId];
+};
+
 /**
  * Shows the item context menu at the cursor in the shelf (Rust owns the menu instance), or at
  * `anchor` (a point of the shelf's viewport, CSS px) when it is opened from the keyboard. With
- * `pasteAsOnly` the menu holds only the "paste as" formats (⌥ / Alt+Enter).
+ * `pasteAsOnly` the menu holds only the "paste as" formats (⌥ / Alt+Enter). `pasteAsIds` is the
+ * multi-selection the item belongs to (paste order): its "paste as" formats fit all of them, and
+ * a pick converts that same list ([`getMenuPasteAsIds`]), even if the selection changed meanwhile.
  *
  * After a click Rust emits `clipboard://menu-action` with `{action, itemId}`,
  * which `List.tsx` listens to once and dispatches to the existing handlers (toast / confirm
@@ -293,9 +321,12 @@ export const popupClipboardItemMenu = (
   isFavorite: boolean,
   isPinned: boolean,
   hasNote: boolean,
-  anchor?: { x: number; y: number },
-  pasteAsOnly = false,
+  options: ItemMenuOptions = {},
 ) => {
+  const { anchor, pasteAsIds = [], pasteAsOnly = false } = options;
+
+  menuPasteAsTarget = { ids: pasteAsIds, itemId };
+
   return call<void>(
     TAURI_COMMAND.POPUP_CLIPBOARD_ITEM_MENU,
     "commands:labels.openMenu",
@@ -308,6 +339,7 @@ export const popupClipboardItemMenu = (
         isFavorite,
         isPinned,
         itemId,
+        pasteAsIds,
         pasteAsOnly,
       },
     },

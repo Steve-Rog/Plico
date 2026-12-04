@@ -118,7 +118,7 @@ pub fn run() {
             commands::write_to_clipboard,
             commands::copy_clipboard_item_text,
             commands::paste_clipboard_item,
-            commands::paste_clipboard_item_as,
+            commands::paste_clipboard_items_as,
             commands::paste_clipboard_items,
             commands::get_paste_stack,
             commands::get_paste_stack_status,

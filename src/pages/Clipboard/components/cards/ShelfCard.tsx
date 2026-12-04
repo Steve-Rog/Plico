@@ -44,6 +44,8 @@ interface ShelfCardProps {
   onAuxClick?: (event: MouseEvent<HTMLDivElement>) => void;
   onDoubleClick?: (event: MouseEvent<HTMLDivElement>) => void;
   availableActions?: ClipboardAction[];
+  /** The multi-selection this card belongs to (paste order): its menu's "paste as" covers it. */
+  pasteAsIds?: string[];
   /** Pinboards the item belongs to, shown as colored dots in the header. */
   pinboards?: Array<{ color: string | null; id: string; name: string }>;
   /**
@@ -72,6 +74,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     onAuxClick,
     onDoubleClick,
     availableActions,
+    pasteAsIds,
     pinboards = [],
     enterOrder = 0,
     rootRef,
@@ -128,6 +131,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
       item.isFavorite,
       item.isPinned,
       Boolean(item.note),
+      { pasteAsIds },
     );
   };
 

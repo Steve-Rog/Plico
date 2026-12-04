@@ -56,6 +56,19 @@ pub fn write_plain_text(guard: &WritebackGuard, text: &str) -> Result<()> {
         .map_err(AppError::clipboard)
 }
 
+/// Writes HTML with its plain-text fallback (no item behind it: "paste as rich text"). Both are
+/// suppressed, like the formats of a stored HTML item.
+pub fn write_html_text(guard: &WritebackGuard, text: &str, html: &str) -> Result<()> {
+    let ctx = ClipboardContext::new().map_err(AppError::clipboard)?;
+    guard.suppress(content_hash(ClipboardKind::Text, html));
+    guard.suppress(content_hash(ClipboardKind::Text, text));
+    ctx.set(vec![
+        ClipboardContent::Text(text.to_owned()),
+        ClipboardContent::Html(html.to_owned()),
+    ])
+    .map_err(AppError::clipboard)
+}
+
 fn write_text(
     ctx: &ClipboardContext,
     guard: &WritebackGuard,

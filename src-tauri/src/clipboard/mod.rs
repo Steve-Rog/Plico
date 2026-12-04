@@ -43,7 +43,7 @@ pub use trash::{finalize_pending, DeletedItems};
 pub use watcher::{
     init, persist_and_notify, WatcherPause, CLIPBOARD_TEXT_EDITED_EVENT, CLIPBOARD_UPDATED_EVENT,
 };
-pub use write::{write_plain_text, write_to_clipboard};
+pub use write::{write_html_text, write_plain_text, write_to_clipboard};
 
 #[cfg(test)]
 pub(crate) mod test_lock {

@@ -3,7 +3,7 @@ import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
 } from "react";
-import { useRef } from "react";
+import { useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   type TopItemListProps,
@@ -120,6 +120,9 @@ const List: FC = () => {
     multiIds,
     setFirstVisibleIndex,
   } = selection;
+  const multiIdSet = useMemo(() => {
+    return new Set(multiIds);
+  }, [multiIds]);
   const preview = useClipboardPreviewController({
     getActiveItem,
     itemElementMapRef,
@@ -370,7 +373,7 @@ const List: FC = () => {
             availableActions={availableActions}
             enterOrder={relativeIndex}
             hintKey={hintKey}
-            isMultiSelected={multiIds.includes(item.id)}
+            isMultiSelected={multiIdSet.has(item.id)}
             isSelected={isActiveIndex(index, item.id)}
             item={item}
             onAuxClick={handleItemAuxClick}
@@ -380,6 +383,7 @@ const List: FC = () => {
             onPointerLeave={handlePointerLeave}
             onPointerMove={handlePointerMove}
             onQuickPaste={hintKey ? handleQuickPaste : void 0}
+            pasteAsIds={getPasteAsIds(item.id)}
             pinboards={getItemPinboards(item, customGroups)}
             rootRef={registerItemElement(item.id)}
           />
@@ -412,6 +416,7 @@ const List: FC = () => {
           onPointerMove={handlePointerMove}
           onQuickAction={handleQuickAction}
           onQuickPaste={hintKey ? handleQuickPaste : void 0}
+          pasteAsIds={getPasteAsIds(item.id)}
           quickActionLabels={quickActionLabels}
           quickActions={getAllowedItemActions(content.itemActions, deletable)}
           rootRef={registerItemElement(item.id)}
@@ -441,8 +446,6 @@ const List: FC = () => {
       [];
     if (actions.length === 0) return;
 
-    const anchor = getMenuAnchor(item);
-
     void popupClipboardItemMenu(
       item.id,
       [...actions],
@@ -450,24 +453,40 @@ const List: FC = () => {
       item.isFavorite,
       item.isPinned,
       Boolean(item.note),
-      anchor,
+      { anchor: getMenuAnchor(item), pasteAsIds: getPasteAsIds(item.id) },
     );
   }
 
   /**
-   * ⌥ / Alt+Enter: a menu of only the card's "paste as" formats, at the card. Rust decides the
-   * formats and shows nothing when none applies.
+   * The multi-selection a card belongs to, for its menu's "paste as"; none for a lone card.
+   */
+  function getPasteAsIds(id: string) {
+    if (multiIds.length < 2 || !multiIdSet.has(id)) return void 0;
+
+    return multiIds;
+  }
+
+  /**
+   * ⌥ / Alt+Enter: a menu of only the "paste as" formats, at the card. With a multi-selection
+   * they convert the selected cards, as Enter pastes them: the menu's item is then a selected
+   * card. Rust decides the formats and shows nothing when none applies.
    */
   function openPasteAsMenu(item: ClipboardItem) {
+    const ids = multiIds.length > 0 ? multiIds : [item.id];
+    const itemId = ids.includes(item.id) ? item.id : ids[0];
+
     void popupClipboardItemMenu(
-      item.id,
+      itemId,
       [],
       [],
       item.isFavorite,
       item.isPinned,
       Boolean(item.note),
-      getMenuAnchor(item),
-      true,
+      {
+        anchor: getMenuAnchor(item),
+        pasteAsIds: ids.length > 1 ? ids : [],
+        pasteAsOnly: true,
+      },
     );
   }
 

@@ -26,8 +26,11 @@ const OPEN_ACTIONS: ClipboardAction[] = [
 const PASTE_AS_FORMATS: Partial<Record<ClipboardAction, PasteFormat>> = {
   pasteAsCodeBlock: "codeBlock",
   pasteAsInlineCode: "inlineCode",
+  pasteAsJsonCompact: "jsonCompact",
+  pasteAsJsonPretty: "jsonPretty",
   pasteAsMarkdown: "markdown",
   pasteAsMarkdownLink: "markdownLink",
+  pasteAsRichText: "richText",
 };
 
 /**

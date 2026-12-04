@@ -42,6 +42,8 @@ interface ClipboardCardProps {
   onAuxClick?: (event: MouseEvent<HTMLDivElement>) => void;
   onDoubleClick?: (event: MouseEvent<HTMLDivElement>) => void;
   availableActions?: ClipboardAction[];
+  /** The multi-selection this card belongs to (paste order): its menu's "paste as" covers it. */
+  pasteAsIds?: string[];
   quickActions?: ItemAction[];
   quickActionLabels?: ItemActionLabels;
   onQuickAction?: (action: ItemAction) => Promise<void> | void;
@@ -73,6 +75,7 @@ const ClipboardCard: FC<ClipboardCardProps> = (props) => {
     onAuxClick,
     onDoubleClick,
     availableActions,
+    pasteAsIds,
     quickActions = [],
     quickActionLabels,
     onQuickAction,
@@ -118,6 +121,7 @@ const ClipboardCard: FC<ClipboardCardProps> = (props) => {
       isFavorite,
       isPinned,
       Boolean(note),
+      { pasteAsIds },
     );
   };
 

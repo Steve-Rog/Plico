@@ -13,7 +13,8 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::transform::{self, PasteFormat, TransformError};
 use super::{
-    write_plain_text, write_to_clipboard, ImageStore, WritebackGuard, CLIPBOARD_UPDATED_EVENT,
+    write_html_text, write_plain_text, write_to_clipboard, ImageStore, WritebackGuard,
+    CLIPBOARD_UPDATED_EVENT,
 };
 use crate::core::{AppError, Result};
 use crate::db::items::{find_item_by_id, increment_item_use_count};
@@ -73,31 +74,46 @@ pub async fn paste_item(
     Ok(())
 }
 
-/// "Paste as…": converts a text item to `format` (see [`super::transform`]) and pastes the
-/// result as plain text. The history keeps the original item; the converted text is a writeback,
-/// so it is not stored, and the paste counts as a use of the original.
-pub async fn paste_item_as(
+/// "Paste as…": converts text items (one card or a multi-selection, in paste order) to `format`
+/// (see [`super::transform`]) and pastes the result: plain text, plus HTML for rich text. The
+/// history keeps the original items; the converted text is a writeback, so it is not stored, and
+/// the paste counts as a use of each original.
+pub async fn paste_items_as(
     app: &AppHandle,
     pool: &SqlitePool,
     guard: &WritebackGuard,
-    id: &str,
+    ids: &[String],
     format: PasteFormat,
 ) -> Result<()> {
     if window::text_editor::is_open() {
         return window::text_editor::focus(app);
     }
 
-    let item = find_item_by_id(pool, id)
-        .await?
-        .ok_or_else(|| AppError::Clipboard(format!("clipboard item not found: {id}")))?;
-    let kind = item.kind;
-    let link_title = if format == PasteFormat::MarkdownLink {
-        link_preview_title(pool, &item.content).await
-    } else {
-        None
-    };
+    let mut items = Vec::with_capacity(ids.len());
+    let mut link_titles = Vec::with_capacity(ids.len());
+    for id in ids {
+        let Some(item) = find_item_by_id(pool, id).await? else {
+            log::warn!("paste as: clipboard item {id} not found, skipped");
+            continue;
+        };
+        link_titles.push(if format == PasteFormat::MarkdownLink {
+            link_preview_title(pool, &item.content).await
+        } else {
+            None
+        });
+        items.push(item);
+    }
+    if items.is_empty() {
+        return Err(AppError::Clipboard(
+            "no clipboard items to paste".to_owned(),
+        ));
+    }
+    let used: Vec<(String, ClipboardKind)> = items
+        .iter()
+        .map(|item| (item.id.clone(), item.kind))
+        .collect();
 
-    let text = transform::transform_in_background(item, format, link_title)
+    let converted = transform::transform_in_background(items, format, link_titles)
         .await
         .map_err(transform_error)?;
 
@@ -107,9 +123,14 @@ pub async fn paste_item_as(
         ));
     }
 
-    write_plain_text(guard, &text)?;
+    match &converted.html {
+        Some(html) => write_html_text(guard, &converted.text, html)?,
+        None => write_plain_text(guard, &converted.text)?,
+    }
     transform::remember_last_format(format);
-    mark_reused_if_enabled(app, pool, id, kind).await?;
+    for (id, kind) in &used {
+        mark_reused_if_enabled(app, pool, id, *kind).await?;
+    }
 
     let pinned = window::is_clipboard_window_pinned();
     release_shelf(app, pinned).await;
