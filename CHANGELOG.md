@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.5] - 2026-12-04
+
 ### Added
 
 - "Paste As" for text items, in the item menu or with ⌥/Alt+Enter on the selected card:
