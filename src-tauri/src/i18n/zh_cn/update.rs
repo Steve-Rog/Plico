@@ -4,7 +4,9 @@ use crate::i18n::keys::UpdateKey as Key;
 pub fn label(key: Key) -> &'static str {
     match key {
         Key::AvailableTitle => "Plico {version} 已发布",
-        Key::AvailableBody => "可在 Plico 菜单或偏好设置中更新。",
+        Key::AvailableBody => "选择“更新并重启”，或点击查看更新内容。",
+        Key::AvailableBodyPlain => "可在 Plico 菜单或偏好设置中更新。",
+        Key::InstallButton => "更新并重启",
         Key::FailedTitle => "Plico 更新失败",
         Key::FailedBody => "将打开版本页面，可手动安装。",
         Key::RejectedBody => "签名不匹配，更新已被丢弃。",

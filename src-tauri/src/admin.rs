@@ -194,6 +194,13 @@ pub fn handle_startup_auto_elevation() {
             return;
         }
 
+        // A plico:// link (update notification, or any page) must not ask for administrator
+        // rights, and a process without them cannot reach the elevated Plico (window messages
+        // and its single-instance mutex are off limits): drop the launch.
+        if crate::update_notice::is_link_launch(&std::env::args().collect::<Vec<_>>()) {
+            std::process::exit(0);
+        }
+
         if has_admin_restart_marker() {
             return;
         }

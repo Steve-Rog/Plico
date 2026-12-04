@@ -157,6 +157,10 @@ pub enum UpdateKey {
     /// Contains `{version}`.
     AvailableTitle,
     AvailableBody,
+    /// The same notification without a button (Plico running as administrator, toast failed).
+    AvailableBodyPlain,
+    /// The notification's button: downloads, installs and restarts Plico.
+    InstallButton,
     FailedTitle,
     FailedBody,
     /// The package failed its signature check: discarded, no release page.

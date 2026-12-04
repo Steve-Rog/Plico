@@ -58,6 +58,12 @@ pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(
             |app_handle, argv, _cwd| {
+                // A click on the Windows update notification starts Plico with a plico:// link.
+                // Checked first: other arguments of such a launch are ignored.
+                if update_notice::handle_link_args(app_handle, &argv) {
+                    return;
+                }
+
                 if let Some(path) = backup::backup_path_from_args(&argv) {
                     if let Err(err) = backup::emit_received_backup(
                         app_handle,
@@ -311,15 +317,22 @@ pub fn run() {
             // covers a double click while not running,
             // where the path would be lost (the app starts but Preferences does not open). macOS
             // uses `RunEvent::Opened` instead.
+            // The same for a click on an update notification shown before Plico quit; other
+            // arguments of such a launch are ignored.
             #[cfg(target_os = "windows")]
-            if let Some(path) = backup::backup_path_from_args(&std::env::args().collect::<Vec<_>>())
             {
-                if let Err(err) = backup::emit_received_backup(
-                    &handle,
-                    path,
-                    backup::BackupReceiveSource::OpenFile,
-                ) {
-                    log::error!("receive backup from launch args failed: {err:?}");
+                let launch_args = std::env::args().collect::<Vec<_>>();
+                let from_notification = update_notice::handle_launch_link(&handle, &launch_args);
+                let backup_path =
+                    backup::backup_path_from_args(&launch_args).filter(|_| !from_notification);
+                if let Some(path) = backup_path {
+                    if let Err(err) = backup::emit_received_backup(
+                        &handle,
+                        path,
+                        backup::BackupReceiveSource::OpenFile,
+                    ) {
+                        log::error!("receive backup from launch args failed: {err:?}");
+                    }
                 }
             }
 

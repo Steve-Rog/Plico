@@ -4,7 +4,9 @@ use crate::i18n::keys::UpdateKey as Key;
 pub fn label(key: Key) -> &'static str {
     match key {
         Key::AvailableTitle => "Plico {version} è disponibile",
-        Key::AvailableBody => "Aggiornalo dal menu di Plico o dalle Impostazioni.",
+        Key::AvailableBody => "Scegli “Aggiorna e riavvia”, o fai clic per vedere le novità.",
+        Key::AvailableBodyPlain => "Aggiornalo dal menu di Plico o dalle Impostazioni.",
+        Key::InstallButton => "Aggiorna e riavvia",
         Key::FailedTitle => "Aggiornamento di Plico non riuscito",
         Key::FailedBody => "Si apre la pagina della versione: puoi installarla a mano.",
         Key::RejectedBody => "La firma non corrisponde: l'aggiornamento è stato scartato.",

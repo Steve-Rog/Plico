@@ -6,6 +6,14 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The "Plico … is available" notification now acts on the update: its **Update and restart**
+  button downloads and installs it, and a click on the notification opens Preferences with the
+  update card. On Windows this also works from the notification center, where a click used to do
+  nothing; Plico registers a `plico://` link for the current user to make that possible. With
+  "Run as administrator" on, the notification stays as before (no button).
+
 ## [1.2.7] - 2026-12-04
 
 ### Added
