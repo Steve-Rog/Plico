@@ -11,7 +11,8 @@ Source of truth: `docs/PASTE-PARITY.md` (✅ done · 🟡 partial · ❌ missing
 2. **Check what exists**: EcoPaste often has the backend already (preview window, groups, retention, backup, notes, drag-out). Search `src-tauri/src` and `src/` before writing new code; prefer exposing/restyling over rebuilding.
 3. **Slice**: backend (`cs-rust-backend`) → frontend (`cs-frontend`) → i18n (`cs-i18n`), each slice building and passing gates.
 4. **Verify** in the running app (`cs-verify`), review (`cs-review`), then update the row in `docs/PASTE-PARITY.md` (status + where it lives).
-5. **Commit** one feature per commit, conventional single-line lowercase subject (≤100 chars), `Co-Authored-By` trailer; push to `origin main` only when the user has asked for pushes in this session.
+5. **Commit** one feature per commit (Conventional Commits, lowercase subject ≤100 chars) on a
+   branch; push and open a draft PR only when the user asked (`zio` §4).
 
 Data model notes for planned P1 items:
 - Item in several pinboards → new N:N table `clipboard_item_groups(item_id, group_id, sort_order, created_at, updated_at)` + migration of existing `group_id`; keep `group_id` readable for old backups.

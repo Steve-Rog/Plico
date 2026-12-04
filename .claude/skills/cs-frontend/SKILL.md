@@ -7,7 +7,8 @@ description: Builds and changes Plico's React UI so it looks and behaves like Pa
 
 Adapted from addyosmani/agent-skills `frontend-ui-engineering` and affaan-m/ecc `react-performance` (MIT, see `THIRD_PARTY.md` at the repository root).
 
-Read first: `AGENTS.md` (frontend rules), `docs/dev/frontend/*.md`, `docs/PASTE-PARITY.md`.
+`AGENTS.md` (frontend rules) is already in context. Read the `docs/dev/frontend/` page for what
+you touch (start at its `index.md`), and the `docs/PASTE-PARITY.md` row of the feature.
 
 ## The Paste reference (what "done" looks like)
 
