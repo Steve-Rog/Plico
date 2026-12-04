@@ -14,6 +14,13 @@ All notable changes to Plico are listed here. The format follows
   Preferences answers with a message, the tray menu with a system notification (also when Plico
   is up to date or GitHub cannot be reached).
 
+### Fixed
+
+- Windows: with "Run as administrator" and launch at login both on, Plico no longer asks for
+  administrator permission (User Account Control) at every login; only the first launch after
+  this update asks once. The administrator launch now also starts on battery power, and Windows
+  no longer stops Plico after it has been running for 3 days.
+
 ## [1.2.6] - 2026-12-04
 
 ### Added
