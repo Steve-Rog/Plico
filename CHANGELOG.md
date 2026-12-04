@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-04
+
 ### Added
 
 - Rename: Enter saves the title, Shift+Enter starts a new line, Esc cancels; a hint under the
