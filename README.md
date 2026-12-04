@@ -20,8 +20,9 @@ Plico brings the feel of Paste for macOS to Windows 11 (and keeps working on mac
 cards slides up from the bottom of the screen, you type to search, and Enter pastes into the app
 you were using, which keeps the focus.
 
-Everything stays on your machine: history, images, settings and backups are stored locally, and
-the only network access is the optional link preview.
+Everything stays on your machine: history, images, settings and backups are stored locally.
+Plico goes online only to check for updates and to load link previews; both can be turned off
+(see the [privacy policy](./PRIVACY.md)).
 
 ## Download
 

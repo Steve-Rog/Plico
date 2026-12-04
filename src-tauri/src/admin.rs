@@ -29,6 +29,8 @@ const TASK_NAME: &str = "PlicoAdminLaunch";
 #[cfg(any(target_os = "windows", test))]
 const LOGIN_TASK_NAME: &str = "PlicoAdminLogin";
 /// The task created by earlier versions with the `schtasks /Create` defaults.
+///
+/// The uninstaller deletes this task and the two above: keep `windows/hooks.nsh` in step.
 #[cfg(target_os = "windows")]
 const PREVIOUS_TASK_NAME: &str = "PlicoAdmin";
 #[cfg(target_os = "windows")]

@@ -6,8 +6,16 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A privacy policy ([PRIVACY.md](./PRIVACY.md)): what Plico keeps on your computer, the two
+  times it goes online (update check, link previews) and how to turn them off. The Windows
+  installer shows a short version of it above the license.
+
 ### Fixed
 
+- Windows: uninstalling Plico now also removes its launch-at-login entry and the scheduled
+  tasks of "Run as administrator", so nothing is left trying to start a removed Plico.
 - The "Plico … is available" notification now acts on the update: its **Update and restart**
   button downloads and installs it, and a click on the notification opens Preferences with the
   update card. On Windows this also works from the notification center, where a click used to do
