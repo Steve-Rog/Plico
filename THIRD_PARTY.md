@@ -26,3 +26,12 @@ MIT License terms (applies to the adapted portions):
 
 The Trellis workflow files that were in this repository until 2026-12-01 (`mindfold-ai/Trellis`,
 AGPL-3.0) have been removed; none of its code remains in the tree.
+
+# Runtime dependencies with a feature of their own
+
+Plico's dependencies are pinned in `src-tauri/Cargo.lock` and `pnpm-lock.yaml`, each under its
+own license. Crates that a single feature is built on:
+
+- **htmd** (HTML → Markdown for "Paste As", a Rust port of turndown.js) — Copyright 2024
+  letmutex — Apache License 2.0. https://github.com/letmutex/htmd
+  Pulls in **ego-tree** (ISC License) and **html5ever** (MIT OR Apache-2.0, already used by Tauri).

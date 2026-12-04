@@ -8,6 +8,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::clipboard::transform::PasteFormat;
 use crate::clipboard::view::{self, ClipboardPreviewPayload, ListView};
 use crate::clipboard::{
     add_app_from_path, delete_unreferenced_apps, refresh_running_apps, AppIconStore, AppsRegistry,
@@ -225,6 +226,20 @@ pub async fn paste_clipboard_item(
 ) -> Result<()> {
     let pool = db.pool().await;
     crate::clipboard::paste::paste_item(&app, &pool, store.inner(), guard.inner(), &id, plain).await
+}
+
+/// "Paste as…": converts a text item to `format` and pastes the result; see
+/// [`crate::clipboard::paste::paste_item_as`].
+#[tauri::command]
+pub async fn paste_clipboard_item_as(
+    app: AppHandle,
+    db: State<'_, DatabaseState>,
+    guard: State<'_, Arc<WritebackGuard>>,
+    id: String,
+    format: PasteFormat,
+) -> Result<()> {
+    let pool = db.pool().await;
+    crate::clipboard::paste::paste_item_as(&app, &pool, guard.inner(), &id, format).await
 }
 
 /// Pastes several items in the order given (multi-select); see [`crate::clipboard::paste`].

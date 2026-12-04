@@ -12,6 +12,11 @@ pub fn label(key: Key) -> &'static str {
         }
         Key::EditedTextEmpty => "The text cannot be empty",
         Key::RecognizedTextMissing => "No text found in this image",
+        Key::PasteAsTooLarge => "The text is too large to convert",
+        Key::PasteAsTooComplex => "The content is too complex to convert",
+        Key::PasteAsFailed => "This item could not be converted",
+        Key::PasteAsUnavailable => "This format is not available for this item",
+        Key::PasteAsKeysHeld => "Release the modifier keys to paste",
         Key::LegacyMigrationFailed => {
             "Plico could not import your EcoPaste data. The original data was not touched: quit EcoPaste and open Plico again to retry."
         }

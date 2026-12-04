@@ -28,6 +28,7 @@ export const UNDO_DELETE_KEYS = "CmdOrCtrl+Z";
 export const CLIPBOARD_SHORTCUTS: readonly ClipboardShortcut[] = [
   { id: "pasteSelected", keys: "Enter", layouts: BOTH },
   { id: "pasteSelectedPlain", keys: "Shift+Enter", layouts: BOTH },
+  { id: "pasteAsMenu", keys: "Alt+Enter", layouts: BOTH },
   { id: "pasteNth", keys: ["CmdOrCtrl", "1-0"], layouts: BOTH },
   { id: "previewSelected", keys: "Space", layouts: BOTH },
   {

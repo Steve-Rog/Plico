@@ -12,7 +12,7 @@ import type { ShelfShortcuts } from "@/types/settings";
 
 type KeyFields = Pick<
   KeyboardEvent,
-  "code" | "ctrlKey" | "key" | "metaKey" | "shiftKey"
+  "altKey" | "code" | "ctrlKey" | "key" | "metaKey" | "shiftKey"
 >;
 
 export interface ListKeyContext {
@@ -46,6 +46,7 @@ type PlainListKeyId =
   | "openSelected"
   | "pinSelected"
   | "openMenu"
+  | "pasteAsMenu"
   | "previewSelected"
   | "selectAll"
   | "undoDelete";
@@ -113,6 +114,11 @@ export function resolveListKey(
   }
 
   if (!context.hasItems) return null;
+
+  // ⌥ / Alt+Enter alone opens the "paste as" menu (Markdown, code block, ...).
+  if (event.key === "Enter" && event.altKey && !command && !event.shiftKey) {
+    return { id: "pasteAsMenu" };
+  }
 
   // Paste-style: Shift+Enter (or Ctrl/⌘+Enter) pastes as plain text.
   if (event.key === "Enter") {

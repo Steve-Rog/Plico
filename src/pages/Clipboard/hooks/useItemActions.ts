@@ -7,6 +7,7 @@ import {
   openClipboardItemLink,
   openTextEditor,
   pasteClipboardItem,
+  pasteClipboardItemAs,
   pasteClipboardItems,
   revealClipboardItem,
   saveClipboardImageToFile,
@@ -17,10 +18,15 @@ import {
 } from "@/commands";
 import { TAURI_EVENT } from "@/constants/events";
 import { useTauriListen } from "@/hooks/useTauriListen";
-import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
+import type {
+  ClipboardAction,
+  ClipboardItem,
+  PasteFormat,
+} from "@/types/clipboard";
 import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { getMessageApi } from "@/utils/feedback";
+import { getPasteFormat } from "../lib/itemActions";
 import type { PreviewSession } from "./previewController";
 
 interface ClipboardOcrUpdatedPayload {
@@ -108,6 +114,12 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     closePreview(reason);
 
     return pasteClipboardItem(id, plain);
+  };
+
+  const pasteAs = (id: string, format: PasteFormat) => {
+    closePreview("pasteAs");
+
+    return pasteClipboardItemAs(id, format);
   };
 
   const pasteMany = (ids: string[], plain: boolean) => {
@@ -364,6 +376,12 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     const target = findItemById(itemId);
 
     if (!target) return;
+
+    const format = getPasteFormat(action);
+    if (format) {
+      void pasteAs(target.id, format);
+      return;
+    }
 
     switch (action) {
       case "paste":

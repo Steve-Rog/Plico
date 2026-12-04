@@ -163,6 +163,7 @@
     "openPreference": "打开偏好设置窗口",
     "openSelected": "打开链接 / 邮箱 / 文件位置",
     "pageCards": "翻页",
+    "pasteAsMenu": "粘贴为 Markdown、代码块…",
     "pasteNth": "粘贴前 10 项",
     "pasteSelected": "粘贴选中项",
     "pasteSelectedPlain": "粘贴选中项为纯文本",

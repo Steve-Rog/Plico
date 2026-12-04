@@ -12,6 +12,11 @@ pub fn label(key: Key) -> &'static str {
         }
         Key::EditedTextEmpty => "Il testo non può essere vuoto",
         Key::RecognizedTextMissing => "Nessun testo trovato in questa immagine",
+        Key::PasteAsTooLarge => "Il testo è troppo grande per essere convertito",
+        Key::PasteAsTooComplex => "Il contenuto è troppo complesso per essere convertito",
+        Key::PasteAsFailed => "Non è stato possibile convertire questo elemento",
+        Key::PasteAsUnavailable => "Questo formato non è disponibile per questo elemento",
+        Key::PasteAsKeysHeld => "Rilascia i tasti modificatori per incollare",
         Key::LegacyMigrationFailed => {
             "Plico non è riuscito a importare i dati di EcoPaste. I dati originali non sono stati toccati: chiudi EcoPaste e riapri Plico per riprovare."
         }

@@ -6,13 +6,17 @@ use tauri::AppHandle;
 use crate::core::Result;
 use crate::menu::clipboard_item::ClipboardMenuAction;
 
-/// Single group row rendered by the submenu window.
+/// Single row rendered by the submenu window: a pinboard, or a "paste as" format.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextSubmenuGroupInput {
     pub checked: bool,
     pub id: String,
     pub label: String,
+    /// The action a pick sends instead of the parent row's (the "paste as" formats); pinboard
+    /// rows have none and send their id as `groupId`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<ClipboardMenuAction>,
 }
 
 /// Single row rendered by the root context menu window.
@@ -36,8 +40,9 @@ pub struct ContextMenuShowPayload {
     /// Already filtered and ordered by the backend's action groups; the frontend renders the
     /// nested lists and adds the separators.
     pub groups: Vec<Vec<ContextMenuItemPayload>>,
-    /// Opened from the keyboard: the first row starts highlighted.
-    pub highlight_first: bool,
+    /// Row highlighted when the menu opens: the first one when opened from the keyboard, the last
+    /// "paste as" format for the ⌥ / Alt+Enter menu, none under the mouse.
+    pub highlight_index: Option<usize>,
 }
 
 /// Anchor rectangle relative to the root menu webview viewport.

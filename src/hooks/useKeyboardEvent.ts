@@ -25,6 +25,7 @@ interface NavEventPayload {
   code?: string;
   type: KeyboardEventType;
   key: string;
+  altKey?: boolean;
   ctrlKey?: boolean;
   shiftKey?: boolean;
 }

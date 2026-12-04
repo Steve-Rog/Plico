@@ -201,6 +201,9 @@ pub enum ClipboardAction {
     PasteAsPlainText,
     /// Files items also get "paste as path" (writes the path list as plain text).
     PasteAsPath,
+    /// "Paste as…" submenu of text items (Markdown, code block, ...); its entries are decided
+    /// when the menu opens (`clipboard/transform`).
+    PasteAs,
     /// Copy back to the clipboard (always there).
     Copy,
     /// Copy the text recognized in an image (OCR) as plain text (image / image file items with

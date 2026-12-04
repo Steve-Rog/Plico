@@ -154,6 +154,7 @@ const List: FC = () => {
       loadRange,
       loadSelectAllIds,
       openItemMenu: openItemMenuFromKeyboard,
+      openPasteAsMenu,
       previewSession: preview.previewSession,
       selection,
       total,
@@ -440,12 +441,7 @@ const List: FC = () => {
       [];
     if (actions.length === 0) return;
 
-    const rect = itemElementMapRef.current
-      .get(item.id)
-      ?.getBoundingClientRect();
-    const anchor = rect
-      ? { x: rect.left + rect.width / 2, y: rect.top + MENU_ANCHOR_INSET }
-      : void 0;
+    const anchor = getMenuAnchor(item);
 
     void popupClipboardItemMenu(
       item.id,
@@ -456,6 +452,37 @@ const List: FC = () => {
       Boolean(item.note),
       anchor,
     );
+  }
+
+  /**
+   * ⌥ / Alt+Enter: a menu of only the card's "paste as" formats, at the card. Rust decides the
+   * formats and shows nothing when none applies.
+   */
+  function openPasteAsMenu(item: ClipboardItem) {
+    void popupClipboardItemMenu(
+      item.id,
+      [],
+      [],
+      item.isFavorite,
+      item.isPinned,
+      Boolean(item.note),
+      getMenuAnchor(item),
+      true,
+    );
+  }
+
+  /**
+   * Where a keyboard-opened menu goes: the top middle of the card, or the cursor when the card
+   * is not rendered.
+   */
+  function getMenuAnchor(item: ClipboardItem) {
+    const rect = itemElementMapRef.current
+      .get(item.id)
+      ?.getBoundingClientRect();
+
+    return rect
+      ? { x: rect.left + rect.width / 2, y: rect.top + MENU_ANCHOR_INSET }
+      : void 0;
   }
 
   /**

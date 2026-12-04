@@ -42,6 +42,8 @@ interface UseShelfKeyboardOptions {
   loadSelectAllIds: () => Promise<string[]>;
   /** Shift+F10 / the Menu key: the card's context menu, shown at the card. */
   openItemMenu: (item: ClipboardItem) => void;
+  /** ⌥ / Alt+Enter: a menu of the card's "paste as" formats, at the card. */
+  openPasteAsMenu: (item: ClipboardItem) => void;
   previewSession: PreviewSession | null;
   selection: ReturnType<typeof useShelfSelection>;
   total: number;
@@ -69,6 +71,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     loadRange,
     loadSelectAllIds,
     openItemMenu,
+    openPasteAsMenu,
     previewSession,
     selection,
     total,
@@ -336,6 +339,15 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
       return;
     }
 
+    // "Paste as" converts one item; a multi-selection has nothing to show.
+    // A held ⌥ / Alt+Enter must not reopen the menu (or paste) on every auto-repeat.
+    if (
+      action.id === "pasteAsMenu" &&
+      (event.repeat || selection.multiIds.length > 0)
+    ) {
+      return;
+    }
+
     if (action.id === "pasteSelected" && selection.multiIds.length > 0) {
       const ids = selection.multiIds;
 
@@ -372,6 +384,16 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
       case "openMenu":
         closePreview("shortcutMenu");
         openItemMenu(activeItem);
+        return;
+      case "pasteAsMenu":
+        // Images and files have no other form: ⌥ / Alt+Enter pastes them as Enter does.
+        if (!activeItem.availableActions?.includes("pasteAs")) {
+          actions.paste(activeItem.id, false, "enterPaste");
+          return;
+        }
+
+        closePreview("shortcutPasteAs");
+        openPasteAsMenu(activeItem);
         return;
     }
   };
