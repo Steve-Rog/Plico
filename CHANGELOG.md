@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-04
+
 ### Added
 
 - Code in the shelf: a card of copied code reads "Code · <language>" and shows the code in color,
