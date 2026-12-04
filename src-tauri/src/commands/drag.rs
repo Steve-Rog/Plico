@@ -177,7 +177,8 @@ fn resolve_drag_payload(
                     item.search_text
                         .clone()
                         .unwrap_or_else(|| item.content.clone()),
-                    Some(item.content.clone()),
+                    // Items stored before the CF_HTML fix may still carry the header.
+                    Some(crate::clipboard::cf_html::strip_header(&item.content).into_owned()),
                     None,
                 ),
                 Some(ClipboardSubKind::Rtf) => (

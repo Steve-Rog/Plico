@@ -60,13 +60,22 @@ pub fn write_plain_text(guard: &WritebackGuard, text: &str) -> Result<()> {
 /// suppressed, like the formats of a stored HTML item.
 pub fn write_html_text(guard: &WritebackGuard, text: &str, html: &str) -> Result<()> {
     let ctx = ClipboardContext::new().map_err(AppError::clipboard)?;
-    guard.suppress(content_hash(ClipboardKind::Text, html));
+    suppress_html(guard, html);
     guard.suppress(content_hash(ClipboardKind::Text, text));
     ctx.set(vec![
         ClipboardContent::Text(text.to_owned()),
         ClipboardContent::Html(html.to_owned()),
     ])
     .map_err(AppError::clipboard)
+}
+
+/// Expects `html` back from the watcher, also in the wrapped form Windows returns for it.
+fn suppress_html(guard: &WritebackGuard, html: &str) {
+    #[cfg(target_os = "windows")]
+    if let Some(wrapped) = super::cf_html::windows_readback(html) {
+        guard.suppress(content_hash(ClipboardKind::Text, &wrapped));
+    }
+    guard.suppress(content_hash(ClipboardKind::Text, html));
 }
 
 fn write_text(
@@ -101,9 +110,13 @@ fn write_text(
         Some(ClipboardSubKind::Html) => {
             let plain = item.search_text.clone().unwrap_or_else(|| content.clone());
             guard.suppress(content_hash(ClipboardKind::Text, &plain));
+            // Items stored before the CF_HTML fix may still carry the header: written back as
+            // is, they would come back as new content (a duplicate).
+            let html = super::cf_html::strip_header(&content).into_owned();
+            suppress_html(guard, &html);
             ctx.set(vec![
                 ClipboardContent::Text(plain),
-                ClipboardContent::Html(content),
+                ClipboardContent::Html(html),
             ])
             .map_err(AppError::clipboard)?;
         }
