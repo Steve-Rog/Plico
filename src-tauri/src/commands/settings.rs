@@ -25,7 +25,8 @@ pub async fn resume_global_shortcuts(app: AppHandle) -> Result<()> {
 
 /// Deep-merges a JSON patch into the settings and returns the full merged snapshot.
 /// A change under `shortcuts` registers the global shortcuts again;
-/// a change of `general.trayIcon` or `appearance.language` rebuilds / shows / hides the tray.
+/// a change of `general.trayIcon`, `general.checkUpdates` or `appearance.language` rebuilds /
+/// shows / hides the tray.
 #[tauri::command]
 pub async fn update_settings(app: AppHandle, patch: serde_json::Value) -> Result<Settings> {
     let patch_obj = patch.as_object();
@@ -36,7 +37,8 @@ pub async fn update_settings(app: AppHandle, patch: serde_json::Value) -> Result
         .map(|m| {
             m.get("general")
                 .and_then(|v| v.as_object())
-                .is_some_and(|g| g.contains_key("trayIcon"))
+                // `checkUpdates` shows or hides "Check for updates" in the menu.
+                .is_some_and(|g| g.contains_key("trayIcon") || g.contains_key("checkUpdates"))
                 || m.get("appearance")
                     .and_then(|v| v.as_object())
                     .is_some_and(|a| a.contains_key("language"))

@@ -251,6 +251,11 @@
             "title": "Launch at Startup"
           }
         },
+        "checkNow": {
+          "controlLabel": "Check",
+          "description": "Plico asks GitHub right away whether a new version is out, without waiting for the daily check.",
+          "title": "Check now"
+        },
         "checkUpdates": {
           "description": "Once a day Plico asks GitHub whether a new version exists and, if there is one, lets you know with a notification. It is installed only when you choose “Update and restart”. Nothing you copy is sent.",
           "title": "Check for updates"

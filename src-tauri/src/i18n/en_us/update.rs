@@ -12,5 +12,9 @@ pub fn label(key: Key) -> &'static str {
         Key::SignatureInvalid => "The update's signature is not valid",
         Key::InstallFailed => "Installation interrupted",
         Key::NoUpdate => "No update available",
+        Key::UpToDateTitle => "Plico is up to date",
+        Key::UpToDateBody => "You have the latest version ({version}).",
+        Key::CheckFailedTitle => "Update check failed",
+        Key::CheckFailed => "Could not reach GitHub: check your connection",
     }
 }

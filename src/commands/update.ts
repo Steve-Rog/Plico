@@ -3,6 +3,9 @@
  */
 
 import { TAURI_COMMAND } from "@/constants/commands";
+import i18n from "@/i18n";
+import { settingsState } from "@/stores/settings";
+import { getMessageApi } from "@/utils/feedback";
 import { call } from "./core";
 import type { AvailableUpdate, UpdateProgress } from "./types";
 
@@ -14,6 +17,28 @@ export const getAvailableUpdate = () => {
     TAURI_COMMAND.GET_AVAILABLE_UPDATE,
     "commands:labels.loadAvailableUpdate",
   );
+};
+
+/**
+ * Asks GitHub for a newer release now ("Check now" in Preferences) and says what it found. A new
+ * version also arrives through `update://available`, so the sidebar card shows it. Rust answers
+ * `null` also when checks were turned off meanwhile: then there is nothing to say.
+ */
+export const checkForUpdate = async () => {
+  const update = await call<AvailableUpdate | null>(
+    TAURI_COMMAND.CHECK_FOR_UPDATE,
+    "commands:labels.checkForUpdate",
+  );
+
+  if (update) {
+    getMessageApi().info(
+      i18n.t("commands:messages.updateAvailable", { version: update.version }),
+    );
+  } else if (settingsState.general.checkUpdates) {
+    getMessageApi().success(i18n.t("commands:messages.upToDate"));
+  }
+
+  return update;
 };
 
 /**

@@ -11,6 +11,7 @@ import {
   type ChangeStorageLocationResult,
   type CleanCacheResult,
   changeStorageLocation,
+  checkForUpdate,
   cleanResourceCache,
   type ExportHistoryBackupResult,
   getWindowLifecycleSnapshot,
@@ -40,6 +41,7 @@ import ClipboardGroupManagerModal from "../ClipboardGroupManagerModal";
 import ControlFrame from "./ControlFrame";
 
 const ABOUT_GITHUB_SETTING_ID = "about.github";
+const CHECK_NOW_SETTING_ID = "control.checkNow";
 const CLEAN_CACHE_SETTING_ID = "localData.cleanCache";
 const CUSTOM_GROUPS_SETTING_ID = "organizing.customGroups";
 const DATA_DIRECTORY_SETTING_ID = "localData.dataDirectory";
@@ -250,6 +252,18 @@ const ActionControl: FC<ActionControlProps> = (props) => {
     }
   };
 
+  const checkNow = async () => {
+    setLoading(true);
+    try {
+      await runWithKeepalive("check-for-update", checkForUpdate);
+      markActionComplete();
+    } catch {
+      // `call` already reported the reason.
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const openWindowLifecycleDiagnostics = async () => {
     setLoading(true);
     try {
@@ -325,6 +339,11 @@ const ActionControl: FC<ActionControlProps> = (props) => {
         return openExternalUrl(GITHUB_URL);
       });
       markActionComplete();
+      return;
+    }
+
+    if (setting.id === CHECK_NOW_SETTING_ID) {
+      await checkNow();
       return;
     }
 

@@ -251,6 +251,11 @@
             "title": "开机启动"
           }
         },
+        "checkNow": {
+          "controlLabel": "检查",
+          "description": "Plico 立即向 GitHub 查询是否有新版本，无需等待每日检查。",
+          "title": "立即检查"
+        },
         "checkUpdates": {
           "description": "Plico 每天向 GitHub 查询一次是否有新版本，有新版本时以通知提醒你；只有在你选择“更新并重启”时才会安装。不会发送任何复制的内容。",
           "title": "检查更新"

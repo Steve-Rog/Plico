@@ -108,6 +108,10 @@ pub enum TrayKey {
     InstallUpdate,
     /// Shown, disabled, while an update downloads and installs.
     Updating,
+    /// Asks GitHub for a newer release now.
+    CheckUpdates,
+    /// Shown, disabled, while that check runs.
+    CheckingUpdates,
     Relaunch,
     Exit,
 }
@@ -161,4 +165,11 @@ pub enum UpdateKey {
     SignatureInvalid,
     InstallFailed,
     NoUpdate,
+    /// A check the user asked for found nothing newer.
+    UpToDateTitle,
+    /// Contains `{version}`, the running version.
+    UpToDateBody,
+    CheckFailedTitle,
+    /// The check could not reach the release feed (also the command's error text).
+    CheckFailed,
 }

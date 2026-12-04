@@ -12,5 +12,9 @@ pub fn label(key: Key) -> &'static str {
         Key::SignatureInvalid => "更新的签名无效",
         Key::InstallFailed => "安装中断",
         Key::NoUpdate => "没有可用的更新",
+        Key::UpToDateTitle => "Plico 已是最新版本",
+        Key::UpToDateBody => "你使用的已是最新版本（{version}）。",
+        Key::CheckFailedTitle => "检查更新失败",
+        Key::CheckFailed => "无法连接 GitHub，请检查网络连接",
     }
 }

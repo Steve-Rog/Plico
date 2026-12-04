@@ -15,6 +15,7 @@
     "addToPasteStack": "Add to Paste Stack",
     "cancelFavorite": "Unfavorite",
     "changeStorageLocation": "Change data directory",
+    "checkForUpdate": "Update check",
     "cleanCache": "Clean cache",
     "clearClipboardItems": "Clear records",
     "closePreview": "Close preview",
@@ -118,6 +119,8 @@
     "storageLocationChanged": "Data directory changed",
     "storageLocationReset": "Data directory reset",
     "textCopied": "Text copied",
-    "textSaved": "Text updated"
+    "textSaved": "Text updated",
+    "updateAvailable": "Plico {{version}} is available",
+    "upToDate": "Plico is up to date"
   }
 }

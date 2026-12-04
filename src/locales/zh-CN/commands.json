@@ -15,6 +15,7 @@
     "addToPasteStack": "加入粘贴队列",
     "cancelFavorite": "取消收藏",
     "changeStorageLocation": "更改数据目录",
+    "checkForUpdate": "检查更新",
     "cleanCache": "清理缓存",
     "clearClipboardItems": "清空记录",
     "closePreview": "关闭预览",
@@ -118,6 +119,8 @@
     "storageLocationChanged": "数据目录已更改",
     "storageLocationReset": "数据目录已还原",
     "textCopied": "文字已复制",
-    "textSaved": "文本已更新"
+    "textSaved": "文本已更新",
+    "updateAvailable": "Plico {{version}} 已发布",
+    "upToDate": "Plico 已是最新版本"
   }
 }

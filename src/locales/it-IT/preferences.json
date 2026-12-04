@@ -251,6 +251,11 @@
             "title": "Avvio automatico"
           }
         },
+        "checkNow": {
+          "controlLabel": "Controlla",
+          "description": "Plico chiede subito a GitHub se c'è una versione nuova, senza aspettare il controllo giornaliero.",
+          "title": "Controlla ora"
+        },
         "checkUpdates": {
           "description": "Una volta al giorno Plico chiede a GitHub se c'è una versione nuova e, se la trova, te lo segnala con una notifica. Si installa solo quando scegli “Aggiorna e riavvia”. Non invia nulla di ciò che copi.",
           "title": "Controlla aggiornamenti"

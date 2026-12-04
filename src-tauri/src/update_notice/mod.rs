@@ -2,15 +2,16 @@
 //! Release (Tauri updater). A newer version shows a tray item, a Preferences card and, once per
 //! version, a system notification. Nothing is downloaded until the user chooses "update": then
 //! the package is downloaded, its signature checked against the public key built into the app
-//! (`plugins.updater.pubkey`), installed, and Plico restarts.
+//! (`plugins.updater.pubkey`), installed, and Plico restarts. "Check for updates" in the tray
+//! menu and in Preferences runs the same check at once.
 //!
 //! The request carries no clipboard data, settings or identifier beyond a generic User-Agent, and
-//! runs only while `general.checkUpdates` is on and onboarding (which tells the user about it) is
-//! done.
+//! runs only while `general.checkUpdates` is on and, for the daily check, once onboarding (which
+//! tells the user about it) is done; a check the user asks for skips that last test.
 
 mod feed;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
@@ -61,6 +62,10 @@ pub struct UpdateNotice {
     /// The last progress sent, so a window that opens mid-install can show it.
     progress: Mutex<Option<UpdateProgress>>,
     wake: Arc<Notify>,
+    /// One request at a time: the daily check and the ones the user asks for.
+    check_lock: tokio::sync::Mutex<()>,
+    /// How many checks the user asked for are running (the tray item shows it, disabled).
+    checking: AtomicUsize,
 }
 
 impl UpdateNotice {
@@ -139,12 +144,12 @@ pub fn init(app: &AppHandle) {
                 // An install already running keeps its tray item and card until it ends.
                 Decision::Off if is_installing(&app) => {}
                 Decision::Off => {
-                    publish(&app, None);
+                    publish(&app, None, Trigger::Schedule);
                     next_check = None;
                 }
                 Decision::Wait => {}
                 Decision::Check => {
-                    let wait = if check(&app).await {
+                    let wait = if locked_check(&app, Trigger::Schedule).await {
                         CHECK_EVERY
                     } else {
                         RETRY_AFTER_FAILURE
@@ -179,6 +184,94 @@ pub fn available(app: &AppHandle) -> Option<AvailableUpdate> {
 pub fn is_installing(app: &AppHandle) -> bool {
     app.try_state::<UpdateNotice>()
         .is_some_and(|notice| notice.installing.load(Ordering::Acquire))
+}
+
+/// Whether a check the user asked for is running.
+pub fn is_checking(app: &AppHandle) -> bool {
+    app.try_state::<UpdateNotice>()
+        .is_some_and(|notice| notice.checking.load(Ordering::Acquire) > 0)
+}
+
+/// Counts a check the user asked for while it runs, and refreshes the tray when it starts and
+/// when it ends, also when the check is dropped midway.
+struct CheckingGuard<'a> {
+    app: &'a AppHandle,
+    notice: &'a UpdateNotice,
+}
+
+impl<'a> CheckingGuard<'a> {
+    fn start(app: &'a AppHandle, notice: &'a UpdateNotice) -> Self {
+        notice.checking.fetch_add(1, Ordering::AcqRel);
+        refresh_tray(app);
+        Self { app, notice }
+    }
+}
+
+impl Drop for CheckingGuard<'_> {
+    fn drop(&mut self) {
+        self.notice.checking.fetch_sub(1, Ordering::AcqRel);
+        refresh_tray(self.app);
+    }
+}
+
+/// Checks the feed now, for "Check for updates": the newer release, or `None` when Plico is up
+/// to date (or the check is turned off). The daily schedule is left as it is. The caller tells
+/// the user; the version is remembered as announced, so the daily check does not notify it again.
+/// While an install runs it only answers with the update being installed: a new answer could
+/// clear it mid-install.
+pub async fn check_now(app: &AppHandle) -> Result<Option<AvailableUpdate>, TextKey> {
+    let Some(notice) = app.try_state::<UpdateNotice>() else {
+        return Err(TextKey::CheckFailed);
+    };
+    if !check_updates_on(app) {
+        return Ok(None);
+    }
+    if is_installing(app) {
+        return Ok(available(app));
+    }
+
+    let answered = {
+        let _checking = CheckingGuard::start(app, &notice);
+        locked_check(app, Trigger::User).await
+    };
+
+    if !answered {
+        return Err(TextKey::CheckFailed);
+    }
+    let update = available(app);
+    if let Some(update) = &update {
+        remember_notified(app, &update.version);
+    }
+    Ok(update)
+}
+
+/// Tray entry point: checks in the background and always answers with a system notification,
+/// the menu has nowhere else to show it.
+pub fn check_from_tray(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let result = check_now(&app).await;
+        let lang = crate::i18n::current_language(&app);
+        let text = |key| crate::i18n::update::label(lang, key);
+        match result {
+            Ok(Some(update)) => notify(
+                &app,
+                &text(TextKey::AvailableTitle).replace("{version}", &update.version),
+                text(TextKey::AvailableBody),
+            ),
+            // Turned off meanwhile: the item is gone, nothing to say.
+            Ok(None) if !check_updates_on(&app) => {}
+            Ok(None) => {
+                let version = app.package_info().version.to_string();
+                notify(
+                    &app,
+                    text(TextKey::UpToDateTitle),
+                    &text(TextKey::UpToDateBody).replace("{version}", &version),
+                );
+            }
+            Err(key) => notify(&app, text(TextKey::CheckFailedTitle), text(key)),
+        }
+    });
 }
 
 /// Opens the release page of the update found by the last check in the default browser. Does
@@ -352,7 +445,8 @@ async fn prepare_for_installer(app: &AppHandle) {
     crate::clipboard::finalize_pending(app).await;
 }
 
-fn check_updates_on(app: &AppHandle) -> bool {
+/// Whether the update check is turned on in the settings.
+pub fn check_updates_on(app: &AppHandle) -> bool {
     app.try_state::<SettingsStore>()
         .is_some_and(|store| store.snapshot().general.check_updates)
 }
@@ -363,6 +457,14 @@ fn found(app: &AppHandle) -> Option<Found> {
     }
     app.try_state::<UpdateNotice>()
         .and_then(|notice| notice.found())
+}
+
+/// Who started a check: the daily schedule announces a new version with a system notification
+/// (once per version); a check the user asked for leaves telling the user to its caller.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Trigger {
+    Schedule,
+    User,
 }
 
 enum Decision {
@@ -410,9 +512,18 @@ fn startup_jitter() -> Duration {
     Duration::from_secs(nanos % (STARTUP_JITTER_SECS + 1))
 }
 
+/// [`check`], after any other check still running.
+async fn locked_check(app: &AppHandle, trigger: Trigger) -> bool {
+    let Some(notice) = app.try_state::<UpdateNotice>() else {
+        return false;
+    };
+    let _one_at_a_time = notice.check_lock.lock().await;
+    check(app, trigger).await
+}
+
 /// One request. Returns false on a network failure, retried after [`RETRY_AFTER_FAILURE`]; an
 /// answer (including "no feed yet" or "no build for this platform") counts as a check.
-async fn check(app: &AppHandle) -> bool {
+async fn check(app: &AppHandle, trigger: Trigger) -> bool {
     use tauri_plugin_updater::Error;
 
     let official = feed_url().1;
@@ -430,26 +541,26 @@ async fn check(app: &AppHandle) -> bool {
                 && !feed::is_release_asset(update.download_url.as_str(), &update.version) =>
         {
             log::warn!("update check: feed refused, package outside this repository's releases");
-            publish(app, None);
+            publish(app, None, trigger);
         }
         Ok(Some(update)) => {
             log::info!("update check: Plico {} available", update.version);
             let info = feed::describe(&update.version, update.body.as_deref());
-            publish(app, Some(Found { info, update }));
+            publish(app, Some(Found { info, update }), trigger);
         }
         Ok(None) => {
             log::info!("update check: up to date ({})", app.package_info().version);
-            publish(app, None);
+            publish(app, None, trigger);
         }
         // The newest release has no updater feed (404, releases before 1.2.2) or no package for
         // this OS / architecture: an answer, not a failure.
         Err(Error::ReleaseNotFound) => {
             log::info!("update check: the newest release has no updater feed");
-            publish(app, None);
+            publish(app, None, trigger);
         }
         Err(Error::TargetsNotFound(targets)) => {
             log::info!("update check: no package for {targets:?}");
-            publish(app, None);
+            publish(app, None, trigger);
         }
         Err(err) => {
             log::warn!("update check failed: {err}");
@@ -491,9 +602,9 @@ fn feed_url() -> (String, bool) {
     (FEED_URL.to_owned(), true)
 }
 
-/// Stores the result; on a change, tells the windows, rebuilds the tray menu and, the first
-/// time a version is seen, shows the system notification.
-fn publish(app: &AppHandle, found: Option<Found>) {
+/// Stores the result; on a change, tells the windows, rebuilds the tray menu and, for the daily
+/// check, the first time a version is seen, shows the system notification.
+fn publish(app: &AppHandle, found: Option<Found>, trigger: Trigger) {
     let Some(notice) = app.try_state::<UpdateNotice>() else {
         return;
     };
@@ -505,7 +616,7 @@ fn publish(app: &AppHandle, found: Option<Found>) {
         log::warn!("emit update notice failed: {err}");
     }
     refresh_tray(app);
-    if let Some(info) = info {
+    if let (Some(info), Trigger::Schedule) = (info, trigger) {
         notify_once(app, &info.version);
     }
 }
@@ -513,12 +624,8 @@ fn publish(app: &AppHandle, found: Option<Found>) {
 /// The system notification for `version`, unless it was already shown for it (remembered in
 /// the state folder across restarts, so a daily check does not repeat it).
 fn notify_once(app: &AppHandle, version: &str) {
-    let path = match crate::core::paths::state_dir(app) {
-        Ok(dir) => dir.join(NOTIFIED_FILE),
-        Err(err) => {
-            log::warn!("update notification: state folder unavailable: {err}");
-            return;
-        }
+    let Some(path) = notified_path(app) else {
+        return;
     };
     // A few bytes, once per new version: plain std::fs is fine on the runtime here.
     let already = std::fs::read_to_string(&path).is_ok_and(|seen| seen.trim() == version);
@@ -534,12 +641,31 @@ fn notify_once(app: &AppHandle, version: &str) {
         &title,
         crate::i18n::update::label(lang, TextKey::AvailableBody),
     );
+    remember_notified(app, version);
+}
+
+/// Records `version` as announced, so [`notify_once`] stays quiet for it.
+fn remember_notified(app: &AppHandle, version: &str) {
+    let Some(path) = notified_path(app) else {
+        return;
+    };
     let saved = path
         .parent()
         .map_or(Ok(()), std::fs::create_dir_all)
         .and_then(|()| std::fs::write(&path, version));
     if let Err(err) = saved {
         log::warn!("update notification: remember {version} failed: {err}");
+    }
+}
+
+/// The file with the last version announced, in the state folder.
+fn notified_path(app: &AppHandle) -> Option<std::path::PathBuf> {
+    match crate::core::paths::state_dir(app) {
+        Ok(dir) => Some(dir.join(NOTIFIED_FILE)),
+        Err(err) => {
+            log::warn!("update notification: state folder unavailable: {err}");
+            None
+        }
     }
 }
 

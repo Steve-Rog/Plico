@@ -6,6 +6,14 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Check for updates on demand: a **Check now** button under "Check for updates" in Preferences →
+  Interface → System and a **Check for Updates…** item in the tray menu, both available while
+  update checks are on. Plico asks GitHub at once instead of waiting for the daily check;
+  Preferences answers with a message, the tray menu with a system notification (also when Plico
+  is up to date or GitHub cannot be reached).
+
 ## [1.2.6] - 2026-12-04
 
 ### Added

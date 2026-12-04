@@ -8,6 +8,7 @@ export const TAURI_COMMAND = {
   ADD_CLIPBOARD_APP_FROM_PATH: "add_clipboard_app_from_path",
   ADD_TO_PASTE_STACK: "add_to_paste_stack",
   CHANGE_STORAGE_LOCATION: "change_storage_location",
+  CHECK_FOR_UPDATE: "check_for_update",
   CLEAN_RESOURCE_CACHE: "clean_resource_cache",
   CLEAR_CLIPBOARD_ITEMS: "clear_clipboard_items",
   CLEAR_PASTE_STACK: "clear_paste_stack",
