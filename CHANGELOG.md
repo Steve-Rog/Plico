@@ -6,6 +6,12 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- macOS: Plico no longer quits by itself about a minute after you close the preview (Space) or
+  the Paste Stack. With lightweight mode on, freeing the hidden window released it twice and
+  crashed the app.
+
 ## [1.2.9] - 2026-12-05
 
 ### Fixed
