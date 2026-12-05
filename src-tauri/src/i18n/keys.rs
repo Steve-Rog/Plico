@@ -10,6 +10,7 @@ pub enum ClipboardMenuKey {
     SendEmail,
     RevealInFinder,
     RevealInExplorer,
+    ShowInHistory,
     Favorite,
     Unfavorite,
     PinItem,

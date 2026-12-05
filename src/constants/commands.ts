@@ -52,6 +52,7 @@ export const TAURI_COMMAND = {
   LIST_CLIPBOARD_ITEM_IDS: "list_clipboard_item_ids",
   LIST_CLIPBOARD_ITEMS: "list_clipboard_items",
   LIST_HISTORY_APPS: "list_history_apps",
+  LOCATE_CLIPBOARD_HISTORY_ITEM: "locate_clipboard_history_item",
   NOTIFY_WINDOW_READY: "notify_window_ready",
   OPEN_AVAILABLE_UPDATE: "open_available_update",
   OPEN_CLIPBOARD_ITEM_LINK: "open_clipboard_item_link",

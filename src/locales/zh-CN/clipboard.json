@@ -84,7 +84,10 @@
   },
   "header": {
     "clearRecords": "清空记录",
+    "copyOrder": "按复制时间排序",
     "endPasteStack": "结束粘贴队列",
+    "historyItemUnavailable": "此项目已不在历史记录中。",
+    "historyJumpFailed": "无法在历史记录中显示此项目。",
     "logoAlt": "Plico 标志",
     "moreActions": "更多操作",
     "openPreference": "偏好设置",

@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
@@ -33,9 +34,10 @@ pub fn set_search_typing(active: bool) {
 
 /// Set while the item context menu window is open: its keys go to the menu, not the shelf.
 static CONTEXT_MENU_KEYS: AtomicBool = AtomicBool::new(false);
-/// The menu key still held down (0: none): its auto-repeat after the menu closed (Enter picked,
-/// Esc closed) must not reach the shelf and paste or hide it.
-static MENU_HELD_VK: AtomicU32 = AtomicU32::new(0);
+thread_local! {
+    /// Keys the menu consumed that are still down. The hook thread owns their lifetimes.
+    static MENU_HELD_KEYS: RefCell<HashSet<u32>> = RefCell::default();
+}
 /// The Enter of an Alt+Enter still held down (0: none): its auto-repeat must neither open the
 /// "paste as" menu again nor pick the highlighted format in it.
 static MENU_OPENER_VK: AtomicU32 = AtomicU32::new(0);
@@ -260,6 +262,13 @@ fn menu_key(vk: u32) -> Option<&'static str> {
     }
 }
 
+/// Menu arrows can repeat while the menu is open. A held key must never become a shelf action
+/// after the menu closes or after Ctrl changes which window would handle it.
+fn suppress_menu_repeat(vk: u32, route_to_menu: bool) -> bool {
+    MENU_HELD_KEYS.with_borrow(|keys| keys.contains(&vk))
+        && (!route_to_menu || matches!(vk as i32, VK_RETURN | VK_SPACE | VK_ESCAPE))
+}
+
 /// Preview keys send keydown / keyup in pairs: the frontend shows while held and closes on release.
 fn preview_key(vk: u32) -> Option<&'static str> {
     match vk as i32 {
@@ -306,7 +315,6 @@ pub fn enable_navigation_keys(app: &AppHandle) {
 pub fn disable_navigation_keys() {
     NAV_ENABLED.store(false, Ordering::Relaxed);
     CONTEXT_MENU_KEYS.store(false, Ordering::Relaxed);
-    MENU_HELD_VK.store(0, Ordering::Relaxed);
     MENU_OPENER_VK.store(0, Ordering::Relaxed);
     take_pending_dead();
     IME_PASSTHROUGH.store(false, Ordering::Relaxed);
@@ -426,20 +434,25 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         // While it is open its keys go to it alone: an arrow must not move the card under the
         // menu, Enter must not paste. A Ctrl shortcut closes it and still acts on the card, like
         // the accelerator the menu shows next to the item.
-        if !CONTEXT_MENU_KEYS.load(Ordering::Relaxed) && MENU_HELD_VK.load(Ordering::Relaxed) == vk
-        {
+        let menu_open = CONTEXT_MENU_KEYS.load(Ordering::Relaxed);
+        let menu_nav = if menu_open && !ctrl_down {
+            menu_key(vk)
+        } else {
+            None
+        };
+        if suppress_menu_repeat(vk, menu_nav.is_some()) {
             return 1;
         }
         if MENU_OPENER_VK.load(Ordering::Relaxed) == vk {
             return 1;
         }
 
-        if CONTEXT_MENU_KEYS.load(Ordering::Relaxed) {
-            if let Some(key) = menu_key(vk).filter(|_| !ctrl_down) {
+        if menu_open {
+            if let Some(key) = menu_nav {
                 take_pending_dead();
                 let shift_down = (GetAsyncKeyState(VK_SHIFT) as u16) & 0x8000 != 0;
                 emit_menu_nav(json!({ "type": "keydown", "key": key, "shiftKey": shift_down }));
-                MENU_HELD_VK.store(vk, Ordering::Relaxed);
+                MENU_HELD_KEYS.with_borrow_mut(|keys| keys.insert(vk));
                 consumed_keys()
                     .lock()
                     .expect("consumed keys poisoned")
@@ -452,7 +465,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
             if nav_key.is_some() && !ctrl_down {
                 take_pending_dead();
                 dismiss_context_menu();
-                MENU_HELD_VK.store(vk, Ordering::Relaxed);
+                MENU_HELD_KEYS.with_borrow_mut(|keys| keys.insert(vk));
                 consumed_keys()
                     .lock()
                     .expect("consumed keys poisoned")
@@ -614,9 +627,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
             return 1;
         }
     } else if msg == WM_KEYUP || msg == WM_SYSKEYUP {
-        if MENU_HELD_VK.load(Ordering::Relaxed) == vk {
-            MENU_HELD_VK.store(0, Ordering::Relaxed);
-        }
+        MENU_HELD_KEYS.with_borrow_mut(|keys| keys.remove(&vk));
         if MENU_OPENER_VK.load(Ordering::Relaxed) == vk {
             MENU_OPENER_VK.store(0, Ordering::Relaxed);
         }
@@ -655,6 +666,27 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn overlapping_menu_presses_stay_consumed_until_their_own_keyup() {
+        let enter = VK_RETURN as u32;
+        let right = VK_RIGHT as u32;
+        MENU_HELD_KEYS.with_borrow_mut(|keys| {
+            keys.insert(enter);
+            keys.insert(right);
+        });
+
+        assert!(suppress_menu_repeat(enter, true));
+        assert!(!suppress_menu_repeat(right, true));
+        assert!(suppress_menu_repeat(enter, false));
+        assert!(suppress_menu_repeat(right, false));
+
+        MENU_HELD_KEYS.with_borrow_mut(|keys| keys.remove(&right));
+        assert!(suppress_menu_repeat(enter, false));
+        assert!(!suppress_menu_repeat(right, false));
+        MENU_HELD_KEYS.with_borrow_mut(|keys| keys.remove(&enter));
+        assert!(!suppress_menu_repeat(enter, false));
+    }
 
     #[test]
     fn shelf_gets_jump_delete_and_menu_keys_but_not_plain_f10() {

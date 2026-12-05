@@ -13,6 +13,7 @@ pub fn label(key: Key) -> &'static str {
         Key::SendEmail => "发送邮件",
         Key::RevealInFinder => "在访达中显示",
         Key::RevealInExplorer => "在资源管理器中显示",
+        Key::ShowInHistory => "在历史记录中显示",
         Key::Favorite => "收藏",
         Key::Unfavorite => "取消收藏",
         Key::PinItem => "置顶",

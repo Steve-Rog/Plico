@@ -57,6 +57,7 @@ interface UseItemActionsOptions {
   reloadCurrentRange: () => void;
   removeItemById: (id: string) => void;
   selectAfterDelete: (id: string) => void;
+  showInHistory: (id: string) => void;
 }
 
 /**
@@ -82,6 +83,7 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     reloadCurrentRange,
     removeItemById,
     selectAfterDelete,
+    showInHistory,
   } = options;
   const { t } = useTranslation("clipboard");
   const [noteTarget, setNoteTarget] = useState<ClipboardItem | null>(null);
@@ -378,6 +380,11 @@ export const useItemActions = (options: UseItemActionsOptions) => {
    */
   const handleMenuAction = (event: { payload: ClipboardMenuActionPayload }) => {
     const { action, groupId: targetGroupId, itemId } = event.payload;
+    if (action === "showInHistory") {
+      showInHistory(itemId);
+      return;
+    }
+
     // A multi-selection's menu may come from a card the list has not loaded (⌘ / Ctrl+A).
     const format = getPasteFormat(action);
     if (format) {

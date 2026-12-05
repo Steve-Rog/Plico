@@ -1,7 +1,7 @@
 use anyhow::Context;
 use blake3::Hasher;
 use chrono::{DateTime, Days, Local, NaiveDate, NaiveTime, TimeDelta, TimeZone, Utc};
-use sqlx::{QueryBuilder, Sqlite, SqlitePool};
+use sqlx::{QueryBuilder, Sqlite, SqliteExecutor, SqlitePool};
 
 use crate::core::Result;
 use crate::db::models::{
@@ -209,9 +209,68 @@ async fn query_items_page_at<Tz: TimeZone>(
     now: &DateTime<Tz>,
 ) -> Result<(Vec<ClipboardItem>, i64)> {
     let search = SearchFilter::new(q, now);
+    if q.copy_order {
+        let mut tx = pool.begin().await.context("begin copy order page")?;
+        let items = fetch_items(&mut *tx, q, search.clone()).await?;
+        let total = fetch_items_count(&mut *tx, q, search).await?;
+        tx.commit().await.context("finish copy order page")?;
+        return Ok((items, total));
+    }
+
     let items = fetch_items(pool, q, search.clone()).await?;
     let total = fetch_items_count(pool, q, search).await?;
     Ok((items, total))
+}
+
+pub struct HistoryLocation {
+    pub index: i64,
+    pub offset: i64,
+    pub total: i64,
+    pub items: Vec<ClipboardItem>,
+}
+
+/// Finds a card in unfiltered copy order and loads two pages around it. The raw TEXT key
+/// uses the same SQLite comparison as ORDER BY, including equal timestamps from imports.
+pub async fn locate_history_item(pool: &SqlitePool, id: &str) -> Result<Option<HistoryLocation>> {
+    const PAGE_SIZE: i64 = 30;
+
+    let mut tx = pool.begin().await.context("begin history lookup")?;
+    let created_at: Option<String> =
+        sqlx::query_scalar("SELECT created_at FROM clipboard_items WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&mut *tx)
+            .await
+            .context("find history card")?;
+    let Some(created_at) = created_at else {
+        return Ok(None);
+    };
+
+    let (index, total): (i64, i64) = sqlx::query_as(
+        "SELECT COUNT(CASE WHEN (created_at, id) > (?, ?) THEN 1 END), COUNT(*) \
+         FROM clipboard_items",
+    )
+    .bind(created_at)
+    .bind(id)
+    .fetch_one(&mut *tx)
+    .await
+    .context("count history card position")?;
+
+    let offset = index.saturating_sub(PAGE_SIZE / 2).max(0) / PAGE_SIZE * PAGE_SIZE;
+    let query = ClipboardItemQuery {
+        copy_order: true,
+        limit: PAGE_SIZE * 2,
+        offset,
+        ..Default::default()
+    };
+    let items = fetch_items(&mut *tx, &query, SearchFilter::new(&query, &Local::now())).await?;
+    tx.commit().await.context("finish history lookup")?;
+
+    Ok(Some(HistoryLocation {
+        index,
+        offset,
+        total,
+        items,
+    }))
 }
 
 /// Finds one record by `id`; `None` when missing.
@@ -822,12 +881,11 @@ fn escape_like(keyword: &str) -> String {
     out
 }
 
-/// Builds the query: filters (with the optional keyword match) + order (pinned always first) +
-/// paging.
+/// Builds the query: filters (with the optional keyword match), order and paging.
 /// Every bind takes an owned / Copy value, so `QueryBuilder` borrowing `q` causes no lifetime
 /// trouble.
-async fn fetch_items(
-    pool: &SqlitePool,
+async fn fetch_items<'e>(
+    executor: impl SqliteExecutor<'e>,
     q: &ClipboardItemQuery,
     search: SearchFilter,
 ) -> Result<Vec<ClipboardItem>> {
@@ -839,7 +897,7 @@ async fn fetch_items(
 
     let items = qb
         .build_query_as::<ClipboardItem>()
-        .fetch_all(pool)
+        .fetch_all(executor)
         .await
         .context("failed to query clipboard items")?;
     Ok(items)
@@ -863,11 +921,16 @@ pub async fn query_item_ids(pool: &SqlitePool, q: &ClipboardItemQuery) -> Result
     Ok(ids)
 }
 
-/// The list order (pinned first, then the chosen sort) and the page window, shared by the rows
-/// and the ids.
+/// Shares the chosen list order and page window between row and ID queries.
 fn push_order_and_page(qb: &mut QueryBuilder<Sqlite>, q: &ClipboardItemQuery) {
-    qb.push(" ORDER BY clipboard_items.is_pinned DESC, ");
-    match q.sort {
+    qb.push(" ORDER BY ");
+    let sort = if q.copy_order {
+        ClipboardItemSort::CreatedAt
+    } else {
+        qb.push("clipboard_items.is_pinned DESC, ");
+        q.sort
+    };
+    match sort {
         ClipboardItemSort::CreatedAt => {
             qb.push("clipboard_items.created_at DESC");
         }
@@ -887,8 +950,8 @@ fn push_order_and_page(qb: &mut QueryBuilder<Sqlite>, q: &ClipboardItemQuery) {
 
 /// Counts the rows matching the same filters (no order / paging); shares [`push_filter_clauses`]
 /// with [`fetch_items`].
-async fn fetch_items_count(
-    pool: &SqlitePool,
+async fn fetch_items_count<'e>(
+    executor: impl SqliteExecutor<'e>,
     q: &ClipboardItemQuery,
     search: SearchFilter,
 ) -> Result<i64> {
@@ -898,7 +961,7 @@ async fn fetch_items_count(
 
     let row: (i64,) = qb
         .build_query_as()
-        .fetch_one(pool)
+        .fetch_one(executor)
         .await
         .context("failed to count filtered clipboard items")?;
     Ok(row.0)
@@ -1091,6 +1154,53 @@ mod tests {
 
     fn ids(items: &[ClipboardItem]) -> Vec<&str> {
         items.iter().map(|item| item.id.as_str()).collect()
+    }
+
+    #[tokio::test]
+    async fn locate_history_item_uses_copy_order_beyond_select_all_limit() {
+        let pool = memory_pool().await;
+        // All cards share a timestamp. An old pinned and reused card keeps its ID position.
+        for number in 0..540 {
+            let mut item = sample_item(&format!("item-{number:03}"));
+            if number == 1 {
+                item.is_pinned = true;
+                item.updated_at += TimeDelta::days(1);
+                item.use_count = 5;
+            }
+            insert_item(&pool, &item).await.unwrap();
+        }
+
+        assert!(locate_history_item(&pool, "missing")
+            .await
+            .unwrap()
+            .is_none());
+        for (id, index) in [("item-539", 0), ("item-001", 538), ("item-000", 539)] {
+            let location = locate_history_item(&pool, id).await.unwrap().unwrap();
+            assert_eq!(location.index, index);
+            assert_eq!(location.total, 540);
+            assert!(location.items.len() <= 60);
+            let target = &location.items[(index - location.offset) as usize];
+            assert_eq!(target.id, id);
+            assert!(target.content.is_empty());
+
+            let query = ClipboardItemQuery {
+                copy_order: true,
+                offset: location.offset,
+                limit: 60,
+                ..Default::default()
+            };
+            assert_eq!(
+                query_item_ids(&pool, &query).await.unwrap(),
+                ids(&location.items)
+            );
+        }
+
+        let ordinary = query_items(&pool, &ClipboardItemQuery::default())
+            .await
+            .unwrap();
+        assert_eq!(ordinary[0].id, "item-001");
+        assert!(ordinary[0].is_pinned);
+        assert_eq!(ordinary[0].use_count, 5);
     }
 
     #[tokio::test]

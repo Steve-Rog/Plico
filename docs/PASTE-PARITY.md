@@ -61,6 +61,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Filter by type | ✅ | Testo / Link / Immagine / File / Colore: chip in the search bar (filter menu) and five quick icons in the top bar, same state; Rust `ClipboardTypeFilter` (text excludes links and colors). Icons checked on macOS; Windows pending | — |
 | Filter by app | ✅ | app chip from the filter menu (apps with history items, `list_history_apps`); `app:name` / `app:"two words"` still typed by hand | — |
 | Filter by date | ✅ | "Data" group in the filter menu: Oggi / Ieri / Ultimi 7 giorni / Ultimi 30 giorni, by copy time in local calendar days (DST-safe), chip with ✕, transient; Rust `ClipboardDateFilter`. Checked on macOS 2026-11-17 and Windows 2026-11-20 | — |
+| Show in History | 🟡 | Single-card menu from search, filters, Favorites or a pinboard. Selects the card in a temporary copy-time view. Windows interaction still to verify. | P1 |
 
 ## History, privacy, storage
 

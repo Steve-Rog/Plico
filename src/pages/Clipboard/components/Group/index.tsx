@@ -128,6 +128,7 @@ const Group: FC = () => {
    * Switches the range; exactly one range is always selected.
    */
   const selectRange = (value: ClipboardRange) => {
+    clipboardViewState.copyOrder = false;
     clipboardViewState.range = value;
   };
 
@@ -135,6 +136,7 @@ const Group: FC = () => {
    * Quick type icon: same state as the type chip in the search bar; clicking the active one clears it.
    */
   const toggleCategory = (value: ClipboardTypeFilter) => {
+    clipboardViewState.copyOrder = false;
     clipboardViewState.category =
       clipboardViewState.category === value ? null : value;
   };
@@ -143,6 +145,7 @@ const Group: FC = () => {
    * Switches to a custom pinboard; clicking the current one again deselects it.
    */
   const toggleCustomGroup = (id: string) => {
+    clipboardViewState.copyOrder = false;
     clipboardViewState.groupId = clipboardViewState.groupId === id ? null : id;
   };
 
@@ -233,8 +236,7 @@ const Group: FC = () => {
    * Cycles between all / favorites without touching the category and pinboard filters.
    */
   const toggleRange = () => {
-    clipboardViewState.range =
-      clipboardViewState.range === "all" ? "favorite" : "all";
+    selectRange(clipboardViewState.range === "all" ? "favorite" : "all");
   };
 
   /**
@@ -246,6 +248,7 @@ const Group: FC = () => {
       return option.value;
     });
 
+    clipboardViewState.copyOrder = false;
     clipboardViewState.category = getAdjacentCategory(
       options,
       clipboardViewState.category,

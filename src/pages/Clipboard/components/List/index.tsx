@@ -3,7 +3,7 @@ import type {
   MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
 } from "react";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import {
   type TopItemListProps,
@@ -20,12 +20,20 @@ import { useClipboardGroups } from "@/hooks/useClipboardGroups";
 import { useClipboardItems } from "@/hooks/useClipboardItems";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
-import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
+import type {
+  ClipboardAction,
+  ClipboardItem,
+  ClipboardItemQuery,
+} from "@/types/clipboard";
 import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
 import { useCardDrop } from "../../hooks/useCardDrop";
 import { useClipboardPreviewController } from "../../hooks/useClipboardPreviewController";
+import {
+  canShowInHistory,
+  useHistoryNavigation,
+} from "../../hooks/useHistoryNavigation";
 import { useItemActions } from "../../hooks/useItemActions";
 import { useItemMouse } from "../../hooks/useItemMouse";
 import { useListRefresh } from "../../hooks/useListRefresh";
@@ -73,7 +81,22 @@ const List: FC = () => {
 
   const snapshot = useSnapshot(clipboardViewState);
   const settings = useSnapshot(settingsState);
-  const { appFilter, category, dateFilter, keyword, groupId, range } = snapshot;
+  const {
+    appFilter,
+    category,
+    copyOrder,
+    dateFilter,
+    keyword,
+    groupId,
+    range,
+  } = snapshot;
+  const {
+    finishLanding,
+    historyLocation,
+    isHistoryJumpPending,
+    showInHistory,
+  } = useHistoryNavigation();
+  const centeredLocationIdRef = useRef<string | null>(null);
   const {
     content,
     display,
@@ -86,11 +109,12 @@ const List: FC = () => {
   /** About the cards in view, for PgUp / PgDn; set from Virtuoso's visible range. */
   const pageSizeRef = useRef(1);
   const itemQuery: ClipboardItemQuery = {
+    copyOrder,
     dateFilter: dateFilter ?? void 0,
     favorite: range === "favorite" ? true : void 0,
     groupId: groupId ?? void 0,
     keyword: composeSearchKeyword(appFilter, keyword),
-    sort: content.sort,
+    sort: copyOrder ? void 0 : content.sort,
     typeFilter: category ?? void 0,
   };
 
@@ -105,8 +129,9 @@ const List: FC = () => {
     reload,
     reloadCurrentRange,
     removeItemById,
+    seededLocationId,
     total,
-  } = useClipboardItems(itemQuery);
+  } = useClipboardItems(itemQuery, copyOrder ? historyLocation : null);
   const selection = useShelfSelection({
     findItemById,
     getItem,
@@ -126,7 +151,9 @@ const List: FC = () => {
   const preview = useClipboardPreviewController({
     getActiveItem,
     itemElementMapRef,
-    onHoverSelect: selection.setSelectedId,
+    onHoverSelect: (id) => {
+      if (!isHistoryJumpPending()) selection.setSelectedId(id);
+    },
   });
   const { closePreview } = preview;
   const actions = useItemActions({
@@ -142,6 +169,7 @@ const List: FC = () => {
     reloadCurrentRange,
     removeItemById,
     selectAfterDelete: selection.selectAfterDelete,
+    showInHistory,
   });
   const { isModifierPressed, isShiftPressed, resetModifiers } =
     useShelfKeyboard({
@@ -152,6 +180,7 @@ const List: FC = () => {
       getPageSize,
       handleKeyboardPreviewMove: preview.handleKeyboardPreviewMove,
       handlePreviewSpaceDown: preview.handlePreviewSpaceDown,
+      isHistoryJumpPending,
       isShelf,
       keyword,
       loadRange,
@@ -187,6 +216,7 @@ const List: FC = () => {
     closePreview,
     fileMaxCount: display.fileMaxCount,
     filterSnapshot: snapshot,
+    isHistoryJumpPending,
     loadedInitial,
     placeRingAfterOpen,
     redactSecrets: sensitive.redactSecrets,
@@ -198,6 +228,53 @@ const List: FC = () => {
     virtuosoRef,
     windowSettings,
   });
+
+  // The cache seed and the filter-change selection reset run before this effect.
+  useEffect(() => {
+    if (!copyOrder || !historyLocation) {
+      centeredLocationIdRef.current = null;
+      return;
+    }
+
+    if (!isHistoryJumpPending()) return;
+
+    const { id, index } = historyLocation;
+    if (seededLocationId !== id) return;
+
+    if (centeredLocationIdRef.current === id) {
+      if (finishLanding(id)) {
+        reloadCurrentRange();
+      } else {
+        loadRange(index, index);
+      }
+      return;
+    }
+
+    if (getItem(index)?.id !== id) {
+      clipboardViewState.copyOrder = false;
+      return;
+    }
+
+    if (!virtuosoRef.current) return;
+
+    centeredLocationIdRef.current = id;
+    selection.setSelectedId(id);
+    virtuosoRef.current.scrollToIndex({
+      align: "center",
+      behavior: "auto",
+      index,
+    });
+  }, [
+    copyOrder,
+    finishLanding,
+    getItem,
+    historyLocation,
+    isHistoryJumpPending,
+    loadRange,
+    reloadCurrentRange,
+    seededLocationId,
+    selection,
+  ]);
 
   useCardDrop({
     applyFavorite: actions.applyFavorite,
@@ -231,6 +308,8 @@ const List: FC = () => {
     pageSizeRef.current = Math.max(1, endIndex - startIndex);
 
     preview.closeHoverPreviewForScroll();
+    if (copyOrder && isHistoryJumpPending()) return;
+
     loadRange(startIndex, endIndex);
   };
 
@@ -313,7 +392,9 @@ const List: FC = () => {
         rangeChanged={handleRangeChanged}
         ref={virtuosoRef}
         scrollerRef={scrollerRef}
-        topItemCount={isShelf ? 0 : countLeadingPinnedItems(getItem)}
+        topItemCount={
+          isShelf || copyOrder ? 0 : countLeadingPinnedItems(getItem)
+        }
         totalCount={total}
       />
     );
@@ -329,10 +410,7 @@ const List: FC = () => {
         ? KEY_HINTS[relativeIndex]
         : void 0;
     const deletable = canDeleteItem(item);
-    const availableActions = getAllowedClipboardActions(
-      item.availableActions,
-      deletable,
-    );
+    const availableActions = getMenuActions(item, deletable);
 
     const handlePointerEnter = (event: ReactPointerEvent<HTMLDivElement>) => {
       preview.handleItemPointerEnter(item, event);
@@ -347,14 +425,24 @@ const List: FC = () => {
     };
 
     const handleMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (isHistoryJumpPending()) return;
+
       handleItemMouseDown(item, index, event);
     };
 
+    const handleAuxClick: typeof handleItemAuxClick = (...args) => {
+      if (!isHistoryJumpPending()) handleItemAuxClick(...args);
+    };
+
     const handleDoubleClick = () => {
+      if (isHistoryJumpPending()) return;
+
       handleItemDoubleClick(item);
     };
 
     const handleQuickPaste = () => {
+      if (isHistoryJumpPending()) return;
+
       actions.paste(item.id, false, "quickPaste");
     };
 
@@ -376,7 +464,7 @@ const List: FC = () => {
             isMultiSelected={multiIdSet.has(item.id)}
             isSelected={isActiveIndex(index, item.id)}
             item={item}
-            onAuxClick={handleItemAuxClick}
+            onAuxClick={handleAuxClick}
             onDoubleClick={handleDoubleClick}
             onMouseDown={handleMouseDown}
             onPointerEnter={handlePointerEnter}
@@ -396,6 +484,8 @@ const List: FC = () => {
     };
 
     const handleQuickAction = (action: ItemAction) => {
+      if (isHistoryJumpPending()) return;
+
       return actions.runQuickAction(item, action);
     };
 
@@ -407,7 +497,7 @@ const List: FC = () => {
           isLinkActive={isModifierPressed}
           isSelected={isActiveIndex(index, item.id)}
           item={item}
-          onAuxClick={handleItemAuxClick}
+          onAuxClick={handleAuxClick}
           onDoubleClick={handleDoubleClick}
           onMouseDown={handleMouseDown}
           onOpenLink={handleOpenLink}
@@ -441,9 +531,7 @@ const List: FC = () => {
    * Shift+F10 / the Menu key: the card's context menu, at the card instead of the cursor.
    */
   function openItemMenuFromKeyboard(item: ClipboardItem) {
-    const actions =
-      getAllowedClipboardActions(item.availableActions, canDeleteItem(item)) ??
-      [];
+    const actions = getMenuActions(item, canDeleteItem(item));
     if (actions.length === 0) return;
 
     void popupClipboardItemMenu(
@@ -455,6 +543,20 @@ const List: FC = () => {
       Boolean(item.note),
       { anchor: getMenuAnchor(item), pasteAsIds: getPasteAsIds(item.id) },
     );
+  }
+
+  /**
+   * Both menu entry points use the right-clicked card when it is outside a multi-selection.
+   */
+  function getMenuActions(
+    item: ClipboardItem,
+    deletable: boolean,
+  ): ClipboardAction[] {
+    const actions =
+      getAllowedClipboardActions(item.availableActions, deletable) ?? [];
+    if (!canShowInHistory(snapshot) || getPasteAsIds(item.id)) return actions;
+
+    return [...actions, "showInHistory"];
   }
 
   /**

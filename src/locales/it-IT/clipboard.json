@@ -84,7 +84,10 @@
   },
   "header": {
     "clearRecords": "Svuota cronologia",
+    "copyOrder": "Ordine di copia",
     "endPasteStack": "Chiudi coda di incolla",
+    "historyItemUnavailable": "L'elemento non è più disponibile nella cronologia.",
+    "historyJumpFailed": "Impossibile mostrare l'elemento nella cronologia.",
     "logoAlt": "Logo",
     "moreActions": "Altre azioni",
     "openPreference": "Impostazioni",

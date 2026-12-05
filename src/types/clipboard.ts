@@ -46,6 +46,7 @@ export type ClipboardAction =
   | "revealInExplorer"
   | "toggleFavorite"
   | "togglePinned"
+  | "showInHistory"
   | "moveToGroup"
   | "editText"
   | "addToPasteStack"
@@ -218,6 +219,7 @@ export interface ClipboardItemQuery {
   dateFilter?: ClipboardDateFilter;
   keyword?: string;
   sort?: ClipboardItemSort;
+  copyOrder?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -230,6 +232,13 @@ export interface ClipboardItemPage {
   list: ClipboardItem[];
   total: number;
   hasMore: boolean;
+}
+
+export interface HistoryItemLocation {
+  id: string;
+  index: number;
+  offset: number;
+  page: ClipboardItemPage;
 }
 
 /**

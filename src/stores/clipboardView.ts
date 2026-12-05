@@ -7,6 +7,7 @@ import type {
 
 interface ClipboardViewState {
   category: ClipboardCategory | null;
+  copyOrder: boolean;
   /** App chip in the search bar: the app's display name, sent to Rust as an `app:` token. */
   appFilter: string | null;
   /** Date chip in the search bar; same name and meaning as the query's `dateFilter`. */
@@ -29,8 +30,12 @@ interface ClipboardViewState {
 export const clipboardViewState = proxy<ClipboardViewState>({
   appFilter: null,
   category: null,
+  copyOrder: false,
   dateFilter: null,
   groupId: null,
   keyword: "",
   range: "all",
 });
+
+/** Counts edits before the debounced keyword is written to the view. */
+export const clipboardSearchEdit = { revision: 0 };
