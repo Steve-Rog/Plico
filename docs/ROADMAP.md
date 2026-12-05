@@ -36,8 +36,9 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 
 ## Next
 
-1. **Code signing.** Try the open-source route (SignPath Foundation) before a paid certificate;
-   unsigned installers trigger SmartScreen / Defender warnings.
+1. **Code signing.** SignPath Foundation declined for now (not enough public visibility): reapply
+   later, or a low-cost open-source certificate (Certum); unsigned installers trigger SmartScreen /
+   Defender warnings. The release job is ready (`docs/dev/code-signing.md`).
 2. **P2 fixes.**
    - WebView2 memory while scrolling many images; split `List/index.tsx`; a 24–72 h soak test.
    - A read pool separate from the write pool.

@@ -1,8 +1,12 @@
-# Windows code signing (SignPath Foundation)
+# Windows code signing (SignPath)
 
-The Windows installer is Authenticode-signed by [SignPath Foundation](https://signpath.org/)
-through the `authenticode` job of `.github/workflows/release.yml`. Until SignPath is configured
-the job passes the unsigned installer through, so releases keep working.
+The `authenticode` job of `.github/workflows/release.yml` can have
+[SignPath](https://about.signpath.io/) Authenticode-sign the Windows installer. It is **not
+configured**: the SignPath Foundation (free open-source program) application was declined for
+lack of public visibility, so the job passes the unsigned installer through and releases keep
+working. Reapply once the project is better known, or use a paid SignPath plan; with a paid plan
+the certificate is not SignPath Foundation's, so adapt the subject check in the job and the
+release body text.
 
 ## Order of the release jobs
 
@@ -17,7 +21,11 @@ the job passes the unsigned installer through, so releases keep working.
 Only the installer is signed; `Plico.exe` inside it is not (NSIS installers cannot be signed in
 depth, and signing the app before bundling would need the SignPath token in the build job).
 
-## Setup after the application is accepted
+## Setup once SignPath is available
+
+Before (re)applying to the Foundation program, add the "Code signing policy" README section it
+asks for (attribution, roles, privacy link); it states that releases are signed, so it stays out
+of the README while they are not.
 
 In SignPath:
 
@@ -39,7 +47,7 @@ In SignPath:
 
    The version needs no restriction here: the `meta` job already fails a tag that does not
    match `package.json`, which is the installer's version.
-3. Signing policy `release-signing` with manual approval by the approvers listed in the README,
+3. Signing policy `release-signing` with manual approval by the maintainer,
    build policy `runners: require_github_hosted: true`.
 4. A submitter API token for a CI user with only the "submitter" role on that policy.
 
