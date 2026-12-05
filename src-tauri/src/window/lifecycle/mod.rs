@@ -641,16 +641,15 @@ fn finish_destroy_idle(app: &AppHandle, label: &str, generation: u64) {
     }
 
     // nspanel's to_panel uses object_setClass to turn the NSWindow into a generated panel
-    // subclass and also
-    // retains a copy in its registry. If tao tears it down with that subclass, dealloc throws an
-    // ObjC exception that cannot cross
-    // FFI where Rust lands, and the process aborts ("Rust cannot catch foreign exceptions").
-    // to_window is
-    // to_panel's inverse: it restores the original class and delegate and removes the handle
-    // from the registry, so the destroy below takes
-    // exactly the release path of an ordinary window (like Preferences); destroy and the close
-    // used by the nspanel example share tao's
-    // close_async ending, minus one CloseRequested that hide-on-close would intercept.
+    // subclass and retains a copy in its registry. If tao tears it down with that subclass,
+    // dealloc throws an ObjC exception that cannot cross FFI where Rust lands, and the process
+    // aborts ("Rust cannot catch foreign exceptions"). to_window is to_panel's inverse: it
+    // restores the original class and delegate and removes the handle from the registry, so the
+    // destroy below takes the release path of an ordinary window (like Preferences).
+    // to_window also sets releasedWhenClosed = YES, but tao owns the NSWindow through its own
+    // retains and creates it with NO: left at YES, AppKit releases the window on close and tao
+    // releases it again when its window drops, a use-after-free that crashed the app on idle
+    // destroy (SIGSEGV in objc_release under on_window_close). So it goes back to NO here.
     // For non-panel windows get_webview_panel returns Err and this is a no-op. We are on the
     // main thread, as AppKit requires.
     #[cfg(target_os = "macos")]
@@ -659,6 +658,7 @@ fn finish_destroy_idle(app: &AppHandle, label: &str, generation: u64) {
 
         if let Ok(panel) = app.get_webview_panel(label) {
             let _ = panel.to_window();
+            panel.set_released_when_closed(false);
         }
     }
 
