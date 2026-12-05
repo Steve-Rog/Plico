@@ -217,7 +217,7 @@ fn count_text_bytes(text: &str) -> i64 {
 }
 
 /// Whether a byte count exceeds the limit derived from the MB setting; `None` means no limit.
-fn exceeds_limit(size: usize, limit: Option<u64>) -> bool {
+pub(super) fn exceeds_limit(size: usize, limit: Option<u64>) -> bool {
     limit.is_some_and(|limit| size as u64 > limit)
 }
 

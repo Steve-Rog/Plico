@@ -369,11 +369,11 @@
           "title": "Auto Cleanup Interval"
         },
         "maxCount": {
-          "description": "When the limit is exceeded, older regular records are cleaned automatically; favorites, pinned items and items in a pinboard are always kept. 0 means unlimited items.",
+          "description": "When the limit is exceeded, the regular records used least recently are cleaned automatically; favorites, pinned items and items in a pinboard are always kept. 0 means unlimited items.",
           "title": "Maximum Items"
         },
         "retention": {
-          "description": "Regular records older than this many days are cleaned automatically; favorites, pinned items and items in a pinboard are always kept. 0 disables time-based cleanup.",
+          "description": "Regular records not copied or pasted for this long are cleaned automatically; favorites, pinned items and items in a pinboard are always kept. 0 disables time-based cleanup.",
           "title": "Retention Period"
         }
       },

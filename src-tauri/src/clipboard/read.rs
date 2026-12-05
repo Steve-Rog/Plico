@@ -132,7 +132,8 @@ impl ClipboardReader {
     /// True when the image is only a picture of text copied from an Office document: Excel
     /// cells (and Word / PowerPoint text) come with a PNG or bitmap of the selection next to the
     /// text, HTML and RTF. The text is what was copied, so the image is passed over; an Office
-    /// copy without text (a picture, a chart), or with text capture turned off, keeps its image.
+    /// copy without text (a picture, a chart), with text capture turned off, or with text over the
+    /// size limit, keeps its image.
     fn is_office_text_picture(&self, capture: &Capture) -> bool {
         let captures_text = [CaptureKind::Html, CaptureKind::Rtf, CaptureKind::Text]
             .into_iter()
@@ -148,9 +149,12 @@ impl ClipboardReader {
             return false;
         }
 
-        self.ctx
-            .get_text()
-            .is_ok_and(|text| !text.trim().is_empty())
+        // U+FFFC is the placeholder Word puts in the text of an inline picture: no text of its own.
+        // Text over the size limit would not be stored, and the copy must not be lost.
+        self.ctx.get_text().is_ok_and(|text| {
+            let text = text.trim_matches(|c: char| c.is_whitespace() || c == '\u{FFFC}');
+            !text.is_empty() && !super::ingest::exceeds_limit(text.len(), capture.max_text_bytes())
+        })
     }
 
     /// Reads the clipboard file paths; an empty list means no usable file content.
@@ -288,9 +292,9 @@ fn decodable_raw(bytes: Vec<u8>, format: RawImageFormat) -> Option<RawImage> {
 
 /// The platform clipboard's raw PNG format identifier, for `get_buffer` to read the raw bytes.
 #[cfg(target_os = "macos")]
-const PNG_FORMAT: &str = "public.png";
+pub(super) const PNG_FORMAT: &str = "public.png";
 #[cfg(target_os = "windows")]
-const PNG_FORMAT: &str = "PNG";
+pub(super) const PNG_FORMAT: &str = "PNG";
 
 /// Clipboard formats that Microsoft Office puts on every copy from a document (the OLE object it
 /// can embed). Checked on a real Excel for Mac copy; the Windows names are the standard OLE
@@ -310,7 +314,7 @@ const TIFF_FORMAT: &str = "public.tiff";
 /// u32) + height (big-endian u32).
 /// Width and height are at offset 16..24. Signature and IHDR are checked; any mismatch returns
 /// `None` (the fallback path handles it).
-fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
+pub(super) fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
     if bytes.len() < 24 || bytes[..8] != SIGNATURE || &bytes[12..16] != b"IHDR" {
         return None;
@@ -455,6 +459,25 @@ mod tests {
             Some(ClipboardPayload::Text(text)) => assert_eq!(text.text, "Mela\t3"),
             other => panic!("expected the cells' text, got {other:?}"),
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "touches the real system clipboard; run with --ignored on a desktop session"]
+    fn office_cells_over_the_text_limit_stay_an_image() {
+        let _guard = crate::clipboard::test_lock::serial();
+        set_office_copy(Some(&"a".repeat(1024 * 1024 + 1)));
+        let capture = Capture {
+            max_text_mb: 1,
+            ..Capture::default()
+        };
+
+        let payload = ClipboardReader::new()
+            .unwrap()
+            .read_with_capture(&capture)
+            .unwrap();
+
+        assert!(matches!(payload, Some(ClipboardPayload::Image(_))));
     }
 
     #[cfg(target_os = "macos")]

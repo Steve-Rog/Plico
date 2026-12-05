@@ -16,18 +16,23 @@ export const useTauriListen = <T>(
   handler: EventCallback<T>,
 ) => {
   const unlistenRef = useRef<(() => void) | undefined>(void 0);
-  const disposedRef = useRef(false);
+  // Moves on every mount and unmount: a `listen` that resolves under an older value belongs to a
+  // mount that is gone (also when the same component mounts again with its refs kept).
+  const mountIdRef = useRef(0);
   const handlerRef = useRef(handler);
   handlerRef.current = handler;
 
   useMount(async () => {
+    mountIdRef.current += 1;
+    const mountId = mountIdRef.current;
+
     try {
       const unlisten = await listen<T>(event, (payload) => {
         handlerRef.current(payload);
       });
 
       // Unmounted while `listen` was pending: nothing would remove the listener later.
-      if (disposedRef.current) {
+      if (mountIdRef.current !== mountId) {
         unlisten();
         return;
       }
@@ -39,7 +44,8 @@ export const useTauriListen = <T>(
   });
 
   useUnmount(() => {
-    disposedRef.current = true;
+    mountIdRef.current += 1;
     unlistenRef.current?.();
+    unlistenRef.current = void 0;
   });
 };

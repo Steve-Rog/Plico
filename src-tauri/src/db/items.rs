@@ -554,7 +554,8 @@ pub struct CleanupOutcome {
 
 /// History cleanup by "older than" and "at most N items", both by last use (`updated_at`): an old
 /// item copied again counts as new, like its place at the top of the list. Pinned / favorite
-/// items and items in a pinboard always stay. Returns the rows deleted and the deleted images' file names.
+/// items and items in a pinboard always stay. Returns the rows deleted and the deleted images'
+/// file names.
 /// `older_than = None` skips the age rule; `max_count = None` or `Some(0)` skips the count rule.
 pub async fn cleanup_history(
     pool: &SqlitePool,

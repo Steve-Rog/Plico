@@ -149,9 +149,10 @@ fn write_image(
     write_png(ctx, guard, item, bytes)
 }
 
-/// macOS: the stored PNG goes on the pasteboard as it is (the pasteboard also offers it as TIFF).
-/// Re-encoding it would give other bytes, a hash the guard does not know, and a duplicate card
-/// for every paste of an image captured as the copying app's own PNG.
+/// macOS: a stored PNG goes on the pasteboard as it is. Re-encoding it would give other bytes, a
+/// hash the guard does not know, and a duplicate card for every paste of an image captured as the
+/// copying app's own PNG. A stored file that is not a PNG (an EcoPaste import keeps its files as
+/// they were) is decoded and written again.
 #[cfg(target_os = "macos")]
 fn write_png(
     ctx: &ClipboardContext,
@@ -159,18 +160,20 @@ fn write_png(
     item: &ClipboardItem,
     bytes: Vec<u8>,
 ) -> Result<()> {
+    if super::read::png_dimensions(&bytes).is_none() {
+        return write_reencoded(ctx, guard, item, &bytes);
+    }
+
     guard.suppress(item.content_hash.clone());
     ctx.set(vec![ClipboardContent::Other(
-        "public.png".to_owned(),
+        super::read::PNG_FORMAT.to_owned(),
         bytes,
     )])
     .map_err(AppError::clipboard)?;
     Ok(())
 }
 
-/// Windows: `set_image` writes a bitmap for the apps that need one and a PNG it encodes again,
-/// which the watcher reads back; that PNG's hash is suppressed too, or a paste of an image
-/// captured as the copying app's own PNG would add a duplicate card.
+/// Windows: `set_image` writes the bitmap the apps need next to the PNG.
 #[cfg(target_os = "windows")]
 fn write_png(
     ctx: &ClipboardContext,
@@ -178,9 +181,21 @@ fn write_png(
     item: &ClipboardItem,
     bytes: Vec<u8>,
 ) -> Result<()> {
+    write_reencoded(ctx, guard, item, &bytes)
+}
+
+/// Decodes the stored image and writes it with `set_image`, which encodes a PNG again; the
+/// watcher reads that PNG back, so its hash is suppressed too, or the paste would add a duplicate
+/// card.
+fn write_reencoded(
+    ctx: &ClipboardContext,
+    guard: &WritebackGuard,
+    item: &ClipboardItem,
+    bytes: &[u8],
+) -> Result<()> {
     use clipboard_rs::{common::RustImage, RustImageData};
 
-    let image = RustImageData::from_bytes(&bytes).map_err(AppError::clipboard)?;
+    let image = RustImageData::from_bytes(bytes).map_err(AppError::clipboard)?;
     let encoded = image.to_png().map_err(AppError::clipboard)?;
     let written = content_hash(
         ClipboardKind::Image,
@@ -210,17 +225,14 @@ fn write_files(ctx: &ClipboardContext, guard: &WritebackGuard, item: &ClipboardI
     if written == item.content {
         guard.suppress(item.content_hash.clone());
     } else {
+        let total = item
+            .content
+            .split('\n')
+            .filter(|path| !path.is_empty())
+            .count();
         log::info!(
-            "paste files: {} of {} paths no longer exist and were left out",
-            item.content
-                .split('\n')
-                .filter(|path| !path.is_empty())
-                .count()
-                - paths.len(),
-            item.content
-                .split('\n')
-                .filter(|path| !path.is_empty())
-                .count()
+            "paste files: {} of {total} paths no longer exist and were left out",
+            total - paths.len()
         );
         guard.suppress(content_hash(ClipboardKind::Files, &written));
     }
@@ -228,11 +240,13 @@ fn write_files(ctx: &ClipboardContext, guard: &WritebackGuard, item: &ClipboardI
     Ok(())
 }
 
-/// The paths of a files item's `content` (one per line) that exist on disk.
+/// The paths of a files item's `content` (one per line) that exist on disk. A path whose state
+/// cannot be read (no permission to look, a share that does not answer) is kept: the target app
+/// decides, rather than a file dropped from the paste by mistake.
 fn existing_paths(content: &str) -> Vec<String> {
     content
         .split('\n')
-        .filter(|path| !path.is_empty() && std::path::Path::new(path).exists())
+        .filter(|path| !path.is_empty() && std::path::Path::new(path).try_exists().unwrap_or(true))
         .map(str::to_owned)
         .collect()
 }

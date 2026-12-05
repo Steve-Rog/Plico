@@ -436,8 +436,8 @@ struct ClipboardChangeHandler {
 
 impl ClipboardChangeHandler {
     /// Reads a copy that left the clipboard empty (`was_empty`, seen before the first read) once
-    /// its content lands (see
-    /// [`LATE_CONTENT_TICK`]): the payload and whether it is concealed, or `None`.
+    /// its content lands (see [`LATE_CONTENT_TICK`]): the payload and whether it is concealed, or
+    /// `None`.
     ///
     /// The wait ends when a newer copy replaces the one of `change_count` or watching is paused.
     /// The concealed marker and the change count are checked again after the read: the marker may

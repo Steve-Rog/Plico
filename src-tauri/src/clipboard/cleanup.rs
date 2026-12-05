@@ -136,9 +136,11 @@ pub async fn clear(
     sweep_file_thumbnails(app, pool, Duration::ZERO).await;
     super::link_preview::prune(app, pool).await;
 
+    // `cleared` tells the list the user wiped the history (back to the start), unlike a scheduled
+    // cleanup that only trims old items.
     if let Err(err) = app.emit(
         CLIPBOARD_UPDATED_EVENT,
-        json!({ "cleanup": outcome.removed }),
+        json!({ "cleanup": outcome.removed, "cleared": true }),
     ) {
         log::warn!("emit {CLIPBOARD_UPDATED_EVENT} after clear failed: {err}");
     }

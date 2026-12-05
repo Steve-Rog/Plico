@@ -17,7 +17,10 @@ import { shouldRefreshCurrentGroup } from "../lib/listQuery";
 import type { WindowVisibilityPayload } from "./previewController";
 
 interface ClipboardUpdatedPayload {
+  /** Items removed by a cleanup: the scheduled one, or the user's clear when `cleared` is set. */
   cleanup?: number;
+  /** The user cleared the history (not the scheduled cleanup): the list goes back to the start. */
+  cleared?: boolean;
   deduplicated?: boolean;
   id?: string;
   imported?: boolean;
@@ -165,7 +168,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     // while hidden cause no repeated IPC + renders.
     if (!clipboardWindowVisibleRef.current) {
       deferredReloadRef.current = true;
-      if (payload.cleanup !== void 0 || payload.imported) {
+      if (payload.cleared || payload.imported) {
         historyReplacedRef.current = true;
       }
       return;
@@ -180,7 +183,12 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
           0,
         );
       }
-      reloadFromStart();
+      // The scheduled cleanup trims old items only: like a new copy, it waits for the start.
+      if (payload.cleared) {
+        reloadFromStart();
+      } else {
+        requestReloadAtTop();
+      }
       return;
     }
 
