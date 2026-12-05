@@ -19,8 +19,7 @@
 //! Plain mode (`plain = true`): `sub_kind` is ignored and `search_text` (the OS plain text) is
 //! written, falling back to `content`. Used by "paste as plain text".
 
-use clipboard_rs::common::RustImage;
-use clipboard_rs::{Clipboard, ClipboardContent, ClipboardContext, RustImageData};
+use clipboard_rs::{Clipboard, ClipboardContent, ClipboardContext};
 
 use super::guard::WritebackGuard;
 use super::storage::ImageStore;
@@ -146,27 +145,96 @@ fn write_image(
         log::error!("read image {path:?} failed: {err}");
         AppError::Clipboard(err.to_string())
     })?;
+
+    write_png(ctx, guard, item, bytes)
+}
+
+/// macOS: the stored PNG goes on the pasteboard as it is (the pasteboard also offers it as TIFF).
+/// Re-encoding it would give other bytes, a hash the guard does not know, and a duplicate card
+/// for every paste of an image captured as the copying app's own PNG.
+#[cfg(target_os = "macos")]
+fn write_png(
+    ctx: &ClipboardContext,
+    guard: &WritebackGuard,
+    item: &ClipboardItem,
+    bytes: Vec<u8>,
+) -> Result<()> {
+    guard.suppress(item.content_hash.clone());
+    ctx.set(vec![ClipboardContent::Other(
+        "public.png".to_owned(),
+        bytes,
+    )])
+    .map_err(AppError::clipboard)?;
+    Ok(())
+}
+
+/// Windows: `set_image` writes a bitmap for the apps that need one and a PNG it encodes again,
+/// which the watcher reads back; that PNG's hash is suppressed too, or a paste of an image
+/// captured as the copying app's own PNG would add a duplicate card.
+#[cfg(target_os = "windows")]
+fn write_png(
+    ctx: &ClipboardContext,
+    guard: &WritebackGuard,
+    item: &ClipboardItem,
+    bytes: Vec<u8>,
+) -> Result<()> {
+    use clipboard_rs::{common::RustImage, RustImageData};
+
     let image = RustImageData::from_bytes(&bytes).map_err(AppError::clipboard)?;
+    let encoded = image.to_png().map_err(AppError::clipboard)?;
+    let written = content_hash(
+        ClipboardKind::Image,
+        &format!("{}.png", super::blob::blake3_hex(encoded.get_bytes())),
+    );
 
     guard.suppress(item.content_hash.clone());
+    if written != item.content_hash {
+        guard.suppress(written);
+    }
     ctx.set_image(image).map_err(AppError::clipboard)?;
     Ok(())
 }
 
+/// Writes the files of `item` that still exist. Files moved or deleted since the copy are left
+/// out; when none is left the error says so in the user's language.
 fn write_files(ctx: &ClipboardContext, guard: &WritebackGuard, item: &ClipboardItem) -> Result<()> {
-    let paths: Vec<String> = item
-        .content
-        .split('\n')
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .collect();
+    let paths = existing_paths(&item.content);
     if paths.is_empty() {
-        return Err(AppError::Clipboard("no files to write".to_owned()));
+        return Err(AppError::Clipboard(
+            crate::i18n::text(crate::i18n::commands::Key::PasteFilesMissing).to_owned(),
+        ));
     }
 
-    guard.suppress(item.content_hash.clone());
+    // The watcher reads back only the paths written, which is a shorter list when some are gone.
+    let written = paths.join("\n");
+    if written == item.content {
+        guard.suppress(item.content_hash.clone());
+    } else {
+        log::info!(
+            "paste files: {} of {} paths no longer exist and were left out",
+            item.content
+                .split('\n')
+                .filter(|path| !path.is_empty())
+                .count()
+                - paths.len(),
+            item.content
+                .split('\n')
+                .filter(|path| !path.is_empty())
+                .count()
+        );
+        guard.suppress(content_hash(ClipboardKind::Files, &written));
+    }
     ctx.set_files(paths).map_err(AppError::clipboard)?;
     Ok(())
+}
+
+/// The paths of a files item's `content` (one per line) that exist on disk.
+fn existing_paths(content: &str) -> Vec<String> {
+    content
+        .split('\n')
+        .filter(|path| !path.is_empty() && std::path::Path::new(path).exists())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Writes a files item's paths as text (one path per line).
@@ -192,6 +260,22 @@ mod tests {
     use crate::clipboard::{build_item, ImageStore, WritebackGuard};
     use crate::db::models::Platform;
     use chrono::Utc;
+
+    #[test]
+    fn existing_paths_leave_out_moved_or_deleted_files() {
+        let dir = std::env::temp_dir().join(format!("plico-write-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let kept = dir.join("kept.txt");
+        std::fs::write(&kept, "x").unwrap();
+        let gone = dir.join("gone.txt");
+        let content = format!("{}\n{}\n", gone.display(), kept.display());
+
+        let paths = existing_paths(&content);
+        std::fs::remove_dir_all(&dir).ok();
+
+        assert_eq!(paths, vec![kept.display().to_string()]);
+        assert!(existing_paths(&gone.display().to_string()).is_empty());
+    }
 
     fn text_item(
         content: &str,
@@ -303,8 +387,17 @@ mod tests {
         let (_dir, store) = temp_store();
         let guard = WritebackGuard::new();
 
-        // Store an original first (like an image item in the history).
-        let png = sample_png(48, 32);
+        // Store an original first (like an image item in the history). An RGB PNG, as browsers
+        // and screenshot tools write: re-encoding it (RGBA) would change its bytes and hash.
+        let png = {
+            use std::io::Cursor;
+            let buf = image::RgbImage::from_pixel(48, 32, image::Rgb([4, 5, 6]));
+            let mut out = Cursor::new(Vec::new());
+            image::DynamicImage::ImageRgb8(buf)
+                .write_to(&mut out, image::ImageFormat::Png)
+                .unwrap();
+            out.into_inner()
+        };
         let stored = store
             .store(&ImagePayload {
                 bytes: png,
@@ -362,19 +455,11 @@ mod tests {
             .expect("should read image");
         let read_item = build_item(&store, &payload).unwrap().unwrap();
         assert_eq!(read_item.kind, ClipboardKind::Image);
-        // The round trip should keep the PNG byte hash → same content_hash → guard suppresses.
+        // macOS writes the stored bytes as they are: same hash. Windows writes a PNG encoded
+        // again, whose hash the guard also holds. Either way the paste adds no card.
+        #[cfg(target_os = "macos")]
         assert_eq!(read_item.content_hash, item.content_hash);
         assert!(guard.should_skip(&read_item.content_hash));
-    }
-
-    fn sample_png(w: u32, h: u32) -> Vec<u8> {
-        use std::io::Cursor;
-        let buf = image::RgbaImage::from_pixel(w, h, image::Rgba([4, 5, 6, 255]));
-        let mut out = Cursor::new(Vec::new());
-        image::DynamicImage::ImageRgba8(buf)
-            .write_to(&mut out, image::ImageFormat::Png)
-            .unwrap();
-        out.into_inner()
     }
 
     struct TempDir(std::path::PathBuf);

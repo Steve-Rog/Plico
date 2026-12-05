@@ -2,7 +2,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::core::Result;
 use crate::settings::{Settings, SettingsStore};
-use crate::{admin, autostart, shortcut, tray, window};
+use crate::{admin, shortcut, tray, window};
 
 #[tauri::command]
 pub async fn get_settings(app: AppHandle) -> Result<Settings> {
@@ -116,38 +116,8 @@ pub async fn restart_app(app: AppHandle) -> Result<()> {
 pub async fn reset_settings(app: AppHandle) -> Result<Settings> {
     let next = app.state::<SettingsStore>().reset()?;
 
-    apply_reset_side_effects(&app, &next);
-    // The OCR switch (or the language it recognizes in) may have changed.
-    crate::clipboard::ocr::wake(&app);
-    crate::update_notice::wake(&app);
+    crate::settings::apply_all(&app, &next);
     crate::settings::emit_updated(&app, &next);
 
     Ok(next)
-}
-
-/// After a reset, applies the defaults' system side effects; failures are only logged, the saved
-/// settings are not rolled back.
-fn apply_reset_side_effects(app: &AppHandle, settings: &Settings) {
-    if let Err(err) = autostart::set_enabled(app, settings.general.auto_start) {
-        log::warn!("reset autostart failed: {err}");
-    }
-
-    if let Err(err) = shortcut::apply(app, &settings.shortcuts) {
-        log::warn!("reset shortcuts failed: {err}");
-    }
-
-    if let Err(err) = tray::apply(app, settings) {
-        log::warn!("reset tray failed: {err}");
-    }
-
-    #[cfg(target_os = "macos")]
-    if let Err(err) = crate::menu::app_menu::apply(app, settings.appearance.language) {
-        log::warn!("reset app menu failed: {err}");
-    }
-
-    if let Err(err) = window::show_taskbar_icon(app, settings.general.dock_icon) {
-        log::warn!("reset taskbar icon failed: {err}");
-    }
-
-    admin::sync_scheduled_task(settings.general.run_as_admin);
 }

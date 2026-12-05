@@ -4,6 +4,7 @@ use crate::i18n::keys::CommandKey as Key;
 pub fn label(key: Key) -> &'static str {
     match key {
         Key::DragSourceFilesMissing => "I file trascinati non esistono più",
+        Key::PasteFilesMissing => "I file copiati non esistono più: sono stati spostati o eliminati",
         Key::DragImageMissing => "Il file immagine non esiste più",
         Key::DragTextEmpty => "Il testo è vuoto",
         Key::ExternalUrlUnsupported => "Si possono aprire solo link che iniziano con http o https",

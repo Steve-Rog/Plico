@@ -6,6 +6,35 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- An image copied with right-click → Copy image in Chrome, Edge and apps built on them (Codex,
+  Slack, …) is no longer lost: these apps empty the clipboard first and put a big image on it only
+  once it is ready, and Plico now waits for it instead of seeing an empty copy.
+- Cells copied from Excel (and text from Word or PowerPoint) are kept as text, with their table
+  or formatting, instead of as a picture of the selection.
+- A copy whose formatted version is over the text size limit (a web page selection with images
+  inside, …) is kept as plain text instead of being dropped.
+- Pasting copied files that were moved or deleted since says so in your language; when only some
+  are gone, the others are pasted.
+- Pasting an image no longer adds a second copy of it to the history. On macOS the image is
+  pasted exactly as it was copied, without being encoded again.
+- History cleanup ("keep for" and "at most N items") counts from the last time you copied or
+  pasted an item, as the list order does: an old item you copied again today is no longer the
+  first one removed.
+- Importing a backup applies its shortcuts, tray icon, language, launch at login and Dock /
+  taskbar icon right away, not only after a restart.
+- Undo delete after a backup import that replaces the history no longer brings back an item from
+  the old history.
+- Copies made while the shelf was closed show up when it opens, also with "scroll to the start
+  on open" turned off.
+- Clearing the history or importing a backup while the list is scrolled no longer leaves the
+  removed cards on screen; undo delete in a scrolled list brings the card back and keeps the
+  keys working.
+- Hiding the open pinboard goes back to all items instead of still filtering by it.
+- The preview shows the new text of an item you just edited.
+- The cards no longer blink when a link preview arrives or an item is pinned.
+
 ## [1.2.8] - 2026-12-04
 
 ### Added

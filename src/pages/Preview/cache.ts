@@ -27,6 +27,21 @@ export function readCachedPayload(
 }
 
 /**
+ * Drops every cached payload of an item. An edited text keeps its `updatedAt`, so the key alone
+ * cannot tell the old text from the new one.
+ */
+export function forgetCachedPayload(
+  cache: Map<string, ClipboardPreviewPayload>,
+  itemId: string,
+) {
+  const keyPrefix = `${itemId}:`;
+
+  for (const key of [...cache.keys()]) {
+    if (key.startsWith(keyPrefix)) cache.delete(key);
+  }
+}
+
+/**
  * Stores the latest preview payload; the key includes updatedAt so stale content is never reused.
  */
 export function writeCachedPayload(

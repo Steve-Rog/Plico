@@ -45,7 +45,7 @@ impl ClipboardReader {
                     }
                 }
                 CaptureKind::Image => {
-                    if self.ctx.has(ContentFormat::Image) {
+                    if self.ctx.has(ContentFormat::Image) && !self.is_office_text_picture(capture) {
                         if let Some(image) = self.read_image()? {
                             return Ok(Some(image));
                         }
@@ -69,6 +69,30 @@ impl ClipboardReader {
         }
 
         Ok(None)
+    }
+
+    /// The system clipboard's change counter (`NSPasteboard.changeCount`): it moves with every
+    /// new copy, so an equal value means the clipboard still holds the same copy.
+    #[cfg(target_os = "macos")]
+    pub fn change_count(&self) -> i64 {
+        objc2_app_kit::NSPasteboard::generalPasteboard().changeCount() as i64
+    }
+
+    /// True when the pasteboard holds no type at all: cleared by a copy whose content is not on
+    /// it yet. A failed look counts as not empty, so it never makes the watcher wait.
+    #[cfg(target_os = "macos")]
+    pub fn is_empty(&self) -> bool {
+        self.ctx
+            .available_formats()
+            .is_ok_and(|formats| formats.is_empty())
+    }
+
+    /// The system clipboard's change counter (`GetClipboardSequenceNumber`): it moves with every
+    /// new copy, so an equal value means the clipboard still holds the same copy.
+    #[cfg(target_os = "windows")]
+    pub fn change_count(&self) -> i64 {
+        // SAFETY: no arguments, only reads a counter of the current window station.
+        i64::from(unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() })
     }
 
     /// True when the copying app asked clipboard managers to skip this content.
@@ -103,6 +127,30 @@ impl ClipboardReader {
         }
 
         false
+    }
+
+    /// True when the image is only a picture of text copied from an Office document: Excel
+    /// cells (and Word / PowerPoint text) come with a PNG or bitmap of the selection next to the
+    /// text, HTML and RTF. The text is what was copied, so the image is passed over; an Office
+    /// copy without text (a picture, a chart), or with text capture turned off, keeps its image.
+    fn is_office_text_picture(&self, capture: &Capture) -> bool {
+        let captures_text = [CaptureKind::Html, CaptureKind::Rtf, CaptureKind::Text]
+            .into_iter()
+            .any(|kind| capture.is_enabled(kind));
+        if !captures_text {
+            return false;
+        }
+
+        let from_office = OFFICE_MARKERS
+            .iter()
+            .any(|marker| self.ctx.has(ContentFormat::Other((*marker).to_owned())));
+        if !from_office || !self.ctx.has(ContentFormat::Text) {
+            return false;
+        }
+
+        self.ctx
+            .get_text()
+            .is_ok_and(|text| !text.trim().is_empty())
     }
 
     /// Reads the clipboard file paths; an empty list means no usable file content.
@@ -244,6 +292,14 @@ const PNG_FORMAT: &str = "public.png";
 #[cfg(target_os = "windows")]
 const PNG_FORMAT: &str = "PNG";
 
+/// Clipboard formats that Microsoft Office puts on every copy from a document (the OLE object it
+/// can embed). Checked on a real Excel for Mac copy; the Windows names are the standard OLE
+/// clipboard formats Office registers.
+#[cfg(target_os = "macos")]
+const OFFICE_MARKERS: [&str; 2] = ["com.microsoft.Embed-Source", "com.microsoft.DataObject"];
+#[cfg(target_os = "windows")]
+const OFFICE_MARKERS: [&str; 2] = ["Embed Source", "Object Descriptor"];
+
 /// The macOS pasteboard TIFF type.
 #[cfg(target_os = "macos")]
 const TIFF_FORMAT: &str = "public.tiff";
@@ -358,6 +414,62 @@ mod tests {
         assert!(!text_contains_kind(&text, CaptureKind::Html));
         assert!(!text_contains_kind(&text, CaptureKind::Rtf));
         assert!(!text_contains_kind(&text, CaptureKind::Text));
+    }
+
+    /// Puts one pasteboard item with a PNG, an Office marker and, when given, plain text: the
+    /// shape of an Excel for Mac copy.
+    #[cfg(target_os = "macos")]
+    fn set_office_copy(text: Option<&str>) {
+        use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString};
+        use objc2_foundation::{NSData, NSString};
+
+        let pasteboard = NSPasteboard::generalPasteboard();
+        pasteboard.clearContents();
+        let png = NSData::with_bytes(&sample_png(20, 10));
+        let marker = NSData::with_bytes(b"office");
+        // SAFETY: static AppKit string constants.
+        pasteboard.setData_forType(Some(&png), unsafe { NSPasteboardTypePNG });
+        pasteboard.setData_forType(
+            Some(&marker),
+            &NSString::from_str("com.microsoft.DataObject"),
+        );
+        if let Some(text) = text {
+            pasteboard
+                .setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString });
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "touches the real system clipboard; run with --ignored on a desktop session"]
+    fn office_cells_are_read_as_text_not_their_picture() {
+        let _guard = crate::clipboard::test_lock::serial();
+        set_office_copy(Some("Mela\t3"));
+
+        let payload = ClipboardReader::new()
+            .unwrap()
+            .read_with_capture(&Capture::default())
+            .unwrap();
+
+        match payload {
+            Some(ClipboardPayload::Text(text)) => assert_eq!(text.text, "Mela\t3"),
+            other => panic!("expected the cells' text, got {other:?}"),
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "touches the real system clipboard; run with --ignored on a desktop session"]
+    fn office_picture_without_text_stays_an_image() {
+        let _guard = crate::clipboard::test_lock::serial();
+        set_office_copy(None);
+
+        let payload = ClipboardReader::new()
+            .unwrap()
+            .read_with_capture(&Capture::default())
+            .unwrap();
+
+        assert!(matches!(payload, Some(ClipboardPayload::Image(_))));
     }
 
     #[test]

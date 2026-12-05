@@ -552,8 +552,9 @@ pub struct CleanupOutcome {
     pub image_files: Vec<String>,
 }
 
-/// History cleanup by "older than" and "at most N items"; pinned / favorite items and items in a
-/// pinboard always stay. Returns the rows deleted and the deleted images' file names.
+/// History cleanup by "older than" and "at most N items", both by last use (`updated_at`): an old
+/// item copied again counts as new, like its place at the top of the list. Pinned / favorite
+/// items and items in a pinboard always stay. Returns the rows deleted and the deleted images' file names.
 /// `older_than = None` skips the age rule; `max_count = None` or `Some(0)` skips the count rule.
 pub async fn cleanup_history(
     pool: &SqlitePool,
@@ -565,7 +566,7 @@ pub async fn cleanup_history(
     if let Some(cutoff) = older_than {
         let rows = sqlx::query_as::<_, (ClipboardKind, String)>(
             "DELETE FROM clipboard_items \
-             WHERE is_pinned = 0 AND is_favorite = 0 AND created_at < ? \
+             WHERE is_pinned = 0 AND is_favorite = 0 AND updated_at < ? \
                AND NOT EXISTS (SELECT 1 FROM clipboard_item_groups AS item_groups \
                                WHERE item_groups.item_id = clipboard_items.id) \
              RETURNING kind, content",
@@ -578,8 +579,9 @@ pub async fn cleanup_history(
     }
 
     if let Some(max) = max_count.filter(|n| *n > 0) {
-        // Among items that are not pinned, favorite or in a pinboard only, keep the newest max by
-        // created_at DESC and delete the rest.
+        // Among items that are not pinned, favorite or in a pinboard only, keep the max most
+        // recently used (updated_at: a copy made again moves it, as in the list) and delete the
+        // rest.
         // In SQLite `LIMIT -1 OFFSET n` means "skip the first n, take all the rest".
         let rows = sqlx::query_as::<_, (ClipboardKind, String)>(
             "DELETE FROM clipboard_items WHERE id IN ( \
@@ -587,7 +589,7 @@ pub async fn cleanup_history(
                  WHERE is_pinned = 0 AND is_favorite = 0 \
                    AND NOT EXISTS (SELECT 1 FROM clipboard_item_groups AS item_groups \
                                    WHERE item_groups.item_id = clipboard_items.id) \
-                 ORDER BY created_at DESC \
+                 ORDER BY updated_at DESC, created_at DESC \
                  LIMIT -1 OFFSET ? \
              ) \
              RETURNING kind, content",
@@ -2176,6 +2178,7 @@ mod tests {
         let mk = |id: &str, ts: i64, fav: bool, pin: bool| {
             let mut it = sample_item(id);
             it.created_at = DateTime::from_timestamp(ts, 0).unwrap();
+            it.updated_at = it.created_at;
             it.is_favorite = fav;
             it.is_pinned = pin;
             it
@@ -2208,15 +2211,18 @@ mod tests {
         for n in 0..5i64 {
             let mut it = sample_item(&format!("p{n}"));
             it.created_at = DateTime::from_timestamp(1_000 + n, 0).unwrap();
+            it.updated_at = it.created_at;
             insert_item(&pool, &it).await.unwrap();
         }
         let mut fav = sample_item("fav");
         fav.is_favorite = true;
         fav.created_at = DateTime::from_timestamp(500, 0).unwrap();
+        fav.updated_at = fav.created_at;
         insert_item(&pool, &fav).await.unwrap();
         let mut pin = sample_item("pin");
         pin.is_pinned = true;
         pin.created_at = DateTime::from_timestamp(400, 0).unwrap();
+        pin.updated_at = pin.created_at;
         insert_item(&pool, &pin).await.unwrap();
 
         let outcome = cleanup_history(&pool, None, Some(2)).await.unwrap();
@@ -2227,6 +2233,50 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(ids(&all), ["pin", "p4", "p3", "fav"]);
+    }
+
+    #[tokio::test]
+    async fn cleanup_history_keeps_an_old_item_copied_again() {
+        let pool = memory_pool().await;
+        let mut copied_again = sample_item("copied-again");
+        copied_again.created_at = DateTime::from_timestamp(1_000, 0).unwrap();
+        copied_again.updated_at = DateTime::from_timestamp(9_000, 0).unwrap();
+        let mut old = sample_item("old");
+        old.created_at = DateTime::from_timestamp(2_000, 0).unwrap();
+        old.updated_at = old.created_at;
+        for item in [&copied_again, &old] {
+            insert_item(&pool, item).await.unwrap();
+        }
+
+        let cutoff = DateTime::from_timestamp(5_000, 0).unwrap();
+        assert_eq!(
+            cleanup_history(&pool, Some(cutoff), None)
+                .await
+                .unwrap()
+                .removed,
+            1
+        );
+        assert_eq!(
+            ids(&query_items(&pool, &ClipboardItemQuery::default())
+                .await
+                .unwrap()),
+            ["copied-again"]
+        );
+
+        let mut newer = sample_item("newer");
+        newer.created_at = DateTime::from_timestamp(3_000, 0).unwrap();
+        newer.updated_at = newer.created_at;
+        insert_item(&pool, &newer).await.unwrap();
+        assert_eq!(
+            cleanup_history(&pool, None, Some(1)).await.unwrap().removed,
+            1
+        );
+        assert_eq!(
+            ids(&query_items(&pool, &ClipboardItemQuery::default())
+                .await
+                .unwrap()),
+            ["copied-again"]
+        );
     }
 
     #[tokio::test]
@@ -2254,8 +2304,10 @@ mod tests {
         img.content = "cafe1234.png".to_owned();
         img.content_hash = content_hash(ClipboardKind::Image, "cafe1234.png");
         img.created_at = DateTime::from_timestamp(1_000, 0).unwrap();
+        img.updated_at = img.created_at;
         let mut txt = sample_item("txt");
         txt.created_at = DateTime::from_timestamp(1_000, 0).unwrap();
+        txt.updated_at = txt.created_at;
         insert_item(&pool, &img).await.unwrap();
         insert_item(&pool, &txt).await.unwrap();
 
@@ -2282,6 +2334,7 @@ mod tests {
 
         let mut item = sample_item(id);
         item.created_at = DateTime::from_timestamp(ts, 0).unwrap();
+        item.updated_at = item.created_at;
         insert_item(pool, &item).await.unwrap();
         crate::db::groups::add_item_groups(pool, id, &["g1".to_owned()])
             .await
@@ -2294,6 +2347,7 @@ mod tests {
         insert_pinboard_item(&pool, "old-board", 1_000).await;
         let mut old = sample_item("old");
         old.created_at = DateTime::from_timestamp(1_000, 0).unwrap();
+        old.updated_at = old.created_at;
         insert_item(&pool, &old).await.unwrap();
 
         let cutoff = DateTime::from_timestamp(5_000, 0).unwrap();
@@ -2314,6 +2368,7 @@ mod tests {
         for n in 0..3i64 {
             let mut it = sample_item(&format!("p{n}"));
             it.created_at = DateTime::from_timestamp(1_000 + n, 0).unwrap();
+            it.updated_at = it.created_at;
             insert_item(&pool, &it).await.unwrap();
         }
 
