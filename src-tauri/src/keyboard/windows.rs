@@ -435,7 +435,12 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         // menu, Enter must not paste. A Ctrl shortcut closes it and still acts on the card, like
         // the accelerator the menu shows next to the item.
         let menu_open = CONTEXT_MENU_KEYS.load(Ordering::Relaxed);
-        if suppress_menu_repeat(vk, menu_open && !ctrl_down) {
+        let menu_nav = if menu_open && !ctrl_down {
+            menu_key(vk)
+        } else {
+            None
+        };
+        if suppress_menu_repeat(vk, menu_nav.is_some()) {
             return 1;
         }
         if MENU_OPENER_VK.load(Ordering::Relaxed) == vk {
@@ -443,7 +448,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         }
 
         if menu_open {
-            if let Some(key) = menu_key(vk).filter(|_| !ctrl_down) {
+            if let Some(key) = menu_nav {
                 take_pending_dead();
                 let shift_down = (GetAsyncKeyState(VK_SHIFT) as u16) & 0x8000 != 0;
                 emit_menu_nav(json!({ "type": "keydown", "key": key, "shiftKey": shift_down }));
