@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.9] - 2026-12-05
+
 ### Fixed
 
 - An image copied with right-click → Copy image in Chrome, Edge and apps built on them (Codex,
