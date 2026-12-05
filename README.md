@@ -41,18 +41,6 @@ dot on its tray icon; choose
 **Update and restart** (in the notification, the tray menu or Preferences) and it downloads the update, checks its
 signature, installs it and restarts. Your history and settings are kept.
 
-## Code signing policy
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
-[SignPath Foundation](https://signpath.org/).
-
-- Committers and reviewers: [Steve-Rog](https://github.com/Steve-Rog)
-- Approvers: [Steve-Rog](https://github.com/Steve-Rog)
-
-The Windows installer is built from this repository by GitHub Actions
-([`release.yml`](./.github/workflows/release.yml)) and is signed only after the maintainer
-approves each release. Privacy: see the [privacy policy](./PRIVACY.md).
-
 ## Features
 
 - History of text, rich text (HTML / RTF), images, files and folders, with the source app.
