@@ -3,63 +3,152 @@
 
 # Plico
 
-**A Paste-style clipboard manager for Windows and macOS. Local, offline, no account.**
+**Everything you copy, one keystroke away.**<br />
+A Paste-style clipboard manager for Windows 11 and macOS. Local, offline, free, no account.
 
-  <br />
+[![Latest release](https://img.shields.io/github/v/release/Steve-Rog/Plico?style=flat-square&label=release&color=2f7bf6)](https://github.com/Steve-Rog/Plico/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Steve-Rog/Plico/total?style=flat-square&color=2f7bf6)](https://github.com/Steve-Rog/Plico/releases)
+[![CI Windows](https://img.shields.io/github/actions/workflow/status/Steve-Rog/Plico/ci-windows.yml?branch=main&style=flat-square&label=CI%20Windows&logo=windows)](https://github.com/Steve-Rog/Plico/actions/workflows/ci-windows.yml)
+[![CI macOS](https://img.shields.io/github/actions/workflow/status/Steve-Rog/Plico/ci-macos.yml?branch=main&style=flat-square&label=CI%20macOS&logo=apple)](https://github.com/Steve-Rog/Plico/actions/workflows/ci-macos.yml)
+[![License](https://img.shields.io/github/license/Steve-Rog/Plico?style=flat-square&color=555)](./LICENSE)
 
-  <img alt="Tauri v2" src="https://img.shields.io/badge/Tauri-v2-24c8db?style=flat-square" />
-  <img alt="Rust first" src="https://img.shields.io/badge/Rust-first-b7410e?style=flat-square" />
-  <img alt="React 19" src="https://img.shields.io/badge/React-19-61dafb?style=flat-square" />
-  <img alt="Windows" src="https://img.shields.io/badge/Windows-11-0078d4?style=flat-square&logo=windows&logoColor=white" />
-  <img alt="macOS" src="https://img.shields.io/badge/macOS-supported-000000?style=flat-square&logo=apple&logoColor=white" />
+**[Download](#download)** · [Features](#features) · [Shortcuts](#keyboard-shortcuts) · [Privacy](./PRIVACY.md) · [Changelog](./CHANGELOG.md)
+
+<br />
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./docs/images/shelf-dark.jpg" />
+  <img src="./docs/images/shelf-light.jpg" alt="The Plico shelf: a row of clipboard cards at the bottom of the screen" width="880" />
+</picture>
+
 </div>
 
-## About
+## Why Plico
 
-Plico brings the feel of Paste for macOS to Windows 11 (and keeps working on macOS): a shelf of
-cards slides up from the bottom of the screen, you type to search, and Enter pastes into the app
-you were using, which keeps the focus.
+Press **⌥/Alt+Shift+V** and a shelf of cards slides up from the bottom of the screen. Start typing
+to search, use the arrows to pick a card, press **Enter**: it is pasted into the app you were
+using, which never loses the focus.
 
-Everything stays on your machine: history, images, settings and backups are stored locally.
-Plico goes online only to check for updates and to load link previews; both can be turned off
-(see the [privacy policy](./PRIVACY.md)).
+- **Free and open source.** Apache-2.0, no subscription, no account.
+- **Local and offline.** History, images, settings and backups stay on your computer.
+- **Made for Windows 11 too.** The feel of Paste for macOS, on both systems.
+- **Private by default.** Password managers and concealed copies are ignored, keys and tokens are
+  masked.
+
+<div align="center">
+  <img src="./docs/images/demo.gif" alt="Opening the shelf with Alt+Shift+V and pasting a card into the app in front" width="880" />
+</div>
 
 ## Download
 
-Get the latest version from [Releases](https://github.com/Steve-Rog/Plico/releases/latest):
+| System | File | |
+| --- | --- | --- |
+| **Windows 11** (x64) | `Plico_<version>_x64-setup.exe` | [Latest release](https://github.com/Steve-Rog/Plico/releases/latest) |
+| **macOS** (Apple Silicon and Intel) | `Plico_<version>_universal.dmg` | [Latest release](https://github.com/Steve-Rog/Plico/releases/latest) |
 
-- **Windows 11:** run the `-setup.exe` installer. It is not code-signed yet, so SmartScreen may
-  ask you to confirm (More info → Run anyway).
-- **macOS:** open the `.dmg` and drag Plico to Applications. It is not notarized, so the first
-  launch of each downloaded version is blocked: System Settings → Privacy & Security → Open
-  Anyway. Grant Accessibility when asked (needed to paste); it stays granted across updates.
-  To check a download, run `codesign -dr- /Applications/Plico.app`: the requirement must end with
-  `certificate leaf = H"7556f2c6b9281e405acb787e3d2e480096d06e13"`.
+Plico updates itself: once a day it checks for a new version, then **Update and restart** (in the
+notification, the tray menu or Preferences) downloads it, checks its signature and restarts. Your
+history and settings are kept.
 
-Plico checks once a day whether a newer version is out and tells you with a notification and a
-dot on its tray icon; choose
-**Update and restart** (in the notification, the tray menu or Preferences) and it downloads the update, checks its
-signature, installs it and restarts. Your history and settings are kept.
+<details>
+<summary><b>First launch on Windows</b>: SmartScreen warning</summary>
+
+<br />
+
+The installer is not code-signed yet, so SmartScreen may ask you to confirm: **More info → Run
+anyway**.
+
+</details>
+
+<details>
+<summary><b>First launch on macOS</b>: "Open Anyway" and Accessibility</summary>
+
+<br />
+
+Open the `.dmg` and drag Plico to Applications. Plico is not notarized, so macOS blocks the first
+launch of each downloaded version: **System Settings → Privacy & Security → Open Anyway**.
+
+Grant **Accessibility** when asked: Plico needs it to paste into other apps. It stays granted
+across updates.
+
+To check a download, run `codesign -dr- /Applications/Plico.app`: the requirement must end with
+`certificate leaf = H"7556f2c6b9281e405acb787e3d2e480096d06e13"`.
+
+</details>
 
 ## Features
 
-- History of text, rich text (HTML / RTF), images, files and folders, with the source app.
-- Bottom shelf with square cards tinted by content type; type-to-search with SQLite FTS5; type
-  and app filter chips.
-- Pinboards (an item can be in several), favorites, items pinned to the top, titles and notes.
-- Paste, paste as plain text, Ctrl+1…9 quick paste, multi-select paste, drag out to other apps,
-  drag a card onto a pinboard, edit text, undo delete (Ctrl+Z).
-- Space preview, rich link previews (never for sensitive items, local addresses or links that
-  carry tokens).
-- Privacy: password managers and concealed copies are ignored; keys and tokens are detected and
-  masked.
-- Encrypted `.plicobak` backups; `.ecopastebak` backups and EcoPaste data are imported.
-- Interface in Italian, English and Simplified Chinese.
+### Capture
+
+- Text, rich text (HTML / RTF), code, links, colors, images, files and folders, each with the app
+  it came from.
+- Code cards show the language and the code in color.
+- Text inside images is recognized (OCR), so screenshots are searchable too.
+
+### Find
+
+- Type to search at once, with SQLite full-text search; filter chips for type and app.
+- **Space** opens a full preview; links get a rich preview with title and image.
+
+### Paste
+
+- **Enter** pastes, **Shift+Enter** pastes plain text, **⌘/Ctrl+1…9** pastes the nth card.
+- **Paste As** (⌥/Alt+Enter): Markdown, formatted text, colored code, code blocks, indented
+  JSON / SQL / XML, code without terminal prompts.
+- Multi-select several cards and paste them in order, or collect them in a **Paste Stack** and
+  paste one after the other.
+- Drag cards out into other apps.
+
+### Organize
+
+- Pinboards with names and colors; an item can be in several. Drag a card onto a pinboard to add
+  it.
+- Favorites, items pinned to the top, custom titles and notes, text editing.
+- Undo a delete with **⌘/Ctrl+Z**.
+
+### Privacy and data
+
+- Password managers and concealed copies are ignored; apps can be excluded; keys and tokens are
+  detected and masked.
+- Link previews are never loaded for sensitive items, local addresses or links that carry tokens.
+- Plico goes online only to check for updates and to load link previews; both can be turned off.
+  Read the [privacy policy](./PRIVACY.md).
+- Encrypted `.plicobak` backups. EcoPaste data and `.ecopastebak` backups are imported.
+- Interface in Italian, English and Simplified Chinese; light and dark theme.
+
+## Keyboard shortcuts
+
+⌘ on macOS, Ctrl on Windows. The global shortcuts and the ⌘/Ctrl letters can be changed in
+Preferences.
+
+| Action | Keys |
+| --- | --- |
+| Open the shelf | ⌥/Alt+Shift+V (on Windows, optionally Win+V) |
+| Search | just type |
+| Move between cards | ← → |
+| Paste / paste as plain text | Enter / Shift+Enter |
+| Paste As… | ⌥/Alt+Enter |
+| Quick paste the nth card | ⌘/Ctrl+1…9 |
+| Preview | Space |
+| Multi-select | Shift+← → |
+| Next / previous pinboard | Tab / Shift+Tab |
+| Favorite · pin to top · edit | ⌘/Ctrl+D · ⌘/Ctrl+T · ⌘/Ctrl+E |
+| Delete / undo delete | ⌘/Ctrl+Backspace / ⌘/Ctrl+Z |
+| Start / end a Paste Stack | ⌥/Alt+Shift+C |
+| Preferences | ⌘/Ctrl+, (from the shelf) · ⌥/Alt+X |
 
 ## Development
 
+Plico is built with Tauri v2: the logic (capture, SQLite storage, search, windows, keyboard hooks)
+is in Rust, the interface in React 19 and Ant Design.
+
+```bash
+pnpm install
+pnpm tauri dev
+```
+
 See the [contribution guide](./CONTRIBUTING.md) and [AGENTS.md](./AGENTS.md). Project status and
-next steps: [docs/ROADMAP.md](./docs/ROADMAP.md).
+next steps: [docs/ROADMAP.md](./docs/ROADMAP.md). Security issues: [SECURITY.md](./SECURITY.md).
 
 ## Credits and license
 
