@@ -29,6 +29,7 @@ Migrations live in `src-tauri/migrations/`:
   only when `search_text` or `note` change.
 - `0006_ocr_text.sql`: `clipboard_items.ocr_text` / `ocr_status` and the pending
   OCR index.
+- `0008_copy_order_index.sql`: copy-time ordering for the temporary history view.
 
 The app has shipped a stable release line, so schema changes must be expressed
 as new migrations with an explicit upgrade path. When changing schema, update all
@@ -67,7 +68,8 @@ List search is owned by `db::items::query_items_page`:
   `note`.
 - UI tab filters are represented by `ClipboardGroupFilter` and override explicit
   `kind`/`favorite` fields.
-- Pinned items are always sorted before the chosen sort order.
+- Ordinary views order pinned items first. The temporary copy-order view orders
+  by creation time and ID and keeps pins at their chronological positions.
 - The query returns `(items, total)`, and commands return `hasMore` as
   `offset + list.len() < total`.
 

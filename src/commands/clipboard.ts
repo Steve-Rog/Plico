@@ -15,6 +15,7 @@ import type {
   ClipboardItem,
   ClipboardItemPage,
   ClipboardItemQuery,
+  HistoryItemLocation,
   PasteFormat,
   UpdateNoteResult,
 } from "@/types/clipboard";
@@ -74,6 +75,14 @@ export const listClipboardItems = (query: ClipboardItemQuery) => {
     TAURI_COMMAND.LIST_CLIPBOARD_ITEMS,
     "commands:labels.loadClipboardList",
     { query },
+  );
+};
+
+/** Navigation owns feedback so stale responses cannot show an error in the next view. */
+export const locateClipboardHistoryItem = (id: string) => {
+  return invoke<HistoryItemLocation | null>(
+    TAURI_COMMAND.LOCATE_CLIPBOARD_HISTORY_ITEM,
+    { id },
   );
 };
 

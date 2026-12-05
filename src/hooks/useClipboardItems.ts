@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ensureImageThumbnail, listClipboardItems } from "@/commands";
-import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
+import type {
+  ClipboardItem,
+  ClipboardItemQuery,
+  HistoryItemLocation,
+} from "@/types/clipboard";
 
 /**
  * Backend page size. Slightly more than one screen; the range cache aligns requests on it.
@@ -27,7 +31,10 @@ interface FetchRangeOptions {
  * the frontend only caches the few loaded rows around Virtuoso's visible range, so infinite
  * scrolling never holds the whole list.
  */
-export const useClipboardItems = (query: ClipboardItemQuery) => {
+export const useClipboardItems = (
+  query: ClipboardItemQuery,
+  location: HistoryItemLocation | null = null,
+) => {
   const queryRef = useRef(query);
 
   const requestTokenRef = useRef(0);
@@ -42,6 +49,7 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
   const thumbnailRequestsRef = useRef(new Set<string>());
   const thumbnailQueueRef = useRef<string[]>([]);
   const thumbnailWorkingRef = useRef(false);
+  const recoverViewportRef = useRef(false);
 
   const [items, setItems] = useState(() => {
     return new Map<number, ClipboardItem>();
@@ -50,6 +58,7 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
   const [loading, setLoading] = useState(true);
   const [loadedInitial, setLoadedInitial] = useState(false);
   const [loadingRangeCount, setLoadingRangeCount] = useState(0);
+  const [seededLocationId, setSeededLocationId] = useState<string | null>(null);
 
   const commitItems = useCallback((nextItems: Map<number, ClipboardItem>) => {
     itemsRef.current = nextItems;
@@ -189,9 +198,31 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
         if (options.token !== requestTokenRef.current) return;
 
         const nextTotal = Math.max(0, page.total);
-        const nextItems = options.replace
-          ? new Map<number, ClipboardItem>()
-          : new Map(itemsRef.current);
+        const shifted =
+          queryRef.current.copyOrder &&
+          !options.replace &&
+          (nextTotal !== totalRef.current ||
+            page.list.some((item, offset) => {
+              const index = range.start + offset;
+              const previous = itemsRef.current.get(index);
+              const previousIndex = findCachedIndex(itemsRef.current, item.id);
+
+              return (
+                (previous && previous.id !== item.id) ||
+                (previousIndex !== null && previousIndex !== index)
+              );
+            }));
+        const nextItems =
+          options.replace || shifted
+            ? new Map<number, ClipboardItem>()
+            : new Map(itemsRef.current);
+
+        if (shifted) {
+          requestTokenRef.current += 1;
+          resetLoadingRanges();
+          recoverViewportRef.current = true;
+          setLoading(false);
+        }
 
         page.list.forEach((item, offset) => {
           const index = range.start + offset;
@@ -228,6 +259,7 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
       commitTotal,
       removeLoadingRange,
       requestMissingThumbnails,
+      resetLoadingRanges,
     ],
   );
 
@@ -389,7 +421,9 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
   );
 
   useEffect(() => {
+    recoverViewportRef.current = false;
     queryRef.current = {
+      copyOrder: query.copyOrder,
       dateFilter: query.dateFilter,
       favorite: query.favorite,
       group: query.group,
@@ -400,9 +434,35 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
       sort: query.sort,
       typeFilter: query.typeFilter,
     };
+    if (query.copyOrder && location) {
+      requestTokenRef.current += 1;
+      resetLoadingRanges();
+      const { index, offset, page } = location;
+      viewRangeRef.current = { end: index, start: index };
+      const next = new Map<number, ClipboardItem>();
+      page.list.forEach((item, relativeIndex) => {
+        next.set(offset + relativeIndex, item);
+      });
+      commitItems(next);
+      setSeededLocationId(location.id);
+      commitTotal(page.total);
+      commitLoadedInitial(true);
+      setLoading(false);
+      requestMissingThumbnails(page.list);
+      return;
+    }
+
+    setSeededLocationId(null);
     resetAndReload();
   }, [
+    commitItems,
+    commitLoadedInitial,
+    commitTotal,
+    location,
+    requestMissingThumbnails,
+    resetLoadingRanges,
     resetAndReload,
+    query.copyOrder,
     query.dateFilter,
     query.favorite,
     query.group,
@@ -413,6 +473,16 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
     query.sort,
     query.typeFilter,
   ]);
+
+  useEffect(() => {
+    if (!recoverViewportRef.current) return;
+
+    recoverViewportRef.current = false;
+    const { end, start } = viewRangeRef.current;
+    if (isRangeLoaded(items, { end, start })) return;
+
+    void fetchRange(start, end, { token: requestTokenRef.current });
+  }, [fetchRange, items]);
 
   return {
     findItemById,
@@ -426,6 +496,7 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
     reload,
     reloadCurrentRange,
     removeItemById,
+    seededLocationId,
     total,
   };
 };

@@ -84,7 +84,10 @@
   },
   "header": {
     "clearRecords": "Clear records",
+    "copyOrder": "Copy order",
     "endPasteStack": "End Paste Stack",
+    "historyItemUnavailable": "This item is no longer available in history.",
+    "historyJumpFailed": "Could not show the item in history.",
     "logoAlt": "Plico logo",
     "moreActions": "More actions",
     "openPreference": "Preferences",

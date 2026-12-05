@@ -13,6 +13,7 @@ pub fn label(key: Key) -> &'static str {
         Key::SendEmail => "Invia email",
         Key::RevealInFinder => "Mostra nel Finder",
         Key::RevealInExplorer => "Mostra in Esplora file",
+        Key::ShowInHistory => "Mostra nella cronologia",
         Key::Favorite => "Aggiungi ai preferiti",
         Key::Unfavorite => "Rimuovi dai preferiti",
         Key::PinItem => "Fissa in cima",

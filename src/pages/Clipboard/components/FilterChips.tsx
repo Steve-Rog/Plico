@@ -93,6 +93,7 @@ const FilterChips: FC = () => {
     const { key } = info;
 
     if (key.startsWith(TYPE_KEY_PREFIX)) {
+      clipboardViewState.copyOrder = false;
       clipboardViewState.category = key.slice(
         TYPE_KEY_PREFIX.length,
       ) as ClipboardTypeFilter;
@@ -101,12 +102,14 @@ const FilterChips: FC = () => {
     }
 
     if (key.startsWith(APP_KEY_PREFIX)) {
+      clipboardViewState.copyOrder = false;
       clipboardViewState.appFilter = key.slice(APP_KEY_PREFIX.length);
 
       return;
     }
 
     if (key.startsWith(DATE_KEY_PREFIX)) {
+      clipboardViewState.copyOrder = false;
       clipboardViewState.dateFilter = key.slice(
         DATE_KEY_PREFIX.length,
       ) as ClipboardDateFilter;

@@ -1,9 +1,10 @@
 import { useDebounceFn, useEventListener, useUnmount } from "ahooks";
 import type { MenuProps } from "antd";
 import type { ChangeEvent, FC } from "react";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnapshot } from "valtio";
+import { subscribeKey } from "valtio/utils";
 import {
   clearClipboardItems,
   setClipboardSearchTyping,
@@ -23,7 +24,10 @@ import { WINDOW_LABEL } from "@/constants/windows";
 import { usePasteStackStatus } from "@/hooks/usePasteStackStatus";
 import { useShelfShortcuts } from "@/hooks/useShelfShortcuts";
 import { useTauriListen } from "@/hooks/useTauriListen";
-import { clipboardViewState } from "@/stores/clipboardView";
+import {
+  clipboardSearchEdit,
+  clipboardViewState,
+} from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import { isShelfDialogOpen } from "@/stores/shelfDialog";
 import { shelfSelectionState } from "@/stores/shelfSelection";
@@ -61,6 +65,7 @@ const Header: FC = () => {
   const shelfShortcuts = useShelfShortcuts();
   const settings = useSnapshot(settingsState);
   const { multiCount } = useSnapshot(shelfSelectionState);
+  const { copyOrder } = useSnapshot(clipboardViewState);
   // Bottom shelf: header children join the shared top bar (search left, groups center, actions right).
   const isShelf = settings.clipboard.window.position === "bottom";
   // macOS shelf: keys reach the WebView, and the search box stays (quietly) focused for them.
@@ -148,7 +153,7 @@ const Header: FC = () => {
   /**
    * Bumps a token to clear the search box, and resets the query to the full list.
    */
-  const clearSearch = () => {
+  const clearSearch = useCallback(() => {
     cancelKeywordChange();
     clipboardViewState.keyword = "";
     typedQueryRef.current = "";
@@ -158,7 +163,25 @@ const Header: FC = () => {
     setSearchClearToken((current) => {
       return current + 1;
     });
-  };
+  }, [cancelKeywordChange]);
+
+  useEffect(() => {
+    return subscribeKey(
+      clipboardViewState,
+      "copyOrder",
+      (active) => {
+        if (!active) return;
+
+        clearSearch();
+        if (isMacShelf) {
+          setSearchQuietFocusToken((current) => {
+            return current + 1;
+          });
+        }
+      },
+      true,
+    );
+  }, [clearSearch, isMacShelf]);
 
   /**
    * Bumps a token to blur the search box, so reopening the window does not keep the last
@@ -257,6 +280,8 @@ const Header: FC = () => {
    * query here without ever moving focus away from the app that will receive the paste.
    */
   const applyTypedQuery = (next: string) => {
+    clipboardSearchEdit.revision += 1;
+    clipboardViewState.copyOrder = false;
     typedQueryRef.current = next;
     setTypedQuery(next);
     cancelKeywordChange();
@@ -346,6 +371,8 @@ const Header: FC = () => {
       return;
     }
 
+    clipboardSearchEdit.revision += 1;
+    clipboardViewState.copyOrder = false;
     typedQueryRef.current = event.target.value;
     setTypedQuery(event.target.value);
     void setClipboardSearchTyping(event.target.value.length > 0);
@@ -403,6 +430,14 @@ const Header: FC = () => {
             "w-80 justify-end": isShelf,
           })}
         >
+          {copyOrder && (
+            <span
+              className="shrink-0 px-1 text-ant-secondary text-xs"
+              role="status"
+            >
+              {t("header.copyOrder")}
+            </span>
+          )}
           {isShelf && (
             // Always mounted, so screen readers announce the first count too.
             <span

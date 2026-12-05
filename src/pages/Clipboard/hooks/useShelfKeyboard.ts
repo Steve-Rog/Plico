@@ -1,5 +1,6 @@
 import { type RefObject, useEffect, useRef, useState } from "react";
 import type { VirtuosoHandle } from "react-virtuoso";
+import { getVersion } from "valtio/vanilla";
 import { hideWindow, restoreDeletedClipboardItem } from "@/commands";
 import { WINDOW_LABEL } from "@/constants/windows";
 import { useKeyboardEvent } from "@/hooks/useKeyboardEvent";
@@ -36,6 +37,7 @@ interface UseShelfKeyboardOptions {
   handleKeyboardPreviewMove: (item: ClipboardItem) => void;
   handlePreviewSpaceDown: (event: KeyboardEvent) => void;
   isShelf: boolean;
+  isHistoryJumpPending: () => boolean;
   keyword: string;
   loadRange: (start: number, end: number) => void;
   /** The ids ⌘ / Ctrl+A selects: the first cards of the whole view, not only the loaded ones. */
@@ -67,6 +69,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     handleKeyboardPreviewMove,
     handlePreviewSpaceDown,
     isShelf,
+    isHistoryJumpPending,
     keyword,
     loadRange,
     loadSelectAllIds,
@@ -90,7 +93,11 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     const pending = pendingJumpRef.current;
     if (pending === null) return;
 
-    if (pending.keyword !== keyword || pending.total !== total) {
+    if (
+      isHistoryJumpPending() ||
+      pending.viewVersion !== getVersion(clipboardViewState) ||
+      pending.total !== total
+    ) {
       pendingJumpRef.current = null;
       return;
     }
@@ -104,7 +111,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
   }, [
     getItem,
     handleKeyboardPreviewMove,
-    keyword,
+    isHistoryJumpPending,
     selection.setSelectedId,
     total,
   ]);
@@ -208,7 +215,11 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
     const next = getItem(target);
     if (!next) {
-      pendingJumpRef.current = { index: target, keyword, total };
+      pendingJumpRef.current = {
+        index: target,
+        total,
+        viewVersion: getVersion(clipboardViewState),
+      };
       loadRange(target, target);
       return;
     }
@@ -233,9 +244,16 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
    * ⌘ / Ctrl+A: every card of the view (up to the Rust cap) joins the multi-selection.
    */
   const selectAll = async () => {
+    const viewVersion = getVersion(clipboardViewState);
     try {
       const ids = await loadSelectAllIds();
-      if (ids.length > 0) selection.selectMany(ids);
+      if (
+        ids.length > 0 &&
+        !isHistoryJumpPending() &&
+        viewVersion === getVersion(clipboardViewState)
+      ) {
+        selection.selectMany(ids);
+      }
     } catch {
       // `call` already reported the reason.
     }
@@ -286,6 +304,20 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
     const action = resolveListKey(event, readKeyContext(event));
     if (!action) return;
+
+    if (isHistoryJumpPending() && action.id !== "closePreviewFilterWindow") {
+      event.preventDefault();
+      return;
+    }
+
+    if (
+      clipboardViewState.copyOrder &&
+      action.id === "pasteSelected" &&
+      event.repeat
+    ) {
+      event.preventDefault();
+      return;
+    }
 
     // Any other key wins over a jump still waiting for its card.
     pendingJumpRef.current = null;
@@ -414,7 +446,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
 interface PendingJump {
   index: number;
-  keyword: string;
+  viewVersion: number | undefined;
   total: number;
 }
 

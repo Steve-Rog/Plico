@@ -55,6 +55,7 @@ pub enum ClipboardMenuAction {
     SendEmail,
     RevealInFinder,
     RevealInExplorer,
+    ShowInHistory,
     ToggleFavorite,
     TogglePinned,
     MoveToGroup,
@@ -98,6 +99,7 @@ impl ClipboardMenuAction {
             Self::SendEmail => Key::SendEmail,
             Self::RevealInFinder => Key::RevealInFinder,
             Self::RevealInExplorer => Key::RevealInExplorer,
+            Self::ShowInHistory => Key::ShowInHistory,
             Self::ToggleFavorite => {
                 if is_favorite {
                     Key::Unfavorite
@@ -137,7 +139,7 @@ impl ClipboardMenuAction {
             Self::Paste => Some("Enter".into()),
             Self::PasteAsPlainText | Self::PasteAsPath => Some("CmdOrCtrl+Enter".into()),
             Self::Copy => Some("CmdOrCtrl+C".into()),
-            Self::CopyText | Self::SaveImage => None,
+            Self::CopyText | Self::SaveImage | Self::ShowInHistory => None,
             Self::PasteAs => Some("Alt+Enter".into()),
             Self::PasteAsMarkdown
             | Self::PasteAsMarkdownLink
@@ -259,6 +261,7 @@ pub(super) const ACTION_GROUPS: &[&[ClipboardMenuAction]] = &[
         ClipboardMenuAction::SendEmail,
         ClipboardMenuAction::RevealInFinder,
         ClipboardMenuAction::RevealInExplorer,
+        ClipboardMenuAction::ShowInHistory,
     ],
     &[
         ClipboardMenuAction::ToggleFavorite,
@@ -393,6 +396,7 @@ mod native {
                 Self::SendEmail => "cim::sendEmail",
                 Self::RevealInFinder => "cim::revealInFinder",
                 Self::RevealInExplorer => "cim::revealInExplorer",
+                Self::ShowInHistory => "cim::showInHistory",
                 Self::ToggleFavorite => "cim::toggleFavorite",
                 Self::TogglePinned => "cim::togglePinned",
                 Self::MoveToGroup => "cim::moveToGroup",
@@ -426,6 +430,7 @@ mod native {
                 ClipboardMenuAction::SendEmail,
                 ClipboardMenuAction::RevealInFinder,
                 ClipboardMenuAction::RevealInExplorer,
+                ClipboardMenuAction::ShowInHistory,
                 ClipboardMenuAction::ToggleFavorite,
                 ClipboardMenuAction::TogglePinned,
                 ClipboardMenuAction::MoveToGroup,
@@ -780,6 +785,9 @@ pub async fn popup_clipboard_item_menu(
         Vec::new()
     };
     let mut available_actions = input.available_actions;
+    if input.paste_as_ids.len() > 1 {
+        available_actions.retain(|action| *action != ClipboardMenuAction::ShowInHistory);
+    }
     if paste_formats.is_empty() {
         if input.paste_as_only {
             return Ok(());

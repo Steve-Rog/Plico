@@ -36,6 +36,7 @@ interface UseListRefreshOptions {
   fileMaxCount: number;
   /** The valtio filter snapshot: a new one (any filter change) resets selection and preview. */
   filterSnapshot: Snapshot<typeof clipboardViewState>;
+  isHistoryJumpPending: () => boolean;
   loadedInitial: boolean;
   placeRingAfterOpen: () => void;
   /** Display setting that changes the list payload: a change reloads the visible range. */
@@ -69,6 +70,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     closePreview,
     fileMaxCount,
     filterSnapshot,
+    isHistoryJumpPending,
     loadedInitial,
     placeRingAfterOpen,
     redactSecrets,
@@ -176,7 +178,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
 
     if (payload.cleanup !== void 0) {
       closePreview("cleanup");
-      setSelectedId(null);
+      if (!clipboardViewState.copyOrder) setSelectedId(null);
       if (clipboardStatsState.total !== null) {
         clipboardStatsState.total = Math.max(
           clipboardStatsState.total - payload.cleanup,
@@ -186,6 +188,8 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
       // The scheduled cleanup trims old items only: like a new copy, it waits for the start.
       if (payload.cleared) {
         reloadFromStart();
+      } else if (clipboardViewState.copyOrder) {
+        if (!isHistoryJumpPending()) reloadCurrentRangeRef.current();
       } else {
         requestReloadAtTop();
       }
@@ -203,8 +207,15 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     // its selection points at a card the list has not loaded and the keys do nothing.
     if (payload.restored) {
       closePreview("restore");
+      if (clipboardViewState.copyOrder && isHistoryJumpPending()) return;
+
       setSelectedId(payload.restored);
       reloadCurrentRangeRef.current();
+      return;
+    }
+
+    if (clipboardViewState.copyOrder) {
+      if (!isHistoryJumpPending()) reloadCurrentRangeRef.current();
       return;
     }
 
@@ -300,6 +311,8 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
 
   // A link preview arrived: reload the visible cards so the link card picks it up.
   useTauriListen(TAURI_EVENT.LINK_PREVIEW_UPDATED, () => {
+    if (clipboardViewState.copyOrder && isHistoryJumpPending()) return;
+
     reloadCurrentRangeRef.current();
   });
 

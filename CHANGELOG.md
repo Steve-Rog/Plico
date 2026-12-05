@@ -6,6 +6,11 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Show in History** jumps from a search result, a filtered list, Favorites or a pinboard to
+  the card and its neighbors in copy order.
+
 ## [1.2.10] - 2026-12-05
 
 ### Fixed

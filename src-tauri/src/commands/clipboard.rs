@@ -309,24 +309,81 @@ pub async fn list_clipboard_items(
     let pool = db.pool().await;
     let q = query.unwrap_or_default();
     let (mut items, total) = crate::db::items::query_items_page(&pool, &q).await?;
-    let settings = app.state::<SettingsStore>().snapshot();
-    let view = ListView::new(
-        &app,
-        &pool,
-        &image_store,
-        &app_icon_store,
-        &file_icon_store,
-        &settings,
-    );
+    let view = list_view(&app, &pool, &image_store, &app_icon_store, &file_icon_store);
     for item in &mut items {
         view.decorate(item).await?;
     }
-    let has_more = q.offset + (items.len() as i64) < total;
+
     Ok(ClipboardItemPage {
+        has_more: q.offset + (items.len() as i64) < total,
         list: items,
         total,
-        has_more,
     })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryItemLocation {
+    id: String,
+    index: i64,
+    offset: i64,
+    page: ClipboardItemPage,
+}
+
+/// Resolves a card in copy order and returns a bounded page in the ordinary list projection.
+#[tauri::command]
+pub async fn locate_clipboard_history_item(
+    app: AppHandle,
+    db: State<'_, DatabaseState>,
+    image_store: State<'_, ImageStore>,
+    app_icon_store: State<'_, AppIconStore>,
+    file_icon_store: State<'_, FileIconStore>,
+    id: String,
+) -> Result<Option<HistoryItemLocation>> {
+    let pool = db.pool().await;
+    let Some(location) = crate::db::items::locate_history_item(&pool, &id).await? else {
+        return Ok(None);
+    };
+    let crate::db::items::HistoryLocation {
+        index,
+        offset,
+        total,
+        mut items,
+    } = location;
+    let view = list_view(&app, &pool, &image_store, &app_icon_store, &file_icon_store);
+    for item in &mut items {
+        view.decorate(item).await?;
+    }
+
+    Ok(Some(HistoryItemLocation {
+        id,
+        index,
+        offset,
+        page: ClipboardItemPage {
+            has_more: offset + (items.len() as i64) < total,
+            list: items,
+            total,
+        },
+    }))
+}
+
+/// Applies the current display and redaction settings to both kinds of list page.
+fn list_view<'a>(
+    app: &'a AppHandle,
+    pool: &'a sqlx::SqlitePool,
+    image_store: &'a ImageStore,
+    app_icon_store: &'a AppIconStore,
+    file_icon_store: &'a FileIconStore,
+) -> ListView<'a> {
+    let settings = app.state::<SettingsStore>().snapshot();
+    ListView::new(
+        app,
+        pool,
+        image_store,
+        app_icon_store,
+        file_icon_store,
+        &settings,
+    )
 }
 
 /// Makes the thumbnail of a listed image card that has none yet and returns its path; `None` when

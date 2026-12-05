@@ -330,6 +330,8 @@ pub struct ClipboardItemQuery {
     pub date_filter: Option<ClipboardDateFilter>,
     pub keyword: Option<String>,
     pub sort: ClipboardItemSort,
+    /// Temporary history view ordered by creation time, with pins in place.
+    pub copy_order: bool,
     pub limit: i64,
     pub offset: i64,
 }
@@ -381,6 +383,7 @@ impl Default for ClipboardItemQuery {
             date_filter: None,
             keyword: None,
             sort: ClipboardItemSort::UpdatedAt,
+            copy_order: false,
             limit: 20,
             offset: 0,
         }
