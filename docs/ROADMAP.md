@@ -14,7 +14,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 - M5 (Paste features) is nearly complete: pinboards, multi-select, Paste Stack, OCR, filters by
   type / app / date, editable shelf shortcuts, link previews, "Paste As" and colored code
   cards. Sync is not planned yet.
-- M7 (release): Plico 1.2.9 is out for Windows (unsigned NSIS installer) and macOS (universal
+- M7 (release): Plico 1.2.10 is out for Windows (unsigned NSIS installer) and macOS (universal
   `.dmg`, self-signed, not notarized). Installs from 1.2.2 on update themselves in the app; a
   check can also be started by hand from Preferences or the tray, and the update notification
   installs with one click.
