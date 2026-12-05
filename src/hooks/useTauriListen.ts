@@ -16,20 +16,30 @@ export const useTauriListen = <T>(
   handler: EventCallback<T>,
 ) => {
   const unlistenRef = useRef<(() => void) | undefined>(void 0);
+  const disposedRef = useRef(false);
   const handlerRef = useRef(handler);
   handlerRef.current = handler;
 
   useMount(async () => {
     try {
-      unlistenRef.current = await listen<T>(event, (payload) => {
+      const unlisten = await listen<T>(event, (payload) => {
         handlerRef.current(payload);
       });
+
+      // Unmounted while `listen` was pending: nothing would remove the listener later.
+      if (disposedRef.current) {
+        unlisten();
+        return;
+      }
+
+      unlistenRef.current = unlisten;
     } catch (error) {
       log.error(`Failed to listen tauri event: ${event}`, error);
     }
   });
 
   useUnmount(() => {
+    disposedRef.current = true;
     unlistenRef.current?.();
   });
 };

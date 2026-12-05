@@ -285,11 +285,14 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
     resetLoadingRanges,
   ]);
 
+  /**
+   * Refetches the cards around the view; the shown cards stay until the answer replaces them, so
+   * the list does not blink to placeholders and remount.
+   */
   const reloadCurrentRange = useCallback(() => {
     const token = requestTokenRef.current + 1;
     requestTokenRef.current = token;
     resetLoadingRanges();
-    commitItems(new Map());
 
     const { end, start } = viewRangeRef.current;
     void fetchRange(start - PRELOAD_ROWS, end + PRELOAD_ROWS, {
@@ -297,7 +300,7 @@ export const useClipboardItems = (query: ClipboardItemQuery) => {
       replace: true,
       token,
     });
-  }, [commitItems, fetchRange, resetLoadingRanges]);
+  }, [fetchRange, resetLoadingRanges]);
 
   const loadRange = useCallback(
     (startIndex: number, endIndex: number) => {

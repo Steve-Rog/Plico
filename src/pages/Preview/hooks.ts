@@ -5,9 +5,15 @@ import {
   type ClipboardPreviewState,
   getClipboardPreviewPayload,
 } from "@/commands";
+import { TAURI_EVENT } from "@/constants/events";
+import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
 import { log } from "@/utils/log";
-import { readCachedPayload, writeCachedPayload } from "./cache";
+import {
+  forgetCachedPayload,
+  readCachedPayload,
+  writeCachedPayload,
+} from "./cache";
 import { PREVIEW_EXIT_ANIMATION_MS } from "./constants";
 
 /**
@@ -61,6 +67,18 @@ export function usePreviewPayload(
   const cacheRef = useRef(new Map<string, ClipboardPreviewPayload>());
   const { clipboard } = useSnapshot(settingsState);
   const redactSecrets = clipboard.sensitive.redactSecrets;
+
+  /**
+   * The text of an item was edited: its cached preview is stale.
+   */
+  const handleTextEdited = (event: { payload: { id: string } }) => {
+    forgetCachedPayload(cacheRef.current, event.payload.id);
+  };
+
+  useTauriListen<{ id: string }>(
+    TAURI_EVENT.CLIPBOARD_TEXT_EDITED,
+    handleTextEdited,
+  );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: resetToken only triggers clearing the cache before a destroy.
   useEffect(() => {

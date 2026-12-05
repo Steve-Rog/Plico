@@ -48,6 +48,7 @@ pub enum ClipboardMenuKey {
 #[derive(Debug, Clone, Copy)]
 pub enum CommandKey {
     DragSourceFilesMissing,
+    PasteFilesMissing,
     DragImageMissing,
     DragTextEmpty,
     ExternalUrlUnsupported,

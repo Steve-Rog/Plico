@@ -79,6 +79,9 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
   } = options;
   const isAtTopRef = useRef(true);
   const deferredReloadRef = useRef(false);
+  // The whole history was cleared or imported while the shelf was hidden: reload from the start
+  // on show, wherever the list was.
+  const historyReplacedRef = useRef(false);
   const displaySettingsMountedRef = useRef(false);
   const closePreviewRef = useRef(closePreview);
   const reloadCurrentRangeRef = useRef(reloadCurrentRange);
@@ -130,6 +133,16 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
   };
 
   /**
+   * After a change to the whole history (cleared, imported) the old scroll position means
+   * nothing: back to the start and reload, wherever the list was.
+   */
+  const reloadFromStart = () => {
+    deferredReloadRef.current = false;
+    virtuosoRef.current?.scrollToIndex({ behavior: "auto", index: 0 });
+    reload();
+  };
+
+  /**
    * Consumes a pending refresh; after the scroll-to-start preference or when the user scrolls
    * back by hand.
    */
@@ -152,34 +165,38 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     // while hidden cause no repeated IPC + renders.
     if (!clipboardWindowVisibleRef.current) {
       deferredReloadRef.current = true;
+      if (payload.cleanup !== void 0 || payload.imported) {
+        historyReplacedRef.current = true;
+      }
       return;
     }
 
     if (payload.cleanup !== void 0) {
       closePreview("cleanup");
       setSelectedId(null);
-      deferredReloadRef.current = false;
       if (clipboardStatsState.total !== null) {
         clipboardStatsState.total = Math.max(
           clipboardStatsState.total - payload.cleanup,
           0,
         );
       }
-      requestReloadAtTop();
+      reloadFromStart();
       return;
     }
 
     if (payload.imported) {
       closePreview("backupImport");
       setSelectedId(null);
-      requestReloadAtTop();
+      reloadFromStart();
       return;
     }
 
+    // The restored card goes back to its old place, likely in view: refetch what is shown, or
+    // its selection points at a card the list has not loaded and the keys do nothing.
     if (payload.restored) {
       closePreview("restore");
       setSelectedId(payload.restored);
-      requestReloadAtTop();
+      reloadCurrentRangeRef.current();
       return;
     }
 
@@ -219,6 +236,16 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     if (!visible) return;
 
     placeRingAfterOpen();
+    if (historyReplacedRef.current) {
+      historyReplacedRef.current = false;
+      closePreview("historyReplaced");
+      setSelectedId(null);
+      reloadFromStart();
+    } else {
+      // Copies made while hidden only marked a reload; at the start of the list nothing else
+      // would run it (Virtuoso reports no new "at top" change).
+      consumeDeferredReloadAtTop();
+    }
 
     const {
       scrollToTopOnOpen,
