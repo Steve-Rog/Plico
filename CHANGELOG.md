@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.2.10] - 2026-12-05
+
 ### Fixed
 
 - macOS: Plico no longer quits by itself about a minute after you close the preview (Space) or
