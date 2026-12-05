@@ -14,11 +14,12 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 - M5 (Paste features) is nearly complete: pinboards, multi-select, Paste Stack, OCR, filters by
   type / app / date, editable shelf shortcuts, link previews, "Paste As" and colored code
   cards. Sync is not planned yet.
-- M7 (release): Plico 1.2.7 is out for Windows (unsigned NSIS installer) and macOS (universal
+- M7 (release): Plico 1.2.8 is out for Windows (unsigned NSIS installer) and macOS (universal
   `.dmg`, self-signed, not notarized). Installs from 1.2.2 on update themselves in the app; a
-  check can also be started by hand from Preferences or the tray.
+  check can also be started by hand from Preferences or the tray, and the update notification
+  installs with one click.
 - The repository is public since 2026-12-01; CI runs on every ready pull request that touches
-  code (Windows: all gates, macOS: Rust).
+  code and on pushes to `main`, which keep the build cache warm (Windows: all gates, macOS: Rust).
 
 ## Milestones
 
@@ -31,7 +32,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 | M4 | Paste-style UI | ✅ | square cards tinted by type, pinboard tabs, type-to-search (dead keys / IME on macOS), Space preview, filter chips, keyboard control of shelf dialogs and menus | CJK search on the Windows shelf |
 | M5 | Paste features | 🔄 | Ctrl/⌘+1…9, plain paste, drag out, drag onto a pinboard, multi-select, edit text, pin to the top, Paste Stack, OCR, date filter, editable shortcuts, "Paste As" (Markdown, code, JSON, SQL, XML, colored code), colored code cards | sync (later), "Paste As" shortcuts per form |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks, 10k / 50k items measured, thumbnails for every image card (HEIC / AVIF / SVG on both platforms) | WebView memory while scrolling images, mixed-DPI, 24–72 h soak, elevated apps, WebView2 RAM |
-| M7 | Release | 🔄 | unsigned NSIS installer, Italian first; manual `release.yml` (Windows installer + universal `.dmg` signed with a stable self-signed certificate); in-app updates since 1.2.2 (`updater.json`, own minisign key), in-app update to 1.2.6 confirmed; upgrade over 1.1.0 on Windows kept the data; check for updates on demand; elevated launch at login without UAC (1.2.7); installer language, license page, tray update to 1.2.7 checked on Windows | code signing / notarization ⛔, portable build |
+| M7 | Release | 🔄 | unsigned NSIS installer, Italian first; manual `release.yml` (Windows installer + universal `.dmg` signed with a stable self-signed certificate); in-app updates since 1.2.2 (`updater.json`, own minisign key), in-app update to 1.2.6 confirmed; upgrade over 1.1.0 on Windows kept the data; check for updates on demand; elevated launch at login without UAC (1.2.7); installer language, license page, tray update to 1.2.7 checked on Windows; privacy policy, clean uninstall, update from the notification (1.2.8, not yet tried on Windows) | code signing / notarization ⛔, portable build |
 
 ## Next
 
