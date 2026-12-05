@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-05
+
 ### Added
 
 - **Show in History** jumps from a search result, a filtered list, Favorites or a pinboard to
