@@ -24,6 +24,7 @@ pub(super) async fn merge_import(
     let next = app
         .state::<crate::settings::SettingsStore>()
         .update_from_backup(patch)?;
+    crate::settings::apply_all(app, &next);
     crate::settings::emit_updated(app, &next);
 
     Ok(ImportHistoryBackupResult {
@@ -63,6 +64,9 @@ pub(super) async fn overwrite_import(
         replace_dir(&resources_src, &crate::core::paths::resources_dir(app)?)?;
     }
 
+    // Deleted items waiting for undo belong to the replaced history: an undo must not put them
+    // into the imported one. Their files go unless the imported history uses them too.
+    crate::clipboard::finalize_pending(app).await;
     refresh_apps_registry(app).await;
     emit_clipboard_imported(app);
 
@@ -70,6 +74,7 @@ pub(super) async fn overwrite_import(
     let next = app
         .state::<crate::settings::SettingsStore>()
         .replace_from_file(&settings_path)?;
+    crate::settings::apply_all(app, &next);
     crate::settings::emit_updated(app, &next);
 
     Ok(ImportHistoryBackupResult {

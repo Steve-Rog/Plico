@@ -624,14 +624,15 @@ function isRangeGroup(value: unknown): value is ClipboardRange {
 }
 
 /**
- * When the selected pinboard is deleted or gone, go back to all.
+ * When the selected pinboard is deleted, hidden or gone, go back to all: a hidden pinboard has no
+ * tab, so it must not keep filtering the list.
  */
 function ensureSelectedGroupStillExists(groups: ClipboardGroupRecord[]) {
   const selectedGroupId = clipboardViewState.groupId;
   if (!selectedGroupId) return;
 
   const exists = groups.some((record) => {
-    return record.id === selectedGroupId;
+    return record.id === selectedGroupId && !record.isHidden;
   });
   if (exists) return;
 

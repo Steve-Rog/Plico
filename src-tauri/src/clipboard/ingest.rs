@@ -97,8 +97,11 @@ fn draft_from_text(text: &TextPayload, capture: &Capture, plain_only: bool) -> O
     let plain_search = Some(plain.to_owned());
     let summary = make_summary(plain);
 
-    let html = non_empty(&text.html);
-    let rtf = non_empty(&text.rtf);
+    // A rich source over the text limit (HTML with inline base64 images, …) is passed over for
+    // the next form instead of losing the whole copy.
+    let within_limit = |source: &&String| !exceeds_limit(source.len(), capture.max_text_bytes());
+    let html = non_empty(&text.html).filter(within_limit);
+    let rtf = non_empty(&text.rtf).filter(within_limit);
 
     if !plain_only {
         for kind in capture.ordered_kinds() {
@@ -214,7 +217,7 @@ fn count_text_bytes(text: &str) -> i64 {
 }
 
 /// Whether a byte count exceeds the limit derived from the MB setting; `None` means no limit.
-fn exceeds_limit(size: usize, limit: Option<u64>) -> bool {
+pub(super) fn exceeds_limit(size: usize, limit: Option<u64>) -> bool {
     limit.is_some_and(|limit| size as u64 > limit)
 }
 
@@ -610,7 +613,30 @@ mod tests {
     }
 
     #[test]
-    fn rich_text_limit_uses_stored_source_bytes() {
+    fn rich_text_over_limit_falls_back_to_plain_text() {
+        let (_d, s) = store();
+        let capture = Capture {
+            max_text_mb: 1,
+            ..Capture::default()
+        };
+        let html = format!("<p>{}</p>", "a".repeat(1024 * 1024));
+        let rtf = format!(r"{{\rtf1 {}}}", "a".repeat(1024 * 1024));
+        let item = build_item_with_settings(
+            &s,
+            &text_payload("visible", Some(&html), Some(&rtf)),
+            &capture,
+            &Sensitive::default(),
+            false,
+        )
+        .unwrap()
+        .expect("the plain text is within the limit");
+
+        assert_eq!(item.sub_kind, None);
+        assert_eq!(item.content, "visible");
+    }
+
+    #[test]
+    fn rich_text_over_limit_falls_back_to_rtf_within_it() {
         let (_d, s) = store();
         let capture = Capture {
             max_text_mb: 1,
@@ -619,14 +645,15 @@ mod tests {
         let html = format!("<p>{}</p>", "a".repeat(1024 * 1024));
         let item = build_item_with_settings(
             &s,
-            &text_payload("visible", Some(&html), None),
+            &text_payload("visible", Some(&html), Some(r"{\rtf1 visible}")),
             &capture,
             &Sensitive::default(),
             false,
         )
-        .unwrap();
+        .unwrap()
+        .expect("the RTF is within the limit");
 
-        assert!(item.is_none());
+        assert_eq!(item.sub_kind, Some(ClipboardSubKind::Rtf));
     }
 
     #[test]

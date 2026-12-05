@@ -38,7 +38,7 @@ use super::storage::ImageStore;
 use crate::db::apps::upsert_app;
 use crate::db::items::{upsert_item, UpsertResult};
 use crate::db::models::{ClipboardApp, ClipboardItem, ClipboardKind};
-use crate::settings::{Settings, SettingsStore};
+use crate::settings::{Capture, Settings, SettingsStore};
 
 /// Clipboard-updated event name. The frontend refreshes / reloads the list on it; matches
 /// `TAURI_EVENT.CLIPBOARD_UPDATED` in `src/constants/events.ts`.
@@ -66,6 +66,41 @@ const CLIPBOARD_READ_RETRY_DELAYS: [Duration; 3] = [
     Duration::from_millis(35),
     Duration::from_millis(75),
 ];
+
+/// How often the watcher looks again at a clipboard that a copy left empty (macOS), and how many
+/// times: 30 × 100 ms = 3 s at most.
+///
+/// Chromium and Electron apps clear the macOS pasteboard, which bumps `changeCount` at once, and
+/// write a big copied image only once it is encoded: a read in between finds an empty clipboard,
+/// and no later change comes for the content that lands after it. A 100 ms tick still notices a
+/// newer copy as soon as the 120 ms poll would.
+#[cfg(any(target_os = "macos", test))]
+const LATE_CONTENT_TICK: Duration = Duration::from_millis(100);
+#[cfg(any(target_os = "macos", test))]
+const LATE_CONTENT_TICKS: usize = 30;
+
+/// Waits on the calling (watcher) thread, up to `ticks` × `tick`, for an empty clipboard to get
+/// content: true once it has. False when `same_copy` says a newer copy or a pause ended the wait
+/// (the watcher reports a newer copy itself), or when the time runs out.
+#[cfg(any(target_os = "macos", test))]
+fn wait_for_content(
+    tick: Duration,
+    ticks: usize,
+    mut same_copy: impl FnMut() -> bool,
+    mut is_empty: impl FnMut() -> bool,
+) -> bool {
+    for _ in 0..ticks {
+        std::thread::sleep(tick);
+        if !same_copy() {
+            return false;
+        }
+        if !is_empty() {
+            return true;
+        }
+    }
+
+    false
+}
 
 fn read_with_retry<T, E>(
     retry_delays: &[Duration],
@@ -399,6 +434,67 @@ struct ClipboardChangeHandler {
     pause: WatcherPause,
 }
 
+impl ClipboardChangeHandler {
+    /// Reads a copy that left the clipboard empty (`was_empty`, seen before the first read) once
+    /// its content lands (see [`LATE_CONTENT_TICK`]): the payload and whether it is concealed, or
+    /// `None`.
+    ///
+    /// The wait ends when a newer copy replaces the one of `change_count` or watching is paused.
+    /// The concealed marker and the change count are checked again after the read: the marker may
+    /// land with the content, and a newer copy may land during the read.
+    #[cfg(target_os = "macos")]
+    fn read_late(
+        &self,
+        change_count: i64,
+        was_empty: bool,
+        capture: &Capture,
+        ignore_concealed: bool,
+    ) -> Option<(ClipboardPayload, bool)> {
+        let same_copy = || !self.pause.is_paused() && self.reader.change_count() == change_count;
+        if !was_empty
+            || !wait_for_content(LATE_CONTENT_TICK, LATE_CONTENT_TICKS, same_copy, || {
+                self.reader.is_empty()
+            })
+        {
+            return None;
+        }
+        if ignore_concealed && self.reader.is_concealed() {
+            return None;
+        }
+
+        let payload = match read_with_retry(&CLIPBOARD_READ_RETRY_DELAYS, || {
+            self.reader.read_with_capture(capture)
+        }) {
+            Ok(payload) => payload?,
+            Err(err) => {
+                log::warn!("clipboard watcher: late read failed: {err}");
+                return None;
+            }
+        };
+
+        let concealed = self.reader.is_concealed();
+        if !same_copy() || (ignore_concealed && concealed) {
+            return None;
+        }
+
+        Some((payload, concealed))
+    }
+
+    /// Nothing to wait for on Windows: `WM_CLIPBOARDUPDATE` comes once the copying app closes the
+    /// clipboard with all its formats on it, and an app that empties it first sends a second update
+    /// for the content. Waiting here would also hold back the watcher's message loop.
+    #[cfg(target_os = "windows")]
+    fn read_late(
+        &self,
+        _change_count: i64,
+        _was_empty: bool,
+        _capture: &Capture,
+        _ignore_concealed: bool,
+    ) -> Option<(ClipboardPayload, bool)> {
+        None
+    }
+}
+
 impl ClipboardHandler for ClipboardChangeHandler {
     fn on_clipboard_change(&mut self) {
         // Watching turned off from the tray: return early, nothing read, stored or emitted.
@@ -407,6 +503,7 @@ impl ClipboardHandler for ClipboardChangeHandler {
         }
 
         let app = &self.ingest.app;
+        let change_count = self.reader.change_count();
 
         // Password managers mark secrets as "do not record" (Windows clipboard markers):
         // honor it before reading anything, like the OS clipboard history does.
@@ -414,7 +511,7 @@ impl ClipboardHandler for ClipboardChangeHandler {
             .try_state::<SettingsStore>()
             .map(|store| store.snapshot().clipboard.sensitive.ignore_concealed)
             .unwrap_or(true);
-        let concealed = self.reader.is_concealed();
+        let mut concealed = self.reader.is_concealed();
         if ignore_concealed && concealed {
             log::debug!("clipboard watcher: skipped concealed content");
             return;
@@ -453,13 +550,37 @@ impl ClipboardHandler for ClipboardChangeHandler {
             .map(|s| s.snapshot())
             .unwrap_or_default();
 
+        // Looked at before the first read: content landing during that read must still count as
+        // a copy that left the clipboard empty.
+        #[cfg(target_os = "macos")]
+        let was_empty = self.reader.is_empty();
+        #[cfg(target_os = "windows")]
+        let was_empty = false;
+
         // Synchronous read, no image decoding: content_hash tells our own writebacks apart.
-        let copied_at = Utc::now();
+        let mut copied_at = Utc::now();
         let payload = match read_with_retry(&CLIPBOARD_READ_RETRY_DELAYS, || {
             self.reader.read_with_capture(&settings.clipboard.capture)
         }) {
             Ok(Some(payload)) => payload,
-            Ok(None) => return,
+            Ok(None) => {
+                let Some((payload, late_concealed)) = self.read_late(
+                    change_count,
+                    was_empty,
+                    &settings.clipboard.capture,
+                    ignore_concealed,
+                ) else {
+                    return;
+                };
+
+                log::info!(
+                    "clipboard watcher: content arrived {} ms after the change",
+                    (Utc::now() - copied_at).num_milliseconds()
+                );
+                copied_at = Utc::now();
+                concealed |= late_concealed;
+                payload
+            }
             Err(err) => {
                 log::warn!("clipboard watcher: read failed: {err}");
                 return;
@@ -556,10 +677,129 @@ mod tests {
         assert_eq!(attempts.get(), 4);
     }
 
+    #[test]
+    fn content_wait_ends_when_the_content_lands() {
+        let looks = Cell::new(0);
+
+        let landed = wait_for_content(
+            Duration::ZERO,
+            5,
+            || true,
+            || {
+                looks.set(looks.get() + 1);
+                looks.get() < 3
+            },
+        );
+
+        assert!(landed);
+        assert_eq!(looks.get(), 3);
+    }
+
+    #[test]
+    fn content_wait_stops_when_a_newer_copy_replaces_it() {
+        let checks = Cell::new(0);
+        let looks = Cell::new(0);
+
+        let landed = wait_for_content(
+            Duration::ZERO,
+            5,
+            || {
+                checks.set(checks.get() + 1);
+                checks.get() < 2
+            },
+            || {
+                looks.set(looks.get() + 1);
+                true
+            },
+        );
+
+        assert!(!landed);
+        assert_eq!(looks.get(), 1);
+    }
+
+    #[test]
+    fn content_wait_gives_up_after_the_last_tick() {
+        let looks = Cell::new(0);
+
+        let landed = wait_for_content(
+            Duration::ZERO,
+            5,
+            || true,
+            || {
+                looks.set(looks.get() + 1);
+                true
+            },
+        );
+
+        assert!(!landed);
+        assert_eq!(looks.get(), 5);
+    }
+
+    #[test]
+    fn content_wait_lasts_about_three_seconds_at_most() {
+        let total = LATE_CONTENT_TICK * LATE_CONTENT_TICKS as u32;
+
+        assert_eq!(total, Duration::from_secs(3));
+    }
+
     fn temp_image_store() -> (TempDir, ImageStore) {
         let dir = TempDir::new();
         let store = ImageStore::for_test(dir.path().join("resources").join("clipboard-images"));
         (dir, store)
+    }
+
+    // Like a Chromium "Copy image": the pasteboard is cleared (changeCount moves) and the PNG
+    // lands later. The first read finds nothing; the late read must find the image.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "touches the real system clipboard; run with --ignored on a desktop session"]
+    fn late_png_after_clear_is_read() {
+        use objc2_app_kit::{NSPasteboard, NSPasteboardTypePNG};
+        use objc2_foundation::NSData;
+
+        let _serial = crate::clipboard::test_lock::serial();
+        let png = {
+            use std::io::Cursor;
+            let buf = image::RgbaImage::from_pixel(33, 21, image::Rgba([9, 8, 7, 255]));
+            let mut out = Cursor::new(Vec::new());
+            image::DynamicImage::ImageRgba8(buf)
+                .write_to(&mut out, image::ImageFormat::Png)
+                .unwrap();
+            out.into_inner()
+        };
+
+        let writer = std::thread::spawn(move || {
+            let pasteboard = NSPasteboard::generalPasteboard();
+            pasteboard.clearContents();
+            std::thread::sleep(Duration::from_millis(800));
+            let data = NSData::with_bytes(&png);
+            // SAFETY: a static AppKit string constant.
+            pasteboard.setData_forType(Some(&data), unsafe { NSPasteboardTypePNG });
+        });
+        std::thread::sleep(Duration::from_millis(100));
+
+        let reader = ClipboardReader::new().unwrap();
+        let capture = crate::settings::Capture::default();
+        let change_count = reader.change_count();
+        assert!(reader.read_with_capture(&capture).unwrap().is_none());
+
+        assert!(reader.is_empty());
+        let landed = wait_for_content(
+            LATE_CONTENT_TICK,
+            LATE_CONTENT_TICKS,
+            || reader.change_count() == change_count,
+            || reader.is_empty(),
+        );
+        writer.join().unwrap();
+        assert!(landed);
+        let late = reader.read_with_capture(&capture).unwrap();
+
+        match late {
+            Some(ClipboardPayload::Image(image)) => {
+                assert_eq!((image.width, image.height), (33, 21))
+            }
+            other => panic!("expected the late PNG, got {other:?}"),
+        }
     }
 
     // Replays the synchronous part of on_clipboard_change (read → convert → dedup) + the async
