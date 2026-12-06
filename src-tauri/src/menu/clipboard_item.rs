@@ -60,6 +60,7 @@ pub enum ClipboardMenuAction {
     TogglePinned,
     MoveToGroup,
     EditText,
+    EditImage,
     EditNote,
     AddToPasteStack,
     Delete,
@@ -116,6 +117,7 @@ impl ClipboardMenuAction {
             }
             Self::MoveToGroup => Key::MoveToGroup,
             Self::EditText => Key::EditText,
+            Self::EditImage => Key::EditImage,
             Self::EditNote => {
                 if has_note {
                     Key::EditNote
@@ -158,7 +160,7 @@ impl ClipboardMenuAction {
             Self::ToggleFavorite => letter(&shelf.favorite_selected),
             Self::TogglePinned => letter(&shelf.pin_selected),
             Self::MoveToGroup => None,
-            Self::EditText => letter(&shelf.edit_selected),
+            Self::EditText | Self::EditImage => letter(&shelf.edit_selected),
             Self::EditNote => letter(&shelf.note_selected),
             Self::AddToPasteStack => None,
             Self::Delete => Some("CmdOrCtrl+Backspace".into()),
@@ -268,6 +270,7 @@ pub(super) const ACTION_GROUPS: &[&[ClipboardMenuAction]] = &[
         ClipboardMenuAction::TogglePinned,
         ClipboardMenuAction::MoveToGroup,
         ClipboardMenuAction::EditText,
+        ClipboardMenuAction::EditImage,
         ClipboardMenuAction::EditNote,
     ],
     &[ClipboardMenuAction::Delete],
@@ -401,6 +404,7 @@ mod native {
                 Self::TogglePinned => "cim::togglePinned",
                 Self::MoveToGroup => "cim::moveToGroup",
                 Self::EditText => "cim::editText",
+                Self::EditImage => "cim::editImage",
                 Self::EditNote => "cim::editNote",
                 Self::AddToPasteStack => "cim::addToPasteStack",
                 Self::Delete => "cim::delete",
@@ -435,6 +439,7 @@ mod native {
                 ClipboardMenuAction::TogglePinned,
                 ClipboardMenuAction::MoveToGroup,
                 ClipboardMenuAction::EditText,
+                ClipboardMenuAction::EditImage,
                 ClipboardMenuAction::EditNote,
                 ClipboardMenuAction::AddToPasteStack,
                 ClipboardMenuAction::Delete,

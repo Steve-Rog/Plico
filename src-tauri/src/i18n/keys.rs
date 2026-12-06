@@ -42,6 +42,7 @@ pub enum ClipboardMenuKey {
     AddNote,
     EditNote,
     EditText,
+    EditImage,
     AddToPasteStack,
     Delete,
 }
@@ -56,6 +57,9 @@ pub enum CommandKey {
     LegacyMigrationFailed,
     DatabaseOpenFailed,
     EditedTextEmpty,
+    EditImageMissing,
+    EditImagePrepareFailed,
+    EditImageLaunchFailed,
     RecognizedTextMissing,
     PasteAsTooLarge,
     PasteAsTooComplex,

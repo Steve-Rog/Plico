@@ -149,6 +149,7 @@ pub fn run() {
             commands::update_clipboard_item_text,
             commands::get_clipboard_item_text,
             commands::open_text_editor,
+            commands::edit_clipboard_image,
             commands::close_text_editor,
             commands::get_text_editor_session,
             commands::toggle_clipboard_item_group,
@@ -268,6 +269,7 @@ pub fn run() {
                 Ok::<_, anyhow::Error>(())
             })?;
 
+            clipboard::image_edit::init(&handle);
             paste_stack::init(&handle);
 
             shortcut::init(&handle, &settings.shortcuts).map_err(|err| {
@@ -419,6 +421,7 @@ pub fn run() {
             // `ExitRequested`): commit the deletions still in the undo window (image files).
             if let tauri::RunEvent::Exit = event {
                 log::info!("exiting: committing pending deletions");
+                clipboard::image_edit::stop(app_handle);
                 tauri::async_runtime::block_on(clipboard::finalize_pending(app_handle));
                 log::info!("exit cleanup done");
             }

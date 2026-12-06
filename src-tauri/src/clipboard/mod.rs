@@ -11,6 +11,7 @@ pub(crate) mod file_thumbnail;
 mod guard;
 mod icon;
 mod image_convert;
+pub(crate) mod image_edit;
 pub(crate) mod ingest;
 pub(crate) mod link_preview;
 pub(crate) mod ocr;

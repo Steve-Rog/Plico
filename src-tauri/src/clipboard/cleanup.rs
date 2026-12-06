@@ -126,15 +126,22 @@ async fn run_once(app: &AppHandle) {
 /// list refresh. Returns how many were removed.
 pub async fn clear(
     app: &AppHandle,
-    pool: &sqlx::SqlitePool,
+    db: &crate::db::DatabaseState,
     delete_favorites: bool,
     delete_pinned: bool,
 ) -> crate::core::Result<u64> {
-    let outcome = clear_items(pool, delete_favorites, delete_pinned).await?;
+    let mut sessions = super::image_edit::lock_sessions(app).await;
+    let pool = db.pool().await;
+    let outcome = clear_items(&pool, delete_favorites, delete_pinned).await?;
+    if let Some(sessions) = sessions.as_mut() {
+        sessions.retain(|id, _| !outcome.cleared_image_ids.contains(id));
+    }
+    super::image_edit::clear_copies(app, outcome.cleared_image_ids).await;
+    drop(sessions);
 
     remove_images(app, &outcome.image_files);
-    sweep_file_thumbnails(app, pool, Duration::ZERO).await;
-    super::link_preview::prune(app, pool).await;
+    sweep_file_thumbnails(app, &pool, Duration::ZERO).await;
+    super::link_preview::prune(app, &pool).await;
 
     // `cleared` tells the list the user wiped the history (back to the start), unlike a scheduled
     // cleanup that only trims old items.

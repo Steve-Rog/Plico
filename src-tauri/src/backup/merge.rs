@@ -47,6 +47,7 @@ pub(super) async fn overwrite_import(
 ) -> Result<ImportHistoryBackupResult> {
     let db_src = root.join(DB_ARCHIVE_DIR).join(DB_FILENAME);
     disable_imported_pinboard_rules(&db_src).await?;
+    let _edits = crate::clipboard::image_edit::suspend(app).await;
     let app_for_db = app.clone();
     db.close_and_replace(|| {
         let app = app_for_db.clone();

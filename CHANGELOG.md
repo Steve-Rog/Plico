@@ -6,6 +6,11 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Open image cards in the system editor from the card menu or the edit shortcut.
+  Saving the working copy adds the edited image to History and keeps the original.
+
 ## [1.3.1] - 2026-12-06
 
 ### Added

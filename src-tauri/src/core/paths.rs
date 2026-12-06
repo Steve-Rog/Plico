@@ -262,6 +262,11 @@ pub fn resources_dir(app: &AppHandle) -> Result<PathBuf> {
     Ok(app_data_dir(app)?.join(RESOURCES_DIR))
 }
 
+/// `<app_data_dir>/edits`: working copies for external image editors, outside the asset scope.
+pub(crate) fn edits_dir(app: &AppHandle) -> Result<PathBuf> {
+    Ok(app_data_dir(app)?.join("edits"))
+}
+
 /// Lets the `asset:` protocol serve files from the resources directory only (images, app and file
 /// icons). The static scope in `tauri.conf.json` is empty because the data directory is
 /// user-chosen; call again after the data directory changes.

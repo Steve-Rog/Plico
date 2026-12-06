@@ -48,6 +48,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Automatic pinboard rules | 🟡 | Local opt-in by source app and type, with scoped refresh of the affected shelf tab. Windows desktop verification pending. | P1 |
 | Rename item (custom title) | ✅ | EcoPaste note shown as card title, labelled "Rinomina"; Enter saves, Shift+Enter new line, Esc cancels | — |
 | Edit text item | ✅ | "Modifica testo" in the menu, ⌘E / Ctrl+E (also from the Space preview) opens an editor window above the shelf (2026-11-13: replaces the cramped modal; 1 MB texts stay responsive, line / character count, monospace toggle, ⌘S / ⌘Enter save, Esc asks before dropping changes); full text loaded from Rust, type re-detected, place and metadata kept; rich text saved as plain with a warning; masked sensitive items refused. Checked on macOS; Windows pending | — |
+| Edit image item | 🟡 | Card menu and edit shortcut open a copy in the system editor. Saving sends the result to History. macOS menu, shortcut and save verified. Windows desktop verification pending. | P1 |
 | Undo delete | ✅ | Ctrl+Z within 10 s (`clipboard/trash.rs`), image file kept until expiry; checked on Windows 2026-11-11 (DB count 1→0→1) | — |
 | Pin an item to the top | ✅ | pinned items come first; glowing accent edge + round pin badge on the app icon (Ctrl+T / ⌘T). Checked on Windows 2026-11-11 | — |
 | Drag item out into another app | ✅ | EcoPaste `drag_out` | — |

@@ -609,6 +609,7 @@ fn image_file_name(kind: ClipboardKind, content: String) -> Option<String> {
 pub struct CleanupOutcome {
     pub removed: u64,
     pub image_files: Vec<String>,
+    pub cleared_image_ids: std::collections::HashSet<String>,
 }
 
 /// History cleanup by "older than" and "at most N items", both by last use (`updated_at`): an old
@@ -692,16 +693,23 @@ pub async fn clear_items(
     if !delete_pinned {
         qb.push(" AND is_pinned = 0");
     }
-    qb.push(" RETURNING kind, content");
+    qb.push(" RETURNING id, kind, content");
 
     let rows = qb
-        .build_query_as::<(ClipboardKind, String)>()
+        .build_query_as::<(String, ClipboardKind, String)>()
         .fetch_all(pool)
         .await
         .context("failed to clear clipboard items")?;
 
     let mut outcome = CleanupOutcome::default();
-    absorb_deleted(&mut outcome, rows);
+    let mut deleted = Vec::with_capacity(rows.len());
+    for (id, kind, content) in rows {
+        if kind == ClipboardKind::Image {
+            outcome.cleared_image_ids.insert(id);
+        }
+        deleted.push((kind, content));
+    }
+    absorb_deleted(&mut outcome, deleted);
     Ok(outcome)
 }
 

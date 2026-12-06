@@ -402,7 +402,10 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
         actions.togglePinned(activeItem.id);
         return;
       case "editSelected":
-        void actions.openTextEdit(activeItem, "shortcutEditText");
+        if (event.repeat && activeItem.availableActions?.includes("editImage"))
+          return;
+
+        void actions.editItem(activeItem, "shortcutEdit");
         return;
       case "noteSelected":
         actions.openNote(activeItem, "shortcutNote");
