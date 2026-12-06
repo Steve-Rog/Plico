@@ -130,6 +130,7 @@ pub(crate) async fn file_capture(
     item: &ClipboardItem,
     platform: Platform,
     app_key: &str,
+    content_allows_filing: impl FnOnce() -> bool,
     is_live: impl FnOnce() -> bool,
 ) -> Result<bool> {
     if item.is_sensitive {
@@ -151,7 +152,7 @@ pub(crate) async fn file_capture(
     .fetch_one(pool)
     .await
     .context("failed to check for automatic pinboard rules")?;
-    if !has_match {
+    if !has_match || !content_allows_filing() {
         return Ok(false);
     }
 
@@ -355,6 +356,7 @@ mod tests {
                 Platform::Macos,
                 second,
                 || true,
+                || true,
             )
             .await
             .unwrap();
@@ -374,12 +376,54 @@ mod tests {
                     &repeated,
                     Platform::Macos,
                     second,
-                    || true
+                    || true,
+                    || true,
                 )
                 .await
                 .unwrap());
             }
         }
+    }
+
+    #[tokio::test]
+    async fn inspects_content_only_when_a_rule_matches() {
+        let pool = memory_pool().await;
+        board(&pool, "work").await;
+        let item = item("https://example.test/confirm");
+        upsert_item(&pool, &item, item.updated_at).await.unwrap();
+
+        assert!(!file_capture(
+            &pool,
+            &item.id,
+            &item,
+            Platform::Macos,
+            CHROME,
+            || panic!("content check ran without any matching rule"),
+            || true
+        )
+        .await
+        .unwrap());
+
+        create_rule(&pool, rule(CHROME, RuleItemType::Link, "work"))
+            .await
+            .unwrap();
+        let checked = std::cell::Cell::new(false);
+        assert!(!file_capture(
+            &pool,
+            &item.id,
+            &item,
+            Platform::Macos,
+            CHROME,
+            || {
+                checked.set(true);
+                false
+            },
+            || true
+        )
+        .await
+        .unwrap());
+        assert!(checked.get());
+        assert!(item_group_ids(&pool, &item.id).await.unwrap().is_empty());
     }
 
     #[tokio::test]
@@ -415,16 +459,28 @@ mod tests {
             item.kind = kind;
             item.sub_kind = sub_kind;
             crate::db::items::insert_item(&pool, &item).await.unwrap();
-            assert!(
-                file_capture(&pool, &item.id, &item, Platform::Macos, CHROME, || true)
-                    .await
-                    .unwrap()
-            );
-            assert!(
-                !file_capture(&pool, &item.id, &item, Platform::Macos, CHROME, || true)
-                    .await
-                    .unwrap()
-            );
+            assert!(file_capture(
+                &pool,
+                &item.id,
+                &item,
+                Platform::Macos,
+                CHROME,
+                || true,
+                || true
+            )
+            .await
+            .unwrap());
+            assert!(!file_capture(
+                &pool,
+                &item.id,
+                &item,
+                Platform::Macos,
+                CHROME,
+                || true,
+                || true
+            )
+            .await
+            .unwrap());
             let mut groups = item_group_ids(&pool, &item.id).await.unwrap();
             groups.sort();
             let mut expected = ["everything", expected];
@@ -450,11 +506,17 @@ mod tests {
             item.is_sensitive = stored_sensitive;
             crate::db::items::insert_item(&pool, &item).await.unwrap();
             item.is_sensitive = incoming_sensitive;
-            assert!(
-                !file_capture(&pool, &item.id, &item, Platform::Macos, CHROME, || live)
-                    .await
-                    .unwrap()
-            );
+            assert!(!file_capture(
+                &pool,
+                &item.id,
+                &item,
+                Platform::Macos,
+                CHROME,
+                || true,
+                || live
+            )
+            .await
+            .unwrap());
             assert!(item_group_ids(&pool, &item.id).await.unwrap().is_empty());
         }
     }
@@ -484,7 +546,8 @@ mod tests {
             &captured,
             Platform::Macos,
             CHROME,
-            || true
+            || true,
+            || true,
         )
         .await
         .unwrap());
@@ -532,7 +595,8 @@ mod tests {
             &item,
             Platform::Windows,
             &alias.app_key,
-            || true
+            || true,
+            || true,
         )
         .await
         .unwrap());
@@ -552,7 +616,8 @@ mod tests {
             &item,
             Platform::Windows,
             &created.app_key,
-            || true
+            || true,
+            || true,
         )
         .await
         .unwrap());
@@ -584,11 +649,17 @@ mod tests {
         .await
         .unwrap();
 
-        assert!(
-            file_capture(&pool, &item.id, &item, Platform::Macos, CHROME, || true)
-                .await
-                .is_err()
-        );
+        assert!(file_capture(
+            &pool,
+            &item.id,
+            &item,
+            Platform::Macos,
+            CHROME,
+            || true,
+            || true
+        )
+        .await
+        .is_err());
         assert!(find_item_by_id(&pool, &item.id).await.unwrap().is_some());
         assert!(item_group_ids(&pool, &item.id).await.unwrap().is_empty());
     }

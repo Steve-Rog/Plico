@@ -207,6 +207,13 @@ pub(crate) async fn persist_and_notify(
                 src.platform,
                 &src.id,
                 || {
+                    item_to_write.kind != ClipboardKind::Text
+                        || !item_to_write
+                            .search_text
+                            .as_deref()
+                            .is_some_and(has_credential_link)
+                },
+                || {
                     app.state::<WatcherPause>().allows_filing(generation)
                         && app.try_state::<SettingsStore>().is_some_and(|settings| {
                             !is_excluded(
@@ -493,7 +500,6 @@ impl Ingest {
                         &settings.clipboard.filters.excluded_app_ids,
                     )
                 })
-                && !has_credential_link(&payload)
         });
         let source_app =
             source.map(|src| materialize_source(&self.app_icon_store, Some(&self.registry), src));
@@ -541,12 +547,9 @@ fn can_file_from(
         && !is_excluded(platform, source_id, excluded_ids)
 }
 
-/// Checks the live plain counterpart, including rich copies that the type chips classify as Text.
-fn has_credential_link(payload: &ClipboardPayload) -> bool {
-    let ClipboardPayload::Text(text) = payload else {
-        return false;
-    };
-    let plain = text.text.trim();
+/// Checks the captured plain counterpart, including rich copies classified as Text.
+fn has_credential_link(text: &str) -> bool {
+    let plain = text.trim();
     if !plain.chars().any(char::is_whitespace)
         && url::Url::parse(plain)
             .is_ok_and(|url| super::link_preview::policy::is_credential_link(&url))
@@ -821,13 +824,7 @@ mod tests {
             ("Open (https://example.test/confirm) to continue.", true),
             ("Read https://example.test/docs for more.", false),
         ] {
-            let payload = ClipboardPayload::Text(super::super::TextPayload {
-                text: text.into(),
-                html: Some(format!("<b>{text}</b>")),
-                rtf: None,
-                editor_mode: None,
-            });
-            assert_eq!(has_credential_link(&payload), sensitive);
+            assert_eq!(has_credential_link(text), sensitive);
         }
     }
 

@@ -11,6 +11,13 @@ All notable changes to Plico are listed here. The format follows
 - **Automatic pinboards** can file new copies by source app and content type. Configure rules
   under History in Preferences.
 
+### Fixed
+
+- On Windows, excluded executable paths match regardless of ASCII letter case or a verbatim
+  path prefix.
+- Plico no longer records its own plain-text writebacks as new copies when the text has
+  surrounding whitespace.
+
 ## [1.3.0] - 2026-12-05
 
 ### Added
