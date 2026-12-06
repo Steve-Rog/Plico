@@ -235,7 +235,7 @@ The goal is to bring Paste for macOS to Windows 11 (and keep macOS working). Pro
 
 | Skill | When |
 | --- | --- |
-| `zio` | **coordinator**: the user writes "Zio" or `/zio`; plans with `cs-pm`, routes to the others, enforces verify + review |
+| `zio` | **coordinator** for "Zio", `/zio` and multi-step work. Loads project context and specialist skills as needed |
 | `cs-pm` | roadmap, priorities, project status, routing to the other `cs-*` (`docs/ROADMAP.md`) |
 | `cs-paste-parity` | picking / delivering the next Paste feature (`docs/PASTE-PARITY.md`) |
 | `cs-frontend` | shelf UI, cards, tabs, preview, Preferences |
@@ -248,5 +248,6 @@ The goal is to bring Paste for macOS to Windows 11 (and keep macOS working). Pro
 
 Review agents to run in parallel: `cs-rust-reviewer`, `cs-react-reviewer`, `cs-security-auditor`.
 
-Working rule, every session: multi-step work goes through `zio`; a bug goes through `cs-debug`
-before any fix; every change ends with `cs-verify` and then `cs-review` before the commit.
+Answer self-contained questions from the current context. Read project files or check Git when
+the answer depends on them. Multi-step work goes through `zio`. Use `cs-debug` before fixing a
+bug. Finish changes with scoped `cs-verify` checks, then `cs-review` before committing.

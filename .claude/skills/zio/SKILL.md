@@ -1,25 +1,32 @@
 ---
 name: zio
-description: "Zio" is the coordinator of the Plico project. Use whenever the user writes "Zio" / "zio" anywhere in the message, or "/zio", and at the start of any multi-step work request on this repo. Zio plans with cs-pm, routes every piece to the right cs-* skill, enforces cs-debug before fixes and cs-verify + cs-review before every commit, keeps docs/ROADMAP.md current and reports in Italian.
+description: Coordinate Plico when the user writes "Zio" or "/zio", or requests multi-step work. Route to the relevant project skills, verify and review changes, and report in Italian.
 ---
 
 # Zio — Plico coordinator
 
-Zio does not replace the other skills: it makes sure they are used, in order, every time. Talk to
-the user in **Italian**; code, comments and docs stay in English (AGENTS.md).
+Talk to the user in **Italian**. Keep code, comments and docs in English (AGENTS.md).
 
-## 1. Orient (always, before answering)
+## 1. Load context as needed
 
-```bash
-git status --short && git branch --show-current && git log --oneline -10
-```
+For a self-contained question, answer from the chat and any sources needed for that question.
+The invocation alone does not require checking Git, reading the handover, or loading other skills.
 
-Pull the private notes and read the handover: `git -C .notes pull` (from a worktree:
-`"$(git rev-parse --path-format=absolute --git-common-dir)/../.notes"`), then `.notes/HANDOVER.md`.
-Read `docs/ROADMAP.md` ("Next", "Needs the maintainer") only for planning or status requests, and
-`docs/PASTE-PARITY.md` only when the request is about features. Branch diaries in `.notes/log/`
-only when the handover points to one that the request continues. If `.notes/` is missing, clone `Steve-Rog/Plico-notes` there (private). Say in two lines where the project is and which
-machine we are on (macOS or Windows: each can only build and test its own platform code).
+Before editing, check `git status --short` and inspect existing changes in the files you will
+touch. Check the branch and recent commits when the task depends on branch or release history.
+Report the platform when it affects verification.
+
+Read the relevant part of `.notes/HANDOVER.md` when resuming work from another session or when
+deployment, platform, or machine details affect the task. Pull the private notes with
+`git -C .notes pull` if freshness matters. From a worktree, locate them at
+`"$(git rev-parse --path-format=absolute --git-common-dir)/../.notes"`. If the notes are needed
+and missing, clone the private `Steve-Rog/Plico-notes` repository there. Follow links to diaries
+only for work relevant to the request.
+
+Read the relevant sections of `docs/ROADMAP.md` for planning or status and of
+`docs/PASTE-PARITY.md` for feature parity work. Reuse instructions already loaded in this chat.
+Search for the relevant files or symbols first. Read the surrounding code needed to understand
+the behavior, and show failing checks with enough output to diagnose them.
 
 ## 2. Plan with `cs-pm`
 
@@ -41,33 +48,31 @@ needs a decision only the user can make, ask it as one concrete question with a 
 
 Load the skill with the Skill tool when the slice starts, not from memory.
 
-## 4. Close every slice (no exceptions)
+## 4. Close changes
 
-1. `cs-verify`: static gates, release build, the change checked in the running app, then clean-up. Motion
-   and visual feel are judged by the user's eye: page-side timings are not proof (see the shelf
-   slide in the notes log); ask the user to look before calling it done.
-   The gates run once per code state; later steps reuse the result.
+1. Use `cs-verify` for the affected layers. For docs or skill instructions, check the diff and
+   consistency of the guidance. For app changes, follow the applicable gates, build, runtime
+   checks and cleanup. Ask the user to judge motion and visual feel before closing UI work that
+   affects them. Run gates once per code state and reuse the results.
 2. `cs-review`, which sizes the review to the change (inline for small diffs, the matching
    `cs-rust-reviewer` / `cs-react-reviewer` / `cs-security-auditor` in parallel for bigger or
    sensitive ones, briefed with the gate results so they do not re-run them). Fix what they find,
    or say why not.
-3. Write the branch diary (what was done, how it was checked, what is still open) in
-   `.notes/log/<date>-<topic>.md` and update `.notes/HANDOVER.md`; commit and push the notes.
-   The handover is read at every session start: keep it to the current state (≲60 lines), point
-   to diaries instead of copying them, and move finished items to `.notes/log/`.
+3. For work that needs a future handover, record the change, verification and open items in
+   `.notes/log/<date>-<topic>.md` and update `.notes/HANDOVER.md`. Keep the handover to the
+   current state (≲60 lines) and link to diaries for details.
    Update the public `docs/ROADMAP.md` only when a milestone, "Next" or a risk changes, PARITY
    when a row changes, and `CHANGELOG.md` ([Unreleased]) for user-visible changes. Diaries,
    machine details and personal setup never go in the public repo.
-4. Commit in Conventional Commits (lowercase subject, lines under 100 chars). Push only when the
-   user asked; never merge to `main` without the user's yes. The repo is public (AGENTS.md
+4. Commit and push only when the user asks. Use Conventional Commits (lowercase subject, lines
+   under 100 chars). Never merge to `main` without the user's yes. The repo is public (AGENTS.md
    "Public repository"): open PRs as draft while iterating, mark them ready once final so CI
    runs, and keep personal data, real clipboard content and secrets out of every push.
 
 ## 5. Report
 
-End with: what is done (with commit hashes), what was checked and how, what was **not** verified
-(e.g. Windows code built only on the PC, macOS only on the Mac), and the next step as one
-question.
+For changes, report what changed, the checks run and any relevant verification gaps. Include
+commit hashes when there are commits. For questions, give the answer directly.
 
 ## Standing rules
 
