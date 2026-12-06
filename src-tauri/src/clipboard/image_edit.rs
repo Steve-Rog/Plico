@@ -401,12 +401,14 @@ fn prepare(dir: &Path, source: &Path, id: &str) -> Result<WorkingCopy> {
 
 /// Creates the working directory on demand and refuses symbolic links and Windows junctions.
 fn create_edits_dir(dir: &Path) -> io::Result<()> {
-    let mut builder = fs::DirBuilder::new();
+    let builder = fs::DirBuilder::new();
     #[cfg(target_os = "macos")]
-    {
+    let builder = {
         use std::os::unix::fs::DirBuilderExt;
+        let mut builder = builder;
         builder.mode(0o700);
-    }
+        builder
+    };
     match builder.create(dir) {
         Ok(()) => Ok(()),
         Err(err) if err.kind() == io::ErrorKind::AlreadyExists => {
