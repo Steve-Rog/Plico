@@ -595,8 +595,7 @@ pub async fn delete_clipboard_item(
     db: State<'_, DatabaseState>,
     id: String,
 ) -> Result<()> {
-    let pool = db.pool().await;
-    crate::clipboard::trash::delete_with_undo(&app, &pool, &id).await
+    crate::clipboard::trash::delete_with_undo(&app, &db, &id).await
 }
 
 /// Restores the most recently deleted item (Ctrl+Z in the shelf). Returns its id, or `None`.

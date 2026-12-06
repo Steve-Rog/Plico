@@ -609,7 +609,7 @@ fn image_file_name(kind: ClipboardKind, content: String) -> Option<String> {
 pub struct CleanupOutcome {
     pub removed: u64,
     pub image_files: Vec<String>,
-    pub cleared_image_ids: std::collections::HashSet<String>,
+    pub removed_image_ids: std::collections::HashSet<String>,
 }
 
 /// History cleanup by "older than" and "at most N items", both by last use (`updated_at`): an old
@@ -625,12 +625,12 @@ pub async fn cleanup_history(
     let mut outcome = CleanupOutcome::default();
 
     if let Some(cutoff) = older_than {
-        let rows = sqlx::query_as::<_, (ClipboardKind, String)>(
+        let rows = sqlx::query_as::<_, (String, ClipboardKind, String)>(
             "DELETE FROM clipboard_items \
              WHERE is_pinned = 0 AND is_favorite = 0 AND updated_at < ? \
                AND NOT EXISTS (SELECT 1 FROM clipboard_item_groups AS item_groups \
                                WHERE item_groups.item_id = clipboard_items.id) \
-             RETURNING kind, content",
+             RETURNING id, kind, content",
         )
         .bind(cutoff)
         .fetch_all(pool)
@@ -644,7 +644,7 @@ pub async fn cleanup_history(
         // recently used (updated_at: a copy made again moves it, as in the list) and delete the
         // rest.
         // In SQLite `LIMIT -1 OFFSET n` means "skip the first n, take all the rest".
-        let rows = sqlx::query_as::<_, (ClipboardKind, String)>(
+        let rows = sqlx::query_as::<_, (String, ClipboardKind, String)>(
             "DELETE FROM clipboard_items WHERE id IN ( \
                  SELECT id FROM clipboard_items \
                  WHERE is_pinned = 0 AND is_favorite = 0 \
@@ -653,7 +653,7 @@ pub async fn cleanup_history(
                  ORDER BY updated_at DESC, created_at DESC \
                  LIMIT -1 OFFSET ? \
              ) \
-             RETURNING kind, content",
+             RETURNING id, kind, content",
         )
         .bind(max as i64)
         .fetch_all(pool)
@@ -666,12 +666,16 @@ pub async fn cleanup_history(
 }
 
 /// Adds a batch of deleted rows to the outcome: counts them and collects their image file names.
-fn absorb_deleted(outcome: &mut CleanupOutcome, rows: Vec<(ClipboardKind, String)>) {
+fn absorb_deleted(outcome: &mut CleanupOutcome, rows: Vec<(String, ClipboardKind, String)>) {
     outcome.removed += rows.len() as u64;
-    outcome.image_files.extend(
-        rows.into_iter()
-            .filter_map(|(kind, content)| image_file_name(kind, content)),
-    );
+    for (id, kind, content) in rows {
+        if kind == ClipboardKind::Image {
+            outcome.removed_image_ids.insert(id);
+        }
+        if let Some(name) = image_file_name(kind, content) {
+            outcome.image_files.push(name);
+        }
+    }
 }
 
 /// Clears records and returns the rows deleted and image file names; items in a pinboard always
@@ -702,14 +706,7 @@ pub async fn clear_items(
         .context("failed to clear clipboard items")?;
 
     let mut outcome = CleanupOutcome::default();
-    let mut deleted = Vec::with_capacity(rows.len());
-    for (id, kind, content) in rows {
-        if kind == ClipboardKind::Image {
-            outcome.cleared_image_ids.insert(id);
-        }
-        deleted.push((kind, content));
-    }
-    absorb_deleted(&mut outcome, deleted);
+    absorb_deleted(&mut outcome, rows);
     Ok(outcome)
 }
 
@@ -2312,6 +2309,11 @@ mod tests {
         // ordinary items stay.
         for n in 0..5i64 {
             let mut it = sample_item(&format!("p{n}"));
+            if n == 0 {
+                it.kind = ClipboardKind::Image;
+                it.content = "cafe1234.png".to_owned();
+                it.content_hash = content_hash(it.kind, &it.content);
+            }
             it.created_at = DateTime::from_timestamp(1_000 + n, 0).unwrap();
             it.updated_at = it.created_at;
             insert_item(&pool, &it).await.unwrap();
@@ -2329,7 +2331,8 @@ mod tests {
 
         let outcome = cleanup_history(&pool, None, Some(2)).await.unwrap();
         assert_eq!(outcome.removed, 3); // p0, p1, p2 deleted
-        assert!(outcome.image_files.is_empty());
+        assert_eq!(outcome.image_files, ["cafe1234.png"]);
+        assert_eq!(outcome.removed_image_ids, ["p0".to_owned()].into());
 
         let all = query_items(&pool, &ClipboardItemQuery::default())
             .await
@@ -2415,6 +2418,7 @@ mod tests {
 
         let cutoff = DateTime::from_timestamp(5_000, 0).unwrap();
         let outcome = cleanup_history(&pool, Some(cutoff), None).await.unwrap();
+        assert_eq!(outcome.removed_image_ids, ["img".to_owned()].into());
         assert_eq!(outcome.removed, 2);
         assert_eq!(outcome.image_files, vec!["cafe1234.png".to_owned()]);
     }

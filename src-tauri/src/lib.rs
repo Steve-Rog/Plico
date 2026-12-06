@@ -264,12 +264,12 @@ pub fn run() {
             tauri::async_runtime::block_on(async move {
                 seed_default_pinboard(&handle_db, &pool).await;
                 handle_db.manage(db::DatabaseState::new(pool));
+                clipboard::image_edit::init(&handle_db);
                 clipboard::init(&handle_db)?;
                 core::paths::allow_asset_scope(&handle_db)?;
                 Ok::<_, anyhow::Error>(())
             })?;
 
-            clipboard::image_edit::init(&handle);
             paste_stack::init(&handle);
 
             shortcut::init(&handle, &settings.shortcuts).map_err(|err| {
@@ -421,8 +421,10 @@ pub fn run() {
             // `ExitRequested`): commit the deletions still in the undo window (image files).
             if let tauri::RunEvent::Exit = event {
                 log::info!("exiting: committing pending deletions");
-                clipboard::image_edit::stop(app_handle);
-                tauri::async_runtime::block_on(clipboard::finalize_pending(app_handle));
+                tauri::async_runtime::block_on(async {
+                    clipboard::image_edit::stop(app_handle).await;
+                    clipboard::finalize_pending(app_handle).await;
+                });
                 log::info!("exit cleanup done");
             }
         });

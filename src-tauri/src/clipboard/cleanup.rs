@@ -17,6 +17,8 @@ use crate::settings::{Retention, RetentionUnit, SettingsStore};
 
 /// How often the scheduler checks settings and due time; the cleanup itself only runs when due.
 const SCHEDULER_TICK_INTERVAL: Duration = Duration::from_secs(60);
+/// Sweep abandoned edit files even when normal history retention is disabled.
+const EDIT_SWEEP_INTERVAL: Duration = Duration::from_secs(60 * 60);
 
 /// Image files younger than this are never swept: a capture may have written its file just before
 /// inserting the row.
@@ -67,6 +69,8 @@ async fn sweep_file_thumbnails(app: &AppHandle, pool: &sqlx::SqlitePool, min_age
 /// Starts the history cleanup task: one cleanup right away, then one per configured interval.
 pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
+        super::image_edit::sweep_expired(&app).await;
+        let mut last_edit_sweep = Instant::now();
         sweep_orphan_images(&app).await;
         run_once(&app).await;
         let mut last_cleanup_at = Instant::now();
@@ -75,6 +79,10 @@ pub fn spawn(app: AppHandle) {
 
         loop {
             ticker.tick().await;
+            if last_edit_sweep.elapsed() >= EDIT_SWEEP_INTERVAL {
+                super::image_edit::sweep_expired(&app).await;
+                last_edit_sweep = Instant::now();
+            }
             let Some(interval) = cleanup_interval(&app) else {
                 continue;
             };
@@ -102,11 +110,14 @@ async fn run_once(app: &AppHandle) {
         return;
     }
 
+    let history = super::image_edit::lock_history(app).await;
     let pool = app.state::<crate::db::DatabaseState>().pool().await;
     match cleanup_history(&pool, cutoff, max).await {
         Ok(outcome) if outcome.removed == 0 => {}
         Ok(outcome) => {
+            super::image_edit::clear_copies(app, outcome.removed_image_ids).await;
             remove_images(app, &outcome.image_files);
+            drop(history);
             sweep_file_thumbnails(app, &pool, Duration::ZERO).await;
             super::link_preview::prune(app, &pool).await;
             log::info!("history cleanup removed {} item(s)", outcome.removed);
@@ -130,16 +141,12 @@ pub async fn clear(
     delete_favorites: bool,
     delete_pinned: bool,
 ) -> crate::core::Result<u64> {
-    let mut sessions = super::image_edit::lock_sessions(app).await;
+    let history = super::image_edit::lock_history(app).await;
     let pool = db.pool().await;
     let outcome = clear_items(&pool, delete_favorites, delete_pinned).await?;
-    if let Some(sessions) = sessions.as_mut() {
-        sessions.retain(|id, _| !outcome.cleared_image_ids.contains(id));
-    }
-    super::image_edit::clear_copies(app, outcome.cleared_image_ids).await;
-    drop(sessions);
-
+    super::image_edit::clear_copies(app, outcome.removed_image_ids).await;
     remove_images(app, &outcome.image_files);
+    drop(history);
     sweep_file_thumbnails(app, &pool, Duration::ZERO).await;
     super::link_preview::prune(app, &pool).await;
 

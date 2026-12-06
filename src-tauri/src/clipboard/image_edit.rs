@@ -3,6 +3,7 @@ use std::fs::{self, File, Metadata, OpenOptions};
 use std::io::{self, Cursor, Read};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use image::codecs::png::PngDecoder;
@@ -30,11 +31,34 @@ const COPY_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
 
-type Sessions = HashMap<String, PathBuf>;
+#[derive(Default)]
+struct Sessions {
+    generation: u64,
+    active: HashMap<String, PathBuf>,
+}
+
+impl Sessions {
+    /// Invalidates pending launches as well as running watchers.
+    fn invalidate(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.active.clear();
+    }
+
+    fn register(&mut self, generation: u64, id: String, path: PathBuf) -> bool {
+        if self.generation != generation {
+            return false;
+        }
+        self.active.insert(id, path);
+        true
+    }
+}
 
 #[derive(Default)]
 pub(crate) struct ImageEdits {
     sessions: Mutex<Sessions>,
+    history: Mutex<()>,
+    files: Arc<Mutex<()>>,
+    decode: Mutex<()>,
     stopping: AtomicBool,
 }
 
@@ -93,37 +117,64 @@ struct WorkingCopy {
     digest: blake3::Hash,
 }
 
-/// Registers session state and sweeps old working copies without delaying app setup.
 pub(crate) fn init(app: &AppHandle) {
     app.manage(ImageEdits::default());
-    let app = app.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let result =
-            paths::edits_dir(&app).map(|dir| cleanup(&dir, SystemTime::now(), COPY_TTL, |_| true));
-        if !matches!(result, Ok(Ok(()))) {
-            log::warn!("image edit: could not clean up expired working copies");
-        }
-    });
 }
 
-/// Prevents polling or starting another import once the app begins to exit.
-pub(crate) fn stop(app: &AppHandle) {
-    if let Some(edits) = app.try_state::<ImageEdits>() {
-        edits.stopping.store(true, Ordering::Release);
+/// Removes abandoned copies on startup and during periodic maintenance.
+pub(super) async fn sweep_expired(app: &AppHandle) {
+    let _history = lock_history(app).await;
+    let _files = lock_files(app).await;
+    let app = app.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        paths::edits_dir(&app).map(|dir| cleanup(&dir, SystemTime::now(), COPY_TTL, |_| true))
+    })
+    .await;
+    if !matches!(result, Ok(Ok(Ok(())))) {
+        log::warn!("image edit: could not clean up expired working copies");
     }
 }
 
-/// Serializes a history change with opening working copies and importing saves.
-pub(crate) async fn lock_sessions(app: &AppHandle) -> Option<MutexGuard<'_, Sessions>> {
+/// Stops imports and removes active copies before a normal exit.
+pub(crate) async fn stop(app: &AppHandle) {
+    if let Some(edits) = app.try_state::<ImageEdits>() {
+        edits.stopping.store(true, Ordering::Release);
+        let mut sessions = edits.sessions.lock().await;
+        let active = std::mem::take(&mut sessions.active);
+        drop(sessions);
+        for path in active.into_values() {
+            remove_copy(&edits.files, path).await;
+        }
+    }
+}
+
+/// Serializes the final resource/DB write against history deletion and data-root replacement.
+pub(crate) async fn lock_history(app: &AppHandle) -> Option<MutexGuard<'_, ()>> {
     let edits = app.try_state::<ImageEdits>()?.inner();
-    Some(edits.sessions.lock().await)
+    Some(edits.history.lock().await)
+}
+
+/// Keeps the working directory in place during filesystem access. Acquire after history when
+/// both are needed, and release before launching an editor or decoding PNG bytes.
+pub(crate) async fn lock_files(app: &AppHandle) -> Option<MutexGuard<'_, ()>> {
+    let edits = app.try_state::<ImageEdits>()?.inner();
+    Some(edits.files.lock().await)
 }
 
 /// Invalidates open editors before replacing the history or moving its data root.
-pub(crate) async fn suspend(app: &AppHandle) -> Option<MutexGuard<'_, Sessions>> {
-    let mut sessions = lock_sessions(app).await?;
-    sessions.clear();
-    Some(sessions)
+pub(crate) async fn suspend(app: &AppHandle) -> Option<MutexGuard<'_, ()>> {
+    let guard = lock_history(app).await?;
+    app.state::<ImageEdits>().sessions.lock().await.invalidate();
+    Some(guard)
+}
+
+/// Stops importing from a deleted card even while it can still be restored from undo.
+pub(super) async fn invalidate_deleted(app: &AppHandle, id: &str) {
+    if let Some(edits) = app.try_state::<ImageEdits>() {
+        if edits.sessions.lock().await.active.remove(id).is_some() {
+            log::info!("image edit: source card deleted; edit session ended");
+        }
+    }
 }
 
 /// Removes working copies belonging to the deleted image cards only.
@@ -132,7 +183,17 @@ pub(crate) async fn clear_copies(app: &AppHandle, removed: HashSet<String>) {
         return;
     }
 
+    if let Some(edits) = app.try_state::<ImageEdits>() {
+        let mut sessions = edits.sessions.lock().await;
+        let count = sessions.active.len();
+        sessions.active.retain(|id, _| !removed.contains(id));
+        if sessions.active.len() < count {
+            log::info!("image edit: source cards deleted; edit sessions ended");
+        }
+    }
+
     let keys: HashSet<_> = removed.iter().map(|id| copy_key(id)).collect();
+    let _files = lock_files(app).await;
     let app = app.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
         paths::edits_dir(&app).map(|dir| {
@@ -143,15 +204,15 @@ pub(crate) async fn clear_copies(app: &AppHandle, removed: HashSet<String>) {
     })
     .await;
     if !matches!(result, Ok(Ok(Ok(())))) {
-        log::warn!("image edit: could not remove working copies after clearing history");
+        log::warn!("image edit: could not remove working copies for deleted cards");
     }
 }
 
 /// Creates a private working copy, hides the shelf, and opens the file with the system association.
 pub(crate) async fn open(app: AppHandle, id: String) -> Result<()> {
     let edits = app.state::<ImageEdits>();
-    let mut sessions = edits.sessions.lock().await;
-
+    let history = edits.history.lock().await;
+    let generation = edits.sessions.lock().await.generation;
     let pool = app.state::<DatabaseState>().pool().await;
     let item = find_item_by_id(&pool, &id)
         .await?
@@ -161,70 +222,114 @@ pub(crate) async fn open(app: AppHandle, id: String) -> Result<()> {
         .state::<ImageStore>()
         .origin_path(&item.content)
         .map_err(|_| AppError::Clipboard(text(Key::EditImageMissing).to_owned()))?;
-    let working_app = app.clone();
+    let dir = paths::edits_dir(&app)
+        .map_err(|_| AppError::Clipboard(text(Key::EditImagePrepareFailed).to_owned()))?;
+    drop(history);
+
+    let files = edits.files.clone().lock_owned().await;
+    if edits.stopping.load(Ordering::Acquire)
+        || edits.sessions.lock().await.generation != generation
+    {
+        return Err(AppError::Clipboard(text(Key::EditImageMissing).to_owned()));
+    }
+
     let copy_id = id.clone();
     let copy = tauri::async_runtime::spawn_blocking(move || {
-        let dir = paths::edits_dir(&working_app)
-            .map_err(|_| AppError::Clipboard(text(Key::EditImagePrepareFailed).to_owned()))?;
+        let _files = files;
         prepare(&dir, &source, &copy_id)
     })
     .await
     .map_err(|_| AppError::Clipboard(text(Key::EditImagePrepareFailed).to_owned()))??;
+    if edits.stopping.load(Ordering::Acquire)
+        || edits.sessions.lock().await.generation != generation
+    {
+        remove_copy(&edits.files, copy.path).await;
+        return Err(AppError::Clipboard(text(Key::EditImageMissing).to_owned()));
+    }
 
     let shelf = crate::window::CLIPBOARD_WINDOW_LABEL;
     let was_visible = app
         .get_webview_window(shelf)
         .is_some_and(|window| window.is_visible().unwrap_or_default());
     let hidden = crate::window::hide_window(&app, shelf).is_ok();
-    let launched = if hidden {
-        let launch_path = copy.path.clone();
-        let launch_app = app.clone();
-        tauri::async_runtime::spawn_blocking(move || launch_editor(&launch_app, &launch_path))
-            .await
-            .is_ok_and(|result| result.is_ok())
+    let launched = hidden && launch_editor(&app, &copy.path).await;
+
+    let registered = if launched {
+        let _history = edits.history.lock().await;
+        let pool = app.state::<DatabaseState>().pool().await;
+        let present = matches!(find_item_by_id(&pool, &id).await, Ok(Some(current)) if current.kind == ClipboardKind::Image && current.content == item.content);
+        let mut sessions = edits.sessions.lock().await;
+        present
+            && !edits.stopping.load(Ordering::Acquire)
+            && sessions.register(generation, id.clone(), copy.path.clone())
     } else {
         false
     };
-
-    if !launched {
-        let path = copy.path;
-        tauri::async_runtime::spawn_blocking(move || {
-            if let Some(_dir) = path.parent().and_then(|dir| open_edits_dir(dir).ok()) {
-                let _ = fs::remove_file(path);
-            }
-        });
+    if !registered {
+        remove_copy(&edits.files, copy.path).await;
         if hidden && was_visible {
             let _ = crate::window::show_window(&app, shelf);
         }
-        log::warn!("{COMMAND}: could not launch the image editor");
-        return Err(AppError::Clipboard(
-            text(Key::EditImageLaunchFailed).to_owned(),
-        ));
+        let reason = if launched {
+            log::info!("image edit: launch discarded because its source changed");
+            Key::EditImageMissing
+        } else {
+            log::warn!("{COMMAND}: could not launch the image editor");
+            Key::EditImageLaunchFailed
+        };
+        return Err(AppError::Clipboard(text(reason).to_owned()));
     }
-
-    sessions.insert(id.clone(), copy.path.clone());
-    drop(sessions);
 
     tauri::async_runtime::spawn(watch(app, id, copy));
     Ok(())
 }
 
 #[cfg(target_os = "macos")]
-fn launch_editor(_: &AppHandle, path: &Path) -> std::result::Result<(), ()> {
+async fn launch_editor(_: &AppHandle, path: &Path) -> bool {
     use objc2_app_kit::NSWorkspace;
     use objc2_foundation::{NSString, NSURL};
 
-    let path = NSString::from_str(path.to_str().ok_or(())?);
-    let url = NSURL::fileURLWithPath(&path);
-    NSWorkspace::sharedWorkspace()
-        .openURL(&url)
-        .then_some(())
-        .ok_or(())
+    let Some(path) = path.to_str().map(str::to_owned) else {
+        return false;
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        let path = NSString::from_str(&path);
+        NSWorkspace::sharedWorkspace().openURL(&NSURL::fileURLWithPath(&path))
+    })
+    .await
+    .unwrap_or(false)
 }
 
 #[cfg(target_os = "windows")]
-fn launch_editor(_: &AppHandle, path: &Path) -> std::result::Result<(), ()> {
-    windows::launch(path)
+async fn launch_editor(_: &AppHandle, path: &Path) -> bool {
+    let (result, receive) = tokio::sync::oneshot::channel();
+    let path = path.to_path_buf();
+    // ShellExecute needs an STA; a fresh OS thread cannot inherit a pooled worker's apartment.
+    let started = std::thread::Builder::new()
+        .name("plico-image-editor".into())
+        .spawn(move || {
+            let _ = result.send(windows::launch(&path).is_ok());
+        });
+    started.is_ok() && receive.await.unwrap_or(false)
+}
+
+/// Removes one working copy under its verified parent. A concurrent sweep may have removed it.
+async fn remove_copy(files: &Arc<Mutex<()>>, path: PathBuf) {
+    let guard = files.clone().lock_owned().await;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let _files = guard;
+        let dir = path
+            .parent()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        let _directory = open_edits_dir(dir)?;
+        fs::remove_file(path)
+    })
+    .await;
+    match result {
+        Ok(Ok(())) => {}
+        Ok(Err(err)) if err.kind() == io::ErrorKind::NotFound => {}
+        _ => log::info!("image edit: working copy removal deferred to the periodic sweep"),
+    }
 }
 
 fn copy_name(id: &str, timestamp: i64) -> String {
@@ -404,7 +509,9 @@ fn cleanup(
                 .is_ok_and(|age| age >= minimum_age)
         {
             if let Err(err) = fs::remove_file(path) {
-                failure = Some(err);
+                if err.kind() != io::ErrorKind::NotFound {
+                    failure = Some(err);
+                }
             }
         }
     }
@@ -433,11 +540,15 @@ async fn watch(app: AppHandle, id: String, copy: WorkingCopy) {
         let sessions = edits.sessions.lock().await;
         if edits.stopping.load(Ordering::Acquire)
             || Instant::now() >= deadline
-            || sessions.get(&id) != Some(&copy.path)
+            || sessions.active.get(&id) != Some(&copy.path)
         {
             break;
         }
 
+        drop(sessions);
+
+        // A decoded PNG can be large. Keep at most one snapshot/decode in memory at a time.
+        let _decode = edits.decode.lock().await;
         let settings = app.state::<SettingsStore>().snapshot();
         let limit = settings
             .clipboard
@@ -445,12 +556,20 @@ async fn watch(app: AppHandle, id: String, copy: WorkingCopy) {
             .max_image_bytes()
             .unwrap_or(MAX_FILE_BYTES)
             .min(MAX_FILE_BYTES);
+        let files = edits.files.clone().lock_owned().await;
+        if edits.sessions.lock().await.active.get(&id) != Some(&copy.path) {
+            break;
+        }
+
         let path = copy.path.clone();
         let observation = tauri::async_runtime::spawn_blocking(move || {
             let directory = path.parent().and_then(|dir| open_edits_dir(dir).ok());
             let stamp =
                 tracker.observe(directory.as_ref().and_then(|_| FileStamp::from_path(&path)));
-            let saved = stamp.and_then(|stamp| read_save(&path, stamp, limit, previous_digest));
+            let snapshot = stamp.and_then(|stamp| read_snapshot(&path, stamp, limit));
+            drop(directory);
+            drop(files);
+            let saved = snapshot.map(|snapshot| decode_save(snapshot, previous_digest));
             (tracker, stamp, saved)
         })
         .await;
@@ -462,38 +581,55 @@ async fn watch(app: AppHandle, id: String, copy: WorkingCopy) {
             continue;
         };
 
-        if let SavedCopy::Image(image, digest) = saved {
-            if edits.stopping.load(Ordering::Acquire) || Instant::now() >= deadline {
-                break;
-            }
-            match ingest_save(&app, &id, settings, image).await {
-                Ok(true) => {}
-                Ok(false) => break,
-                Err(_) => {
-                    if failed_stamp != Some(stamp) {
-                        failed_stamp = Some(stamp);
-                        log::warn!(
-                            "image edit: could not save the edited copy to history; retrying"
-                        );
-                    }
-                    drop(sessions);
-                    sleep(POLL_INTERVAL).await;
-                    continue;
+        match saved {
+            SavedCopy::Image(image, digest) => {
+                let history = edits.history.lock().await;
+                if edits.stopping.load(Ordering::Acquire)
+                    || Instant::now() >= deadline
+                    || edits.sessions.lock().await.active.get(&id) != Some(&copy.path)
+                {
+                    break;
                 }
+                match ingest_save(&app, &id, settings, image).await {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        log::info!("image edit: save skipped because the source card was deleted");
+                        break;
+                    }
+                    Err(_) => {
+                        if failed_stamp != Some(stamp) {
+                            failed_stamp = Some(stamp);
+                            log::warn!(
+                                "image edit: could not save the edited copy to history; retrying"
+                            );
+                        }
+                        drop(history);
+                        drop(_decode);
+                        sleep(POLL_INTERVAL).await;
+                        continue;
+                    }
+                }
+                previous_digest = digest;
             }
-            previous_digest = digest;
+            SavedCopy::Rejected(reason) => log::info!("image edit: save skipped ({reason})"),
+            SavedCopy::Ignored => {}
         }
         tracker.accept(stamp);
     }
 
+    if Instant::now() >= deadline {
+        log::info!("image edit: session expired; further saves will not be imported");
+    }
+    remove_copy(&edits.files, copy.path.clone()).await;
     let mut sessions = edits.sessions.lock().await;
-    if sessions.get(&id) == Some(&copy.path) {
-        sessions.remove(&id);
+    if sessions.active.get(&id) == Some(&copy.path) {
+        sessions.active.remove(&id);
     }
 }
 
 enum SavedCopy {
     Image(ImagePayload, blake3::Hash),
+    Rejected(&'static str),
     Ignored,
 }
 
@@ -521,14 +657,16 @@ fn open_regular_file(path: &Path) -> io::Result<File> {
 }
 
 /// Reads a bounded snapshot and checks the same stamp again before accepting the PNG.
-fn read_save(
+fn read_snapshot(
     path: &Path,
     stamp: FileStamp,
     limit: u64,
-    previous: blake3::Hash,
-) -> Option<SavedCopy> {
-    if stamp.size == 0 || stamp.size > limit {
-        return Some(SavedCopy::Ignored);
+) -> Option<std::result::Result<Vec<u8>, &'static str>> {
+    if stamp.size == 0 {
+        return Some(Err("empty file"));
+    }
+    if stamp.size > limit {
+        return Some(Err("image exceeds the file size limit"));
     }
 
     let file = open_regular_file(path).ok()?;
@@ -542,31 +680,44 @@ fn read_save(
         return None;
     }
 
+    Some(Ok(bytes))
+}
+
+/// Decodes only an already-bounded snapshot, after the working directory handle is released.
+fn decode_save(
+    snapshot: std::result::Result<Vec<u8>, &'static str>,
+    previous: blake3::Hash,
+) -> SavedCopy {
+    let bytes = match snapshot {
+        Ok(bytes) => bytes,
+        Err(reason) => return SavedCopy::Rejected(reason),
+    };
     let digest = blake3::hash(&bytes);
     if digest == previous {
-        return Some(SavedCopy::Ignored);
+        return SavedCopy::Ignored;
     }
 
     let mut limits = Limits::default();
     limits.max_alloc = Some(MAX_DECODED_BYTES);
     let decoder = match PngDecoder::with_limits(Cursor::new(&bytes), limits) {
         Ok(decoder) if decoder.total_bytes() <= MAX_DECODED_BYTES => decoder,
-        _ => return Some(SavedCopy::Ignored),
+        Ok(_) => return SavedCopy::Rejected("image exceeds the decoded size limit"),
+        Err(_) => return SavedCopy::Rejected("invalid or oversized PNG"),
     };
     let (width, height) = decoder.dimensions();
     let mut decoded = vec![0; decoder.total_bytes() as usize];
     if decoder.read_image(&mut decoded).is_err() {
-        return Some(SavedCopy::Ignored);
+        return SavedCopy::Rejected("invalid PNG");
     }
 
-    Some(SavedCopy::Image(
+    SavedCopy::Image(
         ImagePayload {
             bytes,
             width,
             height,
         },
         digest,
-    ))
+    )
 }
 
 /// Uses ordinary History persistence without clipboard writeback, source attribution or live filing.
@@ -626,6 +777,33 @@ mod tests {
             .write_image(&pixel, 1, 1, ExtendedColorType::Rgb8)
             .unwrap();
         bytes
+    }
+
+    #[tokio::test]
+    async fn ending_a_session_removes_only_its_copy() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join(copy_name("item", 1));
+        let other = temp.path().join(copy_name("item", 2));
+        File::create(&path).unwrap();
+        File::create(&other).unwrap();
+
+        let files = Arc::default();
+        remove_copy(&files, path.clone()).await;
+        remove_copy(&files, path.clone()).await;
+
+        assert!(!path.exists());
+        assert!(other.exists());
+    }
+
+    #[test]
+    fn data_change_discards_stale_launches() {
+        let mut sessions = Sessions::default();
+        let generation = sessions.generation;
+        assert!(sessions.register(generation, "active".into(), "active.png".into()));
+        sessions.invalidate();
+        assert!(sessions.active.is_empty());
+        assert!(!sessions.register(generation, "late".into(), "stale.png".into()));
+        assert!(sessions.register(sessions.generation, "new".into(), "new.png".into()));
     }
 
     #[test]
@@ -705,14 +883,16 @@ mod tests {
         assert_eq!(first.digest, blake3::hash(&original));
 
         assert!(matches!(
-            read_save(&second.path, second.stamp, MAX_FILE_BYTES, second.digest),
+            read_snapshot(&second.path, second.stamp, MAX_FILE_BYTES)
+                .map(|snapshot| decode_save(snapshot, second.digest)),
             Some(SavedCopy::Ignored)
         ));
 
         let edited = png([200, 30, 30]);
         fs::write(&second.path, &edited).unwrap();
         let saved = FileStamp::from_path(&second.path).unwrap();
-        let result = read_save(&second.path, saved, MAX_FILE_BYTES, second.digest);
+        let result = read_snapshot(&second.path, saved, MAX_FILE_BYTES)
+            .map(|snapshot| decode_save(snapshot, second.digest));
         let Some(SavedCopy::Image(image, digest)) = result else {
             panic!("expected the stable edited PNG");
         };
@@ -724,8 +904,9 @@ mod tests {
         fs::write(&second.path, b"incomplete PNG").unwrap();
         let invalid = FileStamp::from_path(&second.path).unwrap();
         assert!(matches!(
-            read_save(&second.path, invalid, MAX_FILE_BYTES, digest),
-            Some(SavedCopy::Ignored)
+            read_snapshot(&second.path, invalid, MAX_FILE_BYTES)
+                .map(|snapshot| decode_save(snapshot, digest)),
+            Some(SavedCopy::Rejected(_))
         ));
     }
 }

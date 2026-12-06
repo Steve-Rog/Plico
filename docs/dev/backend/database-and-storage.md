@@ -124,8 +124,9 @@ names remain owned by the modules that write them, such as `settings.json`,
 `clipboard.db`, and image/icon stores.
 
 External image editors work on copies in `<app_data_dir>/edits`, outside the asset scope.
-Startup removes recognized copies older than 24 hours. Backups and storage moves omit these
-copies. Clearing History cancels edit sessions and removes working copies for the deleted cards.
+Copies are removed when the edit session ends or their source card is deleted. Startup and hourly
+maintenance sweep abandoned copies older than 24 hours. Backups and storage moves omit these
+copies.
 The Windows uninstaller's option to delete application data includes the default data root.
 Removing a custom root separately also removes its `edits` directory.
 

@@ -2,8 +2,8 @@ use std::mem::ManuallyDrop;
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 
-use windows::core::{w, ComInterface, BSTR, PCWSTR};
-use windows::Win32::Foundation::{E_FAIL, HWND};
+use windows::core::{w, ComInterface, BSTR, PCWSTR, PWSTR};
+use windows::Win32::Foundation::{E_FAIL, HWND, S_FALSE};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CoUninitialize, IDispatch, IServiceProvider,
     CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED,
@@ -12,8 +12,9 @@ use windows::Win32::System::Variant::{
     VARIANT, VARIANT_0, VARIANT_0_0, VARIANT_0_0_0, VT_BSTR, VT_I4,
 };
 use windows::Win32::UI::Shell::{
-    IShellBrowser, IShellDispatch2, IShellFolderViewDual, IShellWindows, SID_STopLevelBrowser,
-    ShellExecuteW, ShellWindows, CSIDL_DESKTOP, SVGIO_BACKGROUND, SWC_DESKTOP, SWFO_NEEDDISPATCH,
+    AssocQueryStringW, IShellBrowser, IShellDispatch2, IShellFolderViewDual, IShellWindows,
+    SID_STopLevelBrowser, ShellExecuteW, ShellWindows, ASSOCF, ASSOCSTR_COMMAND, CSIDL_DESKTOP,
+    SVGIO_BACKGROUND, SWC_DESKTOP, SWFO_NEEDDISPATCH,
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
@@ -85,8 +86,29 @@ fn open_via_explorer(path: &[u16]) -> windows::core::Result<()> {
         let application: IShellDispatch2 = background.Application()?.cast()?;
         let path = BSTR::from_wide(path)?;
 
-        execute_using_shell(&application, &path, "edit")
-            .or_else(|_| execute_using_shell(&application, &path, "open"))
+        execute_using_shell(&application, &path, explorer_verb())
+    }
+}
+
+/// Explorer does not report missing verbs reliably, so select the verb before requesting a launch.
+fn explorer_verb() -> &'static str {
+    let mut required = 0;
+    // SAFETY: the inputs are null-terminated literals. A null output returns the required length
+    // without retrieving or executing the registered command.
+    let status = unsafe {
+        AssocQueryStringW(
+            ASSOCF(0),
+            ASSOCSTR_COMMAND,
+            w!(".png"),
+            w!("edit"),
+            PWSTR::null(),
+            &mut required,
+        )
+    };
+    if status == S_FALSE && required > 1 {
+        "edit"
+    } else {
+        "open"
     }
 }
 
