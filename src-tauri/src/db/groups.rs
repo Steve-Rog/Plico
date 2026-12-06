@@ -183,7 +183,7 @@ pub async fn toggle_item_group(pool: &SqlitePool, item_id: &str, group_id: &str)
 /// Keeps the legacy single-pinboard column `clipboard_items.group_id` in step with the memberships
 /// table: the item's oldest remaining pinboard, or NULL. Backups made by older builds and older
 /// code paths still read that column.
-async fn sync_legacy_group_id(
+pub(super) async fn sync_legacy_group_id(
     tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
     item_id: &str,
 ) -> Result<()> {
@@ -202,7 +202,6 @@ async fn sync_legacy_group_id(
 }
 
 /// Ids of the pinboards an item belongs to.
-#[cfg(test)]
 pub async fn item_group_ids(pool: &SqlitePool, item_id: &str) -> Result<Vec<String>> {
     let rows: Vec<(String,)> = sqlx::query_as(
         "SELECT group_id FROM clipboard_item_groups WHERE item_id = ? ORDER BY created_at",
@@ -216,20 +215,40 @@ pub async fn item_group_ids(pool: &SqlitePool, item_id: &str) -> Result<Vec<Stri
 
 /// Adds memberships, skipping pinboards that no longer exist and ones already set.
 pub async fn add_item_groups(pool: &SqlitePool, item_id: &str, group_ids: &[String]) -> Result<()> {
+    let mut tx = pool
+        .begin()
+        .await
+        .context("failed to start adding pinboard memberships")?;
+    add_item_groups_in_tx(&mut tx, item_id, group_ids).await?;
+    tx.commit()
+        .await
+        .context("failed to commit pinboard memberships")?;
+    Ok(())
+}
+
+/// Adds existing pinboards idempotently and reports whether any membership was inserted.
+pub(super) async fn add_item_groups_in_tx(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    item_id: &str,
+    group_ids: &[String],
+) -> Result<bool> {
     let now = chrono::Utc::now();
+    let mut changed = false;
     for group_id in group_ids {
-        sqlx::query(
-            "INSERT OR IGNORE INTO clipboard_item_groups (item_id, group_id, created_at, updated_at) \n             SELECT ?, id, ?, ? FROM clipboard_groups WHERE id = ?",
+        let added = sqlx::query(
+            "INSERT OR IGNORE INTO clipboard_item_groups (item_id, group_id, created_at, updated_at) \
+             SELECT ?, id, ?, ? FROM clipboard_groups WHERE id = ?",
         )
         .bind(item_id)
         .bind(now)
         .bind(now)
         .bind(group_id)
-        .execute(pool)
+        .execute(&mut **tx)
         .await
         .context("failed to add item to group")?;
+        changed |= added.rows_affected() != 0;
     }
-    Ok(())
+    Ok(changed)
 }
 
 #[cfg(test)]

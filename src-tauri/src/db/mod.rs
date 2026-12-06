@@ -7,6 +7,7 @@ pub mod link_previews;
 mod migration_repair;
 pub mod models;
 pub mod path;
+pub mod pinboard_rules;
 pub mod state;
 
 pub use init::init;

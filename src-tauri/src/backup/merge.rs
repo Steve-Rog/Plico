@@ -45,9 +45,8 @@ pub(super) async fn overwrite_import(
     root: &Path,
     _options: &ImportHistoryBackupOptions,
 ) -> Result<ImportHistoryBackupResult> {
-    let _pause_guard = pause_watcher(app);
-
     let db_src = root.join(DB_ARCHIVE_DIR).join(DB_FILENAME);
+    disable_imported_pinboard_rules(&db_src).await?;
     let app_for_db = app.clone();
     db.close_and_replace(|| {
         let app = app_for_db.clone();
@@ -60,15 +59,18 @@ pub(super) async fn overwrite_import(
     .await?;
 
     let resources_src = root.join(RESOURCES_ARCHIVE_DIR);
-    if resources_src.exists() {
-        replace_dir(&resources_src, &crate::core::paths::resources_dir(app)?)?;
-    }
+    let resources_result = if resources_src.exists() {
+        crate::core::paths::resources_dir(app).and_then(|dst| replace_dir(&resources_src, &dst))
+    } else {
+        Ok(())
+    };
 
     // Deleted items waiting for undo belong to the replaced history: an undo must not put them
     // into the imported one. Their files go unless the imported history uses them too.
     crate::clipboard::finalize_pending(app).await;
     refresh_apps_registry(app).await;
     emit_clipboard_imported(app);
+    resources_result?;
 
     let settings_path = root.join(CONFIG_ARCHIVE_DIR).join(SETTINGS_FILENAME);
     let next = app
@@ -428,31 +430,59 @@ pub(super) struct BackupItemRow {
     updated_at: DateTime<Utc>,
 }
 
-pub(super) struct WatcherPauseRestore {
-    pause: Option<crate::clipboard::WatcherPause>,
-    previous: bool,
-}
+/// Disables rules before the extracted database can become live. Older backups have no table.
+async fn disable_imported_pinboard_rules(path: &Path) -> Result<()> {
+    use sqlx::{ConnectOptions, Connection, SqliteConnection};
 
-impl Drop for WatcherPauseRestore {
-    fn drop(&mut self) {
-        if let Some(pause) = &self.pause {
-            pause.set_paused(self.previous);
+    // Write directly to the staged main file, which is the only file carried into the live DB.
+    let options = SqliteConnectOptions::new()
+        .filename(path)
+        .journal_mode(SqliteJournalMode::Delete)
+        .disable_statement_logging();
+    let mut conn = SqliteConnection::connect_with(&options)
+        .await
+        .context("failed to open staged backup database")?;
+    let rules_schema: Option<String> = sqlx::query_scalar(
+        "SELECT type FROM sqlite_master WHERE name = 'automatic_pinboard_rules' COLLATE NOCASE",
+    )
+    .fetch_optional(&mut conn)
+    .await
+    .context("failed to inspect staged backup database")?;
+
+    if let Some(schema_type) = rules_schema {
+        if schema_type != "table" {
+            return Err(anyhow!("invalid automatic pinboard rules table").into());
+        }
+        let has_triggers: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type = 'trigger' \
+             AND tbl_name = 'automatic_pinboard_rules' COLLATE NOCASE)",
+        )
+        .fetch_one(&mut conn)
+        .await
+        .context("failed to inspect staged automatic pinboard rule triggers")?;
+        if has_triggers {
+            return Err(anyhow!("invalid automatic pinboard rules table").into());
+        }
+
+        sqlx::query("UPDATE automatic_pinboard_rules SET enabled = 0 WHERE enabled = 1")
+            .execute(&mut conn)
+            .await
+            .context("failed to disable imported automatic pinboard rules")?;
+        let any_enabled: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM automatic_pinboard_rules WHERE enabled = 1)",
+        )
+        .fetch_one(&mut conn)
+        .await
+        .context("failed to verify disabled automatic pinboard rules")?;
+        if any_enabled {
+            return Err(anyhow!("staged backup contains enabled automatic pinboard rules").into());
         }
     }
-}
 
-/// Pauses the clipboard watcher and restores the previous pause state when the guard drops.
-pub(super) fn pause_watcher(app: &AppHandle) -> WatcherPauseRestore {
-    let pause = app.try_state::<crate::clipboard::WatcherPause>();
-    let previous = pause.as_ref().is_some_and(|state| state.is_paused());
-    if let Some(state) = pause.as_ref() {
-        state.set_paused(true);
-    }
-
-    WatcherPauseRestore {
-        pause: pause.map(|state| state.inner().clone()),
-        previous,
-    }
+    conn.close()
+        .await
+        .context("failed to close staged backup database")?;
+    Ok(())
 }
 
 /// Replaces the current main database with the backup's and removes the old WAL / SHM sidecars.
@@ -578,5 +608,156 @@ pub(super) fn emit_clipboard_imported(app: &AppHandle) {
         }),
     ) {
         log::warn!("emit clipboard import update failed: {err}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::init::MIGRATOR;
+    use crate::db::models::Platform;
+    use crate::db::pinboard_rules::{create_rule, list_rules, PinboardRuleInput, RuleItemType};
+    use sqlx::migrate::Migrate;
+    use sqlx::{Connection, SqliteConnection};
+
+    async fn add_enabled_rule(pool: &SqlitePool, group: &str) {
+        sqlx::query(
+            "INSERT INTO clipboard_groups (id, name, icon, is_hidden, sort_order, created_at, updated_at) \
+             VALUES (?, ?, '', 0, 0, ?, ?)",
+        )
+        .bind(group)
+        .bind(group)
+        .bind(Utc::now())
+        .bind(Utc::now())
+        .execute(pool)
+        .await
+        .unwrap();
+        create_rule(
+            pool,
+            PinboardRuleInput {
+                platform: Platform::Macos,
+                app_key: "org.example.Browser".into(),
+                item_type: RuleItemType::Link,
+                group_id: group.into(),
+                enabled: Some(true),
+            },
+        )
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn merge_preserves_local_rules_and_ignores_imported_rules() {
+        let current = crate::db::test_support::memory_pool().await;
+        let backup = crate::db::test_support::memory_pool().await;
+        add_enabled_rule(&current, "local").await;
+        add_enabled_rule(&backup, "imported").await;
+
+        merge_history(&current, &backup).await.unwrap();
+
+        let rules = list_rules(&current).await.unwrap();
+        assert_eq!(rules.len(), 1);
+        assert!(rules[0].enabled);
+        assert_eq!(rules[0].group_id, "local");
+        assert_eq!(
+            crate::db::groups::list_groups(&current)
+                .await
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+
+    #[tokio::test]
+    async fn overwrite_prepares_a_main_file_with_every_rule_disabled() {
+        let dir = tempfile::tempdir().unwrap();
+        let stage = dir.path().join("extracted.db");
+        let options = SqliteConnectOptions::new()
+            .filename(&stage)
+            .journal_mode(SqliteJournalMode::Wal)
+            .create_if_missing(true);
+        let pool = SqlitePoolOptions::new()
+            .connect_with(options)
+            .await
+            .unwrap();
+        MIGRATOR.run(&pool).await.unwrap();
+        add_enabled_rule(&pool, "work").await;
+        pool.close().await;
+
+        disable_imported_pinboard_rules(&stage).await.unwrap();
+
+        let restored = dir.path().join("restored.db");
+        fs::copy(stage, &restored).unwrap();
+        let restored = SqlitePoolOptions::new()
+            .connect_with(
+                SqliteConnectOptions::new()
+                    .filename(&restored)
+                    .journal_mode(SqliteJournalMode::Wal),
+            )
+            .await
+            .unwrap();
+        let rules = list_rules(&restored).await.unwrap();
+        assert_eq!(rules.len(), 1);
+        assert_eq!(rules[0].group_id, "work");
+        assert!(!rules[0].enabled);
+        restored.close().await;
+    }
+
+    #[tokio::test]
+    async fn overwrite_rejects_unexpected_triggers_on_rules_before_updating() {
+        let dir = tempfile::tempdir().unwrap();
+        let stage = dir.path().join("extracted.db");
+        let options = SqliteConnectOptions::new()
+            .filename(&stage)
+            .create_if_missing(true);
+        let pool = SqlitePoolOptions::new()
+            .connect_with(options.clone())
+            .await
+            .unwrap();
+        MIGRATOR.run(&pool).await.unwrap();
+        add_enabled_rule(&pool, "work").await;
+        sqlx::query(
+            "CREATE TRIGGER unexpected_rule_trigger AFTER UPDATE ON automatic_pinboard_rules \
+                     BEGIN SELECT 1; END",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        pool.close().await;
+
+        assert!(disable_imported_pinboard_rules(&stage).await.is_err());
+        let pool = SqlitePoolOptions::new()
+            .connect_with(options)
+            .await
+            .unwrap();
+        assert!(list_rules(&pool).await.unwrap()[0].enabled);
+        pool.close().await;
+    }
+
+    #[tokio::test]
+    async fn older_backup_stays_readable_and_gains_an_empty_rules_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("legacy.db");
+        let options = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true);
+        let mut conn = SqliteConnection::connect_with(&options).await.unwrap();
+        conn.ensure_migrations_table("_sqlx_migrations")
+            .await
+            .unwrap();
+        for migration in MIGRATOR.iter().filter(|migration| migration.version < 9) {
+            conn.apply("_sqlx_migrations", migration).await.unwrap();
+        }
+        conn.close().await.unwrap();
+
+        disable_imported_pinboard_rules(&path).await.unwrap();
+
+        let pool = SqlitePoolOptions::new()
+            .connect_with(options)
+            .await
+            .unwrap();
+        MIGRATOR.run(&pool).await.unwrap();
+        assert!(list_rules(&pool).await.unwrap().is_empty());
+        pool.close().await;
     }
 }

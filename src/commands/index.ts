@@ -16,6 +16,7 @@ export * from "./clipboard";
 export * from "./data";
 export * from "./onboarding";
 export * from "./pasteStack";
+export * from "./pinboardRules";
 export * from "./settings";
 export * from "./types";
 export * from "./update";

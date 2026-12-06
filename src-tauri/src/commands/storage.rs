@@ -197,7 +197,9 @@ async fn switch_storage_location(
         crate::core::paths::validate_storage_target(&target)?;
     }
 
-    let _pause_guard = pause_watcher(&app);
+    let _pause_guard = app
+        .try_state::<crate::clipboard::WatcherPause>()
+        .map(|watcher| watcher.pause_for_data_change());
     let switch_error = Arc::new(Mutex::new(None::<String>));
     let switch_error_for_task = switch_error.clone();
     let app_for_db = app.clone();
@@ -401,32 +403,6 @@ fn emit_clipboard_imported(app: &AppHandle) {
         serde_json::json!({ "imported": true }),
     ) {
         log::warn!("emit clipboard imported event failed: {err}");
-    }
-}
-
-fn pause_watcher(app: &AppHandle) -> WatcherPauseRestore {
-    let pause = app.try_state::<crate::clipboard::WatcherPause>();
-    let previous = pause.as_ref().is_some_and(|state| state.is_paused());
-    if let Some(state) = pause.as_ref() {
-        state.set_paused(true);
-    }
-
-    WatcherPauseRestore {
-        pause: pause.map(|state| state.inner().clone()),
-        previous,
-    }
-}
-
-struct WatcherPauseRestore {
-    pause: Option<crate::clipboard::WatcherPause>,
-    previous: bool,
-}
-
-impl Drop for WatcherPauseRestore {
-    fn drop(&mut self) {
-        if let Some(pause) = &self.pause {
-            pause.set_paused(self.previous);
-        }
     }
 }
 

@@ -9,8 +9,8 @@
 //! "click paste → a new item appears" never happens.
 //! The hash must equal the one [`crate::clipboard::ingest::build_item`] computes on the watcher
 //! path:
-//! - text / html / rtf: after `draft_from_text`, the watcher's plain/html/rtf `content` is the
-//!   string we wrote, so `content_hash(Text, written)` matches;
+//! - plain text: the watcher trims the input before hashing. The OS still gets all whitespace;
+//! - HTML / RTF: the watcher hashes the rich source or its normalized plain fallback;
 //! - files: the watcher hashes the paths joined by `\n`, same as our `item.content`;
 //! - image: the watcher hashes the PNG bytes again → file name → hash. This assumes the OS
 //!   pasteboard keeps the pixels and clipboard-rs re-encodes PNG deterministically. True for
@@ -50,7 +50,7 @@ pub fn write_to_clipboard(
 /// watcher from storing it as a new item, like any writeback.
 pub fn write_plain_text(guard: &WritebackGuard, text: &str) -> Result<()> {
     let ctx = ClipboardContext::new().map_err(AppError::clipboard)?;
-    guard.suppress(content_hash(ClipboardKind::Text, text));
+    suppress_plain(guard, text);
     ctx.set(vec![ClipboardContent::Text(text.to_owned())])
         .map_err(AppError::clipboard)
 }
@@ -60,12 +60,17 @@ pub fn write_plain_text(guard: &WritebackGuard, text: &str) -> Result<()> {
 pub fn write_html_text(guard: &WritebackGuard, text: &str, html: &str) -> Result<()> {
     let ctx = ClipboardContext::new().map_err(AppError::clipboard)?;
     suppress_html(guard, html);
-    guard.suppress(content_hash(ClipboardKind::Text, text));
+    suppress_plain(guard, text);
     ctx.set(vec![
         ClipboardContent::Text(text.to_owned()),
         ClipboardContent::Html(html.to_owned()),
     ])
     .map_err(AppError::clipboard)
+}
+
+/// Matches the watcher hash without changing the text written to the clipboard.
+fn suppress_plain(guard: &WritebackGuard, text: &str) {
+    guard.suppress(content_hash(ClipboardKind::Text, text.trim()));
 }
 
 /// Expects `html` back from the watcher, also in the wrapped form Windows returns for it.
@@ -95,20 +100,20 @@ fn write_text(
         (item.content.clone(), item.sub_kind)
     };
 
-    guard.suppress(content_hash(ClipboardKind::Text, &content));
-
     match sub_kind {
         // Plain mode writes only the Text flavor, so leftover HTML/RTF is cleared from the clipboard.
-        None if plain => ctx
-            .set(vec![ClipboardContent::Text(content)])
-            .map_err(AppError::clipboard)?,
+        None if plain => {
+            suppress_plain(guard, &content);
+            ctx.set(vec![ClipboardContent::Text(content)])
+                .map_err(AppError::clipboard)?;
+        }
         // HTML / RTF must also write a plain-text fallback: clipboard-rs set_html / set_rich_text
         // clear the contents first, so alone they leave only the rich format and most apps that
         // read plain/text refuse to paste.
         // set(Vec<ClipboardContent>) writes several formats at once (without clearing each other).
         Some(ClipboardSubKind::Html) => {
             let plain = item.search_text.clone().unwrap_or_else(|| content.clone());
-            guard.suppress(content_hash(ClipboardKind::Text, &plain));
+            suppress_plain(guard, &plain);
             // Items stored before the CF_HTML fix may still carry the header: written back as
             // is, they would come back as new content (a duplicate).
             let html = super::cf_html::strip_header(&content).into_owned();
@@ -120,8 +125,9 @@ fn write_text(
             .map_err(AppError::clipboard)?;
         }
         Some(ClipboardSubKind::Rtf) => {
+            guard.suppress(content_hash(ClipboardKind::Text, &content));
             let plain = item.search_text.clone().unwrap_or_else(|| content.clone());
-            guard.suppress(content_hash(ClipboardKind::Text, &plain));
+            suppress_plain(guard, &plain);
             ctx.set(vec![
                 ClipboardContent::Text(plain),
                 ClipboardContent::Rtf(content),
@@ -129,7 +135,10 @@ fn write_text(
             .map_err(AppError::clipboard)?;
         }
         // url / email / color / path and no sub_kind all use the plain-text channel.
-        _ => ctx.set_text(content).map_err(AppError::clipboard)?,
+        _ => {
+            suppress_plain(guard, &content);
+            ctx.set_text(content).map_err(AppError::clipboard)?;
+        }
     }
     Ok(())
 }
@@ -261,7 +270,7 @@ fn write_files_as_text(
 ) -> Result<()> {
     let text = item.content.clone();
 
-    guard.suppress(content_hash(ClipboardKind::Text, &text));
+    suppress_plain(guard, &text);
     ctx.set_text(text).map_err(AppError::clipboard)?;
     Ok(())
 }
@@ -342,6 +351,24 @@ mod tests {
         let dir = TempDir::new();
         let store = ImageStore::for_test(dir.path().join("resources").join("clipboard-images"));
         (dir, store)
+    }
+
+    #[test]
+    fn padded_plain_writeback_matches_the_ingested_fingerprint() {
+        let (_dir, store) = temp_store();
+        let guard = WritebackGuard::new();
+        let original = " \n  Edited or converted clipboard text \t ";
+        suppress_plain(&guard, original);
+        let payload = crate::clipboard::ClipboardPayload::Text(crate::clipboard::TextPayload {
+            text: original.to_owned(),
+            html: None,
+            rtf: None,
+            editor_mode: None,
+        });
+        let captured = build_item(&store, &payload).unwrap().unwrap();
+
+        assert_eq!(captured.content, original.trim());
+        assert!(guard.should_skip(&captured.content_hash));
     }
 
     // Touches the real clipboard: write plain text → reading back gives the same string, and the

@@ -755,7 +755,7 @@ pub async fn import(
 
         item.is_favorite = is_favorite;
 
-        let result = persist_and_notify(app, &pool, &item, None, Utc::now()).await?;
+        let result = persist_and_notify(app, &pool, &item, None, Utc::now(), None).await?;
         if result.deduplicated {
             skipped += 1;
             continue;

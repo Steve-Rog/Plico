@@ -22,6 +22,8 @@ interface ClipboardUpdatedPayload {
   /** The user cleared the history (not the scheduled cleanup): the list goes back to the start. */
   cleared?: boolean;
   deduplicated?: boolean;
+  /** Pinboards affected by a live copy. Omitted when its membership is unknown. */
+  groupIds?: string[];
   id?: string;
   imported?: boolean;
   kind?: ClipboardKind;
@@ -165,11 +167,30 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     payload: ClipboardUpdatedPayload;
   }) => {
     const { payload } = event;
+    const { category, copyOrder, groupId, range } = clipboardViewState;
+    const refreshesView = shouldRefreshCurrentGroup(
+      range,
+      category,
+      groupId,
+      payload.kind,
+      payload.groupIds,
+    );
 
     // While the shelf is hidden (frozen) do not reload: only mark pending, so frequent copies
     // while hidden cause no repeated IPC + renders.
     if (!clipboardWindowVisibleRef.current) {
-      deferredReloadRef.current = true;
+      if (
+        !groupId ||
+        payload.groupIds === void 0 ||
+        payload.cleared ||
+        payload.imported ||
+        payload.restored ||
+        payload.cleanup !== void 0 ||
+        copyOrder ||
+        refreshesView
+      ) {
+        deferredReloadRef.current = true;
+      }
       if (payload.cleared || payload.imported) {
         historyReplacedRef.current = true;
       }
@@ -219,16 +240,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
       return;
     }
 
-    if (
-      !shouldRefreshCurrentGroup(
-        clipboardViewState.range,
-        clipboardViewState.category,
-        clipboardViewState.groupId,
-        payload.kind,
-      )
-    ) {
-      return;
-    }
+    if (!refreshesView) return;
 
     requestReloadAtTop();
   };

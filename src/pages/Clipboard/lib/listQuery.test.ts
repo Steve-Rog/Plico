@@ -15,11 +15,29 @@ describe("composeSearchKeyword", () => {
 });
 
 describe("shouldRefreshCurrentGroup", () => {
-  it("never refreshes a pinboard or the favorites", () => {
+  it("ignores an unaffected pinboard or the standalone favorites", () => {
     expect(shouldRefreshCurrentGroup("all", null, "g1", "text")).toBe(false);
     expect(shouldRefreshCurrentGroup("favorite", null, null, "text")).toBe(
       false,
     );
+  });
+
+  it("refreshes only affected pinboards matching the coarse type filter", () => {
+    expect(
+      shouldRefreshCurrentGroup("all", null, "g1", "text", ["g1", "g2"]),
+    ).toBe(true);
+    expect(
+      shouldRefreshCurrentGroup("all", null, "g3", "text", ["g1", "g2"]),
+    ).toBe(false);
+    expect(shouldRefreshCurrentGroup("all", "link", "g1", "text", ["g1"])).toBe(
+      true,
+    );
+    expect(
+      shouldRefreshCurrentGroup("all", "files", "g1", "text", ["g1"]),
+    ).toBe(false);
+    expect(
+      shouldRefreshCurrentGroup("favorite", null, "g1", "text", ["g1"]),
+    ).toBe(true);
   });
 
   it("refreshes the history, and a type filter only for its kind", () => {

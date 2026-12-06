@@ -15,19 +15,19 @@
 //! stored first.
 
 use std::panic::{self, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use clipboard_rs::{ClipboardHandler, ClipboardWatcher, ClipboardWatcherContext};
-use serde_json::json;
+use serde::Serialize;
 use sqlx::SqlitePool;
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::app_store::AppIconStore;
 use super::apps_registry::AppsRegistry;
+use super::capture_boundary::WatcherPause;
 use super::guard::WritebackGuard;
 use super::ingest::build_item_with_settings;
 use super::payload::ClipboardPayload;
@@ -36,8 +36,10 @@ use super::sound;
 use super::source::{self, FrontmostApp};
 use super::storage::ImageStore;
 use crate::db::apps::upsert_app;
+use crate::db::groups::item_group_ids;
 use crate::db::items::{upsert_item, UpsertResult};
-use crate::db::models::{ClipboardApp, ClipboardItem, ClipboardKind};
+use crate::db::models::{ClipboardApp, ClipboardItem, ClipboardKind, Platform};
+use crate::db::pinboard_rules::{app_match_key, file_capture};
 use crate::settings::{Capture, Settings, SettingsStore};
 
 /// Clipboard-updated event name. The frontend refreshes / reloads the list on it; matches
@@ -117,22 +119,6 @@ fn read_with_retry<T, E>(
     result
 }
 
-/// Watching pause switch. The tray's "stop watching" flips it; the handler returns early.
-/// An `Arc<AtomicBool>` shared across threads; the watcher thread keeps running, so the platform
-/// handles are not rebuilt again and again.
-#[derive(Debug, Default, Clone)]
-pub struct WatcherPause(Arc<AtomicBool>);
-
-impl WatcherPause {
-    pub fn is_paused(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
-    }
-
-    pub fn set_paused(&self, paused: bool) {
-        self.0.store(paused, Ordering::Relaxed);
-    }
-}
-
 /// Stores the icon bytes of the [`FrontmostApp`] caught synchronously and builds the storable
 /// [`ClipboardApp`].
 /// A failed icon write does not block (the app name is kept), only a warning.
@@ -176,6 +162,23 @@ pub fn materialize_source(
     app
 }
 
+/// Metadata available only on the watcher path. No generation means the copy can be stored
+/// normally but is ineligible for automatic pinboard filing.
+#[derive(Clone, Copy)]
+pub(crate) struct LiveCapture {
+    generation: Option<u64>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClipboardUpdated<'a> {
+    id: &'a str,
+    kind: ClipboardKind,
+    deduplicated: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    group_ids: Option<Vec<String>>,
+}
+
 /// Dedup + store + emit the clipboard-updated event. Shared by the watcher callback and the
 /// onboarding import so both store and notify the same way. Failures are only logged
 /// (nobody receives a Result in the watcher).
@@ -184,24 +187,64 @@ pub fn materialize_source(
 /// A failed app upsert does not block the item: source_app_id is cleared and the item stored, so
 /// one flaky system call does not lose content. `used_at` is the time a dedup hit moves the
 /// existing item to.
-pub async fn persist_and_notify(
+pub(crate) async fn persist_and_notify(
     app: &AppHandle,
     pool: &SqlitePool,
     item: &ClipboardItem,
     source_app: Option<&ClipboardApp>,
     used_at: DateTime<Utc>,
+    live: Option<LiveCapture>,
 ) -> crate::core::Result<UpsertResult> {
-    let mut item_to_write = item.clone();
-    if let Some(src) = source_app {
-        match upsert_app(pool, src).await {
-            Ok(()) => {}
-            Err(err) => {
-                log::warn!("clipboard source app upsert failed ({}): {err}", src.id);
-                item_to_write.source_app_id = None;
-            }
+    let (item_to_write, result) = upsert_capture_item(pool, item, source_app, used_at).await?;
+    let filed = match (live.and_then(|copy| copy.generation), source_app) {
+        (Some(generation), Some(src))
+            if item_to_write.source_app_id.as_deref() == Some(src.id.as_str()) =>
+        {
+            file_capture(
+                pool,
+                &result.id,
+                &item_to_write,
+                src.platform,
+                &src.id,
+                || {
+                    item_to_write.kind != ClipboardKind::Text
+                        || !item_to_write
+                            .search_text
+                            .as_deref()
+                            .is_some_and(has_credential_link)
+                },
+                || {
+                    app.state::<WatcherPause>().allows_filing(generation)
+                        && app.try_state::<SettingsStore>().is_some_and(|settings| {
+                            !is_excluded(
+                                src.platform,
+                                &src.id,
+                                &settings.snapshot().clipboard.filters.excluded_app_ids,
+                            )
+                        })
+                },
+            )
+            .await
+            .unwrap_or_else(|_| {
+                log::warn!("automatic pinboard filing failed");
+                false
+            })
         }
-    }
-    let result = upsert_item(pool, &item_to_write, used_at).await?;
+        _ => false,
+    };
+
+    let group_ids = match live {
+        Some(_) if filed || result.deduplicated => match item_group_ids(pool, &result.id).await {
+            Ok(ids) => Some(ids),
+            Err(_) => {
+                log::warn!("could not read pinboards for clipboard refresh");
+                None
+            }
+        },
+        Some(_) => Some(Vec::new()),
+        None => None,
+    };
+
     sound::maybe_play_copy(app);
     super::link_preview::request(app, &item_to_write);
     if !result.deduplicated && item_to_write.kind != ClipboardKind::Text {
@@ -209,15 +252,37 @@ pub async fn persist_and_notify(
     }
     if let Err(err) = app.emit(
         CLIPBOARD_UPDATED_EVENT,
-        json!({
-            "id": result.id,
-            "kind": item_to_write.kind,
-            "deduplicated": result.deduplicated,
-        }),
+        ClipboardUpdated {
+            id: &result.id,
+            kind: item_to_write.kind,
+            deduplicated: result.deduplicated,
+            group_ids,
+        },
     ) {
         log::warn!("emit {CLIPBOARD_UPDATED_EVENT} failed: {err}");
     }
     Ok(result)
+}
+
+/// Persists the draft and keeps history usable even if its source app could not be saved.
+async fn upsert_capture_item(
+    pool: &SqlitePool,
+    item: &ClipboardItem,
+    source_app: Option<&ClipboardApp>,
+    used_at: DateTime<Utc>,
+) -> crate::core::Result<(ClipboardItem, UpsertResult)> {
+    let mut item_to_write = item.clone();
+    if let Some(src) = source_app {
+        match upsert_app(pool, src).await {
+            Ok(()) => {}
+            Err(_) => {
+                log::warn!("clipboard source app upsert failed");
+                item_to_write.source_app_id = None;
+            }
+        }
+    }
+    let result = upsert_item(pool, &item_to_write, used_at).await?;
+    Ok((item_to_write, result))
 }
 
 /// Starts watching: registers [`WritebackGuard`] / [`ImageStore`] / [`AppIconStore`] in Tauri
@@ -280,8 +345,16 @@ fn spawn_watch_thread(
     registry: AppsRegistry,
     pause: WatcherPause,
 ) {
+    #[cfg(target_os = "macos")]
+    let own_app = Some(app.config().identifier.clone());
+    #[cfg(target_os = "windows")]
+    let own_app = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.into_os_string().into_string().ok());
+
     let ingest = Ingest {
         app,
+        own_app,
         guard,
         store,
         app_icon_store,
@@ -310,6 +383,7 @@ fn spawn_watch_thread(
                     }
                 };
 
+            pause.set_startup_sequence(ClipboardReader::change_count());
             watcher.add_handler(ClipboardChangeHandler {
                 reader,
                 ingest,
@@ -356,6 +430,8 @@ struct ClipboardCopy {
     /// A password manager marked the copy "do not record" and the user records it anyway: the
     /// item is stored as sensitive (text masked, no link preview, no text recognition).
     concealed: bool,
+    filing_generation: Option<u64>,
+    pending_writebacks: Vec<String>,
 }
 
 /// Everything needed to turn a [`ClipboardCopy`] into a stored item; shared by the watcher
@@ -363,6 +439,7 @@ struct ClipboardCopy {
 #[derive(Clone)]
 struct Ingest {
     app: AppHandle,
+    own_app: Option<String>,
     guard: Arc<WritebackGuard>,
     store: ImageStore,
     app_icon_store: AppIconStore,
@@ -378,6 +455,8 @@ impl Ingest {
             settings,
             copied_at,
             concealed,
+            filing_generation,
+            pending_writebacks,
         } = copy;
 
         let mut item = match build_item_with_settings(
@@ -404,11 +483,24 @@ impl Ingest {
         // A change caused by our own writeback: not stored, no loop. Image writebacks put PNG on
         // the clipboard, so they are checked on the watcher thread, well within the guard's TTL.
         // Only a Windows writeback whose PNG write failed (bitmap only) is checked here on the
-        // worker and may outlive the TTL: then it bumps the existing item, it does not loop.
+        // worker and may outlive the TTL: it can still bump History but never files if its
+        // fingerprint was pending at capture time.
         if self.guard.should_skip(&item.content_hash) {
             return;
         }
 
+        let generation = filing_generation.filter(|_| {
+            !item.is_sensitive
+                && !pending_writebacks.contains(&item.content_hash)
+                && source.as_ref().is_some_and(|src| {
+                    can_file_from(
+                        src.platform,
+                        &src.id,
+                        self.own_app.as_deref(),
+                        &settings.clipboard.filters.excluded_app_ids,
+                    )
+                })
+        });
         let source_app =
             source.map(|src| materialize_source(&self.app_icon_store, Some(&self.registry), src));
         if let Some(src) = &source_app {
@@ -419,12 +511,76 @@ impl Ingest {
         let app = self.app.clone();
         tauri::async_runtime::spawn(async move {
             let pool = app.state::<crate::db::DatabaseState>().pool().await;
-            match persist_and_notify(&app, &pool, &item, source_app.as_ref(), copied_at).await {
+            match persist_and_notify(
+                &app,
+                &pool,
+                &item,
+                source_app.as_ref(),
+                copied_at,
+                Some(LiveCapture { generation }),
+            )
+            .await
+            {
                 Ok(result) => crate::paste_stack::on_captured(&app, &result.id),
                 Err(err) => log::error!("clipboard watcher: persist failed: {err}"),
             }
         });
     }
+}
+
+/// Checks the same source aliases for rule matching and exclusions, without changing history IDs.
+fn is_excluded(platform: Platform, source_id: &str, excluded_ids: &[String]) -> bool {
+    let source_key = app_match_key(platform, source_id);
+    excluded_ids
+        .iter()
+        .any(|id| app_match_key(platform, id) == source_key)
+}
+
+/// Filing requires an identified source other than Plico and respects capture exclusions.
+fn can_file_from(
+    platform: Platform,
+    source_id: &str,
+    own_app: Option<&str>,
+    excluded_ids: &[String],
+) -> bool {
+    own_app.is_some_and(|own| app_match_key(platform, own) != app_match_key(platform, source_id))
+        && !is_excluded(platform, source_id, excluded_ids)
+}
+
+/// Checks the captured plain counterpart, including rich copies classified as Text.
+fn has_credential_link(text: &str) -> bool {
+    let plain = text.trim();
+    if !plain.chars().any(char::is_whitespace)
+        && url::Url::parse(plain)
+            .is_ok_and(|url| super::link_preview::policy::is_credential_link(&url))
+    {
+        return true;
+    }
+
+    plain.split_whitespace().any(|token| {
+        let unwrapped = token.trim_matches(['(', ')', '<', '>', '"', '\'']);
+        let unwrapped = unwrapped
+            .strip_prefix('[')
+            .and_then(|inside| inside.strip_suffix(']'))
+            .unwrap_or(unwrapped);
+        is_credential_url(token) || (token != unwrapped && is_credential_url(unwrapped))
+    })
+}
+
+/// Parses a possible link without making a network request. Try the intact token before
+/// removing surrounding punctuation, since brackets can be part of an IPv6 URL.
+fn is_credential_url(token: &str) -> bool {
+    let parsed = if token
+        .get(..4)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("www."))
+    {
+        url::Url::parse(&format!("https://{token}"))
+    } else if token.contains("://") {
+        url::Url::parse(token)
+    } else {
+        return false;
+    };
+    parsed.is_ok_and(|url| super::link_preview::policy::is_credential_link(&url))
 }
 
 struct ClipboardChangeHandler {
@@ -450,7 +606,10 @@ impl ClipboardChangeHandler {
         capture: &Capture,
         ignore_concealed: bool,
     ) -> Option<(ClipboardPayload, bool)> {
-        let same_copy = || !self.pause.is_paused() && self.reader.change_count() == change_count;
+        let same_copy = || {
+            self.pause.active_generation().is_some()
+                && ClipboardReader::change_count() == change_count
+        };
         if !was_empty
             || !wait_for_content(LATE_CONTENT_TICK, LATE_CONTENT_TICKS, same_copy, || {
                 self.reader.is_empty()
@@ -458,7 +617,7 @@ impl ClipboardChangeHandler {
         {
             return None;
         }
-        if ignore_concealed && self.reader.is_concealed() {
+        if ignore_concealed && self.reader.concealment() == Some(true) {
             return None;
         }
 
@@ -472,7 +631,7 @@ impl ClipboardChangeHandler {
             }
         };
 
-        let concealed = self.reader.is_concealed();
+        let concealed = self.reader.concealment() == Some(true);
         if !same_copy() || (ignore_concealed && concealed) {
             return None;
         }
@@ -497,21 +656,23 @@ impl ClipboardChangeHandler {
 
 impl ClipboardHandler for ClipboardChangeHandler {
     fn on_clipboard_change(&mut self) {
-        // Watching turned off from the tray: return early, nothing read, stored or emitted.
-        if self.pause.is_paused() {
+        // An import or pause can invalidate this token during a read or after queuing.
+        let Some(generation) = self.pause.active_generation() else {
             return;
-        }
+        };
 
         let app = &self.ingest.app;
-        let change_count = self.reader.change_count();
+        let change_count = ClipboardReader::change_count();
 
         // Password managers mark secrets as "do not record" (Windows clipboard markers):
         // honor it before reading anything, like the OS clipboard history does.
-        let ignore_concealed = app
+        let settings = app
             .try_state::<SettingsStore>()
-            .map(|store| store.snapshot().clipboard.sensitive.ignore_concealed)
-            .unwrap_or(true);
-        let mut concealed = self.reader.is_concealed();
+            .map(|store| store.snapshot())
+            .unwrap_or_default();
+        let ignore_concealed = settings.clipboard.sensitive.ignore_concealed;
+        let initial_concealment = self.reader.concealment();
+        let mut concealed = initial_concealment == Some(true);
         if ignore_concealed && concealed {
             log::debug!("clipboard watcher: skipped concealed content");
             return;
@@ -528,27 +689,15 @@ impl ClipboardHandler for ClipboardChangeHandler {
         // The user excluded this app in Preferences: the whole copy is dropped (not read, stored
         // or emitted).
         // Checked before reading the payload, to save the OS calls and image copies.
-        if let Some(src) = &source {
-            let excluded = app
-                .try_state::<SettingsStore>()
-                .map(|s| {
-                    s.snapshot()
-                        .clipboard
-                        .filters
-                        .excluded_app_ids
-                        .iter()
-                        .any(|id| id == &src.id)
-                })
-                .unwrap_or(false);
-            if excluded {
-                return;
-            }
+        if source.as_ref().is_some_and(|src| {
+            is_excluded(
+                src.platform,
+                &src.id,
+                &settings.clipboard.filters.excluded_app_ids,
+            )
+        }) {
+            return;
         }
-
-        let settings = app
-            .try_state::<SettingsStore>()
-            .map(|s| s.snapshot())
-            .unwrap_or_default();
 
         // Looked at before the first read: content landing during that read must still count as
         // a copy that left the clipboard empty.
@@ -587,12 +736,41 @@ impl ClipboardHandler for ClipboardChangeHandler {
             }
         };
 
+        // A medium can attach a concealed marker at the same time as delayed content. Inspect
+        // it only for the same sequence and verify the sequence again before granting eligibility.
+        let after_read = ClipboardReader::change_count();
+        let mut privacy_verified = false;
+        if after_read == change_count {
+            let read_concealment = self.reader.concealment();
+            if ClipboardReader::change_count() == change_count {
+                privacy_verified = initial_concealment.is_some() && read_concealment.is_some();
+                concealed |= read_concealment == Some(true);
+                if ignore_concealed && concealed {
+                    return;
+                }
+            }
+        }
+        let filing_generation = if privacy_verified {
+            self.pause
+                .filing_generation(generation, change_count, ClipboardReader::change_count())
+        } else {
+            None
+        };
+        let pending_writebacks =
+            if filing_generation.is_some() && matches!(payload, ClipboardPayload::RawImage(_)) {
+                self.ingest.guard.pending_fingerprints()
+            } else {
+                Vec::new()
+            };
+
         let copy = ClipboardCopy {
             payload,
             source,
             settings,
             copied_at,
             concealed,
+            filing_generation,
+            pending_writebacks,
         };
         if !matches!(copy.payload, ClipboardPayload::RawImage(_)) {
             self.ingest.run(copy);
@@ -618,6 +796,97 @@ mod tests {
     use crate::clipboard::{build_item, ImageStore, WritebackGuard};
     use crate::db::items::find_item_by_id;
     use crate::db::test_support::memory_pool;
+
+    #[test]
+    fn auto_filing_excludes_plico_apps_and_credential_links() {
+        let own = "app.plico";
+        let other = "org.example.Browser";
+        assert!(can_file_from(Platform::Macos, other, Some(own), &[]));
+        assert!(!can_file_from(Platform::Macos, own, Some(own), &[]));
+        assert!(!can_file_from(Platform::Macos, other, None, &[]));
+        assert!(!can_file_from(
+            Platform::Windows,
+            r"c:\test\Browser.exe",
+            Some(r"C:\test\Plico.exe"),
+            &[r"\\?\C:\Test\BROWSER.exe".into()],
+        ));
+
+        for (text, sensitive) in [
+            ("https://intranet.local:4444/projects", false),
+            ("https://example.test/confirm", true),
+            ("https://example.test/path?access_token=synthetic", true),
+            ("https://guest:fixture@example.test/path", true),
+            ("https://guest:fixture@[::1]", true),
+            ("Use (https://guest:fixture@[::1]) now.", true),
+            ("Use [https://guest:fixture@[::1]] now.", true),
+            ("https:example.test/confirm", true),
+            ("www.example.test/path#code=synthetic", true),
+            ("Open (https://example.test/confirm) to continue.", true),
+            ("Read https://example.test/docs for more.", false),
+        ] {
+            assert_eq!(has_credential_link(text), sensitive);
+        }
+    }
+
+    #[tokio::test]
+    async fn failed_source_upsert_preserves_history_without_a_filing_source() {
+        let pool = memory_pool().await;
+        sqlx::query(
+            "CREATE TRIGGER reject_source BEFORE INSERT ON clipboard_apps \
+                     BEGIN SELECT RAISE(ABORT, 'fixture failure'); END",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let store = ImageStore::for_test(dir.path().join("images"));
+        let payload = ClipboardPayload::Text(super::super::TextPayload {
+            text: "https://example.test".into(),
+            html: None,
+            rtf: None,
+            editor_mode: None,
+        });
+        let mut item = build_item(&store, &payload).unwrap().unwrap();
+        let source = ClipboardApp {
+            id: "org.example.Browser".into(),
+            name: "Browser".into(),
+            icon_file: None,
+            platform: Platform::Macos,
+            created_at: item.created_at,
+            updated_at: item.updated_at,
+        };
+        item.source_app_id = Some(source.id.clone());
+
+        let (stored, result) = upsert_capture_item(&pool, &item, Some(&source), item.created_at)
+            .await
+            .unwrap();
+        assert!(stored.source_app_id.is_none());
+        assert!(find_item_by_id(&pool, &result.id).await.unwrap().is_some());
+    }
+
+    #[test]
+    fn clipboard_update_distinguishes_empty_groups_from_missing_group_metadata() {
+        let mut event = ClipboardUpdated {
+            id: "id",
+            kind: ClipboardKind::Text,
+            deduplicated: true,
+            group_ids: None,
+        };
+        assert!(serde_json::to_value(&event)
+            .unwrap()
+            .get("groupIds")
+            .is_none());
+        event.group_ids = Some(Vec::new());
+        assert_eq!(
+            serde_json::to_value(&event).unwrap()["groupIds"],
+            serde_json::json!([])
+        );
+        event.group_ids = Some(vec!["work".into()]);
+        assert_eq!(
+            serde_json::to_value(&event).unwrap()["groupIds"],
+            serde_json::json!(["work"])
+        );
+    }
 
     const ZERO_DELAY_RETRIES: [Duration; 3] = [Duration::ZERO; 3];
 
@@ -780,14 +1049,14 @@ mod tests {
 
         let reader = ClipboardReader::new().unwrap();
         let capture = crate::settings::Capture::default();
-        let change_count = reader.change_count();
+        let change_count = ClipboardReader::change_count();
         assert!(reader.read_with_capture(&capture).unwrap().is_none());
 
         assert!(reader.is_empty());
         let landed = wait_for_content(
             LATE_CONTENT_TICK,
             LATE_CONTENT_TICKS,
-            || reader.change_count() == change_count,
+            || ClipboardReader::change_count() == change_count,
             || reader.is_empty(),
         );
         writer.join().unwrap();

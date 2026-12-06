@@ -39,6 +39,30 @@
       "typePlain": "Backup non cifrato"
     }
   },
+  "pinboardRules": {
+    "add": "Aggiungi regola",
+    "anyType": "Qualsiasi tipo",
+    "chooseApp": "Scegli un’app",
+    "chooseAppFile": "Scegli il file dell’app…",
+    "chooseTarget": "Scegli una raccolta",
+    "confirmDelete": "Eliminare questa regola?",
+    "deleteForApp": "Elimina la regola per {{app}}",
+    "destination": "{{type}} → {{group}}",
+    "edit": "Modifica",
+    "editForApp": "Modifica la regola per {{app}}",
+    "empty": "Nessuna regola automatica.",
+    "loadFailed": "Impossibile caricare le regole automatiche.",
+    "missingTarget": "Raccolta non disponibile",
+    "noGroups": "Crea una raccolta in Gestione raccolte per aggiungere una regola.",
+    "rebind": "Scegli un’altra app",
+    "rebindForApp": "Scegli un’altra app per la regola di {{app}}",
+    "retry": "Riprova",
+    "sourceApp": "App di origine",
+    "target": "Raccolta di destinazione",
+    "toggle": "Attiva o disattiva la regola per {{app}}",
+    "type": "Tipo di contenuto",
+    "unavailable": "App di origine non disponibile su questo dispositivo."
+  },
   "schema": {
     "captureKinds": {
       "files": "File e cartelle",
@@ -71,6 +95,9 @@
       },
       "appearance": {
         "title": "Aspetto e lingua"
+      },
+      "automaticPinboards": {
+        "title": "Raccolte automatiche"
       },
       "backup": {
         "description": "Esporta o importa pacchetti di backup.",
@@ -400,6 +427,10 @@
         "autoFavorite": {
           "description": "Quando dai un titolo a un elemento, aggiungilo automaticamente ai preferiti.",
           "title": "Preferito automatico con titolo"
+        },
+        "automaticPinboards": {
+          "description": "Le regole usano l’app in primo piano quando Plico rileva la copia. Le copie che corrispondono alla regola restano anche nella cronologia. Se rimuovi una scheda dalla raccolta, ricopiarla dalla stessa app la aggiunge di nuovo. Le schede nelle raccolte restano dopo la pulizia automatica o lo svuotamento della cronologia. Il ripristino disattiva le regole del backup.",
+          "title": "Raccolte automatiche"
         },
         "customGroups": {
           "controlLabel": "Gestisci",

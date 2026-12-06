@@ -1,4 +1,3 @@
-import { open } from "@tauri-apps/plugin-dialog";
 import { Empty, Transfer } from "antd";
 import type { TransferKey } from "antd/es/transfer/interface";
 import type { TFunction } from "i18next";
@@ -6,23 +5,19 @@ import type { FC } from "react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnapshot } from "valtio";
-import {
-  addClipboardAppFromPath,
-  deleteUnreferencedClipboardApps,
-} from "@/commands";
+import { deleteUnreferencedClipboardApps } from "@/commands";
 import AssetImage from "@/components/AssetImage";
 import CustomIconButton from "@/components/CustomIconButton";
 import Tooltip from "@/components/Tooltip";
 import {
-  mergeSourceApp,
   refreshSourceApps,
   removeSourceApps,
   sourceAppsState,
 } from "@/stores/sourceApps";
 import type { ClipboardApp } from "@/types/clipboard";
 import type { Settings } from "@/types/settings";
-import { isMac } from "@/utils/is";
 import { log } from "@/utils/log";
+import { pickSourceApp } from "../services/sourceAppPicker";
 import type {
   PreferenceSetting,
   PreferenceSettingChangeHandler,
@@ -75,21 +70,9 @@ const SourceAppsTransfer: FC<SourceAppsTransferProps> = (props) => {
     setAdding(true);
 
     try {
-      const selected = await open({
-        directory: false,
-        filters: [
-          {
-            extensions: [isMac ? "app" : "exe"],
-            name: t("schema.settings.source.appTransfer.appFileFilter"),
-          },
-        ],
-        multiple: false,
-        title: t("schema.settings.source.appTransfer.addApp"),
-      });
-      if (!selected) return;
+      const added = await pickSourceApp(t);
+      if (!added) return;
 
-      const added = await addClipboardAppFromPath(selected);
-      mergeSourceApp(added);
       await onChange(
         excludedAppsSetting,
         mergeExcludedAppIds(excludedAppIds, added.id),

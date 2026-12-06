@@ -98,6 +98,7 @@ pub async fn save_clipboard_image_to_file(
 #[serde(rename_all = "camelCase")]
 pub struct ClipboardAppView {
     pub id: String,
+    pub rule_match_key: String,
     pub name: String,
     pub icon_file: Option<String>,
     pub icon_path: Option<String>,
@@ -435,6 +436,7 @@ fn build_clipboard_app_view(store: &AppIconStore, app: ClipboardApp) -> Clipboar
         .and_then(|path| path.to_str().map(str::to_owned));
 
     ClipboardAppView {
+        rule_match_key: crate::db::pinboard_rules::app_match_key(app.platform, &app.id),
         id: app.id,
         name: app.name,
         icon_file: app.icon_file,

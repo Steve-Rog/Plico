@@ -6,7 +6,7 @@ use sqlx::{QueryBuilder, Sqlite, SqliteExecutor, SqlitePool};
 use crate::core::Result;
 use crate::db::models::{
     ClipboardDateFilter, ClipboardGroupFilter, ClipboardItem, ClipboardItemQuery,
-    ClipboardItemSort, ClipboardKind, ClipboardSubKind, ClipboardTypeFilter,
+    ClipboardItemSort, ClipboardKind, ClipboardTypeFilter,
 };
 
 const SELECT_ITEM: &str = "SELECT id, kind, sub_kind, group_id, source_app_id, content, \
@@ -1067,35 +1067,17 @@ fn push_filter_clauses(
 /// Appends the SQL for a content-type chip. Links and colors are text items with that `sub_kind`;
 /// the text type excludes them.
 fn push_type_filter(qb: &mut QueryBuilder<Sqlite>, type_filter: ClipboardTypeFilter) {
-    match type_filter {
-        ClipboardTypeFilter::Text => {
-            qb.push(" AND clipboard_items.kind = ")
-                .push_bind(ClipboardKind::Text)
-                .push(" AND (clipboard_items.sub_kind IS NULL OR clipboard_items.sub_kind NOT IN (")
-                .push_bind(ClipboardSubKind::Url)
-                .push(", ")
-                .push_bind(ClipboardSubKind::Color)
-                .push("))");
-        }
-        ClipboardTypeFilter::Link | ClipboardTypeFilter::Color => {
-            let sub_kind = if type_filter == ClipboardTypeFilter::Link {
-                ClipboardSubKind::Url
-            } else {
-                ClipboardSubKind::Color
-            };
-            qb.push(" AND clipboard_items.kind = ")
-                .push_bind(ClipboardKind::Text)
-                .push(" AND clipboard_items.sub_kind = ")
-                .push_bind(sub_kind);
-        }
-        ClipboardTypeFilter::Image => {
-            qb.push(" AND clipboard_items.kind = ")
-                .push_bind(ClipboardKind::Image);
-        }
-        ClipboardTypeFilter::Files => {
-            qb.push(" AND clipboard_items.kind = ")
-                .push_bind(ClipboardKind::Files);
-        }
+    let (kind, sub_kind) = type_filter.parts();
+    qb.push(" AND clipboard_items.kind = ").push_bind(kind);
+    if let Some(sub_kind) = sub_kind {
+        qb.push(" AND clipboard_items.sub_kind = ")
+            .push_bind(sub_kind);
+    } else if type_filter == ClipboardTypeFilter::Text {
+        qb.push(" AND (clipboard_items.sub_kind IS NULL OR clipboard_items.sub_kind NOT IN (")
+            .push_bind(ClipboardTypeFilter::Link.parts().1)
+            .push(", ")
+            .push_bind(ClipboardTypeFilter::Color.parts().1)
+            .push("))");
     }
 }
 
@@ -1103,6 +1085,7 @@ fn push_type_filter(qb: &mut QueryBuilder<Sqlite>, type_filter: ClipboardTypeFil
 mod tests {
     use super::*;
     use crate::db::groups::insert_group;
+    use crate::db::models::ClipboardSubKind;
     use crate::db::models::{ClipboardGroup, ClipboardKind, Platform};
     use crate::db::test_support::memory_pool;
     use chrono::{DateTime, FixedOffset, MappedLocalTime, NaiveDateTime};

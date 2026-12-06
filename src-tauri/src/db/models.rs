@@ -348,6 +348,31 @@ pub enum ClipboardTypeFilter {
     Color,
 }
 
+impl ClipboardTypeFilter {
+    /// Returns the base kind and any exact subtype required by this chip.
+    pub(crate) fn parts(self) -> (ClipboardKind, Option<ClipboardSubKind>) {
+        match self {
+            Self::Text => (ClipboardKind::Text, None),
+            Self::Link => (ClipboardKind::Text, Some(ClipboardSubKind::Url)),
+            Self::Color => (ClipboardKind::Text, Some(ClipboardSubKind::Color)),
+            Self::Image => (ClipboardKind::Image, None),
+            Self::Files => (ClipboardKind::Files, None),
+        }
+    }
+
+    /// The chip that includes this card. Text covers text outside the two specialized chips.
+    pub(crate) fn for_contents(kind: ClipboardKind, sub_kind: Option<ClipboardSubKind>) -> Self {
+        match kind {
+            ClipboardKind::Text => [Self::Link, Self::Color]
+                .into_iter()
+                .find(|filter| filter.parts() == (kind, sub_kind))
+                .unwrap_or(Self::Text),
+            ClipboardKind::Image => Self::Image,
+            ClipboardKind::Files => Self::Files,
+        }
+    }
+}
+
 /// Copy-time period a user can filter by, in local calendar days (see
 /// `db::items::date_bounds`). Wire names are shared with `src/types/clipboard.ts` and
 /// `src/constants/dateFilters.ts`.

@@ -16,10 +16,7 @@ pub fn is_url_allowed(url: &Url) -> bool {
     if url.port().is_some_and(|port| port != 80 && port != 443) {
         return false;
     }
-    if !url.username().is_empty() || url.password().is_some() {
-        return false;
-    }
-    if carries_secret(url) {
+    if is_credential_link(url) {
         return false;
     }
 
@@ -29,6 +26,11 @@ pub fn is_url_allowed(url: &Url) -> bool {
         Some(Host::Ipv6(ip)) => is_public_ip(IpAddr::V6(ip)),
         None => false,
     }
+}
+
+/// Checks the URL itself for credentials or one-time actions without applying network policy.
+pub(crate) fn is_credential_link(url: &Url) -> bool {
+    !url.username().is_empty() || url.password().is_some() || carries_secret(url)
 }
 
 /// Query / fragment parameter names that carry a credential or a one-time code.

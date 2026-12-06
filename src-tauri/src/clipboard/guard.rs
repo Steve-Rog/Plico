@@ -63,6 +63,17 @@ impl WritebackGuard {
         true
     }
 
+    /// Takes active fingerprints along with a raw image before decoding can outlive the TTL.
+    pub(super) fn pending_fingerprints(&self) -> Vec<String> {
+        self.pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .filter(|entry| entry.at.elapsed() <= SUPPRESS_TTL)
+            .map(|entry| entry.content_hash.clone())
+            .collect()
+    }
+
     /// Test helper: inserts an already expired entry.
     #[cfg(test)]
     fn suppress_expired_for_test(&self, content_hash: String) {
@@ -115,6 +126,21 @@ mod tests {
         // A different real copy arrives before the writeback event → not swallowed, entry stays.
         assert!(!guard.should_skip("hash-b"));
         assert!(guard.should_skip("hash-a"));
+    }
+
+    #[test]
+    fn snapshot_keeps_a_queued_images_writeback_fingerprint_after_expiry() {
+        let guard = WritebackGuard::new();
+        guard.suppress_expired_for_test("already-expired".to_owned());
+        guard.suppress("queued-image".to_owned());
+
+        let at_capture = guard.pending_fingerprints();
+        for entry in guard.pending.lock().unwrap().iter_mut() {
+            entry.at = Instant::now() - SUPPRESS_TTL - Duration::from_millis(1);
+        }
+
+        assert!(!guard.should_skip("queued-image"));
+        assert_eq!(at_capture, ["queued-image"]);
     }
 
     #[test]
