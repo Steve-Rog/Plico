@@ -270,6 +270,7 @@ export const HISTORY_APPS = Object.entries(APPS).map(([id, app]) => {
     id,
     name: app.name,
     platform: "macos",
+    ruleMatchKey: id,
     updatedAt: minutesAgo(9000),
   };
 });

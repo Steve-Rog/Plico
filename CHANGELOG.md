@@ -6,6 +6,11 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Automatic pinboards** can file new copies by source app and content type. Configure rules
+  under History in Preferences.
+
 ## [1.3.0] - 2026-12-05
 
 ### Added

@@ -141,6 +141,7 @@ export interface ClipboardItem {
 
 export interface ClipboardApp {
   id: string;
+  ruleMatchKey: string;
   name: string;
   iconFile: string | null;
   iconPath: string | null;
@@ -172,6 +173,26 @@ export type ClipboardRange = "all" | "favorite";
  * their own types, so `text` means text that is neither.
  */
 export type ClipboardTypeFilter = "text" | "link" | "image" | "files" | "color";
+
+export type PinboardRuleItemType = "any" | ClipboardTypeFilter;
+
+/** Matches the Rust PinboardRuleInput command payload. */
+export interface PinboardRuleInput {
+  appKey: string;
+  /** Omit when editing conditions to preserve the saved activation state. */
+  enabled?: boolean;
+  groupId: string;
+  itemType: PinboardRuleItemType;
+  platform: ClipboardPlatform;
+}
+
+export interface PinboardRule extends PinboardRuleInput {
+  enabled: boolean;
+  ruleMatchKey: string;
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export type ClipboardCategory = ClipboardTypeFilter;
 

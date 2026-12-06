@@ -39,6 +39,30 @@
       "typePlain": "未加密备份"
     }
   },
+  "pinboardRules": {
+    "add": "添加规则",
+    "anyType": "任意类型",
+    "chooseApp": "选择应用",
+    "chooseAppFile": "选择应用文件…",
+    "chooseTarget": "选择分组",
+    "confirmDelete": "要删除此规则吗？",
+    "deleteForApp": "删除 {{app}} 的规则",
+    "destination": "{{type}} → {{group}}",
+    "edit": "编辑",
+    "editForApp": "编辑 {{app}} 的规则",
+    "empty": "暂无自动分组规则。",
+    "loadFailed": "无法加载自动分组规则。",
+    "missingTarget": "分组不可用",
+    "noGroups": "请先在分组管理中创建分组，再添加规则。",
+    "rebind": "选择其他应用",
+    "rebindForApp": "为 {{app}} 的规则选择其他应用",
+    "retry": "重试",
+    "sourceApp": "来源应用",
+    "target": "目标分组",
+    "toggle": "启用或停用 {{app}} 的规则",
+    "type": "内容类型",
+    "unavailable": "此设备上没有可用的来源应用。"
+  },
   "schema": {
     "captureKinds": {
       "files": "文件和文件夹",
@@ -71,6 +95,9 @@
       },
       "appearance": {
         "title": "外观与语言"
+      },
+      "automaticPinboards": {
+        "title": "自动分组"
       },
       "backup": {
         "description": "导出或导入 Plico 备份包。",
@@ -400,6 +427,10 @@
         "autoFavorite": {
           "description": "保存非空备注时，自动把该记录加入收藏。",
           "title": "有备注时自动收藏"
+        },
+        "automaticPinboards": {
+          "description": "规则依据 Plico 检测到复制时的前台应用。符合规则的复制内容也会保留在历史记录中。将卡片移出分组后，从同一应用再次复制会将它重新加入。分组中的卡片在自动清理或清空历史记录时会保留。从备份恢复的规则默认关闭。",
+          "title": "自动分组"
         },
         "customGroups": {
           "controlLabel": "管理",

@@ -8,12 +8,15 @@ import type {
   StorageLocation,
 } from "@/commands";
 import type { Settings } from "@/types/settings";
+import { cn } from "@/utils/cn";
+import { AUTOMATIC_PINBOARDS_SETTING_ID } from "../constants";
 import type {
   PreferenceSection as PreferenceSectionModel,
   PreferenceSetting,
   SettingValue,
 } from "../types/preferences";
 import { translatePreferenceSection } from "../utils/preferenceI18n";
+import AutomaticPinboards from "./AutomaticPinboards";
 import PreferenceSettingRow from "./PreferenceSettingRow";
 import SourceAppsTransfer from "./SourceAppsTransfer";
 
@@ -49,6 +52,7 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
     onActionComplete,
     onChange,
   } = props;
+  const automaticPinboards = section.id === "automaticPinboards";
   const sourceAppsSettings = resolveSourceAppsSettings(section.settings);
 
   if (sourceAppsSettings) {
@@ -75,7 +79,14 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
   return (
     <motion.section
       animate={{ opacity: 1 }}
-      className="relative scroll-mt-5 overflow-hidden rounded-2 border border-ant-border-secondary bg-ant-container"
+      className={cn(
+        "relative scroll-mt-5 overflow-hidden rounded-2 border border-ant-border-secondary bg-ant-container",
+        {
+          "ring-1 ring-ant-primary":
+            automaticPinboards &&
+            highlightedSettingId === AUTOMATIC_PINBOARDS_SETTING_ID,
+        },
+      )}
       id={section.id}
       initial={{ opacity: 0 }}
       transition={{
@@ -83,28 +94,34 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
         ease: "easeOut",
       }}
     >
-      {/* The tab bar above already names the section; the heading stays for screen readers. */}
-      <h2 className="sr-only">
-        {translatePreferenceSection(t, section, "title")}
-      </h2>
+      {automaticPinboards ? (
+        <AutomaticPinboards settingId={AUTOMATIC_PINBOARDS_SETTING_ID} />
+      ) : (
+        <>
+          {/* The tab bar above already names the section; the heading stays for screen readers. */}
+          <h2 className="sr-only">
+            {translatePreferenceSection(t, section, "title")}
+          </h2>
 
-      <div>
-        {section.settings.map((setting) => {
-          return (
-            <PreferenceSettingRow
-              highlighted={setting.id === highlightedSettingId}
-              highlightToken={highlightToken}
-              key={setting.id}
-              onActionComplete={onActionComplete}
-              onChange={onChange}
-              setting={setting}
-              settings={settings}
-              shouldReduceMotion={shouldReduceMotion}
-              storageLocation={storageLocation}
-            />
-          );
-        })}
-      </div>
+          <div>
+            {section.settings.map((setting) => {
+              return (
+                <PreferenceSettingRow
+                  highlighted={setting.id === highlightedSettingId}
+                  highlightToken={highlightToken}
+                  key={setting.id}
+                  onActionComplete={onActionComplete}
+                  onChange={onChange}
+                  setting={setting}
+                  settings={settings}
+                  shouldReduceMotion={shouldReduceMotion}
+                  storageLocation={storageLocation}
+                />
+              );
+            })}
+          </div>
+        </>
+      )}
     </motion.section>
   );
 };

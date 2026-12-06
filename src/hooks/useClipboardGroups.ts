@@ -1,5 +1,5 @@
-import { useLatest, useMount } from "ahooks";
-import { useState } from "react";
+import { useLatest, useMount, useUnmount } from "ahooks";
+import { useRef, useState } from "react";
 import { listClipboardGroups } from "@/commands";
 import { TAURI_EVENT } from "@/constants/events";
 import type { ClipboardGroupRecord } from "@/types/clipboard";
@@ -14,10 +14,14 @@ export const useClipboardGroups = (
 ) => {
   const [groups, setGroups] = useState<ClipboardGroupRecord[]>([]);
   const onLoadedRef = useLatest(onLoaded);
+  const requestId = useRef(0);
 
   const loadGroups = async () => {
+    const id = ++requestId.current;
+
     try {
       const next = await listClipboardGroups();
+      if (id !== requestId.current) return;
 
       setGroups(next);
       onLoadedRef.current?.(next);
@@ -30,11 +34,20 @@ export const useClipboardGroups = (
     void loadGroups();
   });
 
+  useUnmount(() => {
+    requestId.current += 1;
+  });
+
   const handleGroupsUpdated = () => {
     void loadGroups();
   };
 
+  const handleImport = (event: { payload: { imported?: boolean } }) => {
+    if (event.payload.imported) void loadGroups();
+  };
+
   useTauriListen(TAURI_EVENT.CLIPBOARD_GROUPS_UPDATED, handleGroupsUpdated);
+  useTauriListen(TAURI_EVENT.CLIPBOARD_UPDATED, handleImport);
 
   return groups;
 };

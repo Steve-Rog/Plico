@@ -39,6 +39,30 @@
       "typePlain": "Unencrypted backup"
     }
   },
+  "pinboardRules": {
+    "add": "Add rule",
+    "anyType": "Any type",
+    "chooseApp": "Choose an app",
+    "chooseAppFile": "Choose app file…",
+    "chooseTarget": "Choose a pinboard",
+    "confirmDelete": "Delete this rule?",
+    "deleteForApp": "Delete rule for {{app}}",
+    "destination": "{{type}} → {{group}}",
+    "edit": "Edit",
+    "editForApp": "Edit rule for {{app}}",
+    "empty": "No automatic rules yet.",
+    "loadFailed": "Could not load automatic rules.",
+    "missingTarget": "Pinboard unavailable",
+    "noGroups": "Create a pinboard in Group Management to add a rule.",
+    "rebind": "Choose another app",
+    "rebindForApp": "Choose another app for the rule for {{app}}",
+    "retry": "Retry",
+    "sourceApp": "Source app",
+    "target": "Destination pinboard",
+    "toggle": "Enable or disable the rule for {{app}}",
+    "type": "Content type",
+    "unavailable": "Source app unavailable on this device."
+  },
   "schema": {
     "captureKinds": {
       "files": "Files and Folders",
@@ -71,6 +95,9 @@
       },
       "appearance": {
         "title": "Appearance & Language"
+      },
+      "automaticPinboards": {
+        "title": "Automatic Pinboards"
       },
       "backup": {
         "description": "Export or import Plico backup packages.",
@@ -400,6 +427,10 @@
         "autoFavorite": {
           "description": "When saving a non-empty note, automatically add that record to favorites.",
           "title": "Auto-Favorite When Noted"
+        },
+        "automaticPinboards": {
+          "description": "Rules use the app in the foreground when Plico observes the copy. Matching copies also stay in History. If you remove a card from its pinboard, copying it again from the same app files it again. Cards in a pinboard survive retention and Clear History. Restored rules start off.",
+          "title": "Automatic Pinboards"
         },
         "customGroups": {
           "controlLabel": "Manage",

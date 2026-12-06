@@ -29,9 +29,10 @@ export function shouldRefreshCurrentGroup(
   category: ClipboardTypeFilter | null,
   groupId: string | null,
   kind?: ClipboardKind,
+  affectedGroupIds?: string[],
 ) {
-  if (groupId) return false;
-  if (range === "favorite") return false;
+  if (groupId && !affectedGroupIds?.includes(groupId)) return false;
+  if (!groupId && range === "favorite") return false;
   if (!category) return true;
   if (kind === void 0) return false;
 

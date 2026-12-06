@@ -239,6 +239,12 @@ pub async fn import_history_backup(
     let temp = extract_payload_zip(&payload)?;
     validate_extracted_payload(temp.path())?;
 
+    let _pause_guard =
+        app.try_state::<crate::clipboard::WatcherPause>()
+            .map(|watcher| match options.strategy {
+                BackupImportStrategy::Merge => watcher.pause_filing(),
+                BackupImportStrategy::Overwrite => watcher.pause_for_data_change(),
+            });
     match options.strategy {
         BackupImportStrategy::Merge => {
             let pool = db.pool().await;

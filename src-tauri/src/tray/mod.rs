@@ -60,7 +60,7 @@ pub fn init(app: &AppHandle, settings: &Settings) -> Result<()> {
     let version = app.package_info().version.to_string();
     let paused = app
         .try_state::<WatcherPause>()
-        .map(|s| s.is_paused())
+        .map(|s| s.is_user_paused())
         .unwrap_or(false);
 
     let icon = load_icon(app, false)?;
@@ -114,7 +114,7 @@ pub fn apply(app: &AppHandle, settings: &Settings) -> Result<()> {
     let version = app.package_info().version.to_string();
     let paused = app
         .try_state::<WatcherPause>()
-        .map(|s| s.is_paused())
+        .map(|s| s.is_user_paused())
         .unwrap_or(false);
     let menu = build_menu(
         app,
@@ -143,7 +143,7 @@ fn rebuild_menu(app: &AppHandle) -> Result<()> {
     let version = app.package_info().version.to_string();
     let paused = app
         .try_state::<WatcherPause>()
-        .map(|s| s.is_paused())
+        .map(|s| s.is_user_paused())
         .unwrap_or(false);
     let menu = build_menu(
         app,
@@ -404,7 +404,7 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
         }
         MENU_TOGGLE_LISTEN => {
             if let Some(pause) = app.try_state::<WatcherPause>() {
-                let next = !pause.is_paused();
+                let next = !pause.is_user_paused();
                 pause.set_paused(next);
                 log::info!("clipboard watcher paused = {next}");
                 if let Err(err) = rebuild_menu(app) {

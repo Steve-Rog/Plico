@@ -43,3 +43,5 @@ export const PREFERENCE_TAB_META: Record<PreferenceTabId, PreferenceTabMeta> = {
     icon: "i-lucide:panel-top",
   },
 };
+
+export const AUTOMATIC_PINBOARDS_SETTING_ID = "organizing.automaticPinboards";

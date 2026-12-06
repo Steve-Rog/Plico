@@ -74,7 +74,7 @@ impl ClipboardReader {
     /// The system clipboard's change counter (`NSPasteboard.changeCount`): it moves with every
     /// new copy, so an equal value means the clipboard still holds the same copy.
     #[cfg(target_os = "macos")]
-    pub fn change_count(&self) -> i64 {
+    pub fn change_count() -> i64 {
         objc2_app_kit::NSPasteboard::generalPasteboard().changeCount() as i64
     }
 
@@ -90,7 +90,7 @@ impl ClipboardReader {
     /// The system clipboard's change counter (`GetClipboardSequenceNumber`): it moves with every
     /// new copy, so an equal value means the clipboard still holds the same copy.
     #[cfg(target_os = "windows")]
-    pub fn change_count(&self) -> i64 {
+    pub fn change_count() -> i64 {
         // SAFETY: no arguments, only reads a counter of the current window station.
         i64::from(unsafe { windows::Win32::System::DataExchange::GetClipboardSequenceNumber() })
     }
@@ -101,7 +101,9 @@ impl ClipboardReader {
     /// the OS clipboard history itself:
     /// - `ExcludeClipboardContentFromMonitorProcessing` / `Clipboard Viewer Ignore` present → skip;
     /// - `CanIncludeInClipboardHistory` present with DWORD 0 → skip.
-    pub fn is_concealed(&self) -> bool {
+    ///
+    /// Returns None when a present privacy flag cannot be read as a DWORD.
+    pub(super) fn concealment(&self) -> Option<bool> {
         // Windows registered formats + macOS pasteboard types (nspasteboard.org convention).
         const SKIP_MARKERS: [&str; 6] = [
             "ExcludeClipboardContentFromMonitorProcessing",
@@ -117,16 +119,15 @@ impl ClipboardReader {
             .iter()
             .any(|marker| self.ctx.has(ContentFormat::Other((*marker).to_owned())))
         {
-            return true;
+            return Some(true);
         }
 
         if self.ctx.has(ContentFormat::Other(HISTORY_FLAG.to_owned())) {
-            if let Ok(buffer) = self.ctx.get_buffer(HISTORY_FLAG) {
-                return is_zero_dword(&buffer);
-            }
+            let buffer = self.ctx.get_buffer(HISTORY_FLAG).ok()?;
+            return history_flag_concealment(&buffer);
         }
 
-        false
+        Some(false)
     }
 
     /// True when the image is only a picture of text copied from an Office document: Excel
@@ -360,8 +361,8 @@ fn text_contains_kind(text: &TextPayload, kind: CaptureKind) -> bool {
 }
 
 /// `CanIncludeInClipboardHistory` carries a DWORD; 0 means "keep this out of any history".
-fn is_zero_dword(buffer: &[u8]) -> bool {
-    buffer.len() >= 4 && buffer[..4].iter().all(|byte| *byte == 0)
+fn history_flag_concealment(buffer: &[u8]) -> Option<bool> {
+    Some(buffer.get(..4)? == [0, 0, 0, 0])
 }
 
 #[cfg(test)]
@@ -370,10 +371,10 @@ mod tests {
 
     #[test]
     fn history_flag_zero_means_concealed() {
-        assert!(is_zero_dword(&[0, 0, 0, 0]));
-        assert!(!is_zero_dword(&[1, 0, 0, 0]));
-        assert!(!is_zero_dword(&[0, 0]));
-        assert!(!is_zero_dword(&[]));
+        assert_eq!(history_flag_concealment(&[0, 0, 0, 0]), Some(true));
+        assert_eq!(history_flag_concealment(&[1, 0, 0, 0]), Some(false));
+        assert_eq!(history_flag_concealment(&[0, 0]), None);
+        assert_eq!(history_flag_concealment(&[]), None);
     }
 
     // These tests touch the real system clipboard and need a desktop session (they fail on
