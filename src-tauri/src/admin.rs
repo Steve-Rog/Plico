@@ -87,6 +87,12 @@ pub fn status(configured: bool) -> AdminLaunchStatus {
 
 #[cfg(target_os = "windows")]
 pub fn is_running_as_admin() -> bool {
+    process_elevation().unwrap_or_default()
+}
+
+/// Reads elevation without treating a failed token query as an unelevated process.
+#[cfg(target_os = "windows")]
+pub(crate) fn process_elevation() -> windows::core::Result<bool> {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::Security::{
         GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY,
@@ -95,9 +101,7 @@ pub fn is_running_as_admin() -> bool {
 
     unsafe {
         let mut token_handle = HANDLE::default();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token_handle).is_err() {
-            return false;
-        }
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token_handle)?;
 
         let mut elevation = TOKEN_ELEVATION::default();
         let mut return_length = 0_u32;
@@ -111,7 +115,7 @@ pub fn is_running_as_admin() -> bool {
 
         let _ = CloseHandle(token_handle);
 
-        result.is_ok() && elevation.TokenIsElevated != 0
+        result.map(|()| elevation.TokenIsElevated != 0)
     }
 }
 

@@ -23,6 +23,7 @@ export const TAURI_COMMAND = {
   DELETE_CLIPBOARD_ITEM: "delete_clipboard_item",
   DELETE_UNREFERENCED_CLIPBOARD_APPS: "delete_unreferenced_clipboard_apps",
   DETECT_LEGACY_DATA: "detect_legacy_data",
+  EDIT_CLIPBOARD_IMAGE: "edit_clipboard_image",
   ENSURE_IMAGE_THUMBNAIL: "ensure_image_thumbnail",
   EXPORT_HISTORY_BACKUP: "export_history_backup",
   FINISH_ONBOARDING: "finish_onboarding",

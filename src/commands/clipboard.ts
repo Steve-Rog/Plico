@@ -535,6 +535,15 @@ export const getClipboardItemText = (id: string) => {
   );
 };
 
+/** Opens a copy of the selected image in the system editor. */
+export const editClipboardImage = (id: string) => {
+  return call<void>(
+    TAURI_COMMAND.EDIT_CLIPBOARD_IMAGE,
+    "commands:labels.editImage",
+    { id },
+  );
+};
+
 /**
  * Opens the text editor window for a text item. A refusal (missing item, masked sensitive item) is
  * shown in the calling window and no editor opens.

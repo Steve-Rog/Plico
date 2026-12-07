@@ -197,6 +197,8 @@ async fn switch_storage_location(
         crate::core::paths::validate_storage_target(&target)?;
     }
 
+    let edits = crate::clipboard::image_edit::suspend(&app).await;
+    let edit_files = crate::clipboard::image_edit::lock_files(&app).await;
     let _pause_guard = app
         .try_state::<crate::clipboard::WatcherPause>()
         .map(|watcher| watcher.pause_for_data_change());
@@ -244,6 +246,8 @@ async fn switch_storage_location(
 
     let settings = rebase_storage_states(&app).await?;
     remove_old_storage_data(&app, &current)?;
+    drop(edit_files);
+    drop(edits);
     crate::settings::emit_updated(&app, &settings);
     emit_clipboard_imported(&app);
 

@@ -239,6 +239,7 @@ pub enum ClipboardAction {
     TogglePinned,
     /// Edit the item's text (`kind = text`).
     EditText,
+    EditImage,
     /// Add to the Paste Stack, starting one if none runs (always there).
     AddToPasteStack,
     /// Edit the note (always there).

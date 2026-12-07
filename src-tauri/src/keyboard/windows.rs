@@ -553,19 +553,19 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         }
 
         if let Some(shortcut_key) = shortcut_key {
+            let repeat = !consumed_keys()
+                .lock()
+                .expect("consumed keys poisoned")
+                .insert(vk);
             if let Some(app) = APP_HANDLE.get() {
                 if let Err(err) = app.emit(
                     NAV_EVENT,
-                    json!({ "type": "keydown", "key": shortcut_key, "ctrlKey": true }),
+                    json!({ "type": "keydown", "key": shortcut_key, "ctrlKey": true, "repeat": repeat }),
                 ) {
                     log::warn!("emit nav event failed: {err:?}");
                 }
             }
 
-            consumed_keys()
-                .lock()
-                .expect("consumed keys poisoned")
-                .insert(vk);
             return 1;
         }
 

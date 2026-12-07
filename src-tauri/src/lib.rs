@@ -149,6 +149,7 @@ pub fn run() {
             commands::update_clipboard_item_text,
             commands::get_clipboard_item_text,
             commands::open_text_editor,
+            commands::edit_clipboard_image,
             commands::close_text_editor,
             commands::get_text_editor_session,
             commands::toggle_clipboard_item_group,
@@ -263,6 +264,7 @@ pub fn run() {
             tauri::async_runtime::block_on(async move {
                 seed_default_pinboard(&handle_db, &pool).await;
                 handle_db.manage(db::DatabaseState::new(pool));
+                clipboard::image_edit::init(&handle_db);
                 clipboard::init(&handle_db)?;
                 core::paths::allow_asset_scope(&handle_db)?;
                 Ok::<_, anyhow::Error>(())
@@ -419,7 +421,10 @@ pub fn run() {
             // `ExitRequested`): commit the deletions still in the undo window (image files).
             if let tauri::RunEvent::Exit = event {
                 log::info!("exiting: committing pending deletions");
-                tauri::async_runtime::block_on(clipboard::finalize_pending(app_handle));
+                tauri::async_runtime::block_on(async {
+                    clipboard::image_edit::stop(app_handle).await;
+                    clipboard::finalize_pending(app_handle).await;
+                });
                 log::info!("exit cleanup done");
             }
         });

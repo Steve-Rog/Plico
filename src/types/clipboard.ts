@@ -49,6 +49,7 @@ export type ClipboardAction =
   | "showInHistory"
   | "moveToGroup"
   | "editText"
+  | "editImage"
   | "addToPasteStack"
   | "editNote"
   | "delete";

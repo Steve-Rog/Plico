@@ -24,6 +24,12 @@ use crate::db::DatabaseState;
 use crate::settings::SettingsStore;
 use crate::window::{self, CLIPBOARD_WINDOW_LABEL};
 
+/// Opens a working copy of a history image and collects subsequent saves.
+#[tauri::command]
+pub async fn edit_clipboard_image(app: AppHandle, id: String) -> Result<()> {
+    crate::clipboard::image_edit::open(app, id).await
+}
+
 /// Saves an image history item as a PNG file on disk.
 ///
 /// The save dialog opens in the system Downloads folder; the user picks the final place.
@@ -589,8 +595,7 @@ pub async fn delete_clipboard_item(
     db: State<'_, DatabaseState>,
     id: String,
 ) -> Result<()> {
-    let pool = db.pool().await;
-    crate::clipboard::trash::delete_with_undo(&app, &pool, &id).await
+    crate::clipboard::trash::delete_with_undo(&app, &db, &id).await
 }
 
 /// Restores the most recently deleted item (Ctrl+Z in the shelf). Returns its id, or `None`.
@@ -612,8 +617,7 @@ pub async fn clear_clipboard_items(
     delete_favorites: bool,
     delete_pinned: bool,
 ) -> Result<u64> {
-    let pool = db.pool().await;
-    crate::clipboard::cleanup::clear(&app, &pool, delete_favorites, delete_pinned).await
+    crate::clipboard::cleanup::clear(&app, &db, delete_favorites, delete_pinned).await
 }
 
 /// Updates the note (thin wrapper). `note = None` or an empty string clears it; empty becomes None,

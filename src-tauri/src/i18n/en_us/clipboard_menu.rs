@@ -44,6 +44,7 @@ pub fn label(key: Key) -> &'static str {
         Key::PasteAsWithoutPrompts => "Paste without Prompts and Line Numbers",
         Key::AddNote => "Add Note",
         Key::EditNote => "Edit Note",
+        Key::EditImage => "Edit image",
         Key::EditText => "Edit Text",
         Key::AddToPasteStack => "Add to Paste Stack",
         Key::Delete => "Delete",

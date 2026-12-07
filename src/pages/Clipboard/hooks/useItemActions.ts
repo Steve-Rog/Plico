@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   addToPasteStack,
   copyClipboardItemText,
   deleteClipboardItem,
+  editClipboardImage,
   getMenuPasteAsIds,
   openClipboardItemLink,
   openTextEditor,
@@ -87,6 +88,7 @@ export const useItemActions = (options: UseItemActionsOptions) => {
   } = options;
   const { t } = useTranslation("clipboard");
   const [noteTarget, setNoteTarget] = useState<ClipboardItem | null>(null);
+  const openingImageEditor = useRef(false);
 
   /**
    * Closes the preview when it shows this item, so it does not cover what the action opens.
@@ -329,18 +331,26 @@ export const useItemActions = (options: UseItemActionsOptions) => {
   };
 
   /**
-   * Opens the text editor window above the shelf for a text item, closing any preview first (the
-   * shortcut also works while the preview is open). A refusal (masked sensitive item) was already
-   * shown by `call`.
+   * Opens the editor supported by the selected card, closing any shelf preview first.
    */
-  const openTextEdit = async (item: ClipboardItem, reason: string) => {
-    if (!item.availableActions?.includes("editText")) return;
+  const editItem = async (item: ClipboardItem, reason: string) => {
+    const canEditImage = item.availableActions?.includes("editImage");
+    if (!canEditImage && !item.availableActions?.includes("editText")) return;
+    if (canEditImage && openingImageEditor.current) return;
     if (previewSession) closePreview(reason);
 
     try {
+      if (canEditImage) {
+        openingImageEditor.current = true;
+        await editClipboardImage(item.id);
+        return;
+      }
+
       await openTextEditor(item.id);
     } catch {
       // `call` already reported the reason.
+    } finally {
+      if (canEditImage) openingImageEditor.current = false;
     }
   };
 
@@ -434,8 +444,9 @@ export const useItemActions = (options: UseItemActionsOptions) => {
 
         void moveToGroup(target, targetGroupId);
         return;
+      case "editImage":
       case "editText":
-        void openTextEdit(target, "editText");
+        void editItem(target, action);
         return;
       case "editNote":
         openNote(target, "editNote");
@@ -502,13 +513,13 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     applyFavorite,
     closeNote,
     copy,
+    editItem,
     handleNoteSaved,
     moveToGroup,
     noteTarget,
     open,
     openLink,
     openNote,
-    openTextEdit,
     paste,
     pasteMany,
     remove,

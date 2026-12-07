@@ -81,9 +81,11 @@ impl DeletedItems {
 
 /// Deletes an item but keeps it restorable for [`UNDO_WINDOW`]; the image file (if any) is removed
 /// only when the window expires and no other item still uses it.
-pub async fn delete_with_undo(app: &AppHandle, pool: &SqlitePool, id: &str) -> Result<()> {
-    let item = find_item_by_id(pool, id).await?;
-    let removed_image = delete_item(pool, id).await?;
+pub async fn delete_with_undo(app: &AppHandle, db: &DatabaseState, id: &str) -> Result<()> {
+    let _history = super::image_edit::lock_history(app).await;
+    let pool = db.pool().await;
+    let item = find_item_by_id(&pool, id).await?;
+    let removed_image = delete_item(&pool, id).await?;
     let Some(item) = item else {
         if let Some(file_name) = removed_image {
             remove_image_file(app, &file_name);
@@ -91,10 +93,13 @@ pub async fn delete_with_undo(app: &AppHandle, pool: &SqlitePool, id: &str) -> R
         return Ok(());
     };
 
+    if item.kind == ClipboardKind::Image {
+        super::image_edit::invalidate_deleted(app, id).await;
+    }
     let trash = app.state::<DeletedItems>();
     let (token, evicted) = trash.push(item);
     if let Some(evicted) = evicted {
-        finalize(app, pool, &evicted).await;
+        finalize(app, &pool, &evicted).await;
     }
 
     let app = app.clone();
@@ -102,6 +107,7 @@ pub async fn delete_with_undo(app: &AppHandle, pool: &SqlitePool, id: &str) -> R
         tokio::time::sleep(UNDO_WINDOW).await;
         let expired = app.state::<DeletedItems>().take(token);
         if let Some(expired) = expired {
+            let _history = super::image_edit::lock_history(&app).await;
             let pool = app.state::<DatabaseState>().pool().await;
             finalize(&app, &pool, &expired).await;
         }
@@ -243,6 +249,14 @@ async fn finalize(app: &AppHandle, pool: &SqlitePool, item: &ClipboardItem) {
         ClipboardKind::Text => return,
         ClipboardKind::Files if file_thumbnail.is_none() => return,
         _ => {}
+    }
+
+    if item.kind == ClipboardKind::Image {
+        match find_item_by_id(pool, &item.id).await {
+            Ok(None) => super::image_edit::clear_copies(app, [item.id.clone()].into()).await,
+            Ok(Some(_)) => {}
+            Err(_) => log::warn!("image edit: could not check for a restored card before cleanup"),
+        }
     }
 
     match find_item_by_content_hash(pool, &item.content_hash).await {

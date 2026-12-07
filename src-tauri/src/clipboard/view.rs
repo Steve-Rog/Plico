@@ -419,8 +419,10 @@ pub(crate) fn available_actions(item: &ClipboardItem) -> Vec<ClipboardAction> {
 
     actions.push(ClipboardAction::ToggleFavorite);
     actions.push(ClipboardAction::TogglePinned);
-    if item.kind == ClipboardKind::Text {
-        actions.push(ClipboardAction::EditText);
+    match item.kind {
+        ClipboardKind::Text => actions.push(ClipboardAction::EditText),
+        ClipboardKind::Image => actions.push(ClipboardAction::EditImage),
+        ClipboardKind::Files => {}
     }
     actions.push(ClipboardAction::EditNote);
     actions.push(ClipboardAction::Delete);
@@ -922,6 +924,17 @@ mod tests {
         let actions = available_actions(&image_item());
 
         assert!(actions.contains(&ClipboardAction::SaveImage));
+    }
+
+    #[test]
+    fn edit_actions_match_image_and_text_cards() {
+        let image = available_actions(&image_item());
+        assert!(image.contains(&ClipboardAction::EditImage));
+        assert!(!image.contains(&ClipboardAction::EditText));
+
+        let text = available_actions(&text_item(None, false));
+        assert!(text.contains(&ClipboardAction::EditText));
+        assert!(!text.contains(&ClipboardAction::EditImage));
     }
 
     #[test]

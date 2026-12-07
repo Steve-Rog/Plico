@@ -27,6 +27,7 @@ interface NavEventPayload {
   key: string;
   altKey?: boolean;
   ctrlKey?: boolean;
+  repeat?: boolean;
   shiftKey?: boolean;
 }
 

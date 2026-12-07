@@ -44,6 +44,7 @@ pub fn label(key: Key) -> &'static str {
         Key::PasteAsWithoutPrompts => "Incolla senza prompt e numeri di riga",
         Key::AddNote => "Aggiungi titolo",
         Key::EditNote => "Modifica titolo",
+        Key::EditImage => "Modifica immagine",
         Key::EditText => "Modifica testo",
         Key::AddToPasteStack => "Aggiungi alla coda di incolla",
         Key::Delete => "Elimina",
