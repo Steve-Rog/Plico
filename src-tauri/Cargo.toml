@@ -1,6 +1,6 @@
 [package]
 name = "plico"
-version = "1.3.1"
+version = "1.3.2"
 description = "A Paste-style clipboard manager for Windows and macOS, local and offline."
 # Fork of EcoPaste by ayangweb (Apache-2.0).
 authors = ["Plico contributors", "ayangweb"]

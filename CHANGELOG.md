@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.3.2] - 2026-12-07
+
 ### Added
 
 - Open image cards in the system editor from the card menu or the edit shortcut.
