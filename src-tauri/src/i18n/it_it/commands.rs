@@ -14,6 +14,7 @@ pub fn label(key: Key) -> &'static str {
         Key::EditImageMissing => "L'immagine non è più disponibile",
         Key::EditImagePrepareFailed => "Impossibile preparare una copia dell'immagine",
         Key::EditImageLaunchFailed => "Impossibile aprire l'editor di immagini",
+        Key::EditImageAlreadyOpen => "Questa immagine è già aperta in un editor",
         Key::EditedTextEmpty => "Il testo non può essere vuoto",
         Key::RecognizedTextMissing => "Nessun testo trovato in questa immagine",
         Key::PasteAsTooLarge => "Il testo è troppo grande per essere convertito",

@@ -28,6 +28,7 @@ const POLL_INTERVAL: Duration = Duration::from_secs(1);
 const SETTLE_TIME: Duration = Duration::from_millis(500);
 const SESSION_TTL: Duration = Duration::from_secs(2 * 60 * 60);
 const COPY_TTL: Duration = Duration::from_secs(24 * 60 * 60);
+const LAUNCH_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_FILE_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_DECODED_BYTES: u64 = 256 * 1024 * 1024;
 
@@ -218,12 +219,31 @@ pub(crate) async fn open(app: AppHandle, id: String) -> Result<()> {
         .await?
         .filter(|item| item.kind == ClipboardKind::Image)
         .ok_or_else(|| AppError::Clipboard(text(Key::EditImageMissing).to_owned()))?;
+    // An outside editor can keep its own copies (autosave, recent files), so masked items stay in.
+    let redact = app
+        .state::<SettingsStore>()
+        .snapshot()
+        .clipboard
+        .sensitive
+        .redact_secrets;
+    if redact && item.is_sensitive {
+        return Err(AppError::Clipboard(
+            text(Key::EditSensitiveMasked).to_owned(),
+        ));
+    }
+    if edits.sessions.lock().await.active.contains_key(&id) {
+        return Err(AppError::Clipboard(
+            text(Key::EditImageAlreadyOpen).to_owned(),
+        ));
+    }
     let source = app
         .state::<ImageStore>()
         .origin_path(&item.content)
         .map_err(|_| AppError::Clipboard(text(Key::EditImageMissing).to_owned()))?;
-    let dir = paths::edits_dir(&app)
-        .map_err(|_| AppError::Clipboard(text(Key::EditImagePrepareFailed).to_owned()))?;
+    let dir = paths::edits_dir(&app).map_err(|_| {
+        log::warn!("image edit: could not resolve the working directory");
+        prepare_failed()
+    })?;
     drop(history);
 
     let files = edits.files.clone().lock_owned().await;
@@ -239,7 +259,10 @@ pub(crate) async fn open(app: AppHandle, id: String) -> Result<()> {
         prepare(&dir, &source, &copy_id)
     })
     .await
-    .map_err(|_| AppError::Clipboard(text(Key::EditImagePrepareFailed).to_owned()))??;
+    .map_err(|_| {
+        log::warn!("image edit: working copy task did not finish");
+        prepare_failed()
+    })??;
     if edits.stopping.load(Ordering::Acquire)
         || edits.sessions.lock().await.generation != generation
     {
@@ -252,7 +275,7 @@ pub(crate) async fn open(app: AppHandle, id: String) -> Result<()> {
         .get_webview_window(shelf)
         .is_some_and(|window| window.is_visible().unwrap_or_default());
     let hidden = crate::window::hide_window(&app, shelf).is_ok();
-    let launched = hidden && launch_editor(&app, &copy.path).await;
+    let launched = hidden && launch_with_timeout(&app, &copy.path).await;
 
     let registered = if launched {
         let _history = edits.history.lock().await;
@@ -282,6 +305,22 @@ pub(crate) async fn open(app: AppHandle, id: String) -> Result<()> {
 
     tauri::async_runtime::spawn(watch(app, id, copy));
     Ok(())
+}
+
+fn prepare_failed() -> AppError {
+    AppError::Clipboard(text(Key::EditImagePrepareFailed).to_owned())
+}
+
+/// Bounds the shell launch: a hung Explorer or Launch Services call must not leave the shelf
+/// hidden with the request still pending. A late launch only finds a removed copy.
+async fn launch_with_timeout(app: &AppHandle, path: &Path) -> bool {
+    match tokio::time::timeout(LAUNCH_TIMEOUT, launch_editor(app, path)).await {
+        Ok(launched) => launched,
+        Err(_) => {
+            log::warn!("image edit: the editor launch timed out");
+            false
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -351,9 +390,18 @@ fn is_id_char(b: u8) -> bool {
 
 /// Copies the original through exclusive creation so a timestamp collision cannot overwrite an edit.
 fn prepare(dir: &Path, source: &Path, id: &str) -> Result<WorkingCopy> {
-    let unavailable = |_| AppError::Clipboard(text(Key::EditImageMissing).to_owned());
+    let unavailable = |err: io::Error| {
+        log::info!("image edit: original image unreadable ({:?})", err.kind());
+        AppError::Clipboard(text(Key::EditImageMissing).to_owned())
+    };
     let mut source = open_regular_file(source).map_err(unavailable)?;
-    let prepare_error = |_| AppError::Clipboard(text(Key::EditImagePrepareFailed).to_owned());
+    let prepare_error = |err: io::Error| {
+        log::warn!(
+            "image edit: could not prepare a working copy ({:?})",
+            err.kind()
+        );
+        prepare_failed()
+    };
     create_edits_dir(dir).map_err(prepare_error)?;
     let _directory = open_edits_dir(dir).map_err(prepare_error)?;
     let timestamp = chrono::Utc::now().timestamp_millis();
@@ -394,9 +442,8 @@ fn prepare(dir: &Path, source: &Path, id: &str) -> Result<WorkingCopy> {
             }
         }
     }
-    Err(AppError::Clipboard(
-        text(Key::EditImagePrepareFailed).to_owned(),
-    ))
+    log::warn!("image edit: no free working copy name");
+    Err(prepare_failed())
 }
 
 /// Creates the working directory on demand and refuses symbolic links and Windows junctions.
@@ -449,25 +496,18 @@ fn open_edits_dir(dir: &Path) -> io::Result<File> {
     Ok(handle)
 }
 
-#[cfg(target_os = "windows")]
-fn is_reparse_point(metadata: &Metadata) -> bool {
-    use ::windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
-    use std::os::windows::fs::MetadataExt;
-
-    metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0
-}
-
-#[cfg(target_os = "macos")]
-fn is_reparse_point(metadata: &Metadata) -> bool {
+/// Rejects symbolic links and, on Windows, every name-surrogate reparse point (symlinks and
+/// junctions). Other reparse points, such as OneDrive Files On-Demand entries, are real files.
+fn is_link(metadata: &Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 
 fn is_real_directory(metadata: &Metadata) -> bool {
-    metadata.is_dir() && !is_reparse_point(metadata)
+    metadata.is_dir() && !is_link(metadata)
 }
 
 fn is_regular_file(metadata: &Metadata) -> bool {
-    metadata.is_file() && !is_reparse_point(metadata)
+    metadata.is_file() && !is_link(metadata)
 }
 
 /// Sweeps only regular files with Plico's working-copy names, leaving other entries untouched.

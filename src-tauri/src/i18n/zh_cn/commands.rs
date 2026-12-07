@@ -14,6 +14,7 @@ pub fn label(key: Key) -> &'static str {
         Key::EditImageMissing => "图片已不可用",
         Key::EditImagePrepareFailed => "无法创建图片副本",
         Key::EditImageLaunchFailed => "无法打开图片编辑器",
+        Key::EditImageAlreadyOpen => "此图片已在编辑器中打开",
         Key::EditedTextEmpty => "文本不能为空",
         Key::RecognizedTextMissing => "此图片中未找到文字",
         Key::PasteAsTooLarge => "文本太大，无法转换",

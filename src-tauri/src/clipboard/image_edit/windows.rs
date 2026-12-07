@@ -24,8 +24,11 @@ pub(super) fn launch(path: &Path) -> Result<(), ()> {
     let _apartment = ComApartment;
     let path: Vec<u16> = path.as_os_str().encode_wide().collect();
     if !matches!(crate::admin::process_elevation(), Ok(false)) {
-        return open_via_explorer(&path).map_err(|_| {
-            log::warn!("image edit: Explorer could not launch the editor");
+        return open_via_explorer(&path).map_err(|err| {
+            log::warn!(
+                "image edit: Explorer could not launch the editor (0x{:08X})",
+                err.code().0
+            );
         });
     }
 
