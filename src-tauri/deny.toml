@@ -15,18 +15,6 @@ yanked = "deny"
 # Known advisories without a lockfile-only fix. Each one is tracked for a dependency upgrade;
 # remove the entry together with the fix.
 ignore = [
-  # zip 4.6 (backup import). Fixed in zip >= 9; the upgrade changes the backup code.
-  # Plico refuses any symlink entry before `ZipArchive::extract` (container.rs), runs as the
-  # user (no SUID risk), and enables neither AES nor `ZipStreamReader`.
-  { id = "RUSTSEC-2026-0367", reason = "zip 4.6: user process, no privileged extraction" },
-  { id = "RUSTSEC-2026-0368", reason = "zip 4.6: symlink entries refused before extract" },
-  { id = "RUSTSEC-2026-0369", reason = "zip 4.6: symlink entries refused before extract" },
-  { id = "RUSTSEC-2026-0429", reason = "zip 4.6: symlink entries refused before extract" },
-  { id = "RUSTSEC-2026-0545", reason = "zip 4.6: AES feature not enabled" },
-  { id = "RUSTSEC-2026-0548", reason = "zip 4.6: ZipStreamReader not used" },
-  # Bundled SQLite < 3.54 via sqlx-sqlite 0.9.1 (latest sqlx); needs a sqlx release on
-  # libsqlite3-sys >= 0.39. Exposure: opening a crafted database + `-wal` pair (backup import).
-  { id = "RUSTSEC-2026-0459", reason = "waiting for sqlx on libsqlite3-sys >= 0.39" },
   # chrono is unmaintained (no fixed release); used directly and by sqlx.
   { id = "RUSTSEC-2026-0543", reason = "no maintained chrono release; move to jiff/time later" },
 ]

@@ -10,6 +10,8 @@ All notable changes to Plico are listed here. The format follows
 
 - Updated dependencies with published advisories: certificate checks for update downloads
   (`rustls-webpki`), JSON parsing (`serde_json`) and cookie handling (`cookie`).
+- Backup import uses the current ZIP library (`zip` 9) and a newer bundled SQLite (3.54+);
+  SQLite journal files inside an imported backup are discarded before its database is opened.
 
 ## [1.3.2] - 2026-12-07
 
