@@ -107,8 +107,11 @@ src-tauri/
     backup/     # .plicobak backup export and import (also reads .ecopastebak)
     i18n/       # Rust-side user-facing text (tray, menus, command toasts)
     autostart/  # launch at login
+    paste_stack/ # Paste Stack: collect items, paste them one after another
+    update_notice/ # self-update: daily check, notification, signed install
     settings/   # settings model and persistence
     core/       # error type, paths, EcoPaste data migration, prevent_default (setup in lib.rs)
+    admin.rs    # Windows "run as administrator" launch (scheduled tasks, UAC)
   migrations/
 src/            # frontend components/pages/stores/hooks/locales/utils
 ```
@@ -119,16 +122,14 @@ src/            # frontend components/pages/stores/hooks/locales/utils
 pnpm install
 pnpm tauri dev
 pnpm tauri build
-pnpm lint
-pnpm format
-pnpm test
-node scripts/qa/check-i18n.mjs
-
-cd src-tauri
-cargo fmt
-cargo clippy --all-targets -- -D warnings
-cargo test --lib
+pnpm format        # Biome fixes
+pnpm check         # frontend gates: lint, typecheck, i18n, test
+pnpm check:rust    # Rust gates: fmt --check, clippy -D warnings, test --lib
 ```
+
+`pnpm check` and `pnpm check:rust` are the same gates CI runs; CI Windows also runs
+`pnpm build:vite` and `cargo deny check` (`src-tauri/deny.toml`). Run single steps with
+`pnpm lint`, `pnpm typecheck`, `pnpm i18n`, `pnpm test`.
 
 ## Rust conventions
 
@@ -138,9 +139,12 @@ cargo test --lib
   frontend toast label adds the action, technical context goes to the log.
 - Errors: `thiserror` for error types, `anyhow` for internal propagation, `tauri-plugin-log`
   for context.
-- The database is Tauri `State<SqlitePool>`; never open a new connection per call.
+- The database is Tauri `State<DatabaseState>` (one shared pool, `db.pool().await`); never open
+  a new connection per call.
 - Cargo dependencies use major versions (`"2"`), at most minor (`"0.9"`) when needed, never a
   full patch version unless there is a clear reason to pin.
+- `#[allow]` / `#[cfg_attr(..., allow(...))]` always carry `reason = "..."`; `Cargo.toml`
+  `[lints]` enforces it together with no `dbg!` / `todo!` / prints outside tests.
 - SQL uses `sqlx::query` / `query_as`, not the `query!` macros (no offline cache to maintain).
 - A schema change in a released version needs a new migration; released migrations are never
   edited.

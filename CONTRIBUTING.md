@@ -90,21 +90,19 @@ pnpm tauri build
 
 ## Quality Checks
 
-Frontend:
+Frontend (Biome, TypeScript, i18n keys, Vitest):
 
 ```bash
-pnpm lint
-pnpm tsc
+pnpm check
 ```
 
-Rust:
+Rust (rustfmt, clippy, unit tests):
 
 ```bash
-cd src-tauri
-cargo fmt
-cargo clippy -- -D warnings
-cargo test
+pnpm check:rust
 ```
+
+These are the gates CI runs on every ready pull request.
 
 Format frontend files:
 

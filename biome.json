@@ -52,9 +52,30 @@
         "noDangerouslySetInnerHtml": "off"
       },
       "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "@tauri-apps/api/core": {
+                "importNames": ["invoke"],
+                "message": "Call Rust through the wrappers in src/commands (AGENTS.md)."
+              },
+              "@tauri-apps/api/window": {
+                "importNames": ["getCurrentWindow"],
+                "message": "Use getCurrentWebviewWindow() from @tauri-apps/api/webviewWindow (AGENTS.md)."
+              }
+            }
+          }
+        },
         "noUnusedTemplateLiteral": {
           "fix": "safe",
           "level": "error"
+        },
+        "useConsistentArrowReturn": {
+          "level": "error",
+          "options": {
+            "style": "always"
+          }
         },
         "useSelfClosingElements": {
           "fix": "safe",
@@ -67,7 +88,8 @@
       },
       "suspicious": {
         "noConsole": "error",
-        "noExplicitAny": "off"
+        "noExplicitAny": "error",
+        "noReactForwardRef": "error"
       }
     }
   },
@@ -86,6 +108,26 @@
         "rules": {
           "suspicious": {
             "noConsole": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/commands/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@tauri-apps/api/window": {
+                    "importNames": ["getCurrentWindow"],
+                    "message": "Use getCurrentWebviewWindow() from @tauri-apps/api/webviewWindow (AGENTS.md)."
+                  }
+                }
+              }
+            }
           }
         }
       }

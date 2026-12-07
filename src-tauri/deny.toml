@@ -1,0 +1,65 @@
+# cargo-deny: supply-chain gate run by CI Windows (`cargo deny check`).
+# Only the shipped targets are checked: Plico builds for Windows and macOS only.
+[graph]
+targets = [
+  "x86_64-pc-windows-msvc",
+  "aarch64-pc-windows-msvc",
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+]
+
+[advisories]
+# Vulnerabilities always fail; unmaintained crates fail only when we depend on them directly.
+unmaintained = "workspace"
+yanked = "deny"
+# Known advisories without a lockfile-only fix. Each one is tracked for a dependency upgrade;
+# remove the entry together with the fix.
+ignore = [
+  # zip 4.6 (backup import). Fixed in zip >= 9; the upgrade changes the backup code.
+  # Plico refuses any symlink entry before `ZipArchive::extract` (container.rs), runs as the
+  # user (no SUID risk), and enables neither AES nor `ZipStreamReader`.
+  { id = "RUSTSEC-2026-0367", reason = "zip 4.6: user process, no privileged extraction" },
+  { id = "RUSTSEC-2026-0368", reason = "zip 4.6: symlink entries refused before extract" },
+  { id = "RUSTSEC-2026-0369", reason = "zip 4.6: symlink entries refused before extract" },
+  { id = "RUSTSEC-2026-0429", reason = "zip 4.6: symlink entries refused before extract" },
+  { id = "RUSTSEC-2026-0545", reason = "zip 4.6: AES feature not enabled" },
+  { id = "RUSTSEC-2026-0548", reason = "zip 4.6: ZipStreamReader not used" },
+  # Bundled SQLite < 3.54 via sqlx-sqlite 0.9.1 (latest sqlx); needs a sqlx release on
+  # libsqlite3-sys >= 0.39. Exposure: opening a crafted database + `-wal` pair (backup import).
+  { id = "RUSTSEC-2026-0459", reason = "waiting for sqlx on libsqlite3-sys >= 0.39" },
+  # chrono is unmaintained (no fixed release); used directly and by sqlx.
+  { id = "RUSTSEC-2026-0543", reason = "no maintained chrono release; move to jiff/time later" },
+]
+
+[licenses]
+# Permissive licenses plus MPL-2.0 (file-level copyleft, fine for a binary we ship unmodified).
+# Credits for bundled code live in THIRD_PARTY.md.
+allow = [
+  "0BSD",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Unlicense",
+  "Zlib",
+]
+confidence-threshold = 0.9
+
+[bans]
+# Tauri and the windows crates pull several versions of the same crate; not a gate for now.
+multiple-versions = "allow"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+# macOS NSPanel support is not on crates.io.
+allow-git = ["https://github.com/ahkohd/tauri-nspanel"]

@@ -36,7 +36,7 @@ handles ordinary interactions, and calls Rust through typed command wrappers.
 
 ## Verification Baseline
 
-- Frontend: `pnpm lint` and `pnpm tsc` for TypeScript and Biome checks.
-- Rust: `cd src-tauri && cargo fmt && cargo clippy -- -D warnings && cargo test`.
-- UI changes still need a manual run through the affected window. This project
-  has no frontend test runner configured yet.
+- Frontend: `pnpm check` (Biome, TypeScript, i18n keys, Vitest).
+- Rust: `pnpm check:rust` (rustfmt, clippy with `-D warnings`, `cargo test --lib`).
+- UI changes still need a manual run through the affected window: Vitest covers
+  pure logic only.

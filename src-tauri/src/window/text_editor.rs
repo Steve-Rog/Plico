@@ -6,7 +6,10 @@
 //! follows `text-editor://session` afterwards; it loads and saves the text through the usual item
 //! commands.
 
-#![allow(clippy::unused_unit)]
+#![allow(
+    clippy::unused_unit,
+    reason = "`tauri_panel!` expands to code that returns `()` explicitly"
+)]
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;

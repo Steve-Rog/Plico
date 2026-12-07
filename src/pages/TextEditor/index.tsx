@@ -301,7 +301,9 @@ const TextEditor: FC = () => {
   };
 
   const toggleMonospace = () => {
-    setMonospace((value) => !value);
+    setMonospace((value) => {
+      return !value;
+    });
     textAreaRef.current?.focus();
   };
 

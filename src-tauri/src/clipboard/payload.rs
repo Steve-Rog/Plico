@@ -55,13 +55,22 @@ pub enum RawImageFormat {
     /// PNG bytes whose header could not be read (the PNG fast path did not take them).
     Png,
     /// A TIFF file (macOS `public.tiff`).
-    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    #[cfg_attr(
+        not(target_os = "macos"),
+        allow(dead_code, reason = "used only on macOS")
+    )]
     Tiff,
     /// A BMP file (Windows: the clipboard bitmap read through `CF_BITMAP` with a file header
     /// added, when there is a `CF_DIB` but no `CF_DIBV5`).
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    #[cfg_attr(
+        not(target_os = "windows"),
+        allow(dead_code, reason = "used only on Windows")
+    )]
     Bmp,
     /// A Windows `CF_DIBV5` block: a BMP without its 14-byte file header.
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    #[cfg_attr(
+        not(target_os = "windows"),
+        allow(dead_code, reason = "used only on Windows")
+    )]
     DibV5,
 }

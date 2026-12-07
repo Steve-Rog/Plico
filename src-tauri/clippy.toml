@@ -1,0 +1,2 @@
+# Test code may print diagnostics (skipped platform probes, corpus scores).
+allow-print-in-tests = true

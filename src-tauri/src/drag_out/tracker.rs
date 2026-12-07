@@ -17,7 +17,10 @@ use crate::core::Result;
 
 /// What the dragged card looks like next to the pointer (Windows draws it itself).
 // Only the Windows drag image reads the fields; macOS lets AppKit draw the drag image.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "windows"),
+    allow(dead_code, reason = "used only on Windows")
+)]
 #[derive(Debug, Clone)]
 pub struct GhostSource {
     /// Type name shown at the top, already translated.
@@ -242,10 +245,16 @@ fn frame_of(window: &WebviewWindow) -> Result<Frame> {
 /// Cursor position in the platform's own screen space; [`to_client_point`] converts it.
 enum Cursor {
     /// macOS: global display points, top-left origin (CoreGraphics).
-    #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
+    #[cfg_attr(
+        not(any(target_os = "macos", test)),
+        allow(dead_code, reason = "used only on macOS and in tests")
+    )]
     Logical(f64, f64),
     /// Windows: virtual-screen physical px.
-    #[cfg_attr(not(any(target_os = "windows", test)), allow(dead_code))]
+    #[cfg_attr(
+        not(any(target_os = "windows", test)),
+        allow(dead_code, reason = "used only on Windows and in tests")
+    )]
     Physical(f64, f64),
 }
 

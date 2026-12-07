@@ -11,6 +11,9 @@ on:
       - "src-tauri/**"
       - "scripts/buildIcon.ts"
       - "scripts/qa/check-i18n.mjs"
+      - "scripts/qa/mock-tauri/**"
+      - "index.html"
+      - "public/**"
       - "branding/plico/icons/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -28,6 +31,9 @@ on:
       - "src-tauri/**"
       - "scripts/buildIcon.ts"
       - "scripts/qa/check-i18n.mjs"
+      - "scripts/qa/mock-tauri/**"
+      - "index.html"
+      - "public/**"
       - "branding/plico/icons/**"
       - "package.json"
       - "pnpm-lock.yaml"
@@ -76,13 +82,17 @@ jobs:
         run: pnpm lint
 
       - name: TypeScript
-        run: pnpm exec tsc --noEmit
+        run: pnpm typecheck
 
       - name: i18n
-        run: node scripts/qa/check-i18n.mjs
+        run: pnpm i18n
 
       - name: Frontend tests
         run: pnpm test
+
+      # Catches Sass, UnoCSS and bundling errors that only the release build would hit.
+      - name: Frontend build
+        run: pnpm build:vite
 
       # Installs the toolchain pinned in rust-toolchain.toml (version, rustfmt, clippy).
       - name: Rust toolchain
@@ -106,3 +116,12 @@ jobs:
       - name: Rust tests
         working-directory: src-tauri
         run: cargo test --lib
+
+      - uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2.90.16
+        with:
+          tool: cargo-deny
+
+      # Advisories, licenses and sources of the Rust dependencies (src-tauri/deny.toml).
+      - name: cargo-deny
+        working-directory: src-tauri
+        run: cargo deny check

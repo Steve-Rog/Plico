@@ -6,6 +6,11 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- Updated dependencies with published advisories: certificate checks for update downloads
+  (`rustls-webpki`), JSON parsing (`serde_json`) and cookie handling (`cookie`).
+
 ## [1.3.2] - 2026-12-07
 
 ### Added

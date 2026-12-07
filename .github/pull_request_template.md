@@ -4,7 +4,7 @@
 
 ## Test plan
 
-- [ ] Local gates: `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm test`, `node scripts/qa/check-i18n.mjs`
+- [ ] Local gates: `pnpm check` (+ `pnpm check:rust` for Rust changes)
 - [ ] Rust: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --lib`
 - [ ] Checked in the running app on: Windows 11 / macOS (say which, and how)
 

@@ -16,8 +16,9 @@ src/
   constants/     # Rust-mirrored command, event, window, action constants
   hooks/         # reusable React hooks for Tauri events, theme, keyboard, data
   i18n/          # react-i18next setup
-  locales/       # zh-CN and en-US JSON namespaces
-  pages/         # route-level features: Clipboard, Preference, Preview, ContextMenu
+  locales/       # it-IT (default), en-US and zh-CN JSON namespaces
+  pages/         # route-level features: Clipboard, Preference, Preview, ContextMenu,
+                 # Onboarding, PasteStack, TextEditor
   router/        # React Router definitions
   stores/        # Valtio UI state and settings/window mirrors
   styles/        # global SCSS

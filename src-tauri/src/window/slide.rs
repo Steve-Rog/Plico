@@ -63,7 +63,10 @@ impl SlideState {
 
 /// A CSS-style `cubic-bezier(x1, y1, x2, y2)` timing curve from (0, 0) to (1, 1). Used by the
 /// Windows slide; AppKit animates the macOS one with its own timing function.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "windows"),
+    allow(dead_code, reason = "used only on Windows")
+)]
 #[derive(Clone, Copy, Debug)]
 pub struct CubicBezier {
     pub x1: f64,
@@ -72,7 +75,10 @@ pub struct CubicBezier {
     pub y2: f64,
 }
 
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "windows"),
+    allow(dead_code, reason = "used only on Windows")
+)]
 impl CubicBezier {
     /// One axis of the curve at parameter `t`, for control points `p1` and `p2`.
     fn axis(t: f64, p1: f64, p2: f64) -> f64 {
@@ -127,7 +133,10 @@ impl CubicBezier {
 }
 
 /// The shelf's open curve, the same as the macOS slide: fast start, long soft landing.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "windows"),
+    allow(dead_code, reason = "used only on Windows")
+)]
 pub const OPEN_CURVE: CubicBezier = CubicBezier {
     x1: 0.2,
     y1: 0.8,
@@ -136,7 +145,10 @@ pub const OPEN_CURVE: CubicBezier = CubicBezier {
 };
 
 /// The shelf's close curve: CSS `ease-in`, it accelerates away.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "windows"),
+    allow(dead_code, reason = "used only on Windows")
+)]
 pub const CLOSE_CURVE: CubicBezier = CubicBezier {
     x1: 0.42,
     y1: 0.0,

@@ -19,6 +19,16 @@ edition = "2021"
 name = "plico_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+# Guard rails on top of the default warnings; CI turns warnings into errors (-D warnings).
+# Prints in tests are allowed by clippy.toml.
+[lints.clippy]
+allow_attributes_without_reason = "warn"
+dbg_macro = "deny"
+print_stderr = "warn"
+print_stdout = "warn"
+todo = "deny"
+unimplemented = "deny"
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -81,7 +91,8 @@ core-graphics = "0.25"
 objc2 = { version = "0.6", features = ["exception"] }
 objc2-foundation = { version = "0.3", features = ["NSString", "NSData", "NSDictionary", "NSURL", "NSArray", "NSGeometry", "NSAttributedString", "NSUserDefaults", "NSBundle", "NSLocale"] }
 objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSRunningApplication", "NSImage", "NSView", "NSWindow", "NSEvent", "NSApplication", "NSResponder", "NSPasteboard", "NSPasteboardItem", "NSDraggingItem", "NSDraggingSession", "NSAttributedString", "NSStringDrawing", "NSColor", "NSFont", "NSParagraphStyle", "NSBezierPath", "NSGraphics", "NSSound", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSCell", "NSImageView"] }
-tauri-nspanel = { git = "https://github.com/ahkohd/tauri-nspanel", branch = "v2.1" }
+# Not on crates.io: pinned to a commit of the v2.1 branch so `cargo update` never moves it.
+tauri-nspanel = { version = "2.1", git = "https://github.com/ahkohd/tauri-nspanel", rev = "a3122e894383aa068ec5365a42994e3ac94ba1b6" }
 plist = { version = "1", default-features = false }
 tauri-plugin-macos-permissions = "2"
 # Text recognition in copied images (OCR), on the device.

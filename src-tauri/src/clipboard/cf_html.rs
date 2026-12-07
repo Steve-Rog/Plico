@@ -62,7 +62,10 @@ pub fn strip_header(html: &str) -> Cow<'_, str> {
 
 /// The HTML that reading the clipboard returns on Windows after clipboard-rs wrote `html`, when
 /// it differs from `html`: the writeback guard must expect that form too.
-#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+#[cfg_attr(
+    not(target_os = "windows"),
+    allow(dead_code, reason = "used only on Windows")
+)]
 pub fn windows_readback(html: &str) -> Option<String> {
     let start = !html.starts_with("<html>");
     let end = !html.ends_with("</html>");

@@ -6,8 +6,10 @@
 //! (`WS_EX_NOACTIVATE`). Clicks still reach its buttons (`accept_first_mouse`). Built on demand,
 //! destroyed when idle; shown and hidden by `paste_stack` only.
 
-// `tauri_panel!` expands to code that trips this lint (as in `text_editor.rs`).
-#![allow(clippy::unused_unit)]
+#![allow(
+    clippy::unused_unit,
+    reason = "`tauri_panel!` expands to code that returns `()` explicitly"
+)]
 
 use std::sync::Mutex;
 

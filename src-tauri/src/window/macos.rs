@@ -2,7 +2,10 @@
 //! activating the app),
 //! other windows use the usual show/hide.
 
-#![allow(clippy::unused_unit)]
+#![allow(
+    clippy::unused_unit,
+    reason = "`tauri_panel!` expands to code that returns `()` explicitly"
+)]
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;

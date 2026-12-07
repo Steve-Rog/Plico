@@ -295,7 +295,10 @@ impl ShelfShortcuts {
 
     /// The assigned letters as a bit mask, bit n = letter 'A' + n; read by the Windows keyboard
     /// hook to forward exactly these Ctrl+letters to the shelf.
-    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    #[cfg_attr(
+        not(target_os = "windows"),
+        allow(dead_code, reason = "used only on Windows")
+    )]
     pub fn letter_mask(&self) -> u32 {
         self.entries()
             .iter()
