@@ -60,7 +60,6 @@ pub enum CommandKey {
     EditImageMissing,
     EditImagePrepareFailed,
     EditImageLaunchFailed,
-    EditImageAlreadyOpen,
     RecognizedTextMissing,
     PasteAsTooLarge,
     PasteAsTooComplex,

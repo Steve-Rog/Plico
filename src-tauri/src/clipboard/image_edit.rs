@@ -231,10 +231,15 @@ pub(crate) async fn open(app: AppHandle, id: String) -> Result<()> {
             text(Key::EditSensitiveMasked).to_owned(),
         ));
     }
-    if edits.sessions.lock().await.active.contains_key(&id) {
-        return Err(AppError::Clipboard(
-            text(Key::EditImageAlreadyOpen).to_owned(),
-        ));
+    let running = edits.sessions.lock().await.active.get(&id).cloned();
+    if let Some(path) = running {
+        let present = tokio::fs::symlink_metadata(&path)
+            .await
+            .is_ok_and(|metadata| is_regular_file(&metadata));
+        if present {
+            drop(history);
+            return reopen(&app, &path).await;
+        }
     }
     let source = app
         .state::<ImageStore>()
@@ -305,6 +310,27 @@ pub(crate) async fn open(app: AppHandle, id: String) -> Result<()> {
 
     tauri::async_runtime::spawn(watch(app, id, copy));
     Ok(())
+}
+
+/// Opens the working copy of a running session again instead of starting a second one: the
+/// first editor keeps importing, and a closed or unsaved editor never locks the card.
+async fn reopen(app: &AppHandle, path: &Path) -> Result<()> {
+    let shelf = crate::window::CLIPBOARD_WINDOW_LABEL;
+    let was_visible = app
+        .get_webview_window(shelf)
+        .is_some_and(|window| window.is_visible().unwrap_or_default());
+    let hidden = crate::window::hide_window(app, shelf).is_ok();
+    if hidden && launch_with_timeout(app, path).await {
+        return Ok(());
+    }
+
+    if hidden && was_visible {
+        let _ = crate::window::show_window(app, shelf);
+    }
+    log::warn!("{COMMAND}: could not reopen the image editor");
+    Err(AppError::Clipboard(
+        text(Key::EditImageLaunchFailed).to_owned(),
+    ))
 }
 
 fn prepare_failed() -> AppError {
