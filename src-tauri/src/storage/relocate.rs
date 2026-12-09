@@ -1,5 +1,6 @@
 //! Moving the data folder: copy the content folders, switch the database and the stores to the
-//! new place, then remove the old copy. A failed copy or database open switches back.
+//! new place, then remove the old copy. A failed copy or database open switches back and removes
+//! what the move wrote into the target.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -49,6 +50,7 @@ pub async fn change_location(
     let _pause_guard = app
         .try_state::<crate::clipboard::WatcherPause>()
         .map(|watcher| watcher.pause_for_data_change());
+    let target_before = TargetSnapshot::take(&target);
     let switch_error = Arc::new(Mutex::new(None::<String>));
     let switch_error_for_task = switch_error.clone();
     let app_for_db = app.clone();
@@ -80,7 +82,11 @@ pub async fn change_location(
     })
     .await?;
 
-    if let Some(message) = switch_error.lock_or_recover().take() {
+    let switch_error = switch_error.lock_or_recover().take();
+    if let Some(message) = switch_error {
+        if let Err(err) = super::blocking(move || target_before.remove_written()).await {
+            log::warn!("failed to clean the data folder move target: {err}");
+        }
         return Err(anyhow::anyhow!(message).into());
     }
 
@@ -120,6 +126,67 @@ fn copy_storage_data(src: &Path, dst: &Path) -> Result<()> {
     }
     paths::write_storage_identity(dst)?;
     Ok(())
+}
+
+/// What a move target lacked before the copy, so a failed move removes only what it wrote.
+/// A content folder that already existed was replaced by the copy and is left as it is.
+struct TargetSnapshot {
+    /// Content folders and the identity file missing from the target.
+    missing_entries: Vec<PathBuf>,
+    /// The target and its ancestors that did not exist yet, deepest first.
+    missing_dirs: Vec<PathBuf>,
+}
+
+impl TargetSnapshot {
+    fn take(target: &Path) -> Self {
+        let missing_entries = STORAGE_CONTENT_DIRS
+            .into_iter()
+            .chain([paths::STORAGE_IDENTITY_FILENAME])
+            .map(|name| target.join(name))
+            .filter(|path| !path_present(path))
+            .collect();
+        let missing_dirs = target
+            .ancestors()
+            .take_while(|dir| !path_present(dir))
+            .map(Path::to_path_buf)
+            .collect();
+
+        Self {
+            missing_entries,
+            missing_dirs,
+        }
+    }
+
+    /// Removes the entries and the folders the move created; a created folder that now holds
+    /// something else stays.
+    fn remove_written(&self) -> Result<()> {
+        for path in &self.missing_entries {
+            if path_present(path) {
+                remove_path(path)?;
+            }
+        }
+
+        for dir in &self.missing_dirs {
+            match fs::remove_dir(dir) {
+                Ok(()) => {}
+                Err(err)
+                    if matches!(
+                        err.kind(),
+                        std::io::ErrorKind::NotFound | std::io::ErrorKind::DirectoryNotEmpty
+                    ) => {}
+                Err(err) => {
+                    return Err(anyhow::anyhow!("failed to remove {dir:?}: {err}").into());
+                }
+            }
+        }
+
+        Ok(())
+    }
+}
+
+/// Whether anything is at `path`, a broken link included.
+fn path_present(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok()
 }
 
 /// The default folder keeps its `storage.json` (the pointer to the custom folder); a custom
@@ -301,5 +368,86 @@ mod tests {
         assert_eq!(fs::read(dst.join("db/clipboard.db")).unwrap(), b"db");
         assert!(!dst.join("logs").exists());
         assert!(!dst.join("resources").exists());
+    }
+
+    #[test]
+    fn failed_move_into_a_kept_folder_removes_only_what_it_wrote() {
+        let temp = tempdir().unwrap();
+        let src = temp.path().join("src");
+        let dst = temp.path().join("default");
+        fs::create_dir_all(src.join("db")).unwrap();
+        fs::write(src.join("db/clipboard.db"), b"db").unwrap();
+        fs::create_dir_all(src.join("resources/images")).unwrap();
+        fs::write(src.join("resources/images/a.png"), b"png").unwrap();
+        fs::create_dir_all(dst.join("logs")).unwrap();
+        fs::write(dst.join("storage.json"), "{}").unwrap();
+        fs::write(dst.join("logs/app.log"), b"log").unwrap();
+
+        let snapshot = TargetSnapshot::take(&dst);
+        copy_storage_data(&src, &dst).unwrap();
+        snapshot.remove_written().unwrap();
+
+        assert!(!dst.join("db").exists());
+        assert!(!dst.join("resources").exists());
+        assert!(!dst.join(paths::STORAGE_IDENTITY_FILENAME).exists());
+        assert_eq!(fs::read(dst.join("storage.json")).unwrap(), b"{}");
+        assert_eq!(fs::read(dst.join("logs/app.log")).unwrap(), b"log");
+    }
+
+    #[test]
+    fn failed_move_into_a_new_folder_removes_the_created_folders() {
+        let temp = tempdir().unwrap();
+        let src = temp.path().join("src");
+        let dst = temp.path().join("PlicoData").join("dev");
+        fs::create_dir_all(src.join("config")).unwrap();
+        fs::write(src.join("config/settings.json"), "{}").unwrap();
+
+        let snapshot = TargetSnapshot::take(&dst);
+        copy_storage_data(&src, &dst).unwrap();
+        snapshot.remove_written().unwrap();
+
+        assert!(!temp.path().join("PlicoData").exists());
+        assert!(temp.path().exists());
+    }
+
+    #[test]
+    fn rollback_cleanup_keeps_folders_that_existed_or_got_other_files() {
+        let temp = tempdir().unwrap();
+        let dst = temp.path().join("PlicoData").join("dev");
+        fs::create_dir_all(dst.join("state")).unwrap();
+        fs::write(dst.join("state/window.json"), "{}").unwrap();
+
+        let snapshot = TargetSnapshot::take(&dst);
+        fs::create_dir_all(dst.join("db")).unwrap();
+        fs::write(dst.join("note.txt"), b"user").unwrap();
+        snapshot.remove_written().unwrap();
+
+        assert!(!dst.join("db").exists());
+        assert!(dst.join("state/window.json").exists());
+        assert!(dst.join("note.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_refusing_a_link_leaves_no_partial_copy_after_cleanup() {
+        let temp = tempdir().unwrap();
+        let src = temp.path().join("src");
+        let dst = temp.path().join("default");
+        fs::create_dir_all(src.join("db")).unwrap();
+        fs::write(src.join("db/clipboard.db"), b"db").unwrap();
+        fs::create_dir_all(src.join("resources/app-icons")).unwrap();
+        std::os::unix::fs::symlink(temp.path(), src.join("resources/app-icons/link")).unwrap();
+        fs::create_dir_all(&dst).unwrap();
+        fs::write(dst.join("storage.json"), "{}").unwrap();
+
+        let snapshot = TargetSnapshot::take(&dst);
+        assert!(copy_storage_data(&src, &dst).is_err());
+        snapshot.remove_written().unwrap();
+
+        let left: Vec<_> = fs::read_dir(&dst)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        assert_eq!(left, vec![std::ffi::OsString::from("storage.json")]);
     }
 }
