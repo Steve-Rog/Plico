@@ -13,7 +13,7 @@ use super::StorageUsage;
 use crate::core::fs::copy_dir;
 use crate::core::paths::{self, StorageLocation};
 use crate::core::sync::LockExt;
-use crate::core::Result;
+use crate::core::{AppError, Result};
 use crate::db::DatabaseState;
 use crate::settings::Settings;
 
@@ -105,10 +105,9 @@ async fn refreshed_result(app: &AppHandle) -> Result<ChangeStorageLocationResult
 
 fn reject_nested_storage_move(current: &Path, target: &Path) -> Result<()> {
     if target.starts_with(current) || current.starts_with(target) {
-        return Err(anyhow::anyhow!(crate::i18n::text(
-            crate::i18n::commands::Key::StorageDirsNested
-        ))
-        .into());
+        return Err(AppError::user(
+            crate::i18n::commands::Key::StorageDirsNested,
+        ));
     }
 
     Ok(())

@@ -386,12 +386,12 @@ fn validate_password_options(
     match options.mode {
         BackupExportMode::Encrypted => {
             let Some(password) = options.password.as_ref() else {
-                return app_error(crate::i18n::text(
+                return Err(AppError::user(
                     crate::i18n::commands::Key::BackupPasswordRequired,
                 ));
             };
             if password.chars().count() < 8 {
-                return app_error(crate::i18n::text(
+                return Err(AppError::user(
                     crate::i18n::commands::Key::BackupPasswordTooShort,
                 ));
             }
@@ -404,7 +404,7 @@ fn validate_password_options(
                 .as_deref()
                 .is_some_and(|value| !value.is_empty())
             {
-                return app_error(crate::i18n::text(
+                return Err(AppError::user(
                     crate::i18n::commands::Key::BackupPlainWithPassword,
                 ));
             }
@@ -424,7 +424,7 @@ fn validate_import_options(
     match inspect_backup_file(&path)? {
         BackupContainerMode::Encrypted => {
             if input.password.as_deref().is_none_or(str::is_empty) {
-                return app_error(crate::i18n::text(
+                return Err(AppError::user(
                     crate::i18n::commands::Key::BackupPasswordRequired,
                 ));
             }
@@ -435,7 +435,7 @@ fn validate_import_options(
                 .as_deref()
                 .is_some_and(|value| !value.is_empty())
             {
-                return app_error(crate::i18n::text(
+                return Err(AppError::user(
                     crate::i18n::commands::Key::BackupPlainWithPassword,
                 ));
             }
@@ -448,14 +448,14 @@ fn validate_import_options(
 /// The export target: refuses an empty path or another extension, adds `.plicobak` when missing.
 fn normalize_backup_path(path: PathBuf) -> Result<PathBuf> {
     if path.as_os_str().is_empty() {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupPickSaveLocation,
         ));
     }
 
     match path.extension().and_then(|value| value.to_str()) {
         Some(ext) if ext.eq_ignore_ascii_case(BACKUP_EXTENSION) => Ok(path),
-        Some(_) => app_error(crate::i18n::text(
+        Some(_) => Err(AppError::user(
             crate::i18n::commands::Key::BackupWrongExtension,
         )),
         None => Ok(path.with_extension(BACKUP_EXTENSION)),
@@ -467,9 +467,7 @@ fn ensure_backup_extension(path: &Path) -> Result<()> {
         return Ok(());
     }
 
-    app_error(crate::i18n::text(
-        crate::i18n::commands::Key::BackupPickFile,
-    ))
+    Err(AppError::user(crate::i18n::commands::Key::BackupPickFile))
 }
 
 /// Folds the WAL into the main database file so the copied `clipboard.db` is complete.
@@ -565,12 +563,12 @@ fn same_path(left: &Path, right: &Path) -> bool {
 /// Refuses an extracted backup without its manifest, database or settings file.
 fn validate_extracted_payload(root: &Path) -> Result<()> {
     if !root.join(MANIFEST_FILENAME).exists() {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupMissingManifest,
         ));
     }
     if !root.join(DB_ARCHIVE_DIR).join(DB_FILENAME).exists() {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupMissingDatabase,
         ));
     }
@@ -579,7 +577,7 @@ fn validate_extracted_payload(root: &Path) -> Result<()> {
         .join(SETTINGS_FILENAME)
         .exists()
     {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupMissingSettings,
         ));
     }

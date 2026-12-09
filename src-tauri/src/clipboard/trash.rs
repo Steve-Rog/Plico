@@ -95,9 +95,7 @@ pub async fn delete_with_undo(
     if let Some(item) = &item {
         let content = app.state::<SettingsStore>().snapshot().clipboard.content;
         if !is_deletable(item, &content, in_favorite_view) {
-            return Err(AppError::Clipboard(
-                crate::i18n::text(crate::i18n::commands::Key::DeleteProtected).to_owned(),
-            ));
+            return Err(AppError::user(crate::i18n::commands::Key::DeleteProtected));
         }
     }
     let removed_image = delete_item(&pool, id).await?;

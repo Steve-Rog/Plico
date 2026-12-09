@@ -64,5 +64,6 @@ pub fn label(key: Key) -> &'static str {
         Key::StorageTargetForeign => "目标目录是其他环境（开发 / 生产）的 Plico 数据目录",
         Key::StorageTargetNotEmpty => "目标目录不为空，且不是 Plico 数据目录",
         Key::DeleteProtected => "此条目受保护，无法在此处删除",
+        Key::ItemNotFound => "此条目已不存在",
     }
 }

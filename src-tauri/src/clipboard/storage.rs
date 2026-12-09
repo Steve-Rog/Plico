@@ -271,9 +271,7 @@ pub fn validate_image_file_name(file_name: &str) -> Result<()> {
 
     if !valid {
         log::warn!("invalid image file name ({} bytes)", file_name.len());
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::DragImageMissing).to_owned(),
-        ));
+        return Err(AppError::user(crate::i18n::commands::Key::DragImageMissing));
     }
     Ok(())
 }

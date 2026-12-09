@@ -286,6 +286,15 @@ pub async fn find_item_by_id(pool: &SqlitePool, id: &str) -> Result<Option<Clipb
     Ok(item)
 }
 
+/// [`find_item_by_id`] for callers that need the item: a missing one (deleted meanwhile, e.g. from
+/// another window) is a user-readable error; the id goes to the log only.
+pub async fn require_item(pool: &SqlitePool, id: &str) -> Result<ClipboardItem> {
+    find_item_by_id(pool, id).await?.ok_or_else(|| {
+        log::warn!("clipboard item not found: {id}");
+        crate::core::AppError::user(crate::i18n::commands::Key::ItemNotFound)
+    })
+}
+
 /// The list-view copy of one record by `id`, cut like [`fetch_items`] with [`LIST_SELECT_ITEM`]:
 /// text items get `content` emptied and no item carries `search_text`; the frontend renders
 /// `summary`.
@@ -1142,6 +1151,20 @@ mod tests {
 
     fn ids(items: &[ClipboardItem]) -> Vec<&str> {
         items.iter().map(|item| item.id.as_str()).collect()
+    }
+
+    #[tokio::test]
+    async fn require_item_returns_the_item_or_a_readable_error() {
+        let pool = memory_pool().await;
+        insert_item(&pool, &sample_item("present")).await.unwrap();
+
+        assert_eq!(require_item(&pool, "present").await.unwrap().id, "present");
+        let err = require_item(&pool, "gone-123").await.unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            crate::i18n::text(crate::i18n::commands::Key::ItemNotFound)
+        );
+        assert!(!err.to_string().contains("gone-123"));
     }
 
     #[tokio::test]

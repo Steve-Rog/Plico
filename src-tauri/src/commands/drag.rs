@@ -7,7 +7,7 @@ use tauri::{AppHandle, Manager, State};
 
 use crate::clipboard::{icon_png, FileIconStore, ImageStore};
 use crate::core::{AppError, Result};
-use crate::db::items::find_item_by_id;
+use crate::db::items::require_item;
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind, Platform};
 use crate::db::DatabaseState;
 use crate::drag_out;
@@ -51,9 +51,7 @@ pub async fn start_drag_clipboard_item(
     id: String,
 ) -> Result<()> {
     let pool = db.pool().await;
-    let item = find_item_by_id(&pool, &id)
-        .await?
-        .ok_or_else(|| AppError::Clipboard(format!("clipboard item not found: {id}")))?;
+    let item = require_item(&pool, &id).await?;
 
     let lang = crate::i18n::current_language(&app);
     let payload = resolve_drag_payload(&item, &store, lang)?;
@@ -86,7 +84,8 @@ pub async fn start_drag_clipboard_item(
         })
         .map_err(|err| {
             fallback_tracker.finish();
-            AppError::Clipboard(format!("dispatch to main thread failed: {err}"))
+            log::error!("dispatch drag to the main thread failed: {err}");
+            AppError::clipboard(err)
         })?;
     }
 
@@ -100,11 +99,14 @@ pub async fn start_drag_clipboard_item(
         })
         .map_err(|err| {
             fallback_tracker.finish();
-            AppError::Clipboard(format!("dispatch to main thread failed: {err}"))
+            log::error!("dispatch drag to the main thread failed: {err}");
+            AppError::clipboard(err)
         })?;
 
-        rx.recv()
-            .map_err(|err| AppError::Clipboard(format!("drag result channel closed: {err}")))??;
+        rx.recv().map_err(|err| {
+            log::error!("drag result channel closed: {err}");
+            AppError::clipboard(err)
+        })??;
     }
 
     Ok(())

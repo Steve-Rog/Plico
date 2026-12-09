@@ -698,17 +698,16 @@ pub async fn import(
     types: Vec<LegacyImportSelection>,
 ) -> Result<OnboardingLegacyImportResult> {
     if types.is_empty() {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::LegacyImportNoType).to_owned(),
+        return Err(AppError::user(
+            crate::i18n::commands::Key::LegacyImportNoType,
         ));
     }
 
     let detection = detect().await?;
-    let db_path = detection.importable_database.clone().ok_or_else(|| {
-        AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::LegacyImportNoDatabase).to_owned(),
-        )
-    })?;
+    let db_path = detection
+        .importable_database
+        .clone()
+        .ok_or_else(|| AppError::user(crate::i18n::commands::Key::LegacyImportNoDatabase))?;
     let legacy_db_path = PathBuf::from(&db_path);
     let legacy_pool = open_legacy_pool(&legacy_db_path).await?;
     let db = app.state::<DatabaseState>();

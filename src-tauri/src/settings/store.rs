@@ -219,9 +219,7 @@ fn validate_settings(settings: &Settings) -> Result<()> {
     let shortcuts = &settings.shortcuts;
     for binding in [&shortcuts.paste_stack, &shortcuts.paste_stack_next] {
         if is_system_edit_shortcut(&normalize_shortcut_value(binding)) {
-            return Err(AppError::Other(anyhow::anyhow!(crate::i18n::text(
-                CommandKey::PasteStackSystemShortcut
-            ))));
+            return Err(AppError::user(CommandKey::PasteStackSystemShortcut));
         }
     }
 
@@ -231,7 +229,7 @@ fn validate_settings(settings: &Settings) -> Result<()> {
             ShelfShortcutProblem::Reserved => CommandKey::ShelfShortcutReserved,
             ShelfShortcutProblem::Taken => CommandKey::ShelfShortcutTaken,
         };
-        return Err(AppError::Other(anyhow::anyhow!(crate::i18n::text(key))));
+        return Err(AppError::user(key));
     }
 
     let mut seen: Vec<String> = Vec::new();

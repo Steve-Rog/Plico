@@ -203,9 +203,10 @@ unsafe fn begin_drag_session<F: Fn(DragResult) + Send + 'static>(
     let mtm = MainThreadMarker::new()
         .ok_or_else(|| AppError::Clipboard("start_drag must run on main thread".to_string()))?;
 
-    let ns_view_ptr = window
-        .ns_view()
-        .map_err(|err| AppError::Clipboard(format!("get ns_view failed: {err}")))?;
+    let ns_view_ptr = window.ns_view().map_err(|err| {
+        log::error!("drag: get ns_view failed: {err}");
+        AppError::clipboard(err)
+    })?;
     let ns_view = &*(ns_view_ptr as *const c_void as *const NSView);
     let ns_window = ns_view
         .window()

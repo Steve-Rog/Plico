@@ -713,7 +713,10 @@ async fn resolve_file_icon_path(
         crate::clipboard::icon_png(&path_for_extract, None)
     })
     .await
-    .map_err(|err| AppError::Clipboard(format!("icon extract task join failed: {err}")))?;
+    .map_err(|err| {
+        log::error!("icon extract task did not finish: {err}");
+        AppError::clipboard(err)
+    })?;
 
     let Some(png) = png_bytes else {
         return Ok((None, exists));

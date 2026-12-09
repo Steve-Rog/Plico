@@ -335,9 +335,7 @@ pub(super) fn read_backup_payload(path: &Path, password: Option<&str>) -> Result
         return Ok(bytes);
     }
     if !bytes.starts_with(MAGIC) {
-        return app_error(crate::i18n::text(
-            crate::i18n::commands::Key::BackupNotValid,
-        ));
+        return Err(AppError::user(crate::i18n::commands::Key::BackupNotValid));
     }
 
     let mut cursor = Cursor::new(bytes.as_slice());
@@ -345,17 +343,17 @@ pub(super) fn read_backup_payload(path: &Path, password: Option<&str>) -> Result
     let header = read_container_header_after_magic(&mut cursor)?;
     let ciphertext_start = cursor.position() as usize;
     let Some(kdf) = header.kdf else {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupHeaderInvalid,
         ));
     };
     let Some(cipher) = header.cipher else {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupHeaderInvalid,
         ));
     };
     let Some(password) = password else {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupPasswordRequired,
         ));
     };
@@ -370,12 +368,12 @@ pub(super) fn decrypt_payload(
     cipher_header: &CipherHeader,
 ) -> Result<Vec<u8>> {
     if kdf.algorithm != "argon2id" || cipher_header.algorithm != "xchacha20poly1305" {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupEncryptionUnsupported,
         ));
     }
     if kdf.salt.len() != SALT_LEN || cipher_header.nonce.len() != NONCE_LEN {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupHeaderInvalid,
         ));
     }
@@ -474,9 +472,7 @@ pub(super) fn inspect_backup_reader<R: Read>(reader: &mut R) -> Result<BackupCon
         return Ok(BackupContainerMode::Plain);
     }
 
-    app_error(crate::i18n::text(
-        crate::i18n::commands::Key::BackupNotValid,
-    ))
+    Err(AppError::user(crate::i18n::commands::Key::BackupNotValid))
 }
 
 /// Reads the length-prefixed JSON header that follows the magic; refuses empty or oversized
@@ -490,7 +486,7 @@ pub(super) fn read_container_header_after_magic<R: Read>(
         .context("failed to read backup header length")?;
     let header_len = u32::from_le_bytes(len) as usize;
     if header_len == 0 || header_len > 64 * 1024 {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupHeaderInvalid,
         ));
     }
@@ -502,7 +498,7 @@ pub(super) fn read_container_header_after_magic<R: Read>(
     let header: ContainerHeader =
         serde_json::from_slice(&header).context("failed to parse backup header")?;
     if header.format_version != FORMAT_VERSION {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupVersionUnsupported,
         ));
     }

@@ -224,8 +224,8 @@ fn write_reencoded(
 fn write_files(ctx: &ClipboardContext, guard: &WritebackGuard, item: &ClipboardItem) -> Result<()> {
     let paths = existing_paths(&item.content);
     if paths.is_empty() {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::PasteFilesMissing).to_owned(),
+        return Err(AppError::user(
+            crate::i18n::commands::Key::PasteFilesMissing,
         ));
     }
 

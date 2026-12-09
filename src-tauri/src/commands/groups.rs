@@ -42,14 +42,14 @@ pub struct ClipboardGroupLayoutInput {
 fn normalize_group_name(name: &str) -> Result<String> {
     let normalized = name.trim();
     if normalized.is_empty() {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::PinboardNameEmpty).to_owned(),
+        return Err(AppError::user(
+            crate::i18n::commands::Key::PinboardNameEmpty,
         ));
     }
 
     if normalized.chars().count() > MAX_GROUP_NAME_CHARS {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::PinboardNameTooLong).to_owned(),
+        return Err(AppError::user(
+            crate::i18n::commands::Key::PinboardNameTooLong,
         ));
     }
 
@@ -64,9 +64,7 @@ fn normalize_group_icon(icon: &str) -> Result<String> {
     }
 
     if normalized.len() > MAX_GROUP_ICON_BYTES {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::SvgTooLarge).to_owned(),
-        ));
+        return Err(AppError::user(crate::i18n::commands::Key::SvgTooLarge));
     }
 
     if normalized.starts_with("<svg") {
@@ -98,16 +96,12 @@ fn normalize_group_color(color: Option<&str>) -> Result<Option<String>> {
 fn normalize_group_svg(icon: &str) -> Result<()> {
     let normalized = icon.trim_start();
     if !normalized.starts_with("<svg") {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::SvgInvalid).to_owned(),
-        ));
+        return Err(AppError::user(crate::i18n::commands::Key::SvgInvalid));
     }
 
     let lower = normalized.to_ascii_lowercase();
     if lower.contains("<script") || lower.contains("<foreignobject") {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::SvgUnsafe).to_owned(),
-        ));
+        return Err(AppError::user(crate::i18n::commands::Key::SvgUnsafe));
     }
 
     Ok(())
@@ -217,9 +211,7 @@ pub async fn import_clipboard_group_svg(path: String) -> Result<String> {
         .unwrap_or_default()
         .to_ascii_lowercase();
     if extension != "svg" {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::SvgPickFile).to_owned(),
-        ));
+        return Err(AppError::user(crate::i18n::commands::Key::SvgPickFile));
     }
 
     let bytes = std::fs::read(path).map_err(|err| {
@@ -229,14 +221,11 @@ pub async fn import_clipboard_group_svg(path: String) -> Result<String> {
         ))
     })?;
     if bytes.len() > MAX_GROUP_ICON_BYTES {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::SvgTooLarge).to_owned(),
-        ));
+        return Err(AppError::user(crate::i18n::commands::Key::SvgTooLarge));
     }
 
-    let icon = String::from_utf8(bytes).map_err(|_| {
-        AppError::Clipboard(crate::i18n::text(crate::i18n::commands::Key::SvgNotUtf8).to_owned())
-    })?;
+    let icon = String::from_utf8(bytes)
+        .map_err(|_| AppError::user(crate::i18n::commands::Key::SvgNotUtf8))?;
     normalize_group_svg(&icon)?;
 
     Ok(icon)

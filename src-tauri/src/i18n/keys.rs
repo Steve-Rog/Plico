@@ -104,6 +104,7 @@ pub enum CommandKey {
     StorageTargetForeign,
     StorageTargetNotEmpty,
     DeleteProtected,
+    ItemNotFound,
 }
 
 #[derive(Debug, Clone, Copy)]
