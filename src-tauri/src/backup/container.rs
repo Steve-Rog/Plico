@@ -409,6 +409,10 @@ pub(super) fn decrypt_payload(
 /// anything is written: zip creates links with any target, and the import copies would follow a
 /// link out of the data folder (e.g. a link named like an image pointing at a private file).
 /// Plico's own export never writes links.
+///
+/// SQLite sidecars of the backup database are deleted after extraction: the export checkpoints
+/// the WAL and ships only the main file, so a `-wal` / `-shm` / `-journal` here was crafted, and
+/// SQLite would replay it when the database is opened.
 pub(super) fn extract_payload_zip(payload: &[u8]) -> Result<TempDir> {
     let cursor = Cursor::new(payload);
     let mut archive = ZipArchive::new(cursor).context("failed to read backup zip payload")?;
@@ -428,8 +432,31 @@ pub(super) fn extract_payload_zip(payload: &[u8]) -> Result<TempDir> {
     archive
         .extract(temp.path())
         .context("failed to extract backup payload")?;
+    remove_database_sidecars(temp.path())?;
 
     Ok(temp)
+}
+
+/// Deletes the extracted backup database's `-wal` / `-shm` / `-journal` (file or folder).
+fn remove_database_sidecars(root: &Path) -> Result<()> {
+    let db_path = root.join(DB_ARCHIVE_DIR).join(DB_FILENAME);
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let mut sidecar = db_path.clone().into_os_string();
+        sidecar.push(suffix);
+        let sidecar = PathBuf::from(sidecar);
+        let Ok(metadata) = fs::symlink_metadata(&sidecar) else {
+            continue;
+        };
+        log::warn!("drop SQLite {suffix} entry found in a backup payload");
+        let removed = if metadata.is_dir() {
+            fs::remove_dir_all(&sidecar)
+        } else {
+            fs::remove_file(&sidecar)
+        };
+        removed.with_context(|| format!("failed to remove {sidecar:?}"))?;
+    }
+
+    Ok(())
 }
 
 /// Tells a plain backup (ZIP) from an encrypted container by its first bytes, reading the

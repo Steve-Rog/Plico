@@ -657,6 +657,109 @@ mod tests {
         assert!(extract_payload_zip(buffer.get_ref()).is_err());
     }
 
+    #[test]
+    fn payload_database_sidecars_are_dropped_on_extraction() {
+        let mut buffer = Cursor::new(Vec::new());
+        {
+            let mut zip = ZipWriter::new(&mut buffer);
+            let options = SimpleFileOptions::default();
+            for name in [
+                "manifest.json",
+                "db/clipboard.db",
+                "db/clipboard.db-wal",
+                "db/clipboard.db-shm",
+                "db/clipboard.db-journal",
+                "config/settings.json",
+            ] {
+                zip.start_file(name, options).unwrap();
+                zip.write_all(b"x").unwrap();
+            }
+            zip.finish().unwrap();
+        }
+
+        let extracted = extract_payload_zip(buffer.get_ref()).unwrap();
+        let db = extracted.path().join("db");
+
+        assert!(db.join("clipboard.db").exists());
+        for suffix in ["-wal", "-shm", "-journal"] {
+            assert!(!db.join(format!("clipboard.db{suffix}")).exists());
+        }
+    }
+
+    /// Windows and default macOS volumes ignore case, so SQLite would open an upper-case entry.
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    #[test]
+    fn payload_database_sidecar_case_variants_are_dropped() {
+        let mut buffer = Cursor::new(Vec::new());
+        {
+            let mut zip = ZipWriter::new(&mut buffer);
+            let options = SimpleFileOptions::default();
+            for name in ["db/clipboard.db", "DB/CLIPBOARD.DB-WAL"] {
+                zip.start_file(name, options).unwrap();
+                zip.write_all(b"x").unwrap();
+            }
+            zip.finish().unwrap();
+        }
+
+        let extracted = extract_payload_zip(buffer.get_ref()).unwrap();
+
+        assert!(!extracted.path().join("db/clipboard.db-wal").exists());
+    }
+
+    /// A plain backup written by Plico 1.3.2 (zip 4.6.1, the same entries and options as
+    /// `write_payload_zip`) still goes through the whole import: unzip, validation, opening the
+    /// database and merging its item and pinboard into the current history.
+    #[tokio::test]
+    async fn backup_written_with_zip_4_imports() {
+        use crate::db::test_support::memory_pool;
+
+        let temp = tempdir().unwrap();
+        let path = temp.path().join("plico-1.3.2.plicobak");
+        fs::write(&path, include_bytes!("testdata/plico-1.3.2-zip4.plicobak")).unwrap();
+
+        ensure_backup_extension(&path).unwrap();
+        assert_eq!(
+            inspect_backup_file(&path).unwrap(),
+            BackupContainerMode::Plain
+        );
+        let payload = read_backup_payload(&path, None).unwrap();
+        let extracted = extract_payload_zip(&payload).unwrap();
+        validate_extracted_payload(extracted.path()).unwrap();
+        assert_eq!(
+            fs::read(
+                extracted
+                    .path()
+                    .join("resources/clipboard-images/origin/fixture.txt")
+            )
+            .unwrap(),
+            b"fixture"
+        );
+
+        let backup = open_backup_db(&extracted.path().join(DB_ARCHIVE_DIR).join(DB_FILENAME))
+            .await
+            .unwrap();
+        let current = memory_pool().await;
+        let outcome = merge_history(&current, &backup).await.unwrap();
+        backup.close().await;
+
+        assert_eq!(outcome.imported_items, 1);
+        let (content, is_favorite): (String, bool) =
+            sqlx::query_as("SELECT content, is_favorite FROM clipboard_items WHERE id = ?")
+                .bind("fixture-item")
+                .fetch_one(&current)
+                .await
+                .unwrap();
+        assert_eq!(content, "Hello from a zip 4.6 backup");
+        assert!(is_favorite);
+        let pinboards: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM clipboard_item_groups WHERE item_id = 'fixture-item'",
+        )
+        .fetch_one(&current)
+        .await
+        .unwrap();
+        assert_eq!(pinboards, 1);
+    }
+
     #[cfg(unix)]
     #[test]
     fn copy_dir_all_skips_symbolic_links() {
@@ -783,7 +886,7 @@ mod tests {
         let mut names = Vec::new();
         for index in 0..archive.len() {
             let file = archive.by_index(index).unwrap();
-            names.push(file.name().to_owned());
+            names.push(file.name().unwrap().into_owned());
         }
         names.sort();
 
