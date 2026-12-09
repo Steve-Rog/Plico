@@ -51,7 +51,7 @@ impl AppIconStore {
     pub fn store(&self, png_bytes: &[u8]) -> Result<String> {
         let digest = blake3_hex(png_bytes);
         let file_name = format!("{digest}.png");
-        write_if_absent(&self.root().join(&file_name), png_bytes, "app icon")?;
+        write_if_absent(&self.dir().join(&file_name), png_bytes, "app icon")?;
         Ok(file_name)
     }
 
@@ -64,10 +64,11 @@ impl AppIconStore {
             return None;
         }
 
-        Some(self.root().join(file_name))
+        Some(self.dir().join(file_name))
     }
 
-    fn root(&self) -> PathBuf {
+    /// The app icon folder (flat, no shards); the resource cache clean walks it too.
+    pub fn dir(&self) -> PathBuf {
         self.root.read_or_recover().clone()
     }
 }
@@ -96,7 +97,7 @@ mod tests {
         assert!(path.exists());
         assert_eq!(std::fs::read(&path).unwrap(), bytes);
         // Flat: files sit directly under root, no shard subfolders.
-        assert_eq!(path, store.root().join(&a));
+        assert_eq!(path, store.dir().join(&a));
     }
 
     #[test]

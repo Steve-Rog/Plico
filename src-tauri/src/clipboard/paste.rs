@@ -9,15 +9,12 @@
 use std::time::Duration;
 
 use sqlx::SqlitePool;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use super::transform::{self, PasteFormat, TransformError};
-use super::{
-    write_html_text, write_plain_text, write_to_clipboard, ImageStore, WritebackGuard,
-    CLIPBOARD_UPDATED_EVENT,
-};
+use super::{write_html_text, write_plain_text, write_to_clipboard, ImageStore, WritebackGuard};
 use crate::core::{AppError, Result};
-use crate::db::items::{find_item_by_id, increment_item_use_count};
+use crate::db::items::{find_item_by_id, increment_item_use_count, require_item};
 use crate::db::models::{ClipboardItem, ClipboardKind};
 use crate::i18n::commands::Key as CommandKey;
 use crate::settings::SettingsStore;
@@ -49,9 +46,7 @@ pub async fn paste_item(
         return window::text_editor::focus(app);
     }
 
-    let item = find_item_by_id(pool, id)
-        .await?
-        .ok_or_else(|| AppError::Clipboard(format!("clipboard item not found: {id}")))?;
+    let item = require_item(pool, id).await?;
 
     let settings = app.state::<SettingsStore>().snapshot();
     let write_plain = should_write_plain_for_paste(
@@ -118,9 +113,7 @@ pub async fn paste_items_as(
         .map_err(transform_error)?;
 
     if !crate::keystroke::wait_modifiers_released(PASTE_AS_MODIFIER_TIMEOUT).await {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(CommandKey::PasteAsKeysHeld).to_owned(),
-        ));
+        return Err(AppError::user(CommandKey::PasteAsKeysHeld));
     }
 
     match &converted.html {
@@ -165,7 +158,7 @@ fn transform_error(err: TransformError) -> AppError {
         TransformError::Busy | TransformError::Failed => CommandKey::PasteAsFailed,
     };
 
-    AppError::Clipboard(crate::i18n::text(key).to_owned())
+    AppError::user(key)
 }
 
 /// Pastes several items in the order given (multi-select). Text-only selections are joined with
@@ -252,16 +245,7 @@ pub(crate) async fn mark_reused_if_enabled(
     }
 
     increment_item_use_count(pool, id, chrono::Utc::now()).await?;
-    if let Err(err) = app.emit(
-        CLIPBOARD_UPDATED_EVENT,
-        serde_json::json!({
-            "id": id,
-            "kind": kind,
-            "deduplicated": true,
-        }),
-    ) {
-        log::warn!("emit {CLIPBOARD_UPDATED_EVENT} after item reuse failed: {err}");
-    }
+    super::updated::emit_updated(app, super::updated::ClipboardUpdated::reused(id, kind));
 
     Ok(())
 }

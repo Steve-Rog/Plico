@@ -16,6 +16,11 @@ impl AppError {
         AppError::Clipboard(err.to_string())
     }
 
+    /// A user-readable error from the Rust i18n table, in the app language.
+    pub fn user(key: crate::i18n::commands::Key) -> Self {
+        AppError::Clipboard(crate::i18n::text(key).to_owned())
+    }
+
     fn kind(&self) -> &'static str {
         match self {
             AppError::Clipboard(_) => "Clipboard",

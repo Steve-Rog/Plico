@@ -25,7 +25,7 @@ window placement, or OS-specific side effects.
 | `src-tauri/src/window/` | Window labels, geometry, lifecycle, preview positioning, platform show/hide |
 | `src-tauri/src/shortcut/`, `keyboard/`, `mouse/`, `keystroke/` | OS shortcuts, Windows navigation hooks, paste simulation |
 | `src-tauri/src/tray/`, `menu/`, `autostart/` | Native tray/menu/autostart integration |
-| `src-tauri/src/backup/`, `commands/storage.rs`, `core/paths.rs` | Backup containers, hot data directory switching, persistent path roots |
+| `src-tauri/src/backup/`, `storage/`, `core/paths.rs`, `core/fs.rs` | Backup containers, data folder usage / move / cache clean, persistent path roots, shared folder helpers |
 
 ## Default Rule
 

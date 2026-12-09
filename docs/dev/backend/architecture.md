@@ -73,7 +73,9 @@ toast.
 
 Use `anyhow::Context` for technical context and `log::*` for diagnostics.
 Prefer user-readable messages at conversion points such as filename validation
-or missing clipboard items.
+or missing clipboard items: `AppError::user(Key)` takes the text from the Rust
+i18n table, and `db::items::require_item` loads an item or fails with
+`ItemNotFound` (the id goes to the log, not the toast).
 
 ## Async and Threading Constraints
 

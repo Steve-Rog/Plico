@@ -16,6 +16,7 @@ import { useTauriListen } from "@/hooks/useTauriListen";
 import { reloadSourceApps, sourceAppsState } from "@/stores/sourceApps";
 import type {
   ClipboardApp,
+  ClipboardUpdatedPayload,
   PinboardRule,
   PinboardRuleInput,
 } from "@/types/clipboard";
@@ -174,7 +175,7 @@ const AutomaticPinboards: FC<AutomaticPinboardsProps> = (props) => {
     void loadRules();
   };
 
-  const handleImport = (event: { payload: { imported?: boolean } }) => {
+  const handleImport = (event: { payload: ClipboardUpdatedPayload }) => {
     if (!event.payload.imported) return;
 
     setEditorOpen(false);

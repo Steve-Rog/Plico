@@ -11,10 +11,10 @@ use std::time::Duration;
 
 use anyhow::Context;
 use sqlx::SqlitePool;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use super::storage::ImageStore;
-use super::watcher::CLIPBOARD_UPDATED_EVENT;
+use super::updated::{emit_updated, ClipboardUpdated};
 use crate::core::sync::LockExt;
 use crate::core::{AppError, Result};
 use crate::db::items::{
@@ -95,9 +95,7 @@ pub async fn delete_with_undo(
     if let Some(item) = &item {
         let content = app.state::<SettingsStore>().snapshot().clipboard.content;
         if !is_deletable(item, &content, in_favorite_view) {
-            return Err(AppError::Clipboard(
-                crate::i18n::text(crate::i18n::commands::Key::DeleteProtected).to_owned(),
-            ));
+            return Err(AppError::user(crate::i18n::commands::Key::DeleteProtected));
         }
     }
     let removed_image = delete_item(&pool, id).await?;
@@ -215,12 +213,7 @@ pub async fn restore_last(app: &AppHandle, pool: &SqlitePool) -> Result<Option<S
         }
     };
 
-    if let Err(err) = app.emit(
-        CLIPBOARD_UPDATED_EVENT,
-        serde_json::json!({ "restored": restored_id }),
-    ) {
-        log::warn!("emit {CLIPBOARD_UPDATED_EVENT} after restore failed: {err}");
-    }
+    emit_updated(app, ClipboardUpdated::restored(&restored_id));
 
     Ok(Some(restored_id))
 }
@@ -321,50 +314,10 @@ fn remove_image_file(app: &AppHandle, file_name: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::models::{ClipboardKind, Platform};
+    use crate::db::models::ClipboardKind;
 
     fn item(id: &str) -> ClipboardItem {
-        let ts = chrono::DateTime::from_timestamp(1_700_000_000, 0).unwrap();
-        ClipboardItem {
-            id: id.to_owned(),
-            kind: ClipboardKind::Text,
-            sub_kind: None,
-            group_id: None,
-            source_app_id: None,
-            content: id.to_owned(),
-            content_hash: id.to_owned(),
-            search_text: None,
-            summary: None,
-            file_types: None,
-            size: None,
-            width: None,
-            height: None,
-            use_count: 1,
-            is_favorite: false,
-            is_pinned: false,
-            is_sensitive: false,
-            platform: Platform::Windows,
-            note: None,
-            created_at: ts,
-            updated_at: ts,
-            source_app_name: None,
-            group_ids: None,
-            source_app_icon_file: None,
-            source_app_icon_path: None,
-            image_thumbnail_path: None,
-            file_entries: None,
-            files_preview_kind: None,
-            available_actions: Vec::new(),
-            color_preview: None,
-            display_created_at: String::new(),
-            link_preview: None,
-            ocr_text: None,
-            ocr_status: None,
-            has_ocr_text: false,
-            code_language: None,
-            code_language_name: None,
-            code_lines: None,
-        }
+        ClipboardItem::fixture(id).with_content(ClipboardKind::Text, id)
     }
 
     fn rules(favorites: bool, pinned: bool, favorites_only_in_view: bool) -> Content {

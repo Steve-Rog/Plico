@@ -221,9 +221,7 @@ pub(crate) fn app_match_key(platform: Platform, key: &str) -> String {
 fn validate_input(input: &PinboardRuleInput) -> Result<String> {
     let app_key = normalize_app_key(input.platform, &input.app_key);
     if app_key.trim().is_empty() || app_key.len() > 4096 || app_key.chars().any(char::is_control) {
-        return Err(AppError::clipboard(crate::i18n::text(
-            Key::PinboardRuleInvalidApp,
-        )));
+        return Err(AppError::user(Key::PinboardRuleInvalidApp));
     }
     Ok(app_key)
 }
@@ -242,7 +240,7 @@ fn rule_write_error(error: sqlx::Error) -> AppError {
                 .into()
         }
     };
-    AppError::clipboard(crate::i18n::text(key))
+    AppError::user(key)
 }
 
 #[cfg(test)]

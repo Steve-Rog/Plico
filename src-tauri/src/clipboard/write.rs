@@ -224,8 +224,8 @@ fn write_reencoded(
 fn write_files(ctx: &ClipboardContext, guard: &WritebackGuard, item: &ClipboardItem) -> Result<()> {
     let paths = existing_paths(&item.content);
     if paths.is_empty() {
-        return Err(AppError::Clipboard(
-            crate::i18n::text(crate::i18n::commands::Key::PasteFilesMissing).to_owned(),
+        return Err(AppError::user(
+            crate::i18n::commands::Key::PasteFilesMissing,
         ));
     }
 
@@ -281,8 +281,6 @@ mod tests {
     use super::super::read::ClipboardReader;
     use super::*;
     use crate::clipboard::{build_item, ImageStore, WritebackGuard};
-    use crate::db::models::Platform;
-    use chrono::Utc;
 
     #[test]
     fn existing_paths_leave_out_moved_or_deleted_files() {
@@ -306,44 +304,10 @@ mod tests {
         search: Option<&str>,
     ) -> ClipboardItem {
         ClipboardItem {
-            id: uuid::Uuid::new_v4().to_string(),
-            kind: ClipboardKind::Text,
             sub_kind: sub,
-            group_id: None,
-            source_app_id: None,
-            content_hash: content_hash(ClipboardKind::Text, content),
-            content: content.to_owned(),
             search_text: search.map(str::to_owned),
-            summary: None,
-            file_types: None,
-            size: None,
-            width: None,
-            height: None,
-            use_count: 1,
-            is_favorite: false,
-            is_pinned: false,
-            is_sensitive: false,
-            platform: Platform::Macos,
-            note: None,
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
-            source_app_name: None,
-            group_ids: None,
-            source_app_icon_file: None,
-            source_app_icon_path: None,
-            image_thumbnail_path: None,
-            file_entries: None,
-            files_preview_kind: None,
-            available_actions: Vec::new(),
-            color_preview: None,
-            display_created_at: String::new(),
-            link_preview: None,
-            ocr_text: None,
-            ocr_status: None,
-            has_ocr_text: false,
-            code_language: None,
-            code_language_name: None,
-            code_lines: None,
+            ..ClipboardItem::fixture(&uuid::Uuid::new_v4().to_string())
+                .with_content(ClipboardKind::Text, content)
         }
     }
 
@@ -447,44 +411,11 @@ mod tests {
             })
             .unwrap();
         let item = ClipboardItem {
-            id: uuid::Uuid::new_v4().to_string(),
-            kind: ClipboardKind::Image,
-            sub_kind: None,
-            group_id: None,
-            source_app_id: None,
-            content_hash: content_hash(ClipboardKind::Image, &stored.file_name),
-            content: stored.file_name.clone(),
-            search_text: None,
-            summary: None,
-            file_types: None,
             size: Some(stored.size),
             width: Some(stored.width),
             height: Some(stored.height),
-            use_count: 1,
-            is_favorite: false,
-            is_pinned: false,
-            is_sensitive: false,
-            platform: Platform::Macos,
-            note: None,
-            created_at: Utc::now(),
-            updated_at: Utc::now(),
-            source_app_name: None,
-            group_ids: None,
-            source_app_icon_file: None,
-            source_app_icon_path: None,
-            image_thumbnail_path: None,
-            file_entries: None,
-            files_preview_kind: None,
-            available_actions: Vec::new(),
-            color_preview: None,
-            display_created_at: String::new(),
-            link_preview: None,
-            ocr_text: None,
-            ocr_status: None,
-            has_ocr_text: false,
-            code_language: None,
-            code_language_name: None,
-            code_lines: None,
+            ..ClipboardItem::fixture(&uuid::Uuid::new_v4().to_string())
+                .with_content(ClipboardKind::Image, &stored.file_name)
         };
 
         write_to_clipboard(&store, &guard, &item, false).unwrap();

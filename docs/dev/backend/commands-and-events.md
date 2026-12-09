@@ -54,7 +54,7 @@ Current high-value events:
 
 | Event | Rust Emitters | Frontend Consumers |
 | --- | --- | --- |
-| `clipboard://updated` | `clipboard/watcher.rs` (constant), `clipboard/paste.rs`, `commands/clipboard.rs`, `commands/onboarding.rs`, `commands/storage.rs`, `backup/merge.rs` | Clipboard list refresh and deferred reload logic |
+| `clipboard://updated` | `clipboard::emit_updated` with a typed `ClipboardUpdated` (constant and constructors in `clipboard/updated.rs`; TS mirror `ClipboardUpdatedPayload`) | Clipboard list refresh and deferred reload logic |
 | `clipboard-groups://updated` | `commands/clipboard.rs` | Group lists and empty state labels |
 | `settings://updated` | `settings::emit_updated` (constant in `settings/mod.rs`) | `src/stores/settings.ts` mirror |
 | `window://visibility` | `window/mod.rs` | Clipboard focus/search and dormant refresh gates |

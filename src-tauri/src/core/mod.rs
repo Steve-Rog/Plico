@@ -1,4 +1,5 @@
 pub mod error;
+pub mod fs;
 pub mod legacy_import;
 pub mod legacy_migration;
 pub mod panic_log;

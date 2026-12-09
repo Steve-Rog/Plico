@@ -178,6 +178,65 @@ pub struct ClipboardItem {
     pub code_lines: Option<Vec<String>>,
 }
 
+#[cfg(test)]
+impl ClipboardItem {
+    /// Test item: text `content-<id>` with its real hash, use count 1, macOS, created and updated
+    /// at a fixed instant (2023-11-14), every optional field empty. Tests override the fields
+    /// they care about with struct update syntax; [`Self::with_content`] keeps the hash right.
+    pub(crate) fn fixture(id: &str) -> Self {
+        let ts = DateTime::from_timestamp(1_700_000_000, 0).expect("valid fixture timestamp");
+        let content = format!("content-{id}");
+        Self {
+            id: id.to_owned(),
+            kind: ClipboardKind::Text,
+            sub_kind: None,
+            group_id: None,
+            source_app_id: None,
+            content_hash: crate::db::items::content_hash(ClipboardKind::Text, &content),
+            content,
+            search_text: None,
+            summary: None,
+            file_types: None,
+            size: None,
+            width: None,
+            height: None,
+            use_count: 1,
+            is_favorite: false,
+            is_pinned: false,
+            is_sensitive: false,
+            platform: Platform::Macos,
+            note: None,
+            created_at: ts,
+            updated_at: ts,
+            source_app_name: None,
+            group_ids: None,
+            source_app_icon_file: None,
+            source_app_icon_path: None,
+            image_thumbnail_path: None,
+            file_entries: None,
+            files_preview_kind: None,
+            available_actions: Vec::new(),
+            color_preview: None,
+            display_created_at: String::new(),
+            link_preview: None,
+            ocr_text: None,
+            ocr_status: None,
+            has_ocr_text: false,
+            code_language: None,
+            code_language_name: None,
+            code_lines: None,
+        }
+    }
+
+    /// Sets `kind` and `content` with the matching `content_hash`.
+    pub(crate) fn with_content(mut self, kind: ClipboardKind, content: &str) -> Self {
+        self.kind = kind;
+        self.content = content.to_owned();
+        self.content_hash = crate::db::items::content_hash(kind, content);
+        self
+    }
+}
+
 /// Link preview as the card shows it; paths are absolute files under the resources dir.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

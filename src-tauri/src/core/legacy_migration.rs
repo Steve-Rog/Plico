@@ -144,7 +144,7 @@ async fn fill_staging(old_env: &Path, staging: &Path, new_env: &Path, env: &str)
 
 /// Copies a data root (files plus a consistent snapshot of its database) into `target`.
 async fn copy_data_root(source: &Path, target: &Path) -> Result<()> {
-    copy_dir(source, target, &is_live_database_file)?;
+    super::fs::copy_dir_filtered(source, target, &|path| !is_live_database_file(path))?;
 
     let db = source.join(DB_DIR).join(DB_FILENAME);
     if db.exists() {
@@ -251,36 +251,6 @@ fn sidecar(database: &Path, suffix: &str) -> PathBuf {
     let mut name = database.as_os_str().to_owned();
     name.push(suffix);
     PathBuf::from(name)
-}
-
-/// Recursive copy that skips files for which `skip(relative path)` is true.
-fn copy_dir(source: &Path, target: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<()> {
-    let mut pending: Vec<PathBuf> = vec![PathBuf::new()];
-
-    while let Some(relative) = pending.pop() {
-        let from_dir = source.join(&relative);
-        let to_dir = target.join(&relative);
-        fs::create_dir_all(&to_dir).with_context(|| format!("failed to create {to_dir:?}"))?;
-
-        for entry in
-            fs::read_dir(&from_dir).with_context(|| format!("failed to read {from_dir:?}"))?
-        {
-            let entry = entry.with_context(|| format!("failed to read {from_dir:?}"))?;
-            let child = relative.join(entry.file_name());
-            let file_type = entry
-                .file_type()
-                .with_context(|| format!("failed to inspect {:?}", entry.path()))?;
-
-            if file_type.is_dir() {
-                pending.push(child);
-            } else if file_type.is_file() && !skip(&child) {
-                fs::copy(entry.path(), target.join(&child))
-                    .with_context(|| format!("failed to copy {:?}", entry.path()))?;
-            }
-        }
-    }
-
-    Ok(())
 }
 
 /// Moves the finished staging folder into place. On Windows an antivirus or the search indexer can

@@ -7,11 +7,10 @@
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Duration as ChronoDuration, Utc};
-use serde_json::json;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use super::storage::ImageStore;
-use super::watcher::CLIPBOARD_UPDATED_EVENT;
+use super::updated::{emit_updated, ClipboardUpdated};
 use crate::db::items::{cleanup_history, clear_items};
 use crate::settings::{Retention, RetentionUnit, SettingsStore};
 
@@ -121,12 +120,7 @@ async fn run_once(app: &AppHandle) {
             sweep_file_thumbnails(app, &pool, Duration::ZERO).await;
             super::link_preview::prune(app, &pool).await;
             log::info!("history cleanup removed {} item(s)", outcome.removed);
-            if let Err(err) = app.emit(
-                CLIPBOARD_UPDATED_EVENT,
-                json!({ "cleanup": outcome.removed }),
-            ) {
-                log::warn!("emit cleanup event failed: {err}");
-            }
+            emit_updated(app, ClipboardUpdated::cleanup(outcome.removed, false));
         }
         Err(err) => log::warn!("history cleanup failed: {err}"),
     }
@@ -152,12 +146,7 @@ pub async fn clear(
 
     // `cleared` tells the list the user wiped the history (back to the start), unlike a scheduled
     // cleanup that only trims old items.
-    if let Err(err) = app.emit(
-        CLIPBOARD_UPDATED_EVENT,
-        json!({ "cleanup": outcome.removed, "cleared": true }),
-    ) {
-        log::warn!("emit {CLIPBOARD_UPDATED_EVENT} after clear failed: {err}");
-    }
+    emit_updated(app, ClipboardUpdated::cleanup(outcome.removed, true));
 
     Ok(outcome.removed)
 }

@@ -23,7 +23,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::core::Result;
+use crate::core::{AppError, Result};
 
 /// Folder of the SQLite main database and its WAL / SHM sidecars, under [`app_data_dir`].
 const DB_DIR: &str = "db";
@@ -37,7 +37,7 @@ const STATE_DIR: &str = "state";
 pub(crate) const STORAGE_MANIFEST_FILENAME: &str = "storage.json";
 /// File name of the identity manifest written in the real data root. Inherited from EcoPaste and
 /// kept: existing data folders are recognized by it.
-const STORAGE_IDENTITY_FILENAME: &str = ".ecopaste-storage.json";
+pub(crate) const STORAGE_IDENTITY_FILENAME: &str = ".ecopaste-storage.json";
 /// Data container created inside the parent folder the user picks.
 pub(crate) const CUSTOM_DATA_DIR_NAME: &str = "PlicoData";
 /// Container name custom data dirs got before the rename; such dirs keep working.
@@ -231,10 +231,9 @@ pub fn validate_storage_target(data_dir: &Path) -> Result<()> {
             return Ok(());
         }
 
-        return Err(anyhow::anyhow!(crate::i18n::text(
-            crate::i18n::commands::Key::StorageTargetForeign
-        ))
-        .into());
+        return Err(AppError::user(
+            crate::i18n::commands::Key::StorageTargetForeign,
+        ));
     }
 
     if data_dir.exists()
@@ -243,10 +242,9 @@ pub fn validate_storage_target(data_dir: &Path) -> Result<()> {
             .next()
             .is_some()
     {
-        return Err(anyhow::anyhow!(crate::i18n::text(
-            crate::i18n::commands::Key::StorageTargetNotEmpty
-        ))
-        .into());
+        return Err(AppError::user(
+            crate::i18n::commands::Key::StorageTargetNotEmpty,
+        ));
     }
 
     Ok(())

@@ -21,9 +21,8 @@ use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use clipboard_rs::{ClipboardHandler, ClipboardWatcher, ClipboardWatcherContext};
-use serde::Serialize;
 use sqlx::SqlitePool;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use super::app_store::AppIconStore;
 use super::apps_registry::AppsRegistry;
@@ -35,16 +34,13 @@ use super::read::ClipboardReader;
 use super::sound;
 use super::source::{self, FrontmostApp};
 use super::storage::ImageStore;
+use super::updated::ClipboardUpdated;
 use crate::db::apps::upsert_app;
 use crate::db::groups::item_group_ids;
 use crate::db::items::{upsert_item, UpsertResult};
 use crate::db::models::{ClipboardApp, ClipboardItem, ClipboardKind, Platform};
 use crate::db::pinboard_rules::{app_match_key, file_capture};
 use crate::settings::{Capture, Settings, SettingsStore};
-
-/// Clipboard-updated event name. The frontend refreshes / reloads the list on it; matches
-/// `TAURI_EVENT.CLIPBOARD_UPDATED` in `src/constants/events.ts`.
-pub const CLIPBOARD_UPDATED_EVENT: &str = "clipboard://updated";
 
 /// A text item was edited in the editor window; the payload is the refreshed card, which the shelf
 /// patches in place. Matches `TAURI_EVENT.CLIPBOARD_TEXT_EDITED` in `src/constants/events.ts`.
@@ -169,16 +165,6 @@ pub(crate) struct LiveCapture {
     generation: Option<u64>,
 }
 
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ClipboardUpdated<'a> {
-    id: &'a str,
-    kind: ClipboardKind,
-    deduplicated: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    group_ids: Option<Vec<String>>,
-}
-
 /// Dedup + store + emit the clipboard-updated event. Shared by the watcher callback and the
 /// onboarding import so both store and notify the same way. Failures are only logged
 /// (nobody receives a Result in the watcher).
@@ -250,17 +236,15 @@ pub(crate) async fn persist_and_notify(
     if !result.deduplicated && item_to_write.kind != ClipboardKind::Text {
         super::ocr::wake(app);
     }
-    if let Err(err) = app.emit(
-        CLIPBOARD_UPDATED_EVENT,
-        ClipboardUpdated {
-            id: &result.id,
-            kind: item_to_write.kind,
-            deduplicated: result.deduplicated,
+    super::updated::emit_updated(
+        app,
+        ClipboardUpdated::copied(
+            &result.id,
+            item_to_write.kind,
+            result.deduplicated,
             group_ids,
-        },
-    ) {
-        log::warn!("emit {CLIPBOARD_UPDATED_EVENT} failed: {err}");
-    }
+        ),
+    );
     Ok(result)
 }
 
@@ -866,12 +850,7 @@ mod tests {
 
     #[test]
     fn clipboard_update_distinguishes_empty_groups_from_missing_group_metadata() {
-        let mut event = ClipboardUpdated {
-            id: "id",
-            kind: ClipboardKind::Text,
-            deduplicated: true,
-            group_ids: None,
-        };
+        let mut event = ClipboardUpdated::copied("id", ClipboardKind::Text, true, None);
         assert!(serde_json::to_value(&event)
             .unwrap()
             .get("groupIds")

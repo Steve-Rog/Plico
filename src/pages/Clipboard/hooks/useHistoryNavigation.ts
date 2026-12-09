@@ -11,7 +11,10 @@ import {
   clipboardViewState,
 } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
-import type { HistoryItemLocation } from "@/types/clipboard";
+import type {
+  ClipboardUpdatedPayload,
+  HistoryItemLocation,
+} from "@/types/clipboard";
 import { getMessageApi } from "@/utils/feedback";
 import { log } from "@/utils/log";
 
@@ -102,17 +105,17 @@ export function useHistoryNavigation() {
     },
   );
 
-  useTauriListen<{
-    cleared?: boolean;
-    imported?: boolean;
-  }>(TAURI_EVENT.CLIPBOARD_UPDATED, (event) => {
-    const { cleared, imported } = event.payload;
-    if (cleared || imported) {
-      cancel();
-    } else {
-      changesRef.current += 1;
-    }
-  });
+  useTauriListen<ClipboardUpdatedPayload>(
+    TAURI_EVENT.CLIPBOARD_UPDATED,
+    (event) => {
+      const { cleared, imported } = event.payload;
+      if (cleared || imported) {
+        cancel();
+      } else {
+        changesRef.current += 1;
+      }
+    },
+  );
 
   const showInHistory = async (id: string) => {
     if (!canShowInHistory(clipboardViewState)) return;

@@ -522,71 +522,13 @@ pub(super) fn copy_file_to(src: &Path, dst: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn copy_dir_all(src: &Path, dst: &Path) -> Result<u64> {
-    if !src.exists() {
-        return Ok(0);
-    }
-
-    let mut copied = 0;
-    for entry in WalkDir::new(src)
-        .into_iter()
-        .filter_map(std::result::Result::ok)
-    {
-        let path = entry.path();
-        let relative = path
-            .strip_prefix(src)
-            .with_context(|| format!("failed to strip {src:?} from {path:?}"))?;
-        if relative.as_os_str().is_empty() {
-            continue;
-        }
-
-        let target = dst.join(relative);
-        if entry.file_type().is_dir() {
-            fs::create_dir_all(&target)
-                .with_context(|| format!("failed to create directory {target:?}"))?;
-            continue;
-        }
-        // Only regular files: copying a symbolic link would copy whatever it points at.
-        if !entry.file_type().is_file() {
-            continue;
-        }
-
-        copy_file_to(path, &target)?;
-        copied += 1;
-    }
-
-    Ok(copied)
-}
-
 /// Copies files from `src` that do not exist yet under `dst`; returns how many were copied.
+/// `symlink_metadata` does not follow links: an entry already there, even a dangling link, is
+/// kept and never written through.
 pub(super) fn copy_dir_missing(src: &Path, dst: &Path) -> Result<u64> {
-    if !src.exists() {
-        return Ok(0);
-    }
-
-    let mut copied = 0;
-    for entry in WalkDir::new(src)
-        .into_iter()
-        .filter_map(std::result::Result::ok)
-    {
-        let path = entry.path();
-        if !entry.file_type().is_file() {
-            continue;
-        }
-
-        let relative = path
-            .strip_prefix(src)
-            .with_context(|| format!("failed to strip {src:?} from {path:?}"))?;
-        let target = dst.join(relative);
-        if target.exists() {
-            continue;
-        }
-
-        copy_file_to(path, &target)?;
-        copied += 1;
-    }
-
-    Ok(copied)
+    crate::core::fs::copy_dir_filtered(src, dst, &|relative| {
+        fs::symlink_metadata(dst.join(relative)).is_err()
+    })
 }
 
 /// Replaces `dst` with a copy of `src`.
@@ -594,22 +536,13 @@ pub(super) fn replace_dir(src: &Path, dst: &Path) -> Result<()> {
     if dst.exists() {
         fs::remove_dir_all(dst).with_context(|| format!("failed to remove {dst:?}"))?;
     }
-    copy_dir_all(src, dst)?;
+    crate::core::fs::copy_dir(src, dst)?;
 
     Ok(())
 }
 
 pub(super) fn emit_clipboard_imported(app: &AppHandle) {
-    if let Err(err) = app.emit(
-        crate::clipboard::CLIPBOARD_UPDATED_EVENT,
-        serde_json::json!({
-            "id": null,
-            "deduplicated": false,
-            "imported": true,
-        }),
-    ) {
-        log::warn!("emit clipboard import update failed: {err}");
-    }
+    crate::clipboard::emit_updated(app, crate::clipboard::ClipboardUpdated::imported(true));
 }
 
 #[cfg(test)]

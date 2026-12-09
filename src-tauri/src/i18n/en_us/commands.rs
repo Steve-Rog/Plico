@@ -66,5 +66,7 @@ pub fn label(key: Key) -> &'static str {
         }
         Key::StorageTargetNotEmpty => "The chosen folder is not empty and is not a Plico data folder",
         Key::DeleteProtected => "This item is protected and cannot be deleted here",
+        Key::ItemNotFound => "This item no longer exists",
+        Key::CopyFoundLink => "The data folder contains a link or a special file: the move was cancelled and the data stays where it is",
     }
 }

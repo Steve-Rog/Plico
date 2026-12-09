@@ -2,9 +2,9 @@
 //! [`crate::core::legacy_import`]).
 
 use serde_json::json;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
-use crate::clipboard::CLIPBOARD_UPDATED_EVENT;
+use crate::clipboard::ClipboardUpdated;
 use crate::core::legacy_import::{
     self, LegacyImportSelection, OnboardingLegacyDataDetection, OnboardingLegacyImportResult,
 };
@@ -91,14 +91,7 @@ pub async fn import_legacy_data(
         }),
     )?;
 
-    if let Err(err) = app.emit(
-        CLIPBOARD_UPDATED_EVENT,
-        json!({
-            "imported": result.imported > 0,
-        }),
-    ) {
-        log::warn!("emit {CLIPBOARD_UPDATED_EVENT} after legacy import failed: {err}");
-    }
+    crate::clipboard::emit_updated(&app, ClipboardUpdated::imported(result.imported > 0));
 
     Ok(result)
 }

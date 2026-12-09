@@ -2,6 +2,7 @@
 //!
 //! The cache_key rules are in `clipboard::icon::get_icon_cache_key`.
 
+use anyhow::Context;
 use chrono::Utc;
 use sqlx::SqlitePool;
 
@@ -55,4 +56,14 @@ pub async fn upsert_icon(
         anyhow::anyhow!("{e}")
     })?;
     Ok(())
+}
+
+/// Icon file names still used by the file-type icon index, for the resource cache clean.
+pub async fn icon_file_names(pool: &SqlitePool) -> Result<std::collections::HashSet<String>> {
+    let names: Vec<String> = sqlx::query_scalar("SELECT DISTINCT icon_file FROM file_type_icons")
+        .fetch_all(pool)
+        .await
+        .context("failed to query referenced file icon files")?;
+
+    Ok(names.into_iter().collect())
 }

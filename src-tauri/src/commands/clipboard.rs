@@ -15,7 +15,7 @@ use crate::clipboard::{
     FileIconStore, ImageStore, WritebackGuard,
 };
 use crate::core::{AppError, Result};
-use crate::db::items::{find_item_by_id, find_item_for_list_by_id};
+use crate::db::items::{find_item_by_id, find_item_for_list_by_id, require_item};
 use crate::db::models::{
     ClipboardApp, ClipboardItem, ClipboardItemPage, ClipboardItemQuery, ClipboardKind,
     ClipboardSubKind, Platform,
@@ -41,9 +41,7 @@ pub async fn save_clipboard_image_to_file(
     id: String,
 ) -> Result<Option<String>> {
     let pool = db.pool().await;
-    let item = find_item_by_id(&pool, &id)
-        .await?
-        .ok_or_else(|| AppError::Clipboard(format!("clipboard item not found: {id}")))?;
+    let item = require_item(&pool, &id).await?;
 
     if item.kind != ClipboardKind::Image {
         return Err(AppError::Clipboard(
@@ -89,8 +87,14 @@ pub async fn save_clipboard_image_to_file(
 
     tauri::async_runtime::spawn_blocking(move || std::fs::copy(source_for_copy, target_for_copy))
         .await
-        .map_err(|err| AppError::Clipboard(format!("save image task join failed: {err}")))?
-        .map_err(|err| AppError::Clipboard(format!("save image failed: {err}")))?;
+        .map_err(|err| {
+            log::error!("save image task did not finish: {err}");
+            AppError::clipboard(err)
+        })?
+        .map_err(|err| {
+            log::warn!("save image: copy failed: {err}");
+            AppError::clipboard(err)
+        })?;
 
     target
         .to_str()
@@ -168,9 +172,7 @@ pub async fn write_to_clipboard(
     plain: bool,
 ) -> Result<()> {
     let pool = db.pool().await;
-    let item = find_item_by_id(&pool, &id)
-        .await?
-        .ok_or_else(|| AppError::Clipboard(format!("clipboard item not found: {id}")))?;
+    let item = require_item(&pool, &id).await?;
 
     let settings = app.state::<SettingsStore>().snapshot();
     let write_plain =
@@ -712,10 +714,11 @@ async fn editable_text_item(
     id: &str,
 ) -> Result<ClipboardItem> {
     let pool = db.pool().await;
-    let item = find_item_by_id(&pool, id)
-        .await?
-        .filter(|item| item.kind == ClipboardKind::Text)
-        .ok_or_else(|| AppError::Clipboard(format!("text item not found: {id}")))?;
+    let item = require_item(&pool, id).await?;
+    if item.kind != ClipboardKind::Text {
+        log::warn!("item {id} is not text and cannot be edited");
+        return Err(AppError::user(crate::i18n::commands::Key::ItemNotFound));
+    }
 
     let redact = app
         .state::<SettingsStore>()
@@ -796,9 +799,7 @@ pub async fn open_clipboard_item_link(
     use tauri_plugin_opener::OpenerExt;
 
     let pool = db.pool().await;
-    let item = find_item_by_id(&pool, &id)
-        .await?
-        .ok_or_else(|| AppError::Clipboard(format!("clipboard item not found: {id}")))?;
+    let item = require_item(&pool, &id).await?;
 
     let value = item.content.trim();
     if value.is_empty() {
@@ -848,9 +849,7 @@ pub async fn reveal_clipboard_item(
     use tauri_plugin_opener::OpenerExt;
 
     let pool = db.pool().await;
-    let item = find_item_by_id(&pool, &id)
-        .await?
-        .ok_or_else(|| AppError::Clipboard(format!("clipboard item not found: {id}")))?;
+    let item = require_item(&pool, &id).await?;
 
     let target = if item.kind == ClipboardKind::Files {
         item.content

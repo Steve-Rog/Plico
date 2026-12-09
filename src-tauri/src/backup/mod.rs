@@ -202,7 +202,7 @@ pub async fn export_history_backup(
     let exported_at = Utc::now();
     let counts = load_counts(pool).await?;
     let source_paths = backup_source_paths(app)?;
-    let resource_bytes = dir_size(&source_paths.resources_dir)?;
+    let resource_bytes = crate::core::fs::dir_size(&source_paths.resources_dir)?;
     let manifest = build_manifest(app, exported_at, options.mode, counts, resource_bytes)?;
 
     checkpoint_database(pool).await?;
@@ -386,12 +386,12 @@ fn validate_password_options(
     match options.mode {
         BackupExportMode::Encrypted => {
             let Some(password) = options.password.as_ref() else {
-                return app_error(crate::i18n::text(
+                return Err(AppError::user(
                     crate::i18n::commands::Key::BackupPasswordRequired,
                 ));
             };
             if password.chars().count() < 8 {
-                return app_error(crate::i18n::text(
+                return Err(AppError::user(
                     crate::i18n::commands::Key::BackupPasswordTooShort,
                 ));
             }
@@ -404,7 +404,7 @@ fn validate_password_options(
                 .as_deref()
                 .is_some_and(|value| !value.is_empty())
             {
-                return app_error(crate::i18n::text(
+                return Err(AppError::user(
                     crate::i18n::commands::Key::BackupPlainWithPassword,
                 ));
             }
@@ -424,7 +424,7 @@ fn validate_import_options(
     match inspect_backup_file(&path)? {
         BackupContainerMode::Encrypted => {
             if input.password.as_deref().is_none_or(str::is_empty) {
-                return app_error(crate::i18n::text(
+                return Err(AppError::user(
                     crate::i18n::commands::Key::BackupPasswordRequired,
                 ));
             }
@@ -435,7 +435,7 @@ fn validate_import_options(
                 .as_deref()
                 .is_some_and(|value| !value.is_empty())
             {
-                return app_error(crate::i18n::text(
+                return Err(AppError::user(
                     crate::i18n::commands::Key::BackupPlainWithPassword,
                 ));
             }
@@ -448,14 +448,14 @@ fn validate_import_options(
 /// The export target: refuses an empty path or another extension, adds `.plicobak` when missing.
 fn normalize_backup_path(path: PathBuf) -> Result<PathBuf> {
     if path.as_os_str().is_empty() {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupPickSaveLocation,
         ));
     }
 
     match path.extension().and_then(|value| value.to_str()) {
         Some(ext) if ext.eq_ignore_ascii_case(BACKUP_EXTENSION) => Ok(path),
-        Some(_) => app_error(crate::i18n::text(
+        Some(_) => Err(AppError::user(
             crate::i18n::commands::Key::BackupWrongExtension,
         )),
         None => Ok(path.with_extension(BACKUP_EXTENSION)),
@@ -467,9 +467,7 @@ fn ensure_backup_extension(path: &Path) -> Result<()> {
         return Ok(());
     }
 
-    app_error(crate::i18n::text(
-        crate::i18n::commands::Key::BackupPickFile,
-    ))
+    Err(AppError::user(crate::i18n::commands::Key::BackupPickFile))
 }
 
 /// Folds the WAL into the main database file so the copied `clipboard.db` is complete.
@@ -565,12 +563,12 @@ fn same_path(left: &Path, right: &Path) -> bool {
 /// Refuses an extracted backup without its manifest, database or settings file.
 fn validate_extracted_payload(root: &Path) -> Result<()> {
     if !root.join(MANIFEST_FILENAME).exists() {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupMissingManifest,
         ));
     }
     if !root.join(DB_ARCHIVE_DIR).join(DB_FILENAME).exists() {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupMissingDatabase,
         ));
     }
@@ -579,7 +577,7 @@ fn validate_extracted_payload(root: &Path) -> Result<()> {
         .join(SETTINGS_FILENAME)
         .exists()
     {
-        return app_error(crate::i18n::text(
+        return Err(AppError::user(
             crate::i18n::commands::Key::BackupMissingSettings,
         ));
     }
@@ -590,29 +588,6 @@ fn validate_extracted_payload(root: &Path) -> Result<()> {
 fn read_json_file(path: &Path) -> Result<serde_json::Value> {
     let content = fs::read_to_string(path).with_context(|| format!("failed to read {path:?}"))?;
     Ok(serde_json::from_str(&content).with_context(|| format!("failed to parse {path:?}"))?)
-}
-
-fn dir_size(path: &Path) -> Result<u64> {
-    if !path.exists() {
-        return Ok(0);
-    }
-
-    let mut total = 0;
-    for entry in WalkDir::new(path)
-        .into_iter()
-        .filter_map(std::result::Result::ok)
-    {
-        let path = entry.path();
-        let metadata = entry
-            .metadata()
-            .with_context(|| format!("failed to read metadata at {path:?}"))?;
-
-        if metadata.is_file() {
-            total += metadata.len();
-        }
-    }
-
-    Ok(total)
 }
 
 fn app_error<T>(message: impl Into<String>) -> Result<T> {
@@ -747,23 +722,6 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(pinboards, 1);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn copy_dir_all_skips_symbolic_links() {
-        let root = tempdir().unwrap();
-        let outside = root.path().join("private.txt");
-        fs::write(&outside, b"secret").unwrap();
-        let src = root.path().join("src");
-        fs::create_dir_all(src.join("ab")).unwrap();
-        fs::write(src.join("ab/ab.png"), b"png").unwrap();
-        std::os::unix::fs::symlink(&outside, src.join("ab/cd.png")).unwrap();
-
-        let dst = root.path().join("dst");
-        assert_eq!(copy_dir_all(&src, &dst).unwrap(), 1);
-        assert!(dst.join("ab/ab.png").exists());
-        assert!(!dst.join("ab/cd.png").exists());
     }
 
     #[test]
@@ -949,10 +907,9 @@ mod tests {
 
     #[tokio::test]
     async fn merge_preserves_is_sensitive_flag() {
-        use crate::db::items::{content_hash, insert_item};
-        use crate::db::models::{ClipboardItem, ClipboardKind, Platform};
+        use crate::db::items::insert_item;
+        use crate::db::models::{ClipboardItem, ClipboardKind};
         use crate::db::test_support::memory_pool;
-        use chrono::DateTime;
 
         // The backup pool stands in for a real backup database, which is a
         // snapshot of the live clipboard.db and therefore already carries the
@@ -960,47 +917,10 @@ mod tests {
         let backup = memory_pool().await;
         let current = memory_pool().await;
 
-        let ts = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
         let content = "AKIAIOSFODNN7EXAMPLE".to_owned();
         let item = ClipboardItem {
-            id: "secret-1".to_owned(),
-            kind: ClipboardKind::Text,
-            sub_kind: None,
-            group_id: None,
-            source_app_id: None,
-            content_hash: content_hash(ClipboardKind::Text, &content),
-            content,
-            search_text: None,
-            summary: None,
-            file_types: None,
-            size: None,
-            width: None,
-            height: None,
-            use_count: 1,
-            is_favorite: false,
-            is_pinned: false,
             is_sensitive: true,
-            platform: Platform::Macos,
-            note: None,
-            created_at: ts,
-            updated_at: ts,
-            source_app_name: None,
-            group_ids: None,
-            source_app_icon_file: None,
-            source_app_icon_path: None,
-            image_thumbnail_path: None,
-            file_entries: None,
-            files_preview_kind: None,
-            available_actions: Vec::new(),
-            color_preview: None,
-            display_created_at: String::new(),
-            link_preview: None,
-            ocr_text: None,
-            ocr_status: None,
-            has_ocr_text: false,
-            code_language: None,
-            code_language_name: None,
-            code_lines: None,
+            ..ClipboardItem::fixture("secret-1").with_content(ClipboardKind::Text, &content)
         };
         insert_item(&backup, &item).await.unwrap();
 
@@ -1027,8 +947,8 @@ mod tests {
 
     #[tokio::test]
     async fn merge_drops_file_names_that_could_leave_their_folder() {
-        use crate::db::items::{content_hash, insert_item};
-        use crate::db::models::{ClipboardItem, ClipboardKind, Platform};
+        use crate::db::items::insert_item;
+        use crate::db::models::{ClipboardItem, ClipboardKind};
         use crate::db::test_support::memory_pool;
         use chrono::DateTime;
 
@@ -1037,44 +957,9 @@ mod tests {
         let ts = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
         let valid_image = format!("{}.png", "ab".repeat(32));
         let image = |id: &str, content: &str| ClipboardItem {
-            id: id.to_owned(),
-            kind: ClipboardKind::Image,
-            sub_kind: None,
-            group_id: None,
-            source_app_id: None,
-            content_hash: content_hash(ClipboardKind::Image, content),
-            content: content.to_owned(),
-            search_text: None,
-            summary: None,
-            file_types: None,
-            size: None,
             width: Some(1),
             height: Some(1),
-            use_count: 1,
-            is_favorite: false,
-            is_pinned: false,
-            is_sensitive: false,
-            platform: Platform::Macos,
-            note: None,
-            created_at: ts,
-            updated_at: ts,
-            source_app_name: None,
-            group_ids: None,
-            source_app_icon_file: None,
-            source_app_icon_path: None,
-            image_thumbnail_path: None,
-            file_entries: None,
-            files_preview_kind: None,
-            available_actions: Vec::new(),
-            color_preview: None,
-            display_created_at: String::new(),
-            link_preview: None,
-            ocr_text: None,
-            ocr_status: None,
-            has_ocr_text: false,
-            code_language: None,
-            code_language_name: None,
-            code_lines: None,
+            ..ClipboardItem::fixture(id).with_content(ClipboardKind::Image, content)
         };
         insert_item(&backup, &image("good", &valid_image))
             .await
@@ -1083,11 +968,7 @@ mod tests {
             .await
             .unwrap();
         // Text content is never a path: the same string as a text item is imported.
-        let text = ClipboardItem {
-            kind: ClipboardKind::Text,
-            content_hash: content_hash(ClipboardKind::Text, "../x"),
-            ..image("text", "../x")
-        };
+        let text = image("text", "../x").with_content(ClipboardKind::Text, "../x");
         insert_item(&backup, &text).await.unwrap();
         sqlx::query(
             "INSERT INTO clipboard_items (id, kind, content, content_hash, platform, created_at, \

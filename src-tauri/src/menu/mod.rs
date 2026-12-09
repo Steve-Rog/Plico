@@ -12,6 +12,32 @@ mod macos_placement;
 #[cfg(target_os = "windows")]
 pub mod context_window;
 
+/// Off Windows the item menu is native (muda), so the webview menu commands have nothing to do:
+/// no payload is pending and there is no window to show or hide.
+#[cfg(not(target_os = "windows"))]
+pub mod context_window {
+    use tauri::AppHandle;
+
+    use crate::commands::{ContextMenuShowPayload, ShowContextSubmenuInput};
+    use crate::core::Result;
+
+    pub fn context_menu_payload() -> Option<ContextMenuShowPayload> {
+        None
+    }
+
+    pub fn context_submenu_payload() -> Option<ShowContextSubmenuInput> {
+        None
+    }
+
+    pub fn show_submenu(_app: &AppHandle, _input: ShowContextSubmenuInput) -> Result<()> {
+        Ok(())
+    }
+
+    pub fn hide_submenu(_app: &AppHandle) {}
+
+    pub fn hide(_app: &AppHandle) {}
+}
+
 /// The user's keys of the editable ⌘ / Ctrl actions, for the menu accelerators.
 pub(crate) fn shelf_shortcuts(app: &tauri::AppHandle) -> crate::settings::ShelfShortcuts {
     use tauri::Manager;

@@ -36,9 +36,9 @@ pub async fn close_paste_stack(app: AppHandle) -> Result<()> {
 pub async fn add_to_paste_stack(app: AppHandle, ids: Vec<String>) -> Result<usize> {
     // Ids that name no history item (blank, too long, unknown) are dropped by `add`.
     if ids.is_empty() || ids.len() > MAX_STACK_ITEMS {
-        return Err(AppError::Other(anyhow::anyhow!(crate::i18n::text(
-            crate::i18n::commands::Key::PasteStackAddCount
-        ))));
+        return Err(AppError::user(
+            crate::i18n::commands::Key::PasteStackAddCount,
+        ));
     }
 
     paste_stack::add(&app, &ids).await

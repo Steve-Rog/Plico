@@ -47,7 +47,7 @@ impl FileIconStore {
     pub fn store(&self, png_bytes: &[u8]) -> Result<String> {
         let digest = blake3_hex(png_bytes);
         let file_name = format!("{digest}.png");
-        write_if_absent(&self.root().join(&file_name), png_bytes, "file icon")?;
+        write_if_absent(&self.dir().join(&file_name), png_bytes, "file icon")?;
         Ok(file_name)
     }
 
@@ -60,10 +60,11 @@ impl FileIconStore {
             return None;
         }
 
-        Some(self.root().join(file_name))
+        Some(self.dir().join(file_name))
     }
 
-    fn root(&self) -> PathBuf {
+    /// The file-type icon folder (flat, no shards); the resource cache clean walks it too.
+    pub fn dir(&self) -> PathBuf {
         self.root.read_or_recover().clone()
     }
 }

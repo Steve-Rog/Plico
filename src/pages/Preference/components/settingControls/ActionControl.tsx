@@ -173,11 +173,17 @@ const ActionControl: FC<ActionControlProps> = (props) => {
         return changeStorageLocation(selected);
       });
       markActionComplete(result);
+    } catch {
+      // `call` already showed why; Rust switched back to the old folder.
     } finally {
       setLoading(false);
     }
   };
 
+  /**
+   * Moves the data back to the default folder. Never rejects, so the confirm modal that runs it
+   * closes on failure too; the command toast already says why.
+   */
   const resetDataDirectory = async () => {
     setLoading(true);
     try {
@@ -186,6 +192,8 @@ const ActionControl: FC<ActionControlProps> = (props) => {
         resetStorageLocation,
       );
       markActionComplete(result);
+    } catch {
+      // `call` already showed why; Rust switched back to the old folder.
     } finally {
       setLoading(false);
     }
