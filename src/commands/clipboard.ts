@@ -416,26 +416,26 @@ export const toggleClipboardItemPinned = async (
   return next;
 };
 
+interface DeleteClipboardItemOptions {
+  /** Whether the shelf shows the Favorites view ("favorites only in Favorites" rule). */
+  inFavoriteView: boolean;
+  isFavorite: boolean;
+  isPinned: boolean;
+}
+
 /**
  * Deletes an item; the command does **not** broadcast `clipboard://updated`, so callers remove
  * it locally from the result.
- * Ordinary, favorite and pinned items each read their own protection / confirmation switch.
+ * Ordinary, favorite and pinned items each read their own confirmation switch; Rust applies the
+ * protection switches and refuses a protected item (error toast, `false`).
  * On success a "deleted" toast with the undo shortcut (`messages.deletedUndo`).
  */
 export const deleteClipboardItem = async (
   id: string,
-  isFavorite: boolean,
-  isPinned: boolean,
+  options: DeleteClipboardItemOptions,
 ): Promise<boolean> => {
+  const { inFavoriteView, isFavorite, isPinned } = options;
   const contentSettings = settingsState.clipboard?.content;
-
-  if (isFavorite && !(contentSettings?.deleteFavoriteItems ?? false)) {
-    return false;
-  }
-
-  if (isPinned && !(contentSettings?.deletePinnedItems ?? false)) {
-    return false;
-  }
 
   const needConfirm =
     (isFavorite && (contentSettings?.deleteFavoriteConfirm ?? true)) ||
@@ -468,11 +468,15 @@ export const deleteClipboardItem = async (
     if (!ok) return false;
   }
 
-  await call<void>(
-    TAURI_COMMAND.DELETE_CLIPBOARD_ITEM,
-    "commands:labels.delete",
-    { id },
-  );
+  try {
+    await call<void>(
+      TAURI_COMMAND.DELETE_CLIPBOARD_ITEM,
+      "commands:labels.delete",
+      { id, inFavoriteView },
+    );
+  } catch {
+    return false;
+  }
 
   getMessageApi().success(
     i18n.t("commands:messages.deletedUndo", {

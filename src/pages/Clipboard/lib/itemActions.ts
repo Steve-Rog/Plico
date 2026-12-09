@@ -46,6 +46,7 @@ export function getPasteFormat(action: ClipboardAction) {
 
 /**
  * Whether the item may be deleted: favorites / pinned items follow their own protection switch.
+ * Only hides the delete action; Rust `trash::is_deletable` applies the same rule and decides.
  */
 export function canDeleteItem(item: ClipboardItem, rules: DeleteRules) {
   if (item.isPinned && !rules.deletePinnedItems) return false;

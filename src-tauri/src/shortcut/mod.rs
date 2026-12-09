@@ -12,6 +12,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutEvent, ShortcutState};
 
+use crate::core::sync::LockExt;
 use crate::core::{AppError, Result};
 use crate::settings::{SettingsStore, Shortcuts};
 use crate::window::{self, CLIPBOARD_WINDOW_LABEL, PREFERENCE_WINDOW_LABEL};
@@ -93,12 +94,12 @@ pub fn init(app: &AppHandle, shortcuts: &Shortcuts) -> Result<()> {
 pub fn suspend(app: &AppHandle) -> Result<()> {
     let manager = app.state::<ShortcutManager>();
     let should_unregister = {
-        let mut pause = manager.pause.lock().expect("shortcut state poisoned");
+        let mut pause = manager.pause.lock_or_recover();
         pause.suspend()
     };
 
     if should_unregister {
-        let _round = manager.apply_lock.lock().expect("shortcut state poisoned");
+        let _round = manager.apply_lock.lock_or_recover();
         unregister_active(app)?;
     }
 
@@ -110,7 +111,7 @@ pub fn suspend(app: &AppHandle) -> Result<()> {
 pub fn resume(app: &AppHandle) -> Result<()> {
     let manager = app.state::<ShortcutManager>();
     let should_schedule = {
-        let mut pause = manager.pause.lock().expect("shortcut state poisoned");
+        let mut pause = manager.pause.lock_or_recover();
 
         match pause.resume() {
             Some(should_schedule) => should_schedule,
@@ -133,7 +134,7 @@ pub fn resume(app: &AppHandle) -> Result<()> {
 /// emits, the others go on.
 pub fn apply(app: &AppHandle, shortcuts: &Shortcuts) -> Result<()> {
     let manager = app.state::<ShortcutManager>();
-    let _round = manager.apply_lock.lock().expect("shortcut state poisoned");
+    let _round = manager.apply_lock.lock_or_recover();
 
     unregister_active(app)?;
 
@@ -175,10 +176,7 @@ pub fn apply(app: &AppHandle, shortcuts: &Shortcuts) -> Result<()> {
         }
     }
 
-    *app.state::<ShortcutManager>()
-        .active
-        .lock()
-        .expect("shortcut state poisoned") = active;
+    *app.state::<ShortcutManager>().active.lock_or_recover() = active;
     Ok(())
 }
 
@@ -186,8 +184,7 @@ pub fn apply(app: &AppHandle, shortcuts: &Shortcuts) -> Result<()> {
 fn is_suspended(app: &AppHandle) -> bool {
     app.state::<ShortcutManager>()
         .pause
-        .lock()
-        .expect("shortcut state poisoned")
+        .lock_or_recover()
         .suspended()
 }
 
@@ -197,7 +194,7 @@ fn schedule_resume(app: &AppHandle) {
     let app = app.clone();
     let epoch = {
         let manager = app.state::<ShortcutManager>();
-        let mut pause = manager.pause.lock().expect("shortcut state poisoned");
+        let mut pause = manager.pause.lock_or_recover();
         pause.next_resume_epoch()
     };
 
@@ -218,7 +215,7 @@ fn schedule_resume(app: &AppHandle) {
 /// A delayed resume may run only in the same resume generation and with a pause count of 0.
 fn should_run_scheduled_resume(app: &AppHandle, epoch: u64) -> bool {
     let manager = app.state::<ShortcutManager>();
-    let pause = manager.pause.lock().expect("shortcut state poisoned");
+    let pause = manager.pause.lock_or_recover();
 
     pause.allows_resume(epoch)
 }
@@ -229,7 +226,7 @@ fn unregister_active(app: &AppHandle) -> Result<()> {
     let manager = app.state::<ShortcutManager>();
 
     let previous = {
-        let mut guard = manager.active.lock().expect("shortcut state poisoned");
+        let mut guard = manager.active.lock_or_recover();
         std::mem::take(&mut *guard)
     };
     for (_, shortcut) in &previous {

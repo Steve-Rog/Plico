@@ -20,6 +20,7 @@ use tauri::{
 
 use super::position::{SHELF_HEIGHT_LOGICAL, SHELF_MARGIN_LOGICAL};
 use super::{get_window, lifecycle};
+use crate::core::sync::LockExt;
 use crate::core::Result;
 
 #[cfg(target_os = "macos")]
@@ -68,10 +69,7 @@ struct Rect {
 
 /// Builds the panel window, hidden (not declared in `tauri.conf.json`).
 pub fn build_paste_stack_window(app: &AppHandle) -> Result<()> {
-    let _guard = BUILD_LOCK.lock().unwrap_or_else(|poisoned| {
-        log::error!("paste stack build mutex poisoned, recovering");
-        poisoned.into_inner()
-    });
+    let _guard = BUILD_LOCK.lock_or_recover();
 
     if app.get_webview_window(PASTE_STACK_WINDOW_LABEL).is_some() {
         return Ok(());

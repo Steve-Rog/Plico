@@ -11,18 +11,17 @@
 
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::OnceLock;
 
 use tauri::AppHandle;
 use winapi::shared::minwindef::{LPARAM, LRESULT, UINT, WPARAM};
-use winapi::um::processthreadsapi::GetCurrentThreadId;
 use winapi::um::winuser::{
-    CallNextHookEx, GetAsyncKeyState, GetMessageW, PostThreadMessageW, SendInput,
-    SetWindowsHookExW, UnhookWindowsHookEx, INPUT, INPUT_KEYBOARD, KBDLLHOOKSTRUCT, KEYBDINPUT,
-    KEYEVENTF_KEYUP, LLKHF_INJECTED, MSG, VK_LWIN, VK_RWIN, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP,
-    WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    CallNextHookEx, GetAsyncKeyState, SendInput, INPUT, INPUT_KEYBOARD, KBDLLHOOKSTRUCT,
+    KEYBDINPUT, KEYEVENTF_KEYUP, LLKHF_INJECTED, VK_LWIN, VK_RWIN, WH_KEYBOARD_LL, WM_KEYDOWN,
+    WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
+use crate::core::win_hook::LlHook;
 use crate::window::{self, CLIPBOARD_WINDOW_LABEL};
 
 /// Virtual key code of V (not exported by winapi).
@@ -35,7 +34,7 @@ const VK_DUMMY: u16 = 0xE8;
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
 static V_CONSUMED: AtomicBool = AtomicBool::new(false);
-static HOOK_THREAD_ID: Mutex<Option<u32>> = Mutex::new(None);
+static HOOK: LlHook = LlHook::new("win-v", WH_KEYBOARD_LL, hook_proc);
 static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
 
 /// Starts / stops the Win+V hook from the setting; idempotent.
@@ -51,34 +50,8 @@ fn enable(app: &AppHandle) {
     let _ = APP_HANDLE.set(app.clone());
     ENABLED.store(true, Ordering::Relaxed);
 
-    // A hook thread already exists: no new thread, restoring ENABLED is enough.
-    if HOOK_THREAD_ID
-        .lock()
-        .expect("win_v hook thread id poisoned")
-        .is_some()
-    {
-        return;
-    }
-
-    std::thread::spawn(|| unsafe {
-        let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook_proc), null_mut(), 0);
-        if hook.is_null() {
-            log::error!("SetWindowsHookExW(WH_KEYBOARD_LL) for win+v failed");
-            return;
-        }
-
-        *HOOK_THREAD_ID
-            .lock()
-            .expect("win_v hook thread id poisoned") = Some(GetCurrentThreadId());
-
-        let mut msg: MSG = std::mem::zeroed();
-        // GetMessageW returns 0 on WM_QUIT → the message pump ends.
-        while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {}
-
-        UnhookWindowsHookEx(hook);
-        *HOOK_THREAD_ID
-            .lock()
-            .expect("win_v hook thread id poisoned") = None;
+    // A running hook thread is kept: restoring ENABLED is enough.
+    HOOK.start(|| {
         V_CONSUMED.store(false, Ordering::Relaxed);
     });
 }
@@ -86,15 +59,7 @@ fn enable(app: &AppHandle) {
 fn disable() {
     ENABLED.store(false, Ordering::Relaxed);
 
-    let tid = HOOK_THREAD_ID
-        .lock()
-        .expect("win_v hook thread id poisoned")
-        .take();
-    if let Some(tid) = tid {
-        unsafe {
-            PostThreadMessageW(tid, WM_QUIT, 0, 0);
-        }
-    }
+    HOOK.stop();
 }
 
 unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {

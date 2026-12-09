@@ -21,6 +21,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Semaphore;
 use url::Url;
 
+use crate::core::sync::LockExt;
 use crate::db::link_previews::{self, NewPreview};
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind, LinkPreviewView};
 use crate::settings::SettingsStore;
@@ -138,11 +139,7 @@ pub fn request(app: &AppHandle, item: &ClipboardItem) {
     }
 
     let hash = link_previews::url_hash(url.as_str());
-    if !in_flight()
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(hash.clone())
-    {
+    if !in_flight().lock_or_recover().insert(hash.clone()) {
         return;
     }
 
@@ -153,10 +150,7 @@ pub fn request(app: &AppHandle, item: &ClipboardItem) {
         if let Err(err) = fetch_and_store(&app, &raw_url, &url).await {
             log::debug!("link preview failed: {err}");
         }
-        in_flight()
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(&hash);
+        in_flight().lock_or_recover().remove(&hash);
     });
 }
 

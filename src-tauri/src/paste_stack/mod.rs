@@ -15,6 +15,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::clipboard::{ImageStore, WritebackGuard};
+use crate::core::sync::LockExt;
 use crate::core::Result;
 use crate::db::items::{find_item_by_id, find_items_for_list_by_ids};
 use crate::db::models::ClipboardItem;
@@ -57,10 +58,7 @@ pub fn init(app: &AppHandle) {
 /// Runs `f` on the stack; `None` before setup managed it.
 fn with_stack<R>(app: &AppHandle, f: impl FnOnce(&mut PasteStack) -> R) -> Option<R> {
     let state = app.try_state::<PasteStackState>()?;
-    let mut stack = state.stack.lock().unwrap_or_else(|poisoned| {
-        log::error!("paste stack mutex poisoned, recovering");
-        poisoned.into_inner()
-    });
+    let mut stack = state.stack.lock_or_recover();
 
     Some(f(&mut stack))
 }

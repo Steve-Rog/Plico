@@ -103,6 +103,7 @@ pub enum CommandKey {
     StorageDirsNested,
     StorageTargetForeign,
     StorageTargetNotEmpty,
+    DeleteProtected,
 }
 
 #[derive(Debug, Clone, Copy)]

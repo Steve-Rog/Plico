@@ -21,6 +21,7 @@ use tauri::{
 };
 
 use super::{get_window, lifecycle, preview, CLIPBOARD_WINDOW_LABEL};
+use crate::core::sync::LockExt;
 use crate::core::Result;
 
 #[cfg(target_os = "macos")]
@@ -208,10 +209,7 @@ pub fn close_for_clipboard_hide(app: &AppHandle) {
 /// Builds the editor window on demand (destroyed when idle, not declared in `tauri.conf.json`).
 /// It starts hidden; [`open`] places and shows it.
 pub fn build_text_editor_window(app: &AppHandle) -> Result<()> {
-    let _guard = BUILD_LOCK.lock().unwrap_or_else(|poisoned| {
-        log::error!("text editor build mutex poisoned, recovering");
-        poisoned.into_inner()
-    });
+    let _guard = BUILD_LOCK.lock_or_recover();
 
     if app.get_webview_window(TEXT_EDITOR_WINDOW_LABEL).is_some() {
         return Ok(());
@@ -288,10 +286,7 @@ fn hide_window_only(app: &AppHandle, window: &WebviewWindow) -> Result<()> {
 }
 
 fn lock_session() -> std::sync::MutexGuard<'static, Option<TextEditorSession>> {
-    SESSION.lock().unwrap_or_else(|poisoned| {
-        log::error!("text editor session mutex poisoned, recovering");
-        poisoned.into_inner()
-    })
+    SESSION.lock_or_recover()
 }
 
 /// Gets the editor window, building it after an idle destroy; on macOS makes sure it is a panel.

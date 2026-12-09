@@ -13,6 +13,7 @@ use std::sync::{Arc, RwLock};
 use super::blob::{blake3_hex, write_if_absent};
 use tauri::AppHandle;
 
+use crate::core::sync::RwLockExt;
 use crate::core::Result;
 
 /// App icon folder name, under `core::paths::resources_dir` (next to `clipboard-images`).
@@ -42,10 +43,7 @@ impl AppIconStore {
     /// Rebinds to the current data root; called by the storage commands after the data dir moves.
     pub fn rebase(&self, app: &AppHandle) -> Result<()> {
         let next = crate::core::paths::resources_dir(app)?.join(APP_ICONS_DIR);
-        *self
-            .root
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = next;
+        *self.root.write_or_recover() = next;
         Ok(())
     }
 
@@ -70,10 +68,7 @@ impl AppIconStore {
     }
 
     fn root(&self) -> PathBuf {
-        self.root
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        self.root.read_or_recover().clone()
     }
 }
 

@@ -33,6 +33,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::ingest::files_search_text;
 use super::secrets::contains_secret;
+use crate::core::sync::LockExt;
 use crate::db::items::{self, OcrCandidate};
 use crate::db::models::ClipboardKind;
 use crate::db::DatabaseState;
@@ -66,14 +67,14 @@ pub struct OcrQueue {
 impl OcrQueue {
     fn notify(&self) {
         let (flag, condvar) = &*self.signal;
-        *flag.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        *flag.lock_or_recover() = true;
         condvar.notify_one();
     }
 
     /// Waits until woken or `timeout` passes, then clears the wake flag.
     fn wait(&self, timeout: Duration) {
         let (flag, condvar) = &*self.signal;
-        let guard = flag.lock().unwrap_or_else(PoisonError::into_inner);
+        let guard = flag.lock_or_recover();
         let (mut guard, _) = condvar
             .wait_timeout_while(guard, timeout, |woken| !*woken)
             .unwrap_or_else(PoisonError::into_inner);

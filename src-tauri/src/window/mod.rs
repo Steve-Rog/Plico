@@ -24,6 +24,7 @@ use std::sync::{LazyLock, Mutex};
 
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window};
 
+use crate::core::sync::LockExt;
 use crate::core::Result;
 use crate::settings::{SettingsStore, WindowPosition};
 
@@ -467,23 +468,13 @@ pub fn open_preference_with_highlight(app_handle: &AppHandle, setting_id: String
 
 /// Stores the highlight target to scroll to, replacing the old one (only the latest is kept).
 fn set_pending_preference_highlight(setting_id: String) {
-    let mut guard = PENDING_PREFERENCE_HIGHLIGHT
-        .lock()
-        .unwrap_or_else(|poisoned| {
-            log::error!("pending preference highlight mutex poisoned on set, recovering");
-            poisoned.into_inner()
-        });
+    let mut guard = PENDING_PREFERENCE_HIGHLIGHT.lock_or_recover();
     *guard = Some(setting_id);
 }
 
 /// Takes and clears the highlight target, for the rebuilt Preferences' first render.
 pub fn take_pending_preference_highlight() -> Option<String> {
-    let mut guard = PENDING_PREFERENCE_HIGHLIGHT
-        .lock()
-        .unwrap_or_else(|poisoned| {
-            log::error!("pending preference highlight mutex poisoned on take, recovering");
-            poisoned.into_inner()
-        });
+    let mut guard = PENDING_PREFERENCE_HIGHLIGHT.lock_or_recover();
     guard.take()
 }
 

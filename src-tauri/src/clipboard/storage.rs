@@ -27,6 +27,7 @@ use clipboard_rs::common::{RustImage, RustImageData};
 use tauri::AppHandle;
 
 use super::payload::ImagePayload;
+use crate::core::sync::RwLockExt;
 use crate::core::{AppError, Result};
 
 /// Longest thumbnail side in pixels. Only for list previews: sharp enough is enough. Smaller
@@ -77,10 +78,7 @@ impl ImageStore {
     /// Rebinds to the current data root; called by the storage commands after the data dir moves.
     pub fn rebase(&self, app: &AppHandle) -> Result<()> {
         let next = crate::core::paths::resources_dir(app)?.join(IMAGES_DIR);
-        *self
-            .images_root
-            .write()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = next;
+        *self.images_root.write_or_recover() = next;
         Ok(())
     }
 
@@ -250,10 +248,7 @@ impl ImageStore {
     }
 
     fn images_root(&self) -> PathBuf {
-        self.images_root
-            .read()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
+        self.images_root.read_or_recover().clone()
     }
 }
 

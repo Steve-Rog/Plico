@@ -251,11 +251,11 @@ export const useItemActions = (options: UseItemActionsOptions) => {
 
     closePreviewOf(id, "delete");
 
-    const deleted = await deleteClipboardItem(
-      id,
-      target.isFavorite,
-      target.isPinned,
-    );
+    const deleted = await deleteClipboardItem(id, {
+      inFavoriteView: inFavoriteRange,
+      isFavorite: target.isFavorite,
+      isPinned: target.isPinned,
+    });
 
     if (!deleted) return;
 

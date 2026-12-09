@@ -15,6 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::{get_window, windows_slide, CLIPBOARD_WINDOW_LABEL};
+use crate::core::sync::LockExt;
 use crate::core::Result;
 use crate::{keyboard, mouse};
 
@@ -185,10 +186,7 @@ fn is_own_window(hwnd: HWND) -> bool {
 }
 
 fn lock_pre_edit_foreground() -> MutexGuard<'static, Option<isize>> {
-    PRE_EDIT_FOREGROUND_HWND.lock().unwrap_or_else(|poisoned| {
-        log::error!("pre-edit foreground mutex poisoned, recovering");
-        poisoned.into_inner()
-    })
+    PRE_EDIT_FOREGROUND_HWND.lock_or_recover()
 }
 
 fn restore_pre_edit_foreground(clipboard_hwnd: HWND) {

@@ -5,6 +5,9 @@ pub mod panic_log;
 pub mod paths;
 pub mod prevent_default;
 pub mod startup_error;
+pub mod sync;
+#[cfg(target_os = "windows")]
+pub mod win_hook;
 #[cfg(target_os = "windows")]
 pub mod windows_args;
 

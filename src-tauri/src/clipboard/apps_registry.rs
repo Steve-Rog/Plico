@@ -13,6 +13,7 @@ use sqlx::SqlitePool;
 use tauri::{AppHandle, Manager};
 
 use super::app_store::AppIconStore;
+use crate::core::sync::RwLockExt;
 use crate::core::{AppError, Result};
 use crate::db::apps;
 use crate::db::models::{ClipboardApp, Platform};
@@ -43,7 +44,7 @@ impl AppsRegistry {
     pub async fn load_from_db(&self) -> Result<()> {
         let pool = self.pool().await;
         let all = apps::list_all_apps(&pool).await?;
-        let mut cache = self.cache.write().expect("apps registry cache poisoned");
+        let mut cache = self.cache.write_or_recover();
         cache.clear();
         for app in all {
             cache.insert(app.id.clone(), app);
@@ -53,27 +54,17 @@ impl AppsRegistry {
 
     /// Reads a source-app record from the memory cache by id.
     pub fn get(&self, id: &str) -> Option<ClipboardApp> {
-        self.cache
-            .read()
-            .expect("apps registry cache poisoned")
-            .get(id)
-            .cloned()
+        self.cache.read_or_recover().get(id).cloned()
     }
 
     /// Inserts or replaces a source-app record in the memory cache.
     pub fn insert_into_cache(&self, app: ClipboardApp) {
-        self.cache
-            .write()
-            .expect("apps registry cache poisoned")
-            .insert(app.id.clone(), app);
+        self.cache.write_or_recover().insert(app.id.clone(), app);
     }
 
     /// Removes a source-app record from the memory cache.
     pub fn remove_from_cache(&self, id: &str) {
-        self.cache
-            .write()
-            .expect("apps registry cache poisoned")
-            .remove(id);
+        self.cache.write_or_recover().remove(id);
     }
 }
 

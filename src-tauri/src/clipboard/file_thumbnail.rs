@@ -33,6 +33,7 @@ mod wic;
 
 use super::blob::write_if_absent;
 use super::storage::{ImageStore, THUMBNAIL_MAX};
+use crate::core::sync::LockExt;
 use crate::core::Result;
 
 /// Bigger raster source files are not read at all; the card keeps its file icon.
@@ -193,9 +194,7 @@ pub(super) fn ensure(store: &ImageStore, path: &str) -> anyhow::Result<PathBuf> 
         return Ok(thumb);
     }
 
-    let _gate = DECODE_GATE
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _gate = DECODE_GATE.lock_or_recover();
     // A decoder bug can abort the process (a failed allocation is not a panic). The marker stays
     // behind then, so this version of the file is never tried again: a crash on every launch
     // would follow otherwise, as the newest card asks for its thumbnail each time.

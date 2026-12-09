@@ -69,5 +69,6 @@ pub fn label(key: Key) -> &'static str {
         Key::StorageTargetNotEmpty => {
             "La cartella scelta non è vuota e non è una cartella dati di Plico"
         }
+        Key::DeleteProtected => "Questo elemento è protetto e non può essere eliminato qui",
     }
 }

@@ -9,6 +9,7 @@ use sqlx::SqlitePool;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::core::sync::LockExt;
 use crate::core::{paths, AppError, Result};
 use crate::db::DatabaseState;
 use crate::settings::Settings;
@@ -216,9 +217,7 @@ async fn switch_storage_location(
         })();
 
         if let Err(err) = switch_result {
-            *switch_error_for_task
-                .lock()
-                .expect("storage switch error poisoned") = Some(err.to_string());
+            *switch_error_for_task.lock_or_recover() = Some(err.to_string());
             crate::core::paths::set_app_data_dir(&app_for_db, current_for_db.clone())?;
             return crate::db::init(&app_for_db).await;
         }
@@ -226,9 +225,7 @@ async fn switch_storage_location(
         match crate::db::init(&app_for_db).await {
             Ok(pool) => Ok(pool),
             Err(err) => {
-                *switch_error_for_task
-                    .lock()
-                    .expect("storage switch error poisoned") = Some(err.to_string());
+                *switch_error_for_task.lock_or_recover() = Some(err.to_string());
                 crate::core::paths::set_app_data_dir(&app_for_db, current_for_db.clone())?;
                 crate::db::init(&app_for_db).await
             }
@@ -236,11 +233,7 @@ async fn switch_storage_location(
     })
     .await?;
 
-    if let Some(message) = switch_error
-        .lock()
-        .expect("storage switch error poisoned")
-        .take()
-    {
+    if let Some(message) = switch_error.lock_or_recover().take() {
         return Err(anyhow::anyhow!(message).into());
     }
 

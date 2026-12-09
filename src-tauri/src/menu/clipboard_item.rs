@@ -351,8 +351,9 @@ pub(super) struct MenuActionPayload {
 
 #[cfg(target_os = "macos")]
 mod native {
+    use crate::core::sync::LockExt;
     use std::collections::HashSet;
-    use std::sync::{Mutex, PoisonError};
+    use std::sync::Mutex;
 
     use anyhow::Context;
     use tauri::menu::{
@@ -481,10 +482,7 @@ mod native {
         let state = app.try_state::<ClipboardItemMenuState>().ok_or_else(|| {
             AppError::Other(anyhow::anyhow!("ClipboardItemMenuState not managed"))
         })?;
-        *state
-            .target_item_id
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = Some(request.item_id.clone());
+        *state.target_item_id.lock_or_recover() = Some(request.item_id.clone());
 
         let window = app
             .get_webview_window(CLIPBOARD_WINDOW_LABEL)
@@ -506,11 +504,11 @@ mod native {
 
                 let state = app_for_main.state::<ClipboardItemMenuState>();
                 {
-                    let mut current = state.current.lock().unwrap_or_else(PoisonError::into_inner);
+                    let mut current = state.current.lock_or_recover();
                     *current = Some(menu);
                 }
 
-                let guard = state.current.lock().unwrap_or_else(PoisonError::into_inner);
+                let guard = state.current.lock_or_recover();
                 let menu_ref = guard
                     .as_ref()
                     .expect("menu just stored above and lock is held");
@@ -727,11 +725,7 @@ mod native {
             return;
         };
 
-        let item_id = state
-            .target_item_id
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
+        let item_id = state.target_item_id.lock_or_recover().clone();
         let Some(item_id) = item_id else {
             log::warn!("no target item id recorded for menu action {menu_id}");
             return;
