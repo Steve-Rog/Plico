@@ -115,6 +115,18 @@ pub async fn upsert_app(pool: &SqlitePool, app: &ClipboardApp) -> Result<()> {
     Ok(())
 }
 
+/// Icon file names still used by source apps, for the resource cache clean.
+pub async fn icon_file_names(pool: &SqlitePool) -> Result<std::collections::HashSet<String>> {
+    let names: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT icon_file FROM clipboard_apps WHERE icon_file IS NOT NULL",
+    )
+    .fetch_all(pool)
+    .await
+    .context("failed to query referenced app icon files")?;
+
+    Ok(names.into_iter().collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

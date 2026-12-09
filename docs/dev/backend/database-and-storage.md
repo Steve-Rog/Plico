@@ -10,7 +10,7 @@ the active pool atomically.
 Reference files:
 - `src-tauri/src/db/init.rs`
 - `src-tauri/src/db/state.rs`
-- `src-tauri/src/commands/storage.rs`
+- `src-tauri/src/storage/` (usage, `relocate.rs` data folder move, `cache_clean.rs`)
 - `src-tauri/src/backup/` (`mod.rs` entry points, `container.rs` file format, `merge.rs` import)
 
 Do not create a fresh pool in normal commands. Repository functions accept
@@ -132,10 +132,11 @@ Removing a custom root separately also removes its `edits` directory.
 
 ## Storage Switching and Backups
 
-`commands/storage.rs` can move the data root while the app is running. It pauses
+`storage/relocate.rs` can move the data root while the app is running. It pauses
 the clipboard watcher, copies known content directories, replaces the database
 pool through `DatabaseState::close_and_replace`, rebases settings and resource
-stores, emits `settings://updated`, and emits a clipboard import refresh.
+stores, emits `settings://updated`, and emits a clipboard import refresh. Folder copies and
+walks run on `spawn_blocking`; `commands/storage.rs` only forwards.
 
 `backup/` exports `.plicobak` packages (and still imports `.ecopastebak`) in two modes:
 

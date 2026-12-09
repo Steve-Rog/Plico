@@ -16,6 +16,7 @@ mod mouse;
 mod paste_stack;
 mod settings;
 mod shortcut;
+mod storage;
 mod tray;
 mod update_notice;
 mod window;

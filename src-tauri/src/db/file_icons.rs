@@ -56,3 +56,13 @@ pub async fn upsert_icon(
     })?;
     Ok(())
 }
+
+/// Icon file names still used by the file-type icon index, for the resource cache clean.
+pub async fn icon_file_names(pool: &SqlitePool) -> Result<std::collections::HashSet<String>> {
+    let names: Vec<String> = sqlx::query_scalar("SELECT DISTINCT icon_file FROM file_type_icons")
+        .fetch_all(pool)
+        .await
+        .map_err(|e| anyhow::anyhow!("failed to query referenced file icon files: {e}"))?;
+
+    Ok(names.into_iter().collect())
+}

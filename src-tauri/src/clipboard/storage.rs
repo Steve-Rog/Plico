@@ -233,6 +233,16 @@ impl ImageStore {
         self.shard_path(THUMBNAILS_DIR, file_name)
     }
 
+    /// Folder of the image originals (sharded), for the resource cache clean.
+    pub fn origin_dir(&self) -> PathBuf {
+        self.images_root().join(ORIGIN_DIR)
+    }
+
+    /// Folder of the image thumbnails (sharded), for the resource cache clean.
+    pub fn thumbnails_dir(&self) -> PathBuf {
+        self.images_root().join(THUMBNAILS_DIR)
+    }
+
     /// `<root>/<kind_dir>/<shard>/<file_name>` for a validated image file name.
     fn shard_path(&self, kind_dir: &str, file_name: &str) -> Result<PathBuf> {
         validate_image_file_name(file_name)?;

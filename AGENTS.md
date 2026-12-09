@@ -110,7 +110,8 @@ src-tauri/
     paste_stack/ # Paste Stack: collect items, paste them one after another
     update_notice/ # self-update: daily check, notification, signed install
     settings/   # settings model and persistence
-    core/       # error type, paths, EcoPaste data migration, prevent_default (setup in lib.rs)
+    storage/    # data folder usage, move to another folder, resource cache clean
+    core/       # error type, paths, fs helpers, EcoPaste migration, prevent_default (setup in lib.rs)
     admin.rs    # Windows "run as administrator" launch (scheduled tasks, UAC)
   migrations/
 src/            # frontend components/pages/stores/hooks/locales/utils
