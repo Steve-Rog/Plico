@@ -112,7 +112,7 @@ src-tauri/
     settings/   # settings model and persistence
     storage/    # data folder usage, move to another folder, resource cache clean
     core/       # error type, paths, fs helpers, EcoPaste migration, prevent_default (setup in lib.rs)
-    admin.rs    # Windows "run as administrator" launch (scheduled tasks, UAC)
+    admin/      # Windows "run as administrator" launch (scheduled tasks, UAC)
   migrations/
 src/            # frontend components/pages/stores/hooks/locales/utils
 ```

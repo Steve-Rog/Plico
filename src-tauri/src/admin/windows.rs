@@ -1,74 +1,43 @@
-//! Windows administrator launch support.
-//!
-//! The persistent setting records intent. The current process token remains the
-//! source of truth for whether the app is actually elevated.
+//! Windows side of the administrator launch: reads the process token, registers, runs and deletes
+//! the elevated-launch scheduled tasks, falls back to a UAC prompt, and elevates at startup when
+//! the setting asks for it (read before Tauri starts).
 
-#[cfg(target_os = "windows")]
 use std::path::{Path, PathBuf};
 
-#[cfg(target_os = "windows")]
 use anyhow::Context;
-#[cfg(target_os = "windows")]
 use serde::Deserialize;
 
-#[cfg(target_os = "windows")]
+use super::task_xml::{
+    scheduled_task_for_args, scheduled_task_xml, task_arguments, ADMIN_RESTARTED_ARG,
+    LOGIN_TASK_NAME, TASK_NAME,
+};
 use crate::core::windows_args;
 use crate::core::{AppError, Result};
 
-#[cfg(any(target_os = "windows", test))]
-const ADMIN_RESTARTED_ARG: &str = "--plico-admin-restarted";
-/// The elevated-launch task for a plain launch, created from XML so it also starts on battery and
-/// has no run-time limit. It has its own name: a task under the previous name may keep the
-/// `schtasks /Create` defaults (AC power only, stopped after 3 days), and running it on battery
-/// does nothing.
-#[cfg(any(target_os = "windows", test))]
-const TASK_NAME: &str = "PlicoAdminLaunch";
-/// The elevated-launch task for the login item: `schtasks /Run` cannot pass arguments, so this
-/// task keeps `--auto-launch`, which an instance that loses the single-instance race needs to
-/// exit without opening Preferences.
-#[cfg(any(target_os = "windows", test))]
-const LOGIN_TASK_NAME: &str = "PlicoAdminLogin";
 /// The task created by earlier versions with the `schtasks /Create` defaults.
 ///
-/// The uninstaller deletes this task and the two above: keep `windows/hooks.nsh` in step.
-#[cfg(target_os = "windows")]
+/// The uninstaller deletes this task, [`TASK_NAME`] and [`LOGIN_TASK_NAME`]: keep
+/// `windows/hooks.nsh` in step.
 const PREVIOUS_TASK_NAME: &str = "PlicoAdmin";
-#[cfg(target_os = "windows")]
 const LEGACY_TASK_NAME: &str = "EcoPasteAdmin";
-#[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
-#[cfg(target_os = "windows")]
 const SETTINGS_FILENAME: &str = "settings.json";
-#[cfg(target_os = "windows")]
 const STORAGE_MANIFEST_FILENAME: &str = "storage.json";
-#[cfg(target_os = "windows")]
 const DEV_ENV_DIR: &str = "dev";
-#[cfg(target_os = "windows")]
 const PROD_ENV_DIR: &str = "prod";
 
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AdminLaunchStatus {
-    pub configured: bool,
-    pub running_as_admin: bool,
-    pub task_ready: bool,
-}
-
-#[cfg(target_os = "windows")]
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct EarlySettings {
     general: EarlyGeneral,
 }
 
-#[cfg(target_os = "windows")]
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct EarlyGeneral {
     run_as_admin: bool,
 }
 
-#[cfg(target_os = "windows")]
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct StorageManifest {
@@ -77,21 +46,11 @@ struct StorageManifest {
     version: u16,
 }
 
-pub fn status(configured: bool) -> AdminLaunchStatus {
-    AdminLaunchStatus {
-        configured,
-        running_as_admin: is_running_as_admin(),
-        task_ready: is_scheduled_task_ready(),
-    }
-}
-
-#[cfg(target_os = "windows")]
 pub fn is_running_as_admin() -> bool {
     process_elevation().unwrap_or_default()
 }
 
 /// Reads elevation without treating a failed token query as an unelevated process.
-#[cfg(target_os = "windows")]
 pub(crate) fn process_elevation() -> windows::core::Result<bool> {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::Security::{
@@ -119,115 +78,80 @@ pub(crate) fn process_elevation() -> windows::core::Result<bool> {
     }
 }
 
-#[cfg(not(target_os = "windows"))]
-pub fn is_running_as_admin() -> bool {
-    false
-}
-
 pub fn is_scheduled_task_ready() -> bool {
-    #[cfg(target_os = "windows")]
-    {
-        [TASK_NAME, LOGIN_TASK_NAME]
-            .into_iter()
-            .all(|name| is_scheduled_task_exists(name) && is_scheduled_task_path_valid(name))
-    }
-
-    #[cfg(not(target_os = "windows"))]
-    {
-        false
-    }
+    [TASK_NAME, LOGIN_TASK_NAME]
+        .into_iter()
+        .all(|name| is_scheduled_task_exists(name) && is_scheduled_task_path_valid(name))
 }
 
 pub fn sync_scheduled_task(configured: bool) {
-    #[cfg(target_os = "windows")]
-    {
-        if configured && is_running_as_admin() {
-            if let Err(err) = create_scheduled_task() {
-                log::warn!("sync admin scheduled task failed: {err}");
-            }
-            return;
+    if configured && is_running_as_admin() {
+        if let Err(err) = create_scheduled_task() {
+            log::warn!("sync admin scheduled task failed: {err}");
         }
-
-        if !configured && is_running_as_admin() {
-            if let Err(err) = delete_scheduled_task() {
-                log::warn!("delete admin scheduled task failed: {err}");
-            }
-        }
+        return;
     }
 
-    #[cfg(not(target_os = "windows"))]
-    {
-        let _ = configured;
+    if !configured && is_running_as_admin() {
+        if let Err(err) = delete_scheduled_task() {
+            log::warn!("delete admin scheduled task failed: {err}");
+        }
     }
 }
 
 pub fn launch_elevated_current_process() -> Result<()> {
-    #[cfg(target_os = "windows")]
-    {
-        if try_launch_elevated_current_process() {
-            return Ok(());
-        }
-
-        Err(AppError::Other(anyhow::anyhow!(
-            "administrator permission request was cancelled or failed"
-        )))
+    if try_launch_elevated_current_process() {
+        return Ok(());
     }
 
-    #[cfg(not(target_os = "windows"))]
-    {
-        Err(AppError::Other(anyhow::anyhow!(
-            "administrator launch is only available on Windows"
-        )))
-    }
+    Err(AppError::Other(anyhow::anyhow!(
+        "administrator permission request was cancelled or failed"
+    )))
 }
 
 pub fn handle_startup_auto_elevation() {
-    #[cfg(target_os = "windows")]
-    {
-        if cfg!(debug_assertions) {
-            return;
-        }
+    if cfg!(debug_assertions) {
+        return;
+    }
 
-        let configured = early_run_as_admin_enabled().unwrap_or(false);
+    let configured = early_run_as_admin_enabled().unwrap_or(false);
 
-        // A plico:// link (update notification, or any page) never asks for administrator rights.
-        // A running Plico this process can reach gets the link from the single-instance plugin.
-        // An elevated one cannot be reached (its window and mutex are off limits): without this
-        // check the launch would start a second Plico. Checked before `configured`: "Restart as
-        // administrator" elevates without the setting.
-        let args = std::env::args_os()
-            .map(|arg| arg.to_string_lossy().into_owned())
-            .collect::<Vec<_>>();
-        if crate::update_notice::is_link_launch(&args) && !is_running_as_admin() {
-            match running_instance() {
-                Some(RunningInstance::Reachable) => return,
-                Some(RunningInstance::Unreachable) => std::process::exit(0),
-                None if configured => std::process::exit(0),
-                None => return,
-            }
+    // A plico:// link (update notification, or any page) never asks for administrator rights.
+    // A running Plico this process can reach gets the link from the single-instance plugin.
+    // An elevated one cannot be reached (its window and mutex are off limits): without this
+    // check the launch would start a second Plico. Checked before `configured`: "Restart as
+    // administrator" elevates without the setting.
+    let args = std::env::args_os()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    if crate::update_notice::is_link_launch(&args) && !is_running_as_admin() {
+        match running_instance() {
+            Some(RunningInstance::Reachable) => return,
+            Some(RunningInstance::Unreachable) => std::process::exit(0),
+            None if configured => std::process::exit(0),
+            None => return,
         }
+    }
 
-        if !configured {
-            return;
-        }
+    if !configured {
+        return;
+    }
 
-        // Already elevated: the tasks are refreshed in setup, once the log is installed.
-        if is_running_as_admin() {
-            return;
-        }
+    // Already elevated: the tasks are refreshed in setup, once the log is installed.
+    if is_running_as_admin() {
+        return;
+    }
 
-        if has_admin_restart_marker() {
-            return;
-        }
+    if has_admin_restart_marker() {
+        return;
+    }
 
-        if try_launch_elevated_current_process() {
-            std::process::exit(0);
-        }
+    if try_launch_elevated_current_process() {
+        std::process::exit(0);
     }
 }
 
 /// A Plico already running, as seen by this process.
-#[cfg(target_os = "windows")]
 enum RunningInstance {
     /// The single-instance plugin can hand it this launch's arguments.
     Reachable,
@@ -236,7 +160,6 @@ enum RunningInstance {
 }
 
 /// Looks for the single-instance plugin's mutex (`<identifier>-sim`).
-#[cfg(target_os = "windows")]
 fn running_instance() -> Option<RunningInstance> {
     use windows::core::HSTRING;
     use windows::Win32::Foundation::{CloseHandle, BOOL, ERROR_ACCESS_DENIED};
@@ -256,7 +179,6 @@ fn running_instance() -> Option<RunningInstance> {
     }
 }
 
-#[cfg(target_os = "windows")]
 fn is_scheduled_task_exists(name: &str) -> bool {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
@@ -269,7 +191,6 @@ fn is_scheduled_task_exists(name: &str) -> bool {
     matches!(output, Ok(output) if output.status.success())
 }
 
-#[cfg(target_os = "windows")]
 fn is_scheduled_task_path_valid(name: &str) -> bool {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
@@ -297,7 +218,6 @@ fn is_scheduled_task_path_valid(name: &str) -> bool {
 
 /// Creates (or replaces) the elevated-launch tasks, then removes the task under its previous
 /// name. Needs an elevated process.
-#[cfg(target_os = "windows")]
 fn create_scheduled_task() -> Result<()> {
     let exe = std::env::current_exe().context("failed to resolve current executable")?;
     let exe = exe.to_string_lossy();
@@ -313,7 +233,6 @@ fn create_scheduled_task() -> Result<()> {
 }
 
 /// Registers one task from its XML definition with `schtasks /Create /XML`.
-#[cfg(target_os = "windows")]
 fn create_task_from_xml(name: &str, xml: &str) -> Result<()> {
     use std::io::Write;
     use std::os::windows::process::CommandExt;
@@ -352,66 +271,7 @@ fn create_task_from_xml(name: &str, xml: &str) -> Result<()> {
     Ok(())
 }
 
-/// The elevated-launch task definition: on demand only, for the current user at the highest run
-/// level, with none of the `schtasks /Create` defaults that would stop Plico (AC power only,
-/// stopped after 3 days, below-normal priority, a second run ignored while one is running).
-#[cfg(any(target_os = "windows", test))]
-fn scheduled_task_xml(exe: &str, user_sid: &str, arguments: &str) -> String {
-    format!(
-        r#"<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo>
-    <Description>Starts Plico as administrator without a User Account Control prompt.</Description>
-  </RegistrationInfo>
-  <Principals>
-    <Principal id="Author">
-      <UserId>{user_sid}</UserId>
-      <LogonType>InteractiveToken</LogonType>
-      <RunLevel>HighestAvailable</RunLevel>
-    </Principal>
-  </Principals>
-  <Settings>
-    <MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>
-    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <AllowHardTerminate>true</AllowHardTerminate>
-    <AllowStartOnDemand>true</AllowStartOnDemand>
-    <Enabled>true</Enabled>
-    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <Priority>4</Priority>
-  </Settings>
-  <Actions Context="Author">
-    <Exec>
-      <Command>{command}</Command>
-      <Arguments>{arguments}</Arguments>
-    </Exec>
-  </Actions>
-</Task>
-"#,
-        user_sid = xml_escape(user_sid),
-        command = xml_escape(exe),
-        arguments = xml_escape(arguments),
-    )
-}
-
-#[cfg(any(target_os = "windows", test))]
-fn xml_escape(value: &str) -> String {
-    let mut escaped = String::with_capacity(value.len());
-    for ch in value.chars() {
-        match ch {
-            '&' => escaped.push_str("&amp;"),
-            '<' => escaped.push_str("&lt;"),
-            '>' => escaped.push_str("&gt;"),
-            '"' => escaped.push_str("&quot;"),
-            '\'' => escaped.push_str("&apos;"),
-            _ => escaped.push(ch),
-        }
-    }
-    escaped
-}
-
 /// The SID of the user running this process, as a string (`S-1-5-21-…`).
-#[cfg(target_os = "windows")]
 fn current_user_sid() -> Result<String> {
     use windows::core::PWSTR;
     use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
@@ -459,7 +319,6 @@ fn current_user_sid() -> Result<String> {
 }
 
 /// Deletes a scheduled task by name. Best effort: also the case when it does not exist.
-#[cfg(target_os = "windows")]
 fn delete_task(name: &str) {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
@@ -481,7 +340,6 @@ fn delete_task(name: &str) {
 
 /// Deletes the elevated-launch task the app created under its previous name, so it cannot start
 /// the old executable. Best effort.
-#[cfg(target_os = "windows")]
 pub fn remove_legacy_scheduled_task() {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
@@ -504,7 +362,6 @@ pub fn remove_legacy_scheduled_task() {
     }
 }
 
-#[cfg(target_os = "windows")]
 fn delete_scheduled_task() -> Result<()> {
     delete_task(TASK_NAME);
     delete_task(LOGIN_TASK_NAME);
@@ -512,7 +369,6 @@ fn delete_scheduled_task() -> Result<()> {
     Ok(())
 }
 
-#[cfg(target_os = "windows")]
 fn run_via_scheduled_task(name: &str) -> bool {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
@@ -525,7 +381,6 @@ fn run_via_scheduled_task(name: &str) -> bool {
     matches!(output, Ok(output) if output.status.success())
 }
 
-#[cfg(target_os = "windows")]
 fn try_launch_elevated_current_process() -> bool {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
     if let Some(name) = scheduled_task_for_args(&args) {
@@ -540,7 +395,6 @@ fn try_launch_elevated_current_process() -> bool {
     try_launch_with_uac()
 }
 
-#[cfg(target_os = "windows")]
 fn try_launch_with_uac() -> bool {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
@@ -578,7 +432,6 @@ fn try_launch_with_uac() -> bool {
     }
 }
 
-#[cfg(target_os = "windows")]
 fn early_run_as_admin_enabled() -> Result<bool> {
     let Some(base) = std::env::var_os("LOCALAPPDATA") else {
         return Ok(false);
@@ -601,7 +454,6 @@ fn early_run_as_admin_enabled() -> Result<bool> {
     Ok(settings.general.run_as_admin)
 }
 
-#[cfg(target_os = "windows")]
 fn early_data_dir(bootstrap: &Path) -> Result<PathBuf> {
     let default = bootstrap.to_path_buf();
     let manifest_path = bootstrap.join(STORAGE_MANIFEST_FILENAME);
@@ -620,45 +472,10 @@ fn early_data_dir(bootstrap: &Path) -> Result<PathBuf> {
     Ok(manifest.data_dir)
 }
 
-/// The task that relaunches these arguments elevated, if one can: `schtasks /Run` passes no
-/// arguments, so each task carries its own fixed ones. Any other argument, such as a backup file
-/// to open, needs the UAC launch that keeps it.
-#[cfg(any(target_os = "windows", test))]
-fn scheduled_task_for_args(args: &[String]) -> Option<&'static str> {
-    let auto_launch = crate::autostart::AUTO_LAUNCH_ARG;
-    if !args
-        .iter()
-        .all(|arg| arg == ADMIN_RESTARTED_ARG || arg == auto_launch)
-    {
-        return None;
-    }
-
-    if args.iter().any(|arg| arg == auto_launch) {
-        return Some(LOGIN_TASK_NAME);
-    }
-
-    Some(TASK_NAME)
-}
-
-/// The fixed arguments a task starts Plico with.
-#[cfg(any(target_os = "windows", test))]
-fn task_arguments(name: &str) -> String {
-    if name == LOGIN_TASK_NAME {
-        return format!(
-            "{} {ADMIN_RESTARTED_ARG}",
-            crate::autostart::AUTO_LAUNCH_ARG
-        );
-    }
-
-    ADMIN_RESTARTED_ARG.to_owned()
-}
-
-#[cfg(target_os = "windows")]
 fn has_admin_restart_marker() -> bool {
     std::env::args().any(|arg| arg == ADMIN_RESTARTED_ARG)
 }
 
-#[cfg(target_os = "windows")]
 fn restart_args() -> Vec<String> {
     let mut args = std::env::args()
         .skip(1)
@@ -668,7 +485,6 @@ fn restart_args() -> Vec<String> {
     args
 }
 
-#[cfg(target_os = "windows")]
 fn env_dir() -> &'static str {
     if cfg!(dev) {
         DEV_ENV_DIR
@@ -677,7 +493,6 @@ fn env_dir() -> &'static str {
     }
 }
 
-#[cfg(target_os = "windows")]
 fn wide_null(value: &str) -> Vec<u16> {
     use std::os::windows::ffi::OsStrExt;
 
@@ -685,81 +500,4 @@ fn wide_null(value: &str) -> Vec<u16> {
         .encode_wide()
         .chain(std::iter::once(0))
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{
-        scheduled_task_for_args, scheduled_task_xml, task_arguments, xml_escape, LOGIN_TASK_NAME,
-        TASK_NAME,
-    };
-
-    fn args(values: &[&str]) -> Vec<String> {
-        values.iter().map(|value| (*value).to_owned()).collect()
-    }
-
-    #[test]
-    fn plain_launch_uses_the_plain_task() {
-        assert_eq!(scheduled_task_for_args(&args(&[])), Some(TASK_NAME));
-        assert_eq!(
-            scheduled_task_for_args(&args(&["--plico-admin-restarted"])),
-            Some(TASK_NAME)
-        );
-    }
-
-    #[test]
-    fn login_launch_uses_the_task_that_keeps_auto_launch() {
-        assert_eq!(
-            scheduled_task_for_args(&args(&["--auto-launch"])),
-            Some(LOGIN_TASK_NAME)
-        );
-        assert_eq!(
-            task_arguments(LOGIN_TASK_NAME),
-            "--auto-launch --plico-admin-restarted"
-        );
-        assert_eq!(task_arguments(TASK_NAME), "--plico-admin-restarted");
-    }
-
-    #[test]
-    fn no_task_when_arguments_must_be_kept() {
-        assert_eq!(
-            scheduled_task_for_args(&args(&[r"C:\Users\me\backup.plicobak"])),
-            None
-        );
-        assert_eq!(
-            scheduled_task_for_args(&args(&["--auto-launch", "--other"])),
-            None
-        );
-    }
-
-    #[test]
-    fn task_xml_lifts_schtasks_defaults() {
-        let xml = scheduled_task_xml(
-            r"C:\Program Files\Plico\Plico.exe",
-            "S-1-5-21-1-2-3-1001",
-            "--auto-launch --plico-admin-restarted",
-        );
-
-        assert!(xml.contains("<UserId>S-1-5-21-1-2-3-1001</UserId>"));
-        assert!(xml.contains("<RunLevel>HighestAvailable</RunLevel>"));
-        assert!(xml.contains("<DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>"));
-        assert!(xml.contains("<StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>"));
-        assert!(xml.contains("<ExecutionTimeLimit>PT0S</ExecutionTimeLimit>"));
-        assert!(xml.contains(r"<Command>C:\Program Files\Plico\Plico.exe</Command>"));
-        assert!(xml.contains("<Arguments>--auto-launch --plico-admin-restarted</Arguments>"));
-    }
-
-    #[test]
-    fn task_xml_escapes_the_path() {
-        let xml = scheduled_task_xml(
-            r"D:\Tom & Jerry's <apps>\Plico.exe",
-            "S-1-5-21-1",
-            "--plico-admin-restarted",
-        );
-
-        assert!(
-            xml.contains(r"<Command>D:\Tom &amp; Jerry&apos;s &lt;apps&gt;\Plico.exe</Command>")
-        );
-        assert_eq!(xml_escape(r#"a"b"#), "a&quot;b");
-    }
 }
