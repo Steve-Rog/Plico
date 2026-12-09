@@ -907,10 +907,9 @@ mod tests {
 
     #[tokio::test]
     async fn merge_preserves_is_sensitive_flag() {
-        use crate::db::items::{content_hash, insert_item};
-        use crate::db::models::{ClipboardItem, ClipboardKind, Platform};
+        use crate::db::items::insert_item;
+        use crate::db::models::{ClipboardItem, ClipboardKind};
         use crate::db::test_support::memory_pool;
-        use chrono::DateTime;
 
         // The backup pool stands in for a real backup database, which is a
         // snapshot of the live clipboard.db and therefore already carries the
@@ -918,47 +917,10 @@ mod tests {
         let backup = memory_pool().await;
         let current = memory_pool().await;
 
-        let ts = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
         let content = "AKIAIOSFODNN7EXAMPLE".to_owned();
         let item = ClipboardItem {
-            id: "secret-1".to_owned(),
-            kind: ClipboardKind::Text,
-            sub_kind: None,
-            group_id: None,
-            source_app_id: None,
-            content_hash: content_hash(ClipboardKind::Text, &content),
-            content,
-            search_text: None,
-            summary: None,
-            file_types: None,
-            size: None,
-            width: None,
-            height: None,
-            use_count: 1,
-            is_favorite: false,
-            is_pinned: false,
             is_sensitive: true,
-            platform: Platform::Macos,
-            note: None,
-            created_at: ts,
-            updated_at: ts,
-            source_app_name: None,
-            group_ids: None,
-            source_app_icon_file: None,
-            source_app_icon_path: None,
-            image_thumbnail_path: None,
-            file_entries: None,
-            files_preview_kind: None,
-            available_actions: Vec::new(),
-            color_preview: None,
-            display_created_at: String::new(),
-            link_preview: None,
-            ocr_text: None,
-            ocr_status: None,
-            has_ocr_text: false,
-            code_language: None,
-            code_language_name: None,
-            code_lines: None,
+            ..ClipboardItem::fixture("secret-1").with_content(ClipboardKind::Text, &content)
         };
         insert_item(&backup, &item).await.unwrap();
 
@@ -985,8 +947,8 @@ mod tests {
 
     #[tokio::test]
     async fn merge_drops_file_names_that_could_leave_their_folder() {
-        use crate::db::items::{content_hash, insert_item};
-        use crate::db::models::{ClipboardItem, ClipboardKind, Platform};
+        use crate::db::items::insert_item;
+        use crate::db::models::{ClipboardItem, ClipboardKind};
         use crate::db::test_support::memory_pool;
         use chrono::DateTime;
 
@@ -995,44 +957,9 @@ mod tests {
         let ts = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
         let valid_image = format!("{}.png", "ab".repeat(32));
         let image = |id: &str, content: &str| ClipboardItem {
-            id: id.to_owned(),
-            kind: ClipboardKind::Image,
-            sub_kind: None,
-            group_id: None,
-            source_app_id: None,
-            content_hash: content_hash(ClipboardKind::Image, content),
-            content: content.to_owned(),
-            search_text: None,
-            summary: None,
-            file_types: None,
-            size: None,
             width: Some(1),
             height: Some(1),
-            use_count: 1,
-            is_favorite: false,
-            is_pinned: false,
-            is_sensitive: false,
-            platform: Platform::Macos,
-            note: None,
-            created_at: ts,
-            updated_at: ts,
-            source_app_name: None,
-            group_ids: None,
-            source_app_icon_file: None,
-            source_app_icon_path: None,
-            image_thumbnail_path: None,
-            file_entries: None,
-            files_preview_kind: None,
-            available_actions: Vec::new(),
-            color_preview: None,
-            display_created_at: String::new(),
-            link_preview: None,
-            ocr_text: None,
-            ocr_status: None,
-            has_ocr_text: false,
-            code_language: None,
-            code_language_name: None,
-            code_lines: None,
+            ..ClipboardItem::fixture(id).with_content(ClipboardKind::Image, content)
         };
         insert_item(&backup, &image("good", &valid_image))
             .await
@@ -1041,11 +968,7 @@ mod tests {
             .await
             .unwrap();
         // Text content is never a path: the same string as a text item is imported.
-        let text = ClipboardItem {
-            kind: ClipboardKind::Text,
-            content_hash: content_hash(ClipboardKind::Text, "../x"),
-            ..image("text", "../x")
-        };
+        let text = image("text", "../x").with_content(ClipboardKind::Text, "../x");
         insert_item(&backup, &text).await.unwrap();
         sqlx::query(
             "INSERT INTO clipboard_items (id, kind, content, content_hash, platform, created_at, \

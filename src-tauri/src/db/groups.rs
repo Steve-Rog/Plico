@@ -254,8 +254,8 @@ pub(super) async fn add_item_groups_in_tx(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::items::{content_hash, find_item_by_id, insert_item};
-    use crate::db::models::{ClipboardItem, ClipboardKind, Platform};
+    use crate::db::items::{find_item_by_id, insert_item};
+    use crate::db::models::{ClipboardItem, ClipboardKind};
     use crate::db::test_support::memory_pool;
     use chrono::DateTime;
 
@@ -418,46 +418,9 @@ mod tests {
         let pool = memory_pool().await;
         insert_group(&pool, &sample_group("g", 0)).await.unwrap();
 
-        let ts = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
         let item = ClipboardItem {
-            id: "i".to_owned(),
-            kind: ClipboardKind::Text,
-            sub_kind: None,
             group_id: Some("g".to_owned()),
-            source_app_id: None,
-            content: "content".to_owned(),
-            content_hash: content_hash(ClipboardKind::Text, "content"),
-            search_text: None,
-            summary: None,
-            file_types: None,
-            size: None,
-            width: None,
-            height: None,
-            use_count: 1,
-            is_favorite: false,
-            is_pinned: false,
-            is_sensitive: false,
-            platform: Platform::Macos,
-            note: None,
-            created_at: ts,
-            updated_at: ts,
-            source_app_name: None,
-            group_ids: None,
-            source_app_icon_file: None,
-            source_app_icon_path: None,
-            image_thumbnail_path: None,
-            file_entries: None,
-            files_preview_kind: None,
-            available_actions: Vec::new(),
-            color_preview: None,
-            display_created_at: String::new(),
-            link_preview: None,
-            ocr_text: None,
-            ocr_status: None,
-            has_ocr_text: false,
-            code_language: None,
-            code_language_name: None,
-            code_lines: None,
+            ..ClipboardItem::fixture("i").with_content(ClipboardKind::Text, "content")
         };
         insert_item(&pool, &item).await.unwrap();
 
@@ -512,47 +475,7 @@ mod tests {
     }
 
     async fn find_or_insert_text_item(pool: &SqlitePool, id: &str) -> ClipboardItem {
-        let ts = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
-        let item = ClipboardItem {
-            id: id.to_owned(),
-            kind: ClipboardKind::Text,
-            sub_kind: None,
-            group_id: None,
-            source_app_id: None,
-            content: id.to_owned(),
-            content_hash: content_hash(ClipboardKind::Text, id),
-            search_text: None,
-            summary: None,
-            file_types: None,
-            size: None,
-            width: None,
-            height: None,
-            use_count: 1,
-            is_favorite: false,
-            is_pinned: false,
-            is_sensitive: false,
-            platform: Platform::Windows,
-            note: None,
-            created_at: ts,
-            updated_at: ts,
-            source_app_name: None,
-            group_ids: None,
-            source_app_icon_file: None,
-            source_app_icon_path: None,
-            image_thumbnail_path: None,
-            file_entries: None,
-            files_preview_kind: None,
-            available_actions: Vec::new(),
-            color_preview: None,
-            display_created_at: String::new(),
-            link_preview: None,
-            ocr_text: None,
-            ocr_status: None,
-            has_ocr_text: false,
-            code_language: None,
-            code_language_name: None,
-            code_lines: None,
-        };
+        let item = ClipboardItem::fixture(id).with_content(ClipboardKind::Text, id);
         insert_item(pool, &item).await.unwrap();
         item
     }

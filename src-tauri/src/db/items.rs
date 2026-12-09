@@ -1104,51 +1104,6 @@ mod tests {
     use crate::db::test_support::memory_pool;
     use chrono::{DateTime, FixedOffset, MappedLocalTime, NaiveDateTime};
 
-    fn sample_item(id: &str) -> ClipboardItem {
-        let ts = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
-        let content = format!("content-{id}");
-        ClipboardItem {
-            id: id.to_owned(),
-            kind: ClipboardKind::Text,
-            sub_kind: None,
-            group_id: None,
-            source_app_id: None,
-            content_hash: content_hash(ClipboardKind::Text, &content),
-            content,
-            search_text: None,
-            summary: None,
-            file_types: None,
-            size: None,
-            width: None,
-            height: None,
-            use_count: 1,
-            is_favorite: false,
-            is_pinned: false,
-            is_sensitive: false,
-            platform: Platform::Macos,
-            note: None,
-            created_at: ts,
-            updated_at: ts,
-            source_app_name: None,
-            group_ids: None,
-            source_app_icon_file: None,
-            source_app_icon_path: None,
-            image_thumbnail_path: None,
-            file_entries: None,
-            files_preview_kind: None,
-            available_actions: Vec::new(),
-            color_preview: None,
-            display_created_at: String::new(),
-            link_preview: None,
-            ocr_text: None,
-            ocr_status: None,
-            has_ocr_text: false,
-            code_language: None,
-            code_language_name: None,
-            code_lines: None,
-        }
-    }
-
     fn ids(items: &[ClipboardItem]) -> Vec<&str> {
         items.iter().map(|item| item.id.as_str()).collect()
     }
@@ -1156,7 +1111,9 @@ mod tests {
     #[tokio::test]
     async fn require_item_returns_the_item_or_a_readable_error() {
         let pool = memory_pool().await;
-        insert_item(&pool, &sample_item("present")).await.unwrap();
+        insert_item(&pool, &ClipboardItem::fixture("present"))
+            .await
+            .unwrap();
 
         assert_eq!(require_item(&pool, "present").await.unwrap().id, "present");
         let err = require_item(&pool, "gone-123").await.unwrap_err();
@@ -1172,7 +1129,7 @@ mod tests {
         let pool = memory_pool().await;
         // All cards share a timestamp. An old pinned and reused card keeps its ID position.
         for number in 0..540 {
-            let mut item = sample_item(&format!("item-{number:03}"));
+            let mut item = ClipboardItem::fixture(&format!("item-{number:03}"));
             if number == 1 {
                 item.is_pinned = true;
                 item.updated_at += TimeDelta::days(1);
@@ -1218,7 +1175,7 @@ mod tests {
     async fn item_ids_follow_the_list_filter_order_and_limit() {
         let pool = memory_pool().await;
         for (id, minute, pinned) in [("old", 1, false), ("new", 3, false), ("pin", 0, true)] {
-            let mut item = sample_item(id);
+            let mut item = ClipboardItem::fixture(id);
             item.created_at = DateTime::from_timestamp(1_700_000_000 + minute * 60, 0).unwrap();
             item.updated_at = item.created_at;
             item.is_pinned = pinned;
@@ -1248,7 +1205,9 @@ mod tests {
     #[tokio::test]
     async fn insert_and_find_by_id_roundtrip() {
         let pool = memory_pool().await;
-        insert_item(&pool, &sample_item("a")).await.unwrap();
+        insert_item(&pool, &ClipboardItem::fixture("a"))
+            .await
+            .unwrap();
 
         let found = find_item_by_id(&pool, "a")
             .await
@@ -1265,8 +1224,12 @@ mod tests {
     #[tokio::test]
     async fn list_lookup_by_ids_skips_unknown_ids_and_hides_text_content() {
         let pool = memory_pool().await;
-        insert_item(&pool, &sample_item("a")).await.unwrap();
-        insert_item(&pool, &sample_item("b")).await.unwrap();
+        insert_item(&pool, &ClipboardItem::fixture("a"))
+            .await
+            .unwrap();
+        insert_item(&pool, &ClipboardItem::fixture("b"))
+            .await
+            .unwrap();
 
         let wanted = ["b".to_owned(), "missing".to_owned(), "a".to_owned()];
         let mut found = find_items_for_list_by_ids(&pool, &wanted).await.unwrap();
@@ -1283,7 +1246,7 @@ mod tests {
     #[tokio::test]
     async fn upsert_inserts_when_content_is_new() {
         let pool = memory_pool().await;
-        let result = upsert_item(&pool, &sample_item("a"), Utc::now())
+        let result = upsert_item(&pool, &ClipboardItem::fixture("a"), Utc::now())
             .await
             .unwrap();
         assert_eq!(
@@ -1306,10 +1269,10 @@ mod tests {
     #[tokio::test]
     async fn upsert_dedup_fills_a_missing_code_language() {
         let pool = memory_pool().await;
-        let first = sample_item("first");
+        let first = ClipboardItem::fixture("first");
         upsert_item(&pool, &first, Utc::now()).await.unwrap();
 
-        let mut again = sample_item("second");
+        let mut again = ClipboardItem::fixture("second");
         again.content = first.content.clone();
         again.content_hash = first.content_hash.clone();
         again.code_language = Some("rust".to_owned());
@@ -1326,11 +1289,11 @@ mod tests {
     #[tokio::test]
     async fn upsert_dedups_same_content_bumping_use_count() {
         let pool = memory_pool().await;
-        let first = sample_item("first");
+        let first = ClipboardItem::fixture("first");
         upsert_item(&pool, &first, Utc::now()).await.unwrap();
 
         // Different id, same content → same content_hash → dedup hit, no new row.
-        let mut dup = sample_item("second");
+        let mut dup = ClipboardItem::fixture("second");
         dup.content = first.content.clone();
         dup.content_hash = first.content_hash.clone();
         let result = upsert_item(&pool, &dup, Utc::now()).await.unwrap();
@@ -1354,7 +1317,7 @@ mod tests {
     #[tokio::test]
     async fn upsert_dedup_moves_updated_at_to_the_copy_time_never_back() {
         let pool = memory_pool().await;
-        let first = sample_item("first");
+        let first = ClipboardItem::fixture("first");
         upsert_item(&pool, &first, Utc::now()).await.unwrap();
         let updated_at = |pool: SqlitePool| async move {
             let item = find_item_by_id(&pool, "first").await.unwrap().unwrap();
@@ -1375,10 +1338,10 @@ mod tests {
     #[tokio::test]
     async fn upsert_keeps_distinct_content_separate() {
         let pool = memory_pool().await;
-        upsert_item(&pool, &sample_item("a"), Utc::now())
+        upsert_item(&pool, &ClipboardItem::fixture("a"), Utc::now())
             .await
             .unwrap();
-        upsert_item(&pool, &sample_item("b"), Utc::now())
+        upsert_item(&pool, &ClipboardItem::fixture("b"), Utc::now())
             .await
             .unwrap();
 
@@ -1418,9 +1381,9 @@ mod tests {
     #[tokio::test]
     async fn query_filters_by_kind() {
         let pool = memory_pool().await;
-        let mut text = sample_item("text");
+        let mut text = ClipboardItem::fixture("text");
         text.kind = ClipboardKind::Text;
-        let mut image = sample_item("image");
+        let mut image = ClipboardItem::fixture("image");
         image.kind = ClipboardKind::Image;
         insert_item(&pool, &text).await.unwrap();
         insert_item(&pool, &image).await.unwrap();
@@ -1435,18 +1398,18 @@ mod tests {
     #[tokio::test]
     async fn type_filter_puts_each_item_in_exactly_one_type() {
         let pool = memory_pool().await;
-        let plain = sample_item("plain");
-        let mut html = sample_item("html");
+        let plain = ClipboardItem::fixture("plain");
+        let mut html = ClipboardItem::fixture("html");
         html.sub_kind = Some(ClipboardSubKind::Html);
-        let mut email = sample_item("email");
+        let mut email = ClipboardItem::fixture("email");
         email.sub_kind = Some(ClipboardSubKind::Email);
-        let mut link = sample_item("link");
+        let mut link = ClipboardItem::fixture("link");
         link.sub_kind = Some(ClipboardSubKind::Url);
-        let mut color = sample_item("color");
+        let mut color = ClipboardItem::fixture("color");
         color.sub_kind = Some(ClipboardSubKind::Color);
-        let mut image = sample_item("image");
+        let mut image = ClipboardItem::fixture("image");
         image.kind = ClipboardKind::Image;
-        let mut files = sample_item("files");
+        let mut files = ClipboardItem::fixture("files");
         files.kind = ClipboardKind::Files;
         for item in [&plain, &html, &email, &link, &color, &image, &files] {
             insert_item(&pool, item).await.unwrap();
@@ -1497,11 +1460,11 @@ mod tests {
     #[tokio::test]
     async fn list_query_keeps_the_url_of_link_items_only() {
         let pool = memory_pool().await;
-        let mut link = sample_item("link");
+        let mut link = ClipboardItem::fixture("link");
         link.content = "https://example.com/page".to_owned();
         link.sub_kind = Some(ClipboardSubKind::Url);
-        let plain = sample_item("plain");
-        let mut secret_link = sample_item("secret");
+        let plain = ClipboardItem::fixture("plain");
+        let mut secret_link = ClipboardItem::fixture("secret");
         secret_link.content = "https://example.com/?token=abc".to_owned();
         secret_link.sub_kind = Some(ClipboardSubKind::Url);
         secret_link.is_sensitive = true;
@@ -1528,7 +1491,7 @@ mod tests {
     #[tokio::test]
     async fn edited_text_replaces_content_and_keeps_metadata() {
         let pool = memory_pool().await;
-        let mut link = sample_item("link");
+        let mut link = ClipboardItem::fixture("link");
         link.content = "https://example.com/old".to_owned();
         link.content_hash = content_hash(ClipboardKind::Text, &link.content);
         link.search_text = Some(link.content.clone());
@@ -1575,7 +1538,9 @@ mod tests {
     #[tokio::test]
     async fn a_secret_typed_in_marks_the_item_sensitive_for_good() {
         let pool = memory_pool().await;
-        insert_item(&pool, &sample_item("note")).await.unwrap();
+        insert_item(&pool, &ClipboardItem::fixture("note"))
+            .await
+            .unwrap();
 
         let token = format!("deploy with ghp_{}", "A1b2".repeat(9));
         let fields = crate::clipboard::ingest::edited_text_fields(&token);
@@ -1604,7 +1569,7 @@ mod tests {
     #[tokio::test]
     async fn edited_text_refuses_missing_and_non_text_items() {
         let pool = memory_pool().await;
-        let mut image = sample_item("image");
+        let mut image = ClipboardItem::fixture("image");
         image.kind = ClipboardKind::Image;
         insert_item(&pool, &image).await.unwrap();
         let fields = crate::clipboard::ingest::edited_text_fields("text");
@@ -1616,10 +1581,10 @@ mod tests {
     #[tokio::test]
     async fn query_filters_by_favorite_and_pinned() {
         let pool = memory_pool().await;
-        let plain = sample_item("plain");
-        let mut fav = sample_item("fav");
+        let plain = ClipboardItem::fixture("plain");
+        let mut fav = ClipboardItem::fixture("fav");
         fav.is_favorite = true;
-        let mut pin = sample_item("pin");
+        let mut pin = ClipboardItem::fixture("pin");
         pin.is_pinned = true;
         for item in [&plain, &fav, &pin] {
             insert_item(&pool, item).await.unwrap();
@@ -1694,13 +1659,15 @@ mod tests {
             .await
             .unwrap();
         }
-        let mut from_chrome = sample_item("from-chrome");
+        let mut from_chrome = ClipboardItem::fixture("from-chrome");
         from_chrome.source_app_id = Some("chrome.exe".to_owned());
         insert_item(&pool, &from_chrome).await.unwrap();
-        let mut from_code = sample_item("from-code");
+        let mut from_code = ClipboardItem::fixture("from-code");
         from_code.source_app_id = Some("code.exe".to_owned());
         insert_item(&pool, &from_code).await.unwrap();
-        insert_item(&pool, &sample_item("no-app")).await.unwrap();
+        insert_item(&pool, &ClipboardItem::fixture("no-app"))
+            .await
+            .unwrap();
 
         let query = |keyword: &str| ClipboardItemQuery {
             keyword: Some(keyword.to_owned()),
@@ -1743,13 +1710,15 @@ mod tests {
         };
         insert_group(&pool, &group).await.unwrap();
 
-        let mut grouped = sample_item("grouped");
+        let mut grouped = ClipboardItem::fixture("grouped");
         grouped.group_id = Some("g1".to_owned());
         insert_item(&pool, &grouped).await.unwrap();
         crate::db::groups::add_item_groups(&pool, "grouped", &["g1".to_owned()])
             .await
             .unwrap();
-        insert_item(&pool, &sample_item("ungrouped")).await.unwrap();
+        insert_item(&pool, &ClipboardItem::fixture("ungrouped"))
+            .await
+            .unwrap();
 
         let q = ClipboardItemQuery {
             group_id: Some("g1".to_owned()),
@@ -1761,16 +1730,16 @@ mod tests {
     #[tokio::test]
     async fn query_orders_pinned_first_then_by_sort() {
         let pool = memory_pool().await;
-        let mut a = sample_item("a");
+        let mut a = ClipboardItem::fixture("a");
         a.created_at = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
         a.updated_at = DateTime::from_timestamp(1_700_000_010, 0).unwrap();
         a.use_count = 9;
-        let mut b = sample_item("b");
+        let mut b = ClipboardItem::fixture("b");
         b.created_at = DateTime::from_timestamp(1_700_000_010, 0).unwrap();
         b.updated_at = DateTime::from_timestamp(1_700_000_020, 0).unwrap();
         b.is_pinned = true;
         b.use_count = 1;
-        let mut c = sample_item("c");
+        let mut c = ClipboardItem::fixture("c");
         c.created_at = DateTime::from_timestamp(1_700_000_020, 0).unwrap();
         c.updated_at = DateTime::from_timestamp(1_700_000_000, 0).unwrap();
         c.use_count = 5;
@@ -1819,7 +1788,7 @@ mod tests {
     async fn query_paginates_with_limit_and_offset() {
         let pool = memory_pool().await;
         for n in 0..5i64 {
-            let mut item = sample_item(&format!("id{n}"));
+            let mut item = ClipboardItem::fixture(&format!("id{n}"));
             item.created_at = DateTime::from_timestamp(1_700_000_000 + n, 0).unwrap();
             insert_item(&pool, &item).await.unwrap();
         }
@@ -1847,13 +1816,13 @@ mod tests {
     #[tokio::test]
     async fn search_fts_matches_prefix_across_columns() {
         let pool = memory_pool().await;
-        let mut a = sample_item("a");
+        let mut a = ClipboardItem::fixture("a");
         a.content = "hello rustacean".to_owned();
         a.search_text = Some("hello rustacean".to_owned());
-        let mut b = sample_item("b");
+        let mut b = ClipboardItem::fixture("b");
         b.content = "goodbye world".to_owned();
         b.search_text = Some("searchable token".to_owned());
-        let mut c = sample_item("c");
+        let mut c = ClipboardItem::fixture("c");
         c.content = "plain".to_owned();
         c.note = Some("annotated".to_owned());
         for item in [&a, &b, &c] {
@@ -1881,7 +1850,7 @@ mod tests {
 
     fn image_row(id: &str, created_secs: i64) -> ClipboardItem {
         let ts = DateTime::from_timestamp(created_secs, 0).unwrap();
-        let mut item = sample_item(id);
+        let mut item = ClipboardItem::fixture(id);
         item.kind = ClipboardKind::Image;
         item.content = format!("{id}.png");
         item.content_hash = content_hash(ClipboardKind::Image, &item.content);
@@ -1921,7 +1890,7 @@ mod tests {
         insert_item(&pool, &image_row("new", 1_700_000_100))
             .await
             .unwrap();
-        let mut text = sample_item("text");
+        let mut text = ClipboardItem::fixture("text");
         text.created_at = DateTime::from_timestamp(1_700_000_200, 0).unwrap();
         insert_item(&pool, &text).await.unwrap();
 
@@ -2088,11 +2057,11 @@ mod tests {
     #[tokio::test]
     async fn search_fts_still_applies_filters() {
         let pool = memory_pool().await;
-        let mut x = sample_item("x");
+        let mut x = ClipboardItem::fixture("x");
         x.content = "shared text".to_owned();
         x.search_text = Some("shared text".to_owned());
         x.is_favorite = true;
-        let mut y = sample_item("y");
+        let mut y = ClipboardItem::fixture("y");
         y.content = "shared note".to_owned();
         y.search_text = Some("shared note".to_owned());
         insert_item(&pool, &x).await.unwrap();
@@ -2109,7 +2078,9 @@ mod tests {
     #[tokio::test]
     async fn toggle_favorite_and_pinned_flip_flags() {
         let pool = memory_pool().await;
-        insert_item(&pool, &sample_item("a")).await.unwrap();
+        insert_item(&pool, &ClipboardItem::fixture("a"))
+            .await
+            .unwrap();
 
         toggle_item_favorite(&pool, "a").await.unwrap();
         assert!(
@@ -2149,7 +2120,9 @@ mod tests {
     #[tokio::test]
     async fn update_note_sets_and_clears() {
         let pool = memory_pool().await;
-        insert_item(&pool, &sample_item("a")).await.unwrap();
+        insert_item(&pool, &ClipboardItem::fixture("a"))
+            .await
+            .unwrap();
 
         update_item_note(&pool, "a", Some("my note")).await.unwrap();
         assert_eq!(
@@ -2172,7 +2145,7 @@ mod tests {
     #[tokio::test]
     async fn fts_follows_note_edits_and_survives_metadata_updates() {
         let pool = memory_pool().await;
-        let mut item = sample_item("a");
+        let mut item = ClipboardItem::fixture("a");
         item.search_text = Some("quarterly invoice".to_owned());
         insert_item(&pool, &item).await.unwrap();
         let search = |kw: &str| ClipboardItemQuery {
@@ -2208,7 +2181,7 @@ mod tests {
     #[tokio::test]
     async fn increment_use_count_bumps_count_and_updated_at() {
         let pool = memory_pool().await;
-        let item = sample_item("a");
+        let item = ClipboardItem::fixture("a");
         let original_updated_at = item.updated_at;
         insert_item(&pool, &item).await.unwrap();
 
@@ -2224,7 +2197,9 @@ mod tests {
     #[tokio::test]
     async fn delete_item_removes_row() {
         let pool = memory_pool().await;
-        insert_item(&pool, &sample_item("a")).await.unwrap();
+        insert_item(&pool, &ClipboardItem::fixture("a"))
+            .await
+            .unwrap();
 
         // Deleting a text row: no image file name returned.
         assert_eq!(delete_item(&pool, "a").await.unwrap(), None);
@@ -2237,7 +2212,7 @@ mod tests {
     #[tokio::test]
     async fn delete_image_item_returns_file_name() {
         let pool = memory_pool().await;
-        let mut img = sample_item("img");
+        let mut img = ClipboardItem::fixture("img");
         img.kind = ClipboardKind::Image;
         img.content = "deadbeef.png".to_owned();
         img.content_hash = content_hash(ClipboardKind::Image, "deadbeef.png");
@@ -2254,20 +2229,20 @@ mod tests {
     #[tokio::test]
     async fn clear_items_optionally_keeps_favorites_and_pinned() {
         let pool = memory_pool().await;
-        let mut fav = sample_item("fav");
+        let mut fav = ClipboardItem::fixture("fav");
         fav.is_favorite = true;
         fav.created_at = DateTime::from_timestamp(1_700_000_001, 0).unwrap();
         insert_item(&pool, &fav).await.unwrap();
-        let mut pin = sample_item("pin");
+        let mut pin = ClipboardItem::fixture("pin");
         pin.is_pinned = true;
         pin.created_at = DateTime::from_timestamp(1_700_000_002, 0).unwrap();
         insert_item(&pool, &pin).await.unwrap();
-        let mut both = sample_item("both");
+        let mut both = ClipboardItem::fixture("both");
         both.is_favorite = true;
         both.is_pinned = true;
         both.created_at = DateTime::from_timestamp(1_700_000_003, 0).unwrap();
         insert_item(&pool, &both).await.unwrap();
-        let mut plain = sample_item("plain");
+        let mut plain = ClipboardItem::fixture("plain");
         plain.created_at = DateTime::from_timestamp(1_700_000_004, 0).unwrap();
         insert_item(&pool, &plain).await.unwrap();
 
@@ -2298,7 +2273,7 @@ mod tests {
     async fn cleanup_history_drops_old_items_keeping_pinned_and_favorite() {
         let pool = memory_pool().await;
         let mk = |id: &str, ts: i64, fav: bool, pin: bool| {
-            let mut it = sample_item(id);
+            let mut it = ClipboardItem::fixture(id);
             it.created_at = DateTime::from_timestamp(ts, 0).unwrap();
             it.updated_at = it.created_at;
             it.is_favorite = fav;
@@ -2331,7 +2306,7 @@ mod tests {
         // Five ordinary items + one favorite + one pinned; with max_count = 2 only the two newest
         // ordinary items stay.
         for n in 0..5i64 {
-            let mut it = sample_item(&format!("p{n}"));
+            let mut it = ClipboardItem::fixture(&format!("p{n}"));
             if n == 0 {
                 it.kind = ClipboardKind::Image;
                 it.content = "cafe1234.png".to_owned();
@@ -2341,12 +2316,12 @@ mod tests {
             it.updated_at = it.created_at;
             insert_item(&pool, &it).await.unwrap();
         }
-        let mut fav = sample_item("fav");
+        let mut fav = ClipboardItem::fixture("fav");
         fav.is_favorite = true;
         fav.created_at = DateTime::from_timestamp(500, 0).unwrap();
         fav.updated_at = fav.created_at;
         insert_item(&pool, &fav).await.unwrap();
-        let mut pin = sample_item("pin");
+        let mut pin = ClipboardItem::fixture("pin");
         pin.is_pinned = true;
         pin.created_at = DateTime::from_timestamp(400, 0).unwrap();
         pin.updated_at = pin.created_at;
@@ -2366,10 +2341,10 @@ mod tests {
     #[tokio::test]
     async fn cleanup_history_keeps_an_old_item_copied_again() {
         let pool = memory_pool().await;
-        let mut copied_again = sample_item("copied-again");
+        let mut copied_again = ClipboardItem::fixture("copied-again");
         copied_again.created_at = DateTime::from_timestamp(1_000, 0).unwrap();
         copied_again.updated_at = DateTime::from_timestamp(9_000, 0).unwrap();
-        let mut old = sample_item("old");
+        let mut old = ClipboardItem::fixture("old");
         old.created_at = DateTime::from_timestamp(2_000, 0).unwrap();
         old.updated_at = old.created_at;
         for item in [&copied_again, &old] {
@@ -2391,7 +2366,7 @@ mod tests {
             ["copied-again"]
         );
 
-        let mut newer = sample_item("newer");
+        let mut newer = ClipboardItem::fixture("newer");
         newer.created_at = DateTime::from_timestamp(3_000, 0).unwrap();
         newer.updated_at = newer.created_at;
         insert_item(&pool, &newer).await.unwrap();
@@ -2410,7 +2385,9 @@ mod tests {
     #[tokio::test]
     async fn cleanup_history_no_op_when_both_disabled() {
         let pool = memory_pool().await;
-        insert_item(&pool, &sample_item("a")).await.unwrap();
+        insert_item(&pool, &ClipboardItem::fixture("a"))
+            .await
+            .unwrap();
         assert_eq!(cleanup_history(&pool, None, None).await.unwrap().removed, 0);
         assert_eq!(
             cleanup_history(&pool, None, Some(0)).await.unwrap().removed,
@@ -2427,13 +2404,13 @@ mod tests {
         let pool = memory_pool().await;
         // An old image + an old text, both before the cutoff; only the image goes into
         // image_files.
-        let mut img = sample_item("img");
+        let mut img = ClipboardItem::fixture("img");
         img.kind = ClipboardKind::Image;
         img.content = "cafe1234.png".to_owned();
         img.content_hash = content_hash(ClipboardKind::Image, "cafe1234.png");
         img.created_at = DateTime::from_timestamp(1_000, 0).unwrap();
         img.updated_at = img.created_at;
-        let mut txt = sample_item("txt");
+        let mut txt = ClipboardItem::fixture("txt");
         txt.created_at = DateTime::from_timestamp(1_000, 0).unwrap();
         txt.updated_at = txt.created_at;
         insert_item(&pool, &img).await.unwrap();
@@ -2461,7 +2438,7 @@ mod tests {
         };
         insert_group(pool, &group).await.unwrap();
 
-        let mut item = sample_item(id);
+        let mut item = ClipboardItem::fixture(id);
         item.created_at = DateTime::from_timestamp(ts, 0).unwrap();
         item.updated_at = item.created_at;
         insert_item(pool, &item).await.unwrap();
@@ -2474,7 +2451,7 @@ mod tests {
     async fn cleanup_history_by_retention_keeps_pinboard_items() {
         let pool = memory_pool().await;
         insert_pinboard_item(&pool, "old-board", 1_000).await;
-        let mut old = sample_item("old");
+        let mut old = ClipboardItem::fixture("old");
         old.created_at = DateTime::from_timestamp(1_000, 0).unwrap();
         old.updated_at = old.created_at;
         insert_item(&pool, &old).await.unwrap();
@@ -2495,7 +2472,7 @@ mod tests {
         let pool = memory_pool().await;
         insert_pinboard_item(&pool, "board", 100).await;
         for n in 0..3i64 {
-            let mut it = sample_item(&format!("p{n}"));
+            let mut it = ClipboardItem::fixture(&format!("p{n}"));
             it.created_at = DateTime::from_timestamp(1_000 + n, 0).unwrap();
             it.updated_at = it.created_at;
             insert_item(&pool, &it).await.unwrap();
@@ -2519,7 +2496,9 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        insert_item(&pool, &sample_item("plain")).await.unwrap();
+        insert_item(&pool, &ClipboardItem::fixture("plain"))
+            .await
+            .unwrap();
 
         // Even with favorites and pinned items asked to go, the pinboard item stays.
         assert_eq!(clear_items(&pool, true, true).await.unwrap().removed, 1);
@@ -2609,7 +2588,7 @@ mod tests {
     #[tokio::test]
     async fn multi_token_short_keyword_falls_back_to_like() {
         let pool = memory_pool().await;
-        let mut item = sample_item("short");
+        let mut item = ClipboardItem::fixture("short");
         item.content = "ab cd ef".to_owned();
         item.content_hash = content_hash(ClipboardKind::Text, &item.content);
         item.search_text = Some("ab cd ef".to_owned());
@@ -2831,7 +2810,7 @@ mod tests {
             .unwrap();
         }
         let item = |id: &str, created: &str, kind: ClipboardKind, app: Option<&str>| {
-            let mut item = sample_item(id);
+            let mut item = ClipboardItem::fixture(id);
             item.kind = kind;
             item.source_app_id = app.map(str::to_owned);
             item.created_at = utc(created);
