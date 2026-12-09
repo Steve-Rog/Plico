@@ -13,6 +13,7 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, WebviewWindow};
 
+use crate::core::sync::LockExt;
 use crate::core::Result;
 
 /// What the dragged card looks like next to the pointer (Windows draws it itself).
@@ -185,11 +186,7 @@ impl DragTracker {
             return;
         };
 
-        let mut last = self
-            .inner
-            .last
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut last = self.inner.last.lock_or_recover();
         if *last == Some(point) {
             return;
         }

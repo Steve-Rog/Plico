@@ -26,6 +26,7 @@ use crate::commands::{
     ContextMenuItemPayload, ContextMenuShowPayload, ContextSubmenuGroupInput,
     ShowContextSubmenuInput,
 };
+use crate::core::sync::LockExt;
 use crate::core::{AppError, Result};
 use crate::settings::{Language, ShelfShortcuts};
 use crate::window::{lifecycle, CLIPBOARD_WINDOW_LABEL};
@@ -96,10 +97,7 @@ fn build_menu_window(
     width: u32,
     height: u32,
 ) -> Result<()> {
-    let _guard = CONTEXT_BUILD_LOCK.lock().unwrap_or_else(|poisoned| {
-        log::error!("context menu build mutex poisoned, recovering");
-        poisoned.into_inner()
-    });
+    let _guard = CONTEXT_BUILD_LOCK.lock_or_recover();
 
     if app.get_webview_window(label).is_some() {
         return Ok(());
@@ -481,41 +479,23 @@ fn compute_submenu_position_in_monitor(
 
 /// The payload of the latest main context-menu show request, for a rebuilt WebView's first render.
 pub fn context_menu_payload() -> Option<ContextMenuShowPayload> {
-    CONTEXT_MENU_PAYLOAD
-        .lock()
-        .unwrap_or_else(|poisoned| {
-            log::error!("context menu payload mutex poisoned, recovering");
-            poisoned.into_inner()
-        })
-        .clone()
+    CONTEXT_MENU_PAYLOAD.lock_or_recover().clone()
 }
 
 /// The payload of the latest submenu show request, for a rebuilt WebView's first render.
 pub fn context_submenu_payload() -> Option<ShowContextSubmenuInput> {
-    CONTEXT_SUBMENU_PAYLOAD
-        .lock()
-        .unwrap_or_else(|poisoned| {
-            log::error!("context submenu payload mutex poisoned, recovering");
-            poisoned.into_inner()
-        })
-        .clone()
+    CONTEXT_SUBMENU_PAYLOAD.lock_or_recover().clone()
 }
 
 /// Updates the main context-menu payload for the first render.
 fn set_context_menu_payload(payload: Option<ContextMenuShowPayload>) {
-    let mut guard = CONTEXT_MENU_PAYLOAD.lock().unwrap_or_else(|poisoned| {
-        log::error!("context menu payload mutex poisoned on set, recovering");
-        poisoned.into_inner()
-    });
+    let mut guard = CONTEXT_MENU_PAYLOAD.lock_or_recover();
     *guard = payload;
 }
 
 /// Updates the submenu payload for the first render.
 fn set_context_submenu_payload(payload: Option<ShowContextSubmenuInput>) {
-    let mut guard = CONTEXT_SUBMENU_PAYLOAD.lock().unwrap_or_else(|poisoned| {
-        log::error!("context submenu payload mutex poisoned on set, recovering");
-        poisoned.into_inner()
-    });
+    let mut guard = CONTEXT_SUBMENU_PAYLOAD.lock_or_recover();
     *guard = payload;
 }
 

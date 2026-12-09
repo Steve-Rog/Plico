@@ -15,7 +15,7 @@ mod link;
 mod toast;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
@@ -25,6 +25,7 @@ use tokio::sync::Notify;
 
 pub use feed::AvailableUpdate;
 
+use crate::core::sync::LockExt;
 use crate::i18n::update::Key as TextKey;
 use crate::settings::SettingsStore;
 
@@ -77,22 +78,18 @@ impl UpdateNotice {
     /// What the UI shows, without cloning the updater's handle.
     fn info(&self) -> Option<AvailableUpdate> {
         self.found
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
+            .lock_or_recover()
             .as_ref()
             .map(|found| found.info.clone())
     }
 
     fn found(&self) -> Option<Found> {
-        self.found
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.found.lock_or_recover().clone()
     }
 
     /// Stores `next`; returns whether what the UI shows changed.
     fn replace(&self, next: Option<Found>) -> bool {
-        let mut guard = self.found.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut guard = self.found.lock_or_recover();
         let same = match (&*guard, &next) {
             (Some(old), Some(new)) => old.info == new.info,
             (None, None) => true,
@@ -777,20 +774,14 @@ fn notify(app: &AppHandle, title: &str, body: &str) {
 /// The install progress right now; `None` when no install runs.
 pub fn progress(app: &AppHandle) -> Option<UpdateProgress> {
     let notice = app.try_state::<UpdateNotice>()?;
-    let progress = *notice
-        .progress
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
+    let progress = *notice.progress.lock_or_recover();
     progress
 }
 
 /// Stores `progress` for [`progress`] and sends it to the windows.
 fn emit_progress(app: &AppHandle, progress: Option<UpdateProgress>) {
     if let Some(notice) = app.try_state::<UpdateNotice>() {
-        *notice
-            .progress
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner) = progress;
+        *notice.progress.lock_or_recover() = progress;
     }
     if let Err(err) = app.emit(UPDATE_PROGRESS_EVENT, progress) {
         log::warn!("emit update progress failed: {err}");

@@ -65,5 +65,6 @@ pub fn label(key: Key) -> &'static str {
             "The chosen folder holds Plico data of another environment (development / production)"
         }
         Key::StorageTargetNotEmpty => "The chosen folder is not empty and is not a Plico data folder",
+        Key::DeleteProtected => "This item is protected and cannot be deleted here",
     }
 }

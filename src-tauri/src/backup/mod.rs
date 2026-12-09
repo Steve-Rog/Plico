@@ -26,6 +26,7 @@ use zeroize::Zeroizing;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
+use crate::core::sync::LockExt;
 use crate::core::{AppError, Result};
 
 mod container;
@@ -301,19 +302,13 @@ pub fn emit_received_backup(
 
 /// Stores the pending backup-received event, replacing the old one (only the latest is kept).
 fn set_pending_backup(payload: BackupReceivedPayload) {
-    let mut guard = PENDING_BACKUP.lock().unwrap_or_else(|poisoned| {
-        log::error!("pending backup mutex poisoned on set, recovering");
-        poisoned.into_inner()
-    });
+    let mut guard = PENDING_BACKUP.lock_or_recover();
     *guard = Some(payload);
 }
 
 /// Takes and clears the pending backup-received event, for the rebuilt Preferences' first render.
 pub fn take_pending_backup() -> Option<BackupReceivedPayload> {
-    let mut guard = PENDING_BACKUP.lock().unwrap_or_else(|poisoned| {
-        log::error!("pending backup mutex poisoned on take, recovering");
-        poisoned.into_inner()
-    });
+    let mut guard = PENDING_BACKUP.lock_or_recover();
     guard.take()
 }
 
@@ -334,10 +329,7 @@ pub fn handle_open_file(app: &AppHandle, path: PathBuf, source: BackupReceiveSou
     }
 
     if !APP_READY.load(Ordering::Acquire) {
-        let mut guard = PENDING_OPEN_FILES.lock().unwrap_or_else(|poisoned| {
-            log::error!("pending open files mutex poisoned on push, recovering");
-            poisoned.into_inner()
-        });
+        let mut guard = PENDING_OPEN_FILES.lock_or_recover();
         guard.push(path);
         return;
     }
@@ -357,10 +349,7 @@ pub fn mark_app_ready(app: &AppHandle) {
     APP_READY.store(true, Ordering::Release);
 
     let pending: Vec<PathBuf> = {
-        let mut guard = PENDING_OPEN_FILES.lock().unwrap_or_else(|poisoned| {
-            log::error!("pending open files mutex poisoned on drain, recovering");
-            poisoned.into_inner()
-        });
+        let mut guard = PENDING_OPEN_FILES.lock_or_recover();
         std::mem::take(&mut *guard)
     };
 

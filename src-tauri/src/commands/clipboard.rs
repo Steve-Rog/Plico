@@ -588,14 +588,16 @@ pub async fn toggle_clipboard_item_pinned(
 }
 
 /// Deletes one item, keeping it restorable for a few seconds (undo). Image files are removed only
-/// when the undo window expires.
+/// when the undo window expires. Refuses items the delete-protection settings protect;
+/// `in_favorite_view` says whether the shelf shows the Favorites view.
 #[tauri::command]
 pub async fn delete_clipboard_item(
     app: AppHandle,
     db: State<'_, DatabaseState>,
     id: String,
+    in_favorite_view: bool,
 ) -> Result<()> {
-    crate::clipboard::trash::delete_with_undo(&app, &db, &id).await
+    crate::clipboard::trash::delete_with_undo(&app, &db, &id, in_favorite_view).await
 }
 
 /// Restores the most recently deleted item (Ctrl+Z in the shelf). Returns its id, or `None`.

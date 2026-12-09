@@ -15,6 +15,7 @@ use std::sync::RwLock;
 use anyhow::Context;
 use tauri::AppHandle;
 
+use crate::core::sync::RwLockExt;
 use crate::core::{AppError, Result};
 use crate::i18n::commands::Key as CommandKey;
 
@@ -58,7 +59,7 @@ impl SettingsStore {
     }
 
     pub fn snapshot(&self) -> Settings {
-        self.current.read().expect("settings poisoned").clone()
+        self.current.read_or_recover().clone()
     }
 
     /// Restores the default settings, saves them and returns the new full snapshot.
@@ -67,7 +68,7 @@ impl SettingsStore {
 
         let path = self.path();
         write_atomic(&path, &next)?;
-        *self.current.write().expect("settings poisoned") = next.clone();
+        *self.current.write_or_recover() = next.clone();
         Ok(next)
     }
 
@@ -91,7 +92,7 @@ impl SettingsStore {
             )));
         }
 
-        let mut guard = self.current.write().expect("settings poisoned");
+        let mut guard = self.current.write_or_recover();
 
         let mut merged = serde_json::to_value(&*guard)
             .context("failed to serialize current settings for merge")?;
@@ -126,7 +127,7 @@ impl SettingsStore {
 
         let path = self.path();
         write_atomic(&path, &next)?;
-        *self.current.write().expect("settings poisoned") = next.clone();
+        *self.current.write_or_recover() = next.clone();
         Ok(next)
     }
 
@@ -145,13 +146,13 @@ impl SettingsStore {
             }
         };
 
-        *self.path.write().expect("settings path poisoned") = path;
-        *self.current.write().expect("settings poisoned") = current.clone();
+        *self.path.write_or_recover() = path;
+        *self.current.write_or_recover() = current.clone();
         Ok(current)
     }
 
     fn path(&self) -> PathBuf {
-        self.path.read().expect("settings path poisoned").clone()
+        self.path.read_or_recover().clone()
     }
 }
 

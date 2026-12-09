@@ -13,6 +13,8 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use crate::core::sync::LockExt;
+
 /// How long a recorded writeback fingerprint stays valid. The watcher event usually arrives
 /// within milliseconds; this leaves room without swallowing a later real copy.
 const SUPPRESS_TTL: Duration = Duration::from_secs(2);
@@ -41,7 +43,7 @@ impl WritebackGuard {
 
     /// Records the `content_hash` of what is about to be written to the clipboard.
     pub fn suppress(&self, content_hash: String) {
-        let mut pending = self.pending.lock().expect("writeback guard poisoned");
+        let mut pending = self.pending.lock_or_recover();
         pending.retain(|p| p.at.elapsed() <= SUPPRESS_TTL);
         pending.push(Pending {
             content_hash,
@@ -52,7 +54,7 @@ impl WritebackGuard {
     /// Whether this clipboard change was our own writeback: on a matching, unexpired fingerprint
     /// it returns `true` and consumes it; otherwise `false`. Expired entries are dropped.
     pub fn should_skip(&self, content_hash: &str) -> bool {
-        let mut pending = self.pending.lock().expect("writeback guard poisoned");
+        let mut pending = self.pending.lock_or_recover();
         pending.retain(|p| p.at.elapsed() <= SUPPRESS_TTL);
 
         let Some(index) = pending.iter().position(|p| p.content_hash == content_hash) else {
@@ -66,8 +68,7 @@ impl WritebackGuard {
     /// Takes active fingerprints along with a raw image before decoding can outlive the TTL.
     pub(super) fn pending_fingerprints(&self) -> Vec<String> {
         self.pending
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .lock_or_recover()
             .iter()
             .filter(|entry| entry.at.elapsed() <= SUPPRESS_TTL)
             .map(|entry| entry.content_hash.clone())
@@ -77,7 +78,7 @@ impl WritebackGuard {
     /// Test helper: inserts an already expired entry.
     #[cfg(test)]
     fn suppress_expired_for_test(&self, content_hash: String) {
-        let mut pending = self.pending.lock().expect("writeback guard poisoned");
+        let mut pending = self.pending.lock_or_recover();
         pending.push(Pending {
             content_hash,
             at: Instant::now() - SUPPRESS_TTL - Duration::from_millis(1),
@@ -87,7 +88,7 @@ impl WritebackGuard {
     /// Test helper: the number of recorded entries.
     #[cfg(test)]
     fn pending_len_for_test(&self) -> usize {
-        let pending = self.pending.lock().expect("writeback guard poisoned");
+        let pending = self.pending.lock_or_recover();
 
         pending.len()
     }

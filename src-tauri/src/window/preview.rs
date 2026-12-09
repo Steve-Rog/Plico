@@ -23,6 +23,7 @@ use tauri::{
     WebviewWindow, WebviewWindowBuilder,
 };
 
+use crate::core::sync::LockExt;
 use crate::core::Result;
 
 use super::{get_window, lifecycle, CLIPBOARD_PREVIEW_WINDOW_LABEL, CLIPBOARD_WINDOW_LABEL};
@@ -234,10 +235,7 @@ pub fn resume_after_clipboard_show() {
 
 /// The latest state the preview window received, for the preview page's first render.
 pub fn get_clipboard_preview_state() -> Result<Option<ClipboardPreviewState>> {
-    let guard = PREVIEW_STATE.lock().unwrap_or_else(|poisoned| {
-        log::error!("preview state mutex poisoned on get, recovering");
-        poisoned.into_inner()
-    });
+    let guard = PREVIEW_STATE.lock_or_recover();
 
     Ok(guard.clone())
 }
@@ -249,10 +247,7 @@ pub fn get_clipboard_preview_state() -> Result<Option<ClipboardPreviewState>> {
 /// on macOS [`ensure_preview_window`] makes sure of the NSPanel conversion every time it fetches
 /// the window.
 pub fn build_clipboard_preview_window(app: &AppHandle) -> Result<()> {
-    let _guard = PREVIEW_BUILD_LOCK.lock().unwrap_or_else(|poisoned| {
-        log::error!("preview build mutex poisoned, recovering");
-        poisoned.into_inner()
-    });
+    let _guard = PREVIEW_BUILD_LOCK.lock_or_recover();
 
     if app
         .get_webview_window(CLIPBOARD_PREVIEW_WINDOW_LABEL)
@@ -287,10 +282,7 @@ pub fn build_clipboard_preview_window(app: &AppHandle) -> Result<()> {
 }
 
 fn set_preview_state(state: Option<ClipboardPreviewState>) {
-    let mut guard = PREVIEW_STATE.lock().unwrap_or_else(|poisoned| {
-        log::error!("preview state mutex poisoned on set, recovering");
-        poisoned.into_inner()
-    });
+    let mut guard = PREVIEW_STATE.lock_or_recover();
     *guard = state;
 }
 
@@ -322,10 +314,7 @@ fn schedule_preview_window_hide(app: AppHandle, window: WebviewWindow, request_i
 
 /// The visible-session id of this show; showing again after a hide starts a new session.
 fn preview_session_id_for_show() -> u64 {
-    let guard = PREVIEW_STATE.lock().unwrap_or_else(|poisoned| {
-        log::error!("preview state mutex poisoned on session, recovering");
-        poisoned.into_inner()
-    });
+    let guard = PREVIEW_STATE.lock_or_recover();
 
     if guard.is_some() {
         return PREVIEW_SESSION_ID.load(Ordering::SeqCst);

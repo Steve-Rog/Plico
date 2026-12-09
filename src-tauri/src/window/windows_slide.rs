@@ -24,6 +24,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use super::slide::{CubicBezier, SlideState, CLOSE_CURVE, OPEN_CURVE};
+use crate::core::sync::LockExt;
 use crate::core::Result;
 use crate::settings::{SettingsStore, WindowPosition};
 
@@ -64,9 +65,7 @@ fn outer_rect(hwnd: HWND) -> Option<RECT> {
 }
 
 fn lock_resting() -> std::sync::MutexGuard<'static, Option<(i32, i32)>> {
-    RESTING
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
+    RESTING.lock_or_recover()
 }
 
 /// Windows "Animation effects" (`SPI_GETCLIENTAREAANIMATION`); on when it cannot be read.

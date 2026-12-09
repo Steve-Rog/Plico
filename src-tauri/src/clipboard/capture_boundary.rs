@@ -1,4 +1,6 @@
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
+
+use crate::core::sync::LockExt;
 
 use super::read::ClipboardReader;
 
@@ -17,7 +19,7 @@ pub struct WatcherPause(Arc<Mutex<CaptureState>>);
 
 impl WatcherPause {
     fn state(&self) -> MutexGuard<'_, CaptureState> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.lock_or_recover()
     }
 
     /// The tray reflects explicit user pause independently of temporary data-operation guards.

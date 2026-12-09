@@ -7,6 +7,8 @@ use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize};
 
+use crate::core::sync::LockExt;
+use crate::core::sync::RwLockExt;
 use crate::core::Result;
 
 const STATE_FILENAME: &str = "window-state.json";
@@ -55,10 +57,7 @@ impl WindowStateStore {
     }
 
     pub fn save(&self, label: &str, state: WindowState) -> Result<()> {
-        let mut states = self.states.lock().unwrap_or_else(|poisoned| {
-            log::error!("window state mutex poisoned on save, recovering");
-            poisoned.into_inner()
-        });
+        let mut states = self.states.lock_or_recover();
         states.insert(label.to_owned(), state);
         let json =
             serde_json::to_string_pretty(&*states).context("failed to serialize window states")?;
@@ -69,10 +68,7 @@ impl WindowStateStore {
     }
 
     pub fn get(&self, label: &str) -> Option<WindowState> {
-        let states = self.states.lock().unwrap_or_else(|poisoned| {
-            log::error!("window state mutex poisoned on get, recovering");
-            poisoned.into_inner()
-        });
+        let states = self.states.lock_or_recover();
         states.get(label).cloned()
     }
 
@@ -84,19 +80,13 @@ impl WindowStateStore {
         let path = dir.join(STATE_FILENAME);
         let next_states = load_states(&path);
 
-        *self.path.write().expect("window state path poisoned") = path;
-        *self.states.lock().unwrap_or_else(|poisoned| {
-            log::error!("window state mutex poisoned on rebase, recovering");
-            poisoned.into_inner()
-        }) = next_states;
+        *self.path.write_or_recover() = path;
+        *self.states.lock_or_recover() = next_states;
         Ok(())
     }
 
     fn path(&self) -> PathBuf {
-        self.path
-            .read()
-            .expect("window state path poisoned")
-            .clone()
+        self.path.read_or_recover().clone()
     }
 }
 

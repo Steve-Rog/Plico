@@ -24,6 +24,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager};
 
+use crate::core::sync::LockExt;
 use crate::settings::SettingsStore;
 
 /// A hidden non-shelf window idle longer than this has its WebView destroyed.
@@ -200,10 +201,7 @@ impl WindowLifecycleManager {
     }
 
     fn with_states<R>(&self, f: impl FnOnce(&mut HashMap<String, RuntimeState>) -> R) -> R {
-        let mut guard = self.states.lock().unwrap_or_else(|poisoned| {
-            log::error!("window lifecycle mutex poisoned, recovering");
-            poisoned.into_inner()
-        });
+        let mut guard = self.states.lock_or_recover();
         f(&mut guard)
     }
 

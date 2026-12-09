@@ -8,19 +8,19 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter};
 use winapi::shared::minwindef::{LPARAM, LRESULT, UINT, WPARAM};
 use winapi::shared::windef::HWND;
-use winapi::um::processthreadsapi::GetCurrentThreadId;
 use winapi::um::winnt::{LANG_CHINESE, LANG_JAPANESE, LANG_KOREAN};
 use winapi::um::winuser::{
     CallNextHookEx, GetAsyncKeyState, GetForegroundWindow, GetKeyState, GetKeyboardLayout,
-    GetMessageW, GetWindowThreadProcessId, PostThreadMessageW, SendMessageTimeoutW,
-    SetWindowsHookExW, ToUnicodeEx, UnhookWindowsHookEx, KBDLLHOOKSTRUCT, MSG, SMTO_ABORTIFHUNG,
+    GetWindowThreadProcessId, SendMessageTimeoutW, ToUnicodeEx, KBDLLHOOKSTRUCT, SMTO_ABORTIFHUNG,
     SMTO_BLOCK, VK_APPS, VK_BACK, VK_CAPITAL, VK_CONTROL, VK_DELETE, VK_DOWN, VK_END, VK_ESCAPE,
     VK_F10, VK_HOME, VK_LCONTROL, VK_LEFT, VK_LMENU, VK_LWIN, VK_MENU, VK_NEXT, VK_PRIOR,
     VK_RCONTROL, VK_RETURN, VK_RIGHT, VK_RMENU, VK_RWIN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
-    WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_QUIT, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
 use super::{dead_keys, MENU_NAV_EVENT, NAV_EVENT};
+use crate::core::sync::LockExt;
+use crate::core::win_hook::LlHook;
 use crate::menu::context_window::CONTEXT_MENU_WINDOW_LABEL;
 
 static NAV_ENABLED: AtomicBool = AtomicBool::new(false);
@@ -176,7 +176,7 @@ unsafe fn foreground_ime_composing() -> bool {
     open && query(IMC_GETCONVERSIONMODE).unwrap_or(0) & IME_CMODE_NATIVE != 0
 }
 
-static HOOK_THREAD_ID: Mutex<Option<u32>> = Mutex::new(None);
+static HOOK: LlHook = LlHook::new("keyboard", WH_KEYBOARD_LL, hook_proc);
 static APP_HANDLE: OnceLock<AppHandle> = OnceLock::new();
 
 fn consumed_keys() -> &'static Mutex<HashSet<u32>> {
@@ -281,34 +281,9 @@ pub fn enable_navigation_keys(app: &AppHandle) {
     let _ = APP_HANDLE.set(app.clone());
     NAV_ENABLED.store(true, Ordering::Relaxed);
 
-    // A hook thread already exists: no new thread, restoring NAV_ENABLED is enough.
-    if HOOK_THREAD_ID
-        .lock()
-        .expect("hook thread id poisoned")
-        .is_some()
-    {
-        return;
-    }
-
-    std::thread::spawn(|| unsafe {
-        let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook_proc), null_mut(), 0);
-        if hook.is_null() {
-            log::error!("SetWindowsHookExW failed");
-            return;
-        }
-
-        *HOOK_THREAD_ID.lock().expect("hook thread id poisoned") = Some(GetCurrentThreadId());
-
-        let mut msg: MSG = std::mem::zeroed();
-        // GetMessageW returns 0 on WM_QUIT → the message pump ends.
-        while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {}
-
-        UnhookWindowsHookEx(hook);
-        *HOOK_THREAD_ID.lock().expect("hook thread id poisoned") = None;
-        consumed_keys()
-            .lock()
-            .expect("consumed keys poisoned")
-            .clear();
+    // A running hook thread is kept: restoring NAV_ENABLED is enough.
+    HOOK.start(|| {
+        consumed_keys().lock_or_recover().clear();
     });
 }
 
@@ -330,15 +305,7 @@ pub fn disable_navigation_keys() {
         }
     }
 
-    let tid = HOOK_THREAD_ID
-        .lock()
-        .expect("hook thread id poisoned")
-        .take();
-    if let Some(tid) = tid {
-        unsafe {
-            PostThreadMessageW(tid, WM_QUIT, 0, 0);
-        }
-    }
+    HOOK.stop();
 }
 
 fn emit_nav(payload: serde_json::Value) {
@@ -453,10 +420,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                 let shift_down = (GetAsyncKeyState(VK_SHIFT) as u16) & 0x8000 != 0;
                 emit_menu_nav(json!({ "type": "keydown", "key": key, "shiftKey": shift_down }));
                 MENU_HELD_KEYS.with_borrow_mut(|keys| keys.insert(vk));
-                consumed_keys()
-                    .lock()
-                    .expect("consumed keys poisoned")
-                    .insert(vk);
+                consumed_keys().lock_or_recover().insert(vk);
                 return 1;
             }
 
@@ -466,10 +430,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                 take_pending_dead();
                 dismiss_context_menu();
                 MENU_HELD_KEYS.with_borrow_mut(|keys| keys.insert(vk));
-                consumed_keys()
-                    .lock()
-                    .expect("consumed keys poisoned")
-                    .insert(vk);
+                consumed_keys().lock_or_recover().insert(vk);
                 return 1;
             }
 
@@ -496,10 +457,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
             if take_pending_dead().is_none() {
                 emit_nav(json!({ "type": "keydown", "key": "Backspace" }));
             }
-            consumed_keys()
-                .lock()
-                .expect("consumed keys poisoned")
-                .insert(vk);
+            consumed_keys().lock_or_recover().insert(vk);
             return 1;
         }
 
@@ -540,10 +498,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                     // ignore it; the search box reads `text`.
                     emit_nav(json!({ "type": "keydown", "key": "Unidentified", "text": text }));
                 }
-                consumed_keys()
-                    .lock()
-                    .expect("consumed keys poisoned")
-                    .insert(vk);
+                consumed_keys().lock_or_recover().insert(vk);
                 return 1;
             }
         }
@@ -553,10 +508,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         }
 
         if let Some(shortcut_key) = shortcut_key {
-            let repeat = !consumed_keys()
-                .lock()
-                .expect("consumed keys poisoned")
-                .insert(vk);
+            let repeat = !consumed_keys().lock_or_recover().insert(vk);
             if let Some(app) = APP_HANDLE.get() {
                 if let Err(err) = app.emit(
                     NAV_EVENT,
@@ -570,7 +522,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         }
 
         if let Some(preview_key) = preview_key {
-            let mut consumed = consumed_keys().lock().expect("consumed keys poisoned");
+            let mut consumed = consumed_keys().lock_or_recover();
             if consumed.contains(&vk) {
                 return 1;
             }
@@ -620,10 +572,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
             }
             // Remember the KEYDOWN's VK: the paired KEYUP is swallowed too,
             // or the focused app behind would get a lone KEYUP and act oddly.
-            consumed_keys()
-                .lock()
-                .expect("consumed keys poisoned")
-                .insert(vk);
+            consumed_keys().lock_or_recover().insert(vk);
             return 1;
         }
     } else if msg == WM_KEYUP || msg == WM_SYSKEYUP {
@@ -633,11 +582,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         }
 
         if let Some(preview_key) = preview_key {
-            if consumed_keys()
-                .lock()
-                .expect("consumed keys poisoned")
-                .remove(&vk)
-            {
+            if consumed_keys().lock_or_recover().remove(&vk) {
                 if let Some(app) = APP_HANDLE.get() {
                     if let Err(err) = app.emit(
                         NAV_EVENT,
@@ -651,11 +596,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
             }
         }
 
-        if consumed_keys()
-            .lock()
-            .expect("consumed keys poisoned")
-            .remove(&vk)
-        {
+        if consumed_keys().lock_or_recover().remove(&vk) {
             return 1;
         }
     }

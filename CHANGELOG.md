@@ -6,6 +6,13 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Favorite and pinned items protected in Preferences are now refused by the app core, not only
+  hidden in the shelf, so no delete path can remove them.
+- On Windows, the shelf keyboard, outside-click and Win+V hooks stop and restart cleanly when
+  toggled quickly, and a crashed background task no longer breaks later actions.
+
 ### Security
 
 - Updated dependencies with published advisories: certificate checks for update downloads

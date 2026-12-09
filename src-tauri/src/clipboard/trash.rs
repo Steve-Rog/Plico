@@ -15,13 +15,15 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::storage::ImageStore;
 use super::watcher::CLIPBOARD_UPDATED_EVENT;
-use crate::core::Result;
+use crate::core::sync::LockExt;
+use crate::core::{AppError, Result};
 use crate::db::items::{
     delete_item, find_item_by_content_hash, find_item_by_id, insert_item, toggle_item_favorite,
     toggle_item_pinned, update_item_note,
 };
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use crate::db::DatabaseState;
+use crate::settings::{Content, SettingsStore};
 
 /// How long a deleted item can be restored.
 pub const UNDO_WINDOW: Duration = Duration::from_secs(10);
@@ -73,18 +75,31 @@ impl DeletedItems {
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Vec<Entry>> {
         // A poisoned lock only means another thread panicked mid-push/pop; the Vec is still valid.
-        self.entries
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.entries.lock_or_recover()
     }
 }
 
 /// Deletes an item but keeps it restorable for [`UNDO_WINDOW`]; the image file (if any) is removed
 /// only when the window expires and no other item still uses it.
-pub async fn delete_with_undo(app: &AppHandle, db: &DatabaseState, id: &str) -> Result<()> {
+/// `in_favorite_view` is whether the delete comes from the Favorites view, for the
+/// "favorites only in Favorites" rule. A protected item is refused with a user-readable error.
+pub async fn delete_with_undo(
+    app: &AppHandle,
+    db: &DatabaseState,
+    id: &str,
+    in_favorite_view: bool,
+) -> Result<()> {
     let _history = super::image_edit::lock_history(app).await;
     let pool = db.pool().await;
     let item = find_item_by_id(&pool, id).await?;
+    if let Some(item) = &item {
+        let content = app.state::<SettingsStore>().snapshot().clipboard.content;
+        if !is_deletable(item, &content, in_favorite_view) {
+            return Err(AppError::Clipboard(
+                crate::i18n::text(crate::i18n::commands::Key::DeleteProtected).to_owned(),
+            ));
+        }
+    }
     let removed_image = delete_item(&pool, id).await?;
     let Some(item) = item else {
         if let Some(file_name) = removed_image {
@@ -114,6 +129,27 @@ pub async fn delete_with_undo(app: &AppHandle, db: &DatabaseState, id: &str) -> 
     });
 
     Ok(())
+}
+
+/// Whether the delete-protection settings allow deleting `item`: pinned items and favorites each
+/// follow their own switch, and favorites may be limited to the Favorites view. The shelf hides
+/// the delete action with the same rule; this check is the one that decides.
+pub(crate) fn is_deletable(
+    item: &ClipboardItem,
+    content: &Content,
+    in_favorite_view: bool,
+) -> bool {
+    if item.is_pinned && !content.delete_pinned_items {
+        return false;
+    }
+    if !item.is_favorite {
+        return true;
+    }
+    if !content.delete_favorite_items {
+        return false;
+    }
+
+    !content.delete_favorite_items_only_in_favorite_group || in_favorite_view
 }
 
 /// Commits every pending deletion (removes their image files and link previews). Called once on
@@ -329,6 +365,63 @@ mod tests {
             code_language_name: None,
             code_lines: None,
         }
+    }
+
+    fn rules(favorites: bool, pinned: bool, favorites_only_in_view: bool) -> Content {
+        Content {
+            delete_favorite_items: favorites,
+            delete_pinned_items: pinned,
+            delete_favorite_items_only_in_favorite_group: favorites_only_in_view,
+            ..Content::default()
+        }
+    }
+
+    fn flagged(is_favorite: bool, is_pinned: bool) -> ClipboardItem {
+        ClipboardItem {
+            is_favorite,
+            is_pinned,
+            ..item("x")
+        }
+    }
+
+    #[test]
+    fn ordinary_items_are_always_deletable() {
+        assert!(is_deletable(
+            &flagged(false, false),
+            &rules(false, false, true),
+            false
+        ));
+    }
+
+    #[test]
+    fn pinned_items_follow_their_switch() {
+        assert!(!is_deletable(
+            &flagged(false, true),
+            &rules(true, false, false),
+            true
+        ));
+        assert!(is_deletable(
+            &flagged(false, true),
+            &rules(false, true, true),
+            false
+        ));
+    }
+
+    #[test]
+    fn favorites_follow_their_switch_and_the_view_rule() {
+        let favorite = flagged(true, false);
+        assert!(!is_deletable(&favorite, &rules(false, true, false), true));
+        assert!(is_deletable(&favorite, &rules(true, false, false), false));
+        assert!(!is_deletable(&favorite, &rules(true, false, true), false));
+        assert!(is_deletable(&favorite, &rules(true, false, true), true));
+    }
+
+    #[test]
+    fn a_pinned_favorite_needs_both_switches() {
+        let item = flagged(true, true);
+        assert!(!is_deletable(&item, &rules(true, false, false), true));
+        assert!(!is_deletable(&item, &rules(false, true, false), true));
+        assert!(is_deletable(&item, &rules(true, true, false), false));
     }
 
     #[test]

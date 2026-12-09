@@ -53,6 +53,8 @@ pub use write::{write_html_text, write_plain_text, write_to_clipboard};
 pub(crate) mod test_lock {
     use std::sync::{Mutex, MutexGuard};
 
+    use crate::core::sync::LockExt;
+
     /// The system clipboard is one global resource: tests that touch it cannot run in parallel
     /// (they would overwrite each other and flake). They all hold this lock to run one at a time.
     static LOCK: Mutex<()> = Mutex::new(());
@@ -60,6 +62,6 @@ pub(crate) mod test_lock {
     /// Takes the serial lock. A poisoned lock (a previous holder panicked) is used anyway:
     /// it only serializes, the inner `()` has no state to break.
     pub fn serial() -> MutexGuard<'static, ()> {
-        LOCK.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        LOCK.lock_or_recover()
     }
 }
