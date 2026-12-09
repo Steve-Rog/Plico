@@ -9,6 +9,7 @@ use sqlx::SqlitePool;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::core::fs::{copy_dir, dir_size, remove_dir_if_empty};
 use crate::core::sync::LockExt;
 use crate::core::{paths, AppError, Result};
 use crate::db::DatabaseState;
@@ -337,7 +338,7 @@ fn replace_path(src: &Path, dst: &Path) -> Result<()> {
     }
 
     if src.is_dir() {
-        copy_dir_all(src, dst)?;
+        copy_dir(src, dst)?;
         return Ok(());
     }
 
@@ -356,27 +357,6 @@ fn remove_path(path: &Path) -> Result<()> {
     }
 
     fs::remove_file(path).with_context(|| format!("failed to remove {path:?}"))?;
-    Ok(())
-}
-
-fn copy_dir_all(src: &Path, dst: &Path) -> Result<()> {
-    fs::create_dir_all(dst).with_context(|| format!("failed to create dir {dst:?}"))?;
-    for entry in fs::read_dir(src).with_context(|| format!("failed to read dir {src:?}"))? {
-        let entry = entry.with_context(|| format!("failed to read entry under {src:?}"))?;
-        let src_path = entry.path();
-        let dst_path = dst.join(entry.file_name());
-        let metadata = entry
-            .metadata()
-            .with_context(|| format!("failed to read metadata at {src_path:?}"))?;
-
-        if metadata.is_dir() {
-            copy_dir_all(&src_path, &dst_path)?;
-            continue;
-        }
-
-        fs::copy(&src_path, &dst_path)
-            .with_context(|| format!("failed to copy {src_path:?} to {dst_path:?}"))?;
-    }
     Ok(())
 }
 
@@ -517,11 +497,6 @@ fn remove_unreferenced_file(
     Ok(())
 }
 
-/// Removes an empty folder, best effort; not empty, missing or no permission is fine.
-fn remove_dir_if_empty(path: &Path) {
-    let _ = fs::remove_dir(path);
-}
-
 /// Size of the main settings file.
 fn settings_bytes(app: &AppHandle) -> Result<u64> {
     let settings_path = crate::core::paths::config_dir(app)?.join("settings.json");
@@ -538,44 +513,6 @@ fn file_size(path: &Path) -> Result<u64> {
     Ok(fs::metadata(path)
         .with_context(|| format!("failed to read metadata at {path:?}"))?
         .len())
-}
-
-/// Recursive folder size; a missing folder counts as 0. Files and folders that disappear during
-/// the walk (the watcher or the history cleanup deleting an image) are skipped, not an error.
-fn dir_size(path: &Path) -> Result<u64> {
-    let entries = match fs::read_dir(path) {
-        Ok(entries) => entries,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(0),
-        Err(err) => {
-            return Err(anyhow::Error::new(err)
-                .context(format!("failed to read directory at {path:?}"))
-                .into())
-        }
-    };
-
-    let mut total = 0;
-    for entry in entries {
-        let entry = entry.with_context(|| format!("failed to read entry under {path:?}"))?;
-        let entry_path = entry.path();
-        let metadata = match entry.metadata() {
-            Ok(metadata) => metadata,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(err) => {
-                return Err(anyhow::Error::new(err)
-                    .context(format!("failed to read metadata at {entry_path:?}"))
-                    .into())
-            }
-        };
-
-        if metadata.is_dir() {
-            total += dir_size(&entry_path)?;
-            continue;
-        }
-
-        total += metadata.len();
-    }
-
-    Ok(total)
 }
 
 #[cfg(test)]
@@ -602,18 +539,6 @@ mod tests {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).ok();
         }
-    }
-
-    #[test]
-    fn dir_size_sums_nested_files_and_counts_a_missing_folder_as_zero() {
-        let temp = TempDir::new();
-        let nested = temp.path().join("resources").join("images");
-        fs::create_dir_all(&nested).unwrap();
-        fs::write(temp.path().join("settings.json"), b"12345").unwrap();
-        fs::write(nested.join("a.png"), b"1234567890").unwrap();
-
-        assert_eq!(dir_size(temp.path()).unwrap(), 15);
-        assert_eq!(dir_size(&temp.path().join("gone")).unwrap(), 0);
     }
 
     #[test]

@@ -27,6 +27,7 @@ use clipboard_rs::common::{RustImage, RustImageData};
 use tauri::AppHandle;
 
 use super::payload::ImagePayload;
+use crate::core::fs::remove_dir_if_empty;
 use crate::core::sync::RwLockExt;
 use crate::core::{AppError, Result};
 
@@ -143,11 +144,11 @@ impl ImageStore {
         };
         remove_if_present(&origin)?;
         remove_if_present(&thumb)?;
-        // A shard folder may be shared with other images of the same prefix: remove_dir only
-        // removes empty folders and returns Err when not empty / missing, which is ignored here;
-        // folder cleanup is best effort.
-        remove_dir_if_empty(origin.parent());
-        remove_dir_if_empty(thumb.parent());
+        // A shard folder may be shared with other images of the same prefix: only an empty one
+        // goes.
+        for shard in [origin.parent(), thumb.parent()].into_iter().flatten() {
+            remove_dir_if_empty(shard);
+        }
         Ok(())
     }
 
@@ -208,7 +209,7 @@ impl ImageStore {
             }
             remove_if_present(&entry.path())?;
         }
-        remove_dir_if_empty(Some(&shard));
+        remove_dir_if_empty(&shard);
         Ok(())
     }
 
@@ -323,7 +324,7 @@ fn sweep_unreferenced(
             removed += 1;
             freed += meta.len();
         }
-        remove_dir_if_empty(Some(&shard_path));
+        remove_dir_if_empty(&shard_path);
     }
 
     Ok((removed, freed))
@@ -337,15 +338,6 @@ fn remove_if_present(path: &Path) -> Result<()> {
         Err(err) => Err(AppError::from(
             anyhow::Error::new(err).context(format!("failed to remove image {path:?}")),
         )),
-    }
-}
-
-/// Removes an empty folder, best effort: `remove_dir` only succeeds on empty folders; not empty
-/// (other images in the shard) or missing both return `Err`, which is ignored: folder cleanup
-/// does not change the delete result.
-fn remove_dir_if_empty(dir: Option<&Path>) {
-    if let Some(dir) = dir {
-        let _ = std::fs::remove_dir(dir);
     }
 }
 

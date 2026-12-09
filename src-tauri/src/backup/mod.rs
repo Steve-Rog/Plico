@@ -202,7 +202,7 @@ pub async fn export_history_backup(
     let exported_at = Utc::now();
     let counts = load_counts(pool).await?;
     let source_paths = backup_source_paths(app)?;
-    let resource_bytes = dir_size(&source_paths.resources_dir)?;
+    let resource_bytes = crate::core::fs::dir_size(&source_paths.resources_dir)?;
     let manifest = build_manifest(app, exported_at, options.mode, counts, resource_bytes)?;
 
     checkpoint_database(pool).await?;
@@ -592,29 +592,6 @@ fn read_json_file(path: &Path) -> Result<serde_json::Value> {
     Ok(serde_json::from_str(&content).with_context(|| format!("failed to parse {path:?}"))?)
 }
 
-fn dir_size(path: &Path) -> Result<u64> {
-    if !path.exists() {
-        return Ok(0);
-    }
-
-    let mut total = 0;
-    for entry in WalkDir::new(path)
-        .into_iter()
-        .filter_map(std::result::Result::ok)
-    {
-        let path = entry.path();
-        let metadata = entry
-            .metadata()
-            .with_context(|| format!("failed to read metadata at {path:?}"))?;
-
-        if metadata.is_file() {
-            total += metadata.len();
-        }
-    }
-
-    Ok(total)
-}
-
 fn app_error<T>(message: impl Into<String>) -> Result<T> {
     Err(AppError::Other(anyhow!(message.into())))
 }
@@ -747,23 +724,6 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(pinboards, 1);
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn copy_dir_all_skips_symbolic_links() {
-        let root = tempdir().unwrap();
-        let outside = root.path().join("private.txt");
-        fs::write(&outside, b"secret").unwrap();
-        let src = root.path().join("src");
-        fs::create_dir_all(src.join("ab")).unwrap();
-        fs::write(src.join("ab/ab.png"), b"png").unwrap();
-        std::os::unix::fs::symlink(&outside, src.join("ab/cd.png")).unwrap();
-
-        let dst = root.path().join("dst");
-        assert_eq!(copy_dir_all(&src, &dst).unwrap(), 1);
-        assert!(dst.join("ab/ab.png").exists());
-        assert!(!dst.join("ab/cd.png").exists());
     }
 
     #[test]

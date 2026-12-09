@@ -1,0 +1,213 @@
+//! Folder helpers shared by storage relocation, backup import and the EcoPaste data migration.
+//!
+//! One policy for every recursive walk: only regular files and folders are followed. A symbolic
+//! link (or any other special file) is skipped, because copying it would copy whatever it points
+//! at, possibly outside the data folder.
+
+use std::fs;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use anyhow::Context;
+
+use super::Result;
+
+/// Recursive copy of `src` into `dst`; returns how many files were copied. A missing `src` copies
+/// nothing.
+pub fn copy_dir(src: &Path, dst: &Path) -> Result<u64> {
+    copy_dir_filtered(src, dst, &|_| true)
+}
+
+/// [`copy_dir`] that copies only the files for which `keep(relative path)` is true. Folders are
+/// always created, so the copy keeps the source's layout.
+pub fn copy_dir_filtered(src: &Path, dst: &Path, keep: &dyn Fn(&Path) -> bool) -> Result<u64> {
+    if !src.exists() {
+        return Ok(0);
+    }
+
+    let mut copied = 0;
+    let mut pending: Vec<PathBuf> = vec![PathBuf::new()];
+
+    while let Some(relative) = pending.pop() {
+        let from_dir = src.join(&relative);
+        let to_dir = dst.join(&relative);
+        fs::create_dir_all(&to_dir).with_context(|| format!("failed to create {to_dir:?}"))?;
+
+        for entry in
+            fs::read_dir(&from_dir).with_context(|| format!("failed to read {from_dir:?}"))?
+        {
+            let entry = entry.with_context(|| format!("failed to read {from_dir:?}"))?;
+            let child = relative.join(entry.file_name());
+            // `DirEntry::file_type` does not follow symbolic links.
+            let file_type = entry
+                .file_type()
+                .with_context(|| format!("failed to inspect {:?}", entry.path()))?;
+
+            if file_type.is_dir() {
+                pending.push(child);
+            } else if file_type.is_file() && keep(&child) {
+                let target = dst.join(&child);
+                fs::copy(entry.path(), &target)
+                    .with_context(|| format!("failed to copy {:?} to {target:?}", entry.path()))?;
+                copied += 1;
+            }
+        }
+    }
+
+    Ok(copied)
+}
+
+/// Total size of the regular files under `path`; a missing folder counts as 0. Files and folders
+/// that disappear during the walk (the watcher or the history cleanup deleting an image) are
+/// skipped, not an error.
+pub fn dir_size(path: &Path) -> Result<u64> {
+    let entries = match fs::read_dir(path) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(0),
+        Err(err) => {
+            return Err(anyhow::Error::new(err)
+                .context(format!("failed to read directory at {path:?}"))
+                .into())
+        }
+    };
+
+    let mut total = 0;
+    for entry in entries {
+        let entry = entry.with_context(|| format!("failed to read entry under {path:?}"))?;
+        let entry_path = entry.path();
+        let file_type = match entry.file_type() {
+            Ok(file_type) => file_type,
+            Err(err) if err.kind() == ErrorKind::NotFound => continue,
+            Err(err) => {
+                return Err(anyhow::Error::new(err)
+                    .context(format!("failed to inspect {entry_path:?}"))
+                    .into())
+            }
+        };
+
+        if file_type.is_dir() {
+            total += dir_size(&entry_path)?;
+            continue;
+        }
+        if !file_type.is_file() {
+            continue;
+        }
+
+        match entry.metadata() {
+            Ok(metadata) => total += metadata.len(),
+            Err(err) if err.kind() == ErrorKind::NotFound => {}
+            Err(err) => {
+                return Err(anyhow::Error::new(err)
+                    .context(format!("failed to read metadata at {entry_path:?}"))
+                    .into())
+            }
+        }
+    }
+
+    Ok(total)
+}
+
+/// Removes a folder only when it is empty, best effort: not empty, missing or no permission all
+/// leave it as it is, so cleanup never changes the caller's result.
+pub fn remove_dir_if_empty(path: &Path) {
+    let _ = fs::remove_dir(path);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn copy_dir_copies_nested_files_and_empty_folders() {
+        let root = tempdir().unwrap();
+        let src = root.path().join("src");
+        fs::create_dir_all(src.join("ab/cd")).unwrap();
+        fs::create_dir_all(src.join("empty")).unwrap();
+        fs::write(src.join("top.txt"), b"top").unwrap();
+        fs::write(src.join("ab/cd/deep.png"), b"png").unwrap();
+
+        let dst = root.path().join("dst");
+        assert_eq!(copy_dir(&src, &dst).unwrap(), 2);
+        assert_eq!(fs::read(dst.join("top.txt")).unwrap(), b"top");
+        assert_eq!(fs::read(dst.join("ab/cd/deep.png")).unwrap(), b"png");
+        assert!(dst.join("empty").is_dir());
+    }
+
+    #[test]
+    fn copy_dir_of_a_missing_folder_copies_nothing() {
+        let root = tempdir().unwrap();
+        let dst = root.path().join("dst");
+
+        assert_eq!(copy_dir(&root.path().join("gone"), &dst).unwrap(), 0);
+        assert!(!dst.exists());
+    }
+
+    #[test]
+    fn copy_dir_filtered_skips_rejected_relative_paths() {
+        let root = tempdir().unwrap();
+        let src = root.path().join("src");
+        fs::create_dir_all(src.join("db")).unwrap();
+        fs::write(src.join("db/live.db-wal"), b"wal").unwrap();
+        fs::write(src.join("db/keep.txt"), b"keep").unwrap();
+
+        let dst = root.path().join("dst");
+        let copied =
+            copy_dir_filtered(&src, &dst, &|rel| rel != Path::new("db/live.db-wal")).unwrap();
+
+        assert_eq!(copied, 1);
+        assert!(dst.join("db/keep.txt").exists());
+        assert!(!dst.join("db/live.db-wal").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_dir_skips_symbolic_links() {
+        let root = tempdir().unwrap();
+        let outside = root.path().join("private.txt");
+        fs::write(&outside, b"secret").unwrap();
+        let outside_dir = root.path().join("private");
+        fs::create_dir_all(&outside_dir).unwrap();
+        fs::write(outside_dir.join("x.txt"), b"x").unwrap();
+        let src = root.path().join("src");
+        fs::create_dir_all(src.join("ab")).unwrap();
+        fs::write(src.join("ab/ab.png"), b"png").unwrap();
+        std::os::unix::fs::symlink(&outside, src.join("ab/cd.png")).unwrap();
+        std::os::unix::fs::symlink(&outside_dir, src.join("linked")).unwrap();
+
+        let dst = root.path().join("dst");
+        assert_eq!(copy_dir(&src, &dst).unwrap(), 1);
+        assert!(dst.join("ab/ab.png").exists());
+        assert!(!dst.join("ab/cd.png").exists());
+        assert!(!dst.join("linked").exists());
+    }
+
+    #[test]
+    fn dir_size_sums_nested_files_and_counts_a_missing_folder_as_zero() {
+        let root = tempdir().unwrap();
+        let nested = root.path().join("resources").join("images");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(root.path().join("settings.json"), b"12345").unwrap();
+        fs::write(nested.join("a.png"), b"1234567890").unwrap();
+
+        assert_eq!(dir_size(root.path()).unwrap(), 15);
+        assert_eq!(dir_size(&root.path().join("gone")).unwrap(), 0);
+    }
+
+    #[test]
+    fn remove_dir_if_empty_keeps_a_folder_with_files() {
+        let root = tempdir().unwrap();
+        let full = root.path().join("full");
+        let empty = root.path().join("empty");
+        fs::create_dir_all(&full).unwrap();
+        fs::create_dir_all(&empty).unwrap();
+        fs::write(full.join("a"), b"a").unwrap();
+
+        remove_dir_if_empty(&full);
+        remove_dir_if_empty(&empty);
+        remove_dir_if_empty(&root.path().join("gone"));
+
+        assert!(full.is_dir());
+        assert!(!empty.exists());
+    }
+}
