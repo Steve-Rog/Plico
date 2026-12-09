@@ -37,7 +37,7 @@ const STATE_DIR: &str = "state";
 pub(crate) const STORAGE_MANIFEST_FILENAME: &str = "storage.json";
 /// File name of the identity manifest written in the real data root. Inherited from EcoPaste and
 /// kept: existing data folders are recognized by it.
-const STORAGE_IDENTITY_FILENAME: &str = ".ecopaste-storage.json";
+pub(crate) const STORAGE_IDENTITY_FILENAME: &str = ".ecopaste-storage.json";
 /// Data container created inside the parent folder the user picks.
 pub(crate) const CUSTOM_DATA_DIR_NAME: &str = "PlicoData";
 /// Container name custom data dirs got before the rename; such dirs keep working.
