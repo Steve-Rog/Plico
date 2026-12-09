@@ -8,7 +8,11 @@ import { createInterface } from "node:readline";
 
 const [mode, target, nArg] = process.argv.slice(2);
 const N = Number(nArg ?? 10);
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms) => {
+  return new Promise((r) => {
+    return setTimeout(r, ms);
+  });
+};
 
 // Long-lived PowerShell that sets the clipboard on request.
 const ps = spawn("pwsh", ["-NoLogo", "-NoProfile", "-Command", "-"], {
@@ -23,11 +27,12 @@ lines.on("line", (l) => {
     w();
   }
 });
-const setClip = (text) =>
-  new Promise((resolve) => {
+const setClip = (text) => {
+  return new Promise((resolve) => {
     waiter = resolve;
     ps.stdin.write(`Set-Clipboard -Value '${text}'; 'OK'\n`);
   });
+};
 
 let found;
 if (mode === "db") {
@@ -36,13 +41,19 @@ if (mode === "db") {
   const stmt = db.prepare(
     "SELECT 1 AS x FROM clipboard_items WHERE content = ? LIMIT 1",
   );
-  found = (m) => !!stmt.get(m);
+  found = (m) => {
+    return !!stmt.get(m);
+  };
 } else {
   found = (m) => {
     // newest payload files only
     const files = readdirSync(target)
-      .map((f) => ({ f, t: statSync(join(target, f)).mtimeMs }))
-      .sort((a, b) => b.t - a.t)
+      .map((f) => {
+        return { f, t: statSync(join(target, f)).mtimeMs };
+      })
+      .sort((a, b) => {
+        return b.t - a.t;
+      })
       .slice(0, 5);
     return files.some(({ f }) => {
       try {
@@ -74,7 +85,13 @@ for (let i = 0; i < N; i++) {
   await sleep(1200);
 }
 ps.stdin.end();
-const ok = results.filter((x) => x !== null).sort((a, b) => a - b);
+const ok = results
+  .filter((x) => {
+    return x !== null;
+  })
+  .sort((a, b) => {
+    return a - b;
+  });
 const median = ok.length ? ok[Math.floor(ok.length / 2)] : null;
 console.log(
   JSON.stringify({

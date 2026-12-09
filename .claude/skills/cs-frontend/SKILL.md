@@ -41,6 +41,6 @@ When unsure, prefer Paste's behavior over the original EcoPaste behavior, but ke
 ## Workflow
 
 1. State the Paste behavior you are matching.
-2. Implement in thin slices; run `pnpm exec biome check --write src && pnpm tsc`.
+2. Implement in thin slices; run `pnpm format && pnpm typecheck`.
 3. Build and look at it: `cs-verify` (screenshot the shelf with `scripts/qa/showcase.ps1`; check light and dark theme).
 4. Update `docs/PASTE-PARITY.md` when a row changes status.

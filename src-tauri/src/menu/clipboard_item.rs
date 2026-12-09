@@ -759,7 +759,10 @@ mod native {
 /// Called in setup: macOS registers the muda menu state; Windows creates its window in
 /// [`super::context_window::init`],
 /// so this is a no-op there.
-#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+#[cfg_attr(
+    not(target_os = "macos"),
+    allow(unused_variables, reason = "the arguments are used only on macOS")
+)]
 pub fn init(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     native::init(app);
@@ -859,7 +862,10 @@ async fn paste_format_entries(
 }
 
 /// Global menu event dispatch (registered on `on_menu_event`). Windows does not go through here.
-#[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
+#[cfg_attr(
+    not(target_os = "macos"),
+    allow(unused_variables, reason = "the arguments are used only on macOS")
+)]
 pub fn handle_menu_event(app: &AppHandle, menu_id: &str) {
     #[cfg(target_os = "macos")]
     native::handle_event(app, menu_id);

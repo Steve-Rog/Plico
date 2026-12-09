@@ -4,7 +4,15 @@
     "composite": true,
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "strict": true,
+    "target": "ES2022",
+    "types": ["node"]
   },
-  "include": ["vite.config.ts"]
+  "include": [
+    "*.config.ts",
+    "scripts/buildIcon.ts",
+    "branding/**/*.ts",
+    "src/unocss"
+  ]
 }

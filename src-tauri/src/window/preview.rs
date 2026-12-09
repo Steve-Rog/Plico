@@ -7,7 +7,10 @@
 //! destroyed to free memory,
 //! and it is created only when a preview request arrives, not warmed up with the shelf.
 
-#![allow(clippy::unused_unit)]
+#![allow(
+    clippy::unused_unit,
+    reason = "`tauri_panel!` expands to code that returns `()` explicitly"
+)]
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{LazyLock, Mutex};

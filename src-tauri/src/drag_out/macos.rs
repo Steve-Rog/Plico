@@ -300,7 +300,10 @@ const TEXT_PREVIEW_MAX_CHARS: usize = 280;
 ///
 /// How: `NSImage::lockFocus` → fill white → `NSAttributedString::drawInRect`.
 /// Must run on the main thread (same side as `begin_drag_session`).
-#[allow(deprecated)] // lockFocus/unlockFocus still work; the block API (imageWithSize:flipped:drawingHandler:) is too heavy from Rust.
+#[allow(
+    deprecated,
+    reason = "lockFocus/unlockFocus still work; the drawingHandler block API is too heavy from Rust"
+)]
 unsafe fn render_text_preview_image(text: &str) -> Retained<NSImage> {
     let size = NSSize::new(TEXT_PREVIEW_PT, TEXT_PREVIEW_PT);
     let img = NSImage::initWithSize(NSImage::alloc(), size);

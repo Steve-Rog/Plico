@@ -13,7 +13,7 @@ screenshot that shows it. Say plainly what you could not verify (the other OS, a
 ## 1. Static gates (once per code state)
 
 ```bash
-pnpm lint && pnpm exec tsc --noEmit && pnpm test && node scripts/qa/check-i18n.mjs
+pnpm check
 cd src-tauri && cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test --lib
 ```
 

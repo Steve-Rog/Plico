@@ -258,7 +258,10 @@ impl RichDataObject {
     }
 }
 
-#[allow(non_snake_case)]
+#[allow(
+    non_snake_case,
+    reason = "COM interface methods keep their Win32 names"
+)]
 impl IDataObject_Impl for RichDataObject {
     fn GetData(&self, pformatetc: *const FORMATETC) -> windows::core::Result<STGMEDIUM> {
         if let Some(cf) = self.supported_format(pformatetc) {
@@ -390,7 +393,10 @@ impl IDataObject_Impl for RichDataObject {
 #[implement(IDropSource)]
 struct DropSource;
 
-#[allow(non_snake_case)]
+#[allow(
+    non_snake_case,
+    reason = "COM interface methods keep their Win32 names"
+)]
 impl IDropSource_Impl for DropSource {
     fn QueryContinueDrag(&self, fescapepressed: BOOL, grfkeystate: MODIFIERKEYS_FLAGS) -> HRESULT {
         if fescapepressed.as_bool() {

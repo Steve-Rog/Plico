@@ -7,7 +7,11 @@ const migrations = db
   .all();
 console.log(
   "migrations:",
-  migrations.map((m) => `${m.version}:${m.description}`).join(", "),
+  migrations
+    .map((m) => {
+      return `${m.version}:${m.description}`;
+    })
+    .join(", "),
 );
 const hasColor = db
   .prepare(
@@ -32,6 +36,8 @@ console.log(
   db
     .prepare("SELECT name, color FROM clipboard_groups ORDER BY sort_order")
     .all()
-    .map((g) => `${g.name} ${g.color}`)
+    .map((g) => {
+      return `${g.name} ${g.color}`;
+    })
     .join(" | "),
 );

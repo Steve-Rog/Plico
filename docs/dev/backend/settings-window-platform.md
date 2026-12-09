@@ -20,7 +20,7 @@ When adding a setting, update:
 - TypeScript `src/types/settings.ts`.
 - Preference schema in `src/pages/Preference/config/preferenceSchema.ts` if the
   setting is user-visible.
-- zh-CN and en-US locale entries.
+- it-IT, en-US and zh-CN locale entries.
 - Side effects in `commands/settings.rs` or
   `src/pages/Preference/services/preferenceSettings.ts` when OS state changes
   immediately.
@@ -217,8 +217,8 @@ and preview payloads. Treat it as a cross-layer contract change.
 
 - `rg` verifies no stale `MAIN_WINDOW_LABEL`, `WINDOW_LABEL.MAIN`, raw
   `"main"` label, or old command names remain outside platform terminology.
-- Frontend: `pnpm lint` and `pnpm tsc`.
-- Backend: `cargo fmt`, `cargo clippy -- -D warnings`, and `cargo test`.
+- Frontend: `pnpm check`.
+- Backend: `pnpm check:rust`.
 - Manual desktop checks for clipboard show/hide/toggle, pin, auto-hide,
   preview, tray click, context menu dispatch, onboarding completion, and
   shortcuts.
@@ -358,9 +358,9 @@ Tauri command registration, and the React keyboard abstraction.
 
 #### 6. Tests Required
 
-- Backend: `cargo clippy -- -D warnings` covers the Windows command and cfg
+- Backend: `cargo clippy --all-targets -- -D warnings` covers the Windows command and cfg
   branches; `cargo test` must still pass.
-- Frontend: `pnpm tsc` and `pnpm lint` cover command mirrors and hook typing.
+- Frontend: `pnpm check` covers command mirrors and hook typing.
 - Manual Windows checks: open without focus steal, type in search, type/edit a
   note, type/edit a group name, blur each field, verify the prior app receives
   focus, and verify list navigation still works after blur.
@@ -520,7 +520,7 @@ task. Keep this Rust-owned; React only toggles `general.autoStart`.
 
 ### 6. Tests Required
 
-- Backend: `cargo check`, `cargo clippy -- -D warnings`, and `cargo test`.
+- Backend: `pnpm check:rust`.
 - Unit tests: `is_autostart_launch` returns true when `--auto-launch` is present
   and false for a regular executable-only argument list.
 - Windows validation: enable autostart as normal user and elevated user, inspect
@@ -645,10 +645,10 @@ not a frontend-only permission prompt.
 
 - Backend: unit-test Windows command-line quoting for scheduled task / UAC
   arguments.
-- Backend: `cargo clippy -- -D warnings` must pass on Windows-specific code.
+- Backend: `cargo clippy --all-targets -- -D warnings` must pass on Windows-specific code.
 - Backend: `cargo test` must include settings default coverage for
   `general.run_as_admin`.
-- Frontend: `pnpm tsc` must cover `AdminLaunchStatus` and the mirrored
+- Frontend: `pnpm typecheck` must cover `AdminLaunchStatus` and the mirrored
   `runAsAdmin` setting.
 - Manual Windows validation is required for UAC approval/cancel and scheduled
   task launch behavior.
@@ -765,11 +765,11 @@ not a frontend-only preference action.
 
 ### 6. Tests Required
 
-- Backend checks: `cargo clippy -- -D warnings` and `cargo test`.
+- Backend checks: `pnpm check:rust`.
 - Auto-check scheduling changes must verify that the background task loops after
   the first check and still delegates frequency/auto-check gating to
   `should_auto_check`.
-- Frontend checks: `pnpm tsc` and `pnpm lint`.
+- Frontend checks: `pnpm check`.
 - Packaging/build check: `pnpm build` for route and locale integration.
 - Manual signed-artifact check must assert that a successful install terminates
   the old process, relaunches Plico, and reports the new version after

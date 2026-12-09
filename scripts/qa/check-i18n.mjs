@@ -24,10 +24,12 @@ for (const file of readdirSync(join(root, "en-US"))) {
     }),
   );
   for (const language of languages) {
-    const missing = [...keys["en-US"]].filter(
-      (key) => !keys[language].has(key),
-    );
-    const extra = [...keys[language]].filter((key) => !keys["en-US"].has(key));
+    const missing = [...keys["en-US"]].filter((key) => {
+      return !keys[language].has(key);
+    });
+    const extra = [...keys[language]].filter((key) => {
+      return !keys["en-US"].has(key);
+    });
     if (missing.length || extra.length) {
       failed = true;
       console.log(`${language}/${file}`, { extra, missing });

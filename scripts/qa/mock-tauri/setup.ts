@@ -7,6 +7,7 @@
  * - `theme`: `light` | `dark`; `platform`: `macos` | `windows`; `lang`: `it-IT` | `en-US` | `zh-CN`
  * - `empty=1`: no items (empty state); `slow=1`: items and preview payload arrive after 3 s.
  */
+import type { InvokeArgs } from "@tauri-apps/api/core";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 import {
   CODE_FULL,
@@ -233,10 +234,15 @@ const SLOW_COMMANDS = new Set([
 /**
  * Answers like `handle`, three seconds late for the slow commands when `slow=1`.
  */
-const handleMaybeSlow = async (
-  cmd: string,
-  args: Record<string, unknown> | undefined,
-) => {
+const handleMaybeSlow = async (cmd: string, payload?: InvokeArgs) => {
+  // Plico commands only take named arguments; raw byte payloads are not mocked.
+  const args =
+    payload instanceof ArrayBuffer ||
+    payload instanceof Uint8Array ||
+    Array.isArray(payload)
+      ? void 0
+      : payload;
+
   if (params.get("slow") === "1" && SLOW_COMMANDS.has(cmd)) {
     await new Promise((resolve) => {
       setTimeout(resolve, 3000);
