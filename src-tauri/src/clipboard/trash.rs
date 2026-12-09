@@ -11,10 +11,10 @@ use std::time::Duration;
 
 use anyhow::Context;
 use sqlx::SqlitePool;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use super::storage::ImageStore;
-use super::watcher::CLIPBOARD_UPDATED_EVENT;
+use super::updated::{emit_updated, ClipboardUpdated};
 use crate::core::sync::LockExt;
 use crate::core::{AppError, Result};
 use crate::db::items::{
@@ -213,12 +213,7 @@ pub async fn restore_last(app: &AppHandle, pool: &SqlitePool) -> Result<Option<S
         }
     };
 
-    if let Err(err) = app.emit(
-        CLIPBOARD_UPDATED_EVENT,
-        serde_json::json!({ "restored": restored_id }),
-    ) {
-        log::warn!("emit {CLIPBOARD_UPDATED_EVENT} after restore failed: {err}");
-    }
+    emit_updated(app, ClipboardUpdated::restored(&restored_id));
 
     Ok(Some(restored_id))
 }

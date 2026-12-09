@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::Context;
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use super::StorageUsage;
 use crate::core::fs::copy_dir;
@@ -90,7 +90,7 @@ pub async fn change_location(
     drop(edit_files);
     drop(edits);
     crate::settings::emit_updated(&app, &settings);
-    emit_clipboard_imported(&app);
+    crate::clipboard::emit_updated(&app, crate::clipboard::ClipboardUpdated::imported(true));
 
     refreshed_result(&app).await
 }
@@ -221,15 +221,6 @@ async fn rebase_storage_states(app: &AppHandle) -> Result<Settings> {
     }
 
     Ok(settings)
-}
-
-fn emit_clipboard_imported(app: &AppHandle) {
-    if let Err(err) = app.emit(
-        crate::clipboard::CLIPBOARD_UPDATED_EVENT,
-        serde_json::json!({ "imported": true }),
-    ) {
-        log::warn!("emit clipboard imported event failed: {err}");
-    }
 }
 
 #[cfg(test)]

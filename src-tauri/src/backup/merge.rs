@@ -538,16 +538,7 @@ pub(super) fn replace_dir(src: &Path, dst: &Path) -> Result<()> {
 }
 
 pub(super) fn emit_clipboard_imported(app: &AppHandle) {
-    if let Err(err) = app.emit(
-        crate::clipboard::CLIPBOARD_UPDATED_EVENT,
-        serde_json::json!({
-            "id": null,
-            "deduplicated": false,
-            "imported": true,
-        }),
-    ) {
-        log::warn!("emit clipboard import update failed: {err}");
-    }
+    crate::clipboard::emit_updated(app, crate::clipboard::ClipboardUpdated::imported(true));
 }
 
 #[cfg(test)]

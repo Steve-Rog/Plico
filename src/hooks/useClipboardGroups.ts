@@ -2,7 +2,10 @@ import { useLatest, useMount, useUnmount } from "ahooks";
 import { useRef, useState } from "react";
 import { listClipboardGroups } from "@/commands";
 import { TAURI_EVENT } from "@/constants/events";
-import type { ClipboardGroupRecord } from "@/types/clipboard";
+import type {
+  ClipboardGroupRecord,
+  ClipboardUpdatedPayload,
+} from "@/types/clipboard";
 import { useTauriListen } from "./useTauriListen";
 
 /**
@@ -42,7 +45,7 @@ export const useClipboardGroups = (
     void loadGroups();
   };
 
-  const handleImport = (event: { payload: { imported?: boolean } }) => {
+  const handleImport = (event: { payload: ClipboardUpdatedPayload }) => {
     if (event.payload.imported) void loadGroups();
   };
 

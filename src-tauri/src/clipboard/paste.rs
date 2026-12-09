@@ -9,13 +9,10 @@
 use std::time::Duration;
 
 use sqlx::SqlitePool;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 
 use super::transform::{self, PasteFormat, TransformError};
-use super::{
-    write_html_text, write_plain_text, write_to_clipboard, ImageStore, WritebackGuard,
-    CLIPBOARD_UPDATED_EVENT,
-};
+use super::{write_html_text, write_plain_text, write_to_clipboard, ImageStore, WritebackGuard};
 use crate::core::{AppError, Result};
 use crate::db::items::{find_item_by_id, increment_item_use_count, require_item};
 use crate::db::models::{ClipboardItem, ClipboardKind};
@@ -248,16 +245,7 @@ pub(crate) async fn mark_reused_if_enabled(
     }
 
     increment_item_use_count(pool, id, chrono::Utc::now()).await?;
-    if let Err(err) = app.emit(
-        CLIPBOARD_UPDATED_EVENT,
-        serde_json::json!({
-            "id": id,
-            "kind": kind,
-            "deduplicated": true,
-        }),
-    ) {
-        log::warn!("emit {CLIPBOARD_UPDATED_EVENT} after item reuse failed: {err}");
-    }
+    super::updated::emit_updated(app, super::updated::ClipboardUpdated::reused(id, kind));
 
     Ok(())
 }

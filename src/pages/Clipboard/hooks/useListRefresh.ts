@@ -11,25 +11,10 @@ import { WINDOW_LABEL } from "@/constants/windows";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardStatsState } from "@/stores/clipboardStats";
 import { clipboardViewState } from "@/stores/clipboardView";
-import type { ClipboardKind } from "@/types/clipboard";
+import type { ClipboardUpdatedPayload } from "@/types/clipboard";
 import type { Window as WindowSettings } from "@/types/settings";
 import { shouldRefreshCurrentGroup } from "../lib/listQuery";
 import type { WindowVisibilityPayload } from "./previewController";
-
-interface ClipboardUpdatedPayload {
-  /** Items removed by a cleanup: the scheduled one, or the user's clear when `cleared` is set. */
-  cleanup?: number;
-  /** The user cleared the history (not the scheduled cleanup): the list goes back to the start. */
-  cleared?: boolean;
-  deduplicated?: boolean;
-  /** Pinboards affected by a live copy. Omitted when its membership is unknown. */
-  groupIds?: string[];
-  id?: string;
-  imported?: boolean;
-  kind?: ClipboardKind;
-  /** Set by Rust after an undo-delete; the list reloads and selects this id. */
-  restored?: string;
-}
 
 interface UseListRefreshOptions {
   clearMultiSelection: () => void;

@@ -286,3 +286,25 @@ export interface PasteStackView {
   active: boolean;
   items: ClipboardItem[];
 }
+
+/**
+ * Payload of `clipboard://updated`, mirror of Rust `clipboard::updated::ClipboardUpdated`.
+ * Absent fields are left out of the JSON.
+ */
+export interface ClipboardUpdatedPayload {
+  /** Items removed by a cleanup: the scheduled one, or the user's clear when `cleared` is set. */
+  cleanup?: number;
+  /** The user cleared the history (not the scheduled cleanup): the list goes back to the start. */
+  cleared?: boolean;
+  /** The copy matched an existing item, which moved to the top. */
+  deduplicated?: boolean;
+  /** Pinboards affected by a live copy. Omitted when its membership is unknown. */
+  groupIds?: string[];
+  /** The item copied or reused. */
+  id?: string;
+  /** The history was replaced or merged (backup, EcoPaste import, data folder move). */
+  imported?: boolean;
+  kind?: ClipboardKind;
+  /** Set by Rust after an undo-delete; the list reloads and selects this id. */
+  restored?: string;
+}
