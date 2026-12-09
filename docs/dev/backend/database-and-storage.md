@@ -91,7 +91,8 @@ migrations. This catches contracts such as `clipboard_groups` deletion setting
 `clipboard_items.group_id` to `NULL`.
 
 Examples:
-- `src-tauri/src/db/items.rs`
+- `src-tauri/src/db/items/` (`tests.rs` next to each part; `ClipboardItem::fixture` builds
+  test rows)
 - `src-tauri/src/db/groups.rs`
 - `src-tauri/src/db/apps.rs`
 

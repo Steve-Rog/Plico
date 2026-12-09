@@ -24,7 +24,7 @@ Reference files:
 - `src-tauri/src/clipboard/read.rs`
 - `src-tauri/src/clipboard/payload.rs`
 - `src-tauri/src/clipboard/ingest.rs`
-- `src-tauri/src/db/items.rs`
+- `src-tauri/src/db/items/` (`mod.rs` insert / dedup, `search.rs`, `ocr.rs`, `cleanup.rs`)
 - `src-tauri/src/commands/clipboard.rs`
 
 ## Transient Clipboard Read Failures
