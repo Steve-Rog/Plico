@@ -20,5 +20,8 @@ where
 {
     tauri::async_runtime::spawn_blocking(work)
         .await
-        .map_err(|err| AppError::Other(anyhow::anyhow!("storage task failed: {err}")))?
+        .map_err(|err| {
+            log::error!("storage task did not finish: {err}");
+            AppError::clipboard(err)
+        })?
 }

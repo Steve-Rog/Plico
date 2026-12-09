@@ -71,5 +71,6 @@ pub fn label(key: Key) -> &'static str {
         }
         Key::DeleteProtected => "Questo elemento è protetto e non può essere eliminato qui",
         Key::ItemNotFound => "Questo elemento non esiste più",
+        Key::CopyFoundLink => "La cartella dati contiene un collegamento o un file speciale: spostamento annullato, i dati restano dove sono",
     }
 }

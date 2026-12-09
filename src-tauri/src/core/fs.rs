@@ -1,8 +1,10 @@
 //! Folder helpers shared by storage relocation, backup import and the EcoPaste data migration.
 //!
 //! One policy for every recursive walk: only regular files and folders are followed. A symbolic
-//! link (or any other special file) is skipped, because copying it would copy whatever it points
-//! at, possibly outside the data folder.
+//! link, a Windows junction or any other special file is never followed, because copying it would
+//! copy whatever it points at, possibly outside the data folder: backup import and the EcoPaste
+//! migration skip it (with a log line), the data folder move refuses it ([`copy_dir_strict`]),
+//! since that caller deletes the source afterwards.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -10,17 +12,33 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Context;
 
-use super::Result;
+use super::{AppError, Result};
+use crate::i18n::commands::Key;
 
 /// Recursive copy of `src` into `dst`; returns how many files were copied. A missing `src` copies
-/// nothing.
+/// nothing; links and special files are skipped.
 pub fn copy_dir(src: &Path, dst: &Path) -> Result<u64> {
-    copy_dir_filtered(src, dst, &|_| true)
+    copy_tree(src, dst, &|_| true, false)
 }
 
 /// [`copy_dir`] that copies only the files for which `keep(relative path)` is true. Folders are
 /// always created, so the copy keeps the source's layout.
 pub fn copy_dir_filtered(src: &Path, dst: &Path, keep: &dyn Fn(&Path) -> bool) -> Result<u64> {
+    copy_tree(src, dst, keep, false)
+}
+
+/// [`copy_dir`] that fails on a link or special file instead of skipping it, for a caller that
+/// deletes `src` afterwards: what the link points at would otherwise be left behind unnoticed.
+pub fn copy_dir_strict(src: &Path, dst: &Path) -> Result<u64> {
+    copy_tree(src, dst, &|_| true, true)
+}
+
+fn copy_tree(
+    src: &Path,
+    dst: &Path,
+    keep: &dyn Fn(&Path) -> bool,
+    refuse_special: bool,
+) -> Result<u64> {
     if !src.exists() {
         return Ok(0);
     }
@@ -38,14 +56,20 @@ pub fn copy_dir_filtered(src: &Path, dst: &Path, keep: &dyn Fn(&Path) -> bool) -
         {
             let entry = entry.with_context(|| format!("failed to read {from_dir:?}"))?;
             let child = relative.join(entry.file_name());
-            // `DirEntry::file_type` does not follow symbolic links.
+            // `DirEntry::file_type` does not follow symbolic links (nor junctions on Windows).
             let file_type = entry
                 .file_type()
                 .with_context(|| format!("failed to inspect {:?}", entry.path()))?;
 
             if file_type.is_dir() {
                 pending.push(child);
-            } else if file_type.is_file() && keep(&child) {
+            } else if !file_type.is_file() {
+                if refuse_special {
+                    log::warn!("copy refused: {child:?} is a link or special file");
+                    return Err(AppError::user(Key::CopyFoundLink));
+                }
+                log::warn!("copy: skipped {child:?}, not a regular file or folder");
+            } else if keep(&child) {
                 let target = dst.join(&child);
                 fs::copy(entry.path(), &target)
                     .with_context(|| format!("failed to copy {:?} to {target:?}", entry.path()))?;
@@ -180,6 +204,22 @@ mod tests {
         assert!(dst.join("ab/ab.png").exists());
         assert!(!dst.join("ab/cd.png").exists());
         assert!(!dst.join("linked").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn copy_dir_strict_refuses_a_link() {
+        let root = tempdir().unwrap();
+        let outside = root.path().join("private.txt");
+        fs::write(&outside, b"secret").unwrap();
+        let src = root.path().join("src");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("a.png"), b"png").unwrap();
+        std::os::unix::fs::symlink(&outside, src.join("b.png")).unwrap();
+
+        assert!(copy_dir_strict(&src, &root.path().join("dst")).is_err());
+        fs::remove_file(src.join("b.png")).unwrap();
+        assert_eq!(copy_dir_strict(&src, &root.path().join("dst2")).unwrap(), 1);
     }
 
     #[test]

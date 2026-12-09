@@ -523,8 +523,12 @@ pub(super) fn copy_file_to(src: &Path, dst: &Path) -> Result<()> {
 }
 
 /// Copies files from `src` that do not exist yet under `dst`; returns how many were copied.
+/// `symlink_metadata` does not follow links: an entry already there, even a dangling link, is
+/// kept and never written through.
 pub(super) fn copy_dir_missing(src: &Path, dst: &Path) -> Result<u64> {
-    crate::core::fs::copy_dir_filtered(src, dst, &|relative| !dst.join(relative).exists())
+    crate::core::fs::copy_dir_filtered(src, dst, &|relative| {
+        fs::symlink_metadata(dst.join(relative)).is_err()
+    })
 }
 
 /// Replaces `dst` with a copy of `src`.

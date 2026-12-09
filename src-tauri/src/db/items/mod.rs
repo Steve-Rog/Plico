@@ -364,7 +364,10 @@ pub async fn update_item_text(
     .context("failed to update clipboard item text")?;
 
     if result.rows_affected() == 0 {
-        return Err(anyhow::anyhow!("text item {id} not found").into());
+        log::warn!("text item {id} not found");
+        return Err(crate::core::AppError::user(
+            crate::i18n::commands::Key::ItemNotFound,
+        ));
     }
     Ok(())
 }

@@ -10,7 +10,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager};
 
 use super::StorageUsage;
-use crate::core::fs::copy_dir;
+use crate::core::fs::copy_dir_strict;
 use crate::core::paths::{self, StorageLocation};
 use crate::core::sync::LockExt;
 use crate::core::{AppError, Result};
@@ -187,7 +187,7 @@ fn replace_path(src: &Path, dst: &Path) -> Result<()> {
     }
 
     if src.is_dir() {
-        copy_dir(src, dst)?;
+        copy_dir_strict(src, dst)?;
         return Ok(());
     }
 
