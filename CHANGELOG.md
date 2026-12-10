@@ -16,6 +16,11 @@ All notable changes to Plico are listed here. The format follows
 ### Security
 
 - Encrypted backup imports reject Argon2 settings that exceed the supported resource limits.
+- Backup import refuses files over 16 GiB and ZIP payloads with too many entries, an oversized
+  declared size or an entry larger than it declares, so a crafted backup cannot fill memory or
+  disk; export refuses a history that would not import again. Plain backups are read from disk
+  instead of memory, and the backend wipes the backup password and key derivation state from
+  memory after use.
 - Updated dependencies with published advisories: certificate checks for update downloads
   (`rustls-webpki`), JSON parsing (`serde_json`) and cookie handling (`cookie`).
 - Backup import uses the current ZIP library (`zip` 9) and a newer bundled SQLite (3.54+);

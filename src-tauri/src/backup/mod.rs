@@ -12,7 +12,7 @@ use std::sync::{LazyLock, Mutex};
 
 use anyhow::{anyhow, Context};
 use argon2::{Algorithm, Argon2, Params, Version};
-use chacha20poly1305::aead::{Aead, KeyInit};
+use chacha20poly1305::aead::{Aead, AeadInPlace, KeyInit};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use chrono::{DateTime, Utc};
 use rand::RngCore;
@@ -74,14 +74,16 @@ static PENDING_OPEN_FILES: LazyLock<Mutex<Vec<PathBuf>>> = LazyLock::new(|| Mute
 #[serde(rename_all = "camelCase")]
 pub struct ExportHistoryBackupOptions {
     pub mode: BackupExportMode,
-    pub password: Option<String>,
+    /// Wiped from memory on drop; `Zeroizing` also keeps it out of `Debug` output.
+    pub password: Option<Zeroizing<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportHistoryBackupInput {
     pub path: String,
-    pub password: Option<String>,
+    /// Wiped from memory on drop; `Zeroizing` also keeps it out of `Debug` output.
+    pub password: Option<Zeroizing<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -198,7 +200,7 @@ pub async fn export_history_backup(
     options: ExportHistoryBackupOptions,
 ) -> Result<ExportHistoryBackupResult> {
     let target = normalize_backup_path(PathBuf::from(target_path))?;
-    let password = validate_password_options(&options)?;
+    let password = validate_password_options(options.mode, options.password)?;
     let exported_at = Utc::now();
     let counts = load_counts(pool).await?;
     let source_paths = backup_source_paths(app)?;
@@ -209,6 +211,7 @@ pub async fn export_history_backup(
 
     let payload_file = NamedTempFile::new().context("failed to create temporary backup payload")?;
     write_payload_zip(&source_paths, payload_file.path(), &manifest, &target)?;
+    ensure_payload_importable(payload_file.path())?;
     let total_bytes = write_container(&target, payload_file.path(), options.mode, password)?;
 
     Ok(ExportHistoryBackupResult {
@@ -236,8 +239,8 @@ pub async fn import_history_backup(
 
     let path = PathBuf::from(input.path);
     ensure_backup_extension(&path)?;
-    let payload = read_backup_payload(&path, input.password.as_deref())?;
-    let temp = extract_payload_zip(&payload)?;
+    let payload = read_backup_payload(&path, input.password.as_deref().map(String::as_str))?;
+    let temp = extract_payload_zip(payload)?;
     validate_extracted_payload(temp.path())?;
 
     let _pause_guard =
@@ -260,6 +263,7 @@ pub fn inspect_backup_file(path: &Path) -> Result<BackupContainerMode> {
     ensure_backup_extension(path)?;
 
     let mut file = File::open(path).with_context(|| format!("failed to open backup {path:?}"))?;
+    ensure_backup_file_size(&file)?;
     inspect_backup_reader(&mut file)
 }
 
@@ -381,11 +385,12 @@ pub fn is_backup_path(path: &Path) -> bool {
 /// Checks the export password against the mode: encrypted needs one of at least 8 characters,
 /// plain must not get one. Returns the password wiped from memory on drop.
 fn validate_password_options(
-    options: &ExportHistoryBackupOptions,
+    mode: BackupExportMode,
+    password: Option<Zeroizing<String>>,
 ) -> Result<Option<Zeroizing<String>>> {
-    match options.mode {
+    match mode {
         BackupExportMode::Encrypted => {
-            let Some(password) = options.password.as_ref() else {
+            let Some(password) = password else {
                 return Err(AppError::user(
                     crate::i18n::commands::Key::BackupPasswordRequired,
                 ));
@@ -396,14 +401,10 @@ fn validate_password_options(
                 ));
             }
 
-            Ok(Some(Zeroizing::new(password.clone())))
+            Ok(Some(password))
         }
         BackupExportMode::Plain => {
-            if options
-                .password
-                .as_deref()
-                .is_some_and(|value| !value.is_empty())
-            {
+            if password.is_some_and(|value| !value.is_empty()) {
                 return Err(AppError::user(
                     crate::i18n::commands::Key::BackupPlainWithPassword,
                 ));
@@ -423,7 +424,7 @@ fn validate_import_options(
     let path = PathBuf::from(input.path.as_str());
     match inspect_backup_file(&path)? {
         BackupContainerMode::Encrypted => {
-            if input.password.as_deref().is_none_or(str::is_empty) {
+            if input.password.as_deref().is_none_or(String::is_empty) {
                 return Err(AppError::user(
                     crate::i18n::commands::Key::BackupPasswordRequired,
                 ));
@@ -619,7 +620,10 @@ mod tests {
             zip.finish().unwrap();
         }
 
-        assert!(extract_payload_zip(buffer.get_ref()).is_err());
+        assert_backup_error(
+            extract_payload_zip(Cursor::new(buffer.get_ref())),
+            Key::BackupNotValid,
+        );
     }
 
     #[test]
@@ -642,7 +646,7 @@ mod tests {
             zip.finish().unwrap();
         }
 
-        let extracted = extract_payload_zip(buffer.get_ref()).unwrap();
+        let extracted = extract_payload_zip(Cursor::new(buffer.get_ref())).unwrap();
         let db = extracted.path().join("db");
 
         assert!(db.join("clipboard.db").exists());
@@ -666,7 +670,7 @@ mod tests {
             zip.finish().unwrap();
         }
 
-        let extracted = extract_payload_zip(buffer.get_ref()).unwrap();
+        let extracted = extract_payload_zip(Cursor::new(buffer.get_ref())).unwrap();
 
         assert!(!extracted.path().join("db/clipboard.db-wal").exists());
     }
@@ -688,7 +692,7 @@ mod tests {
             BackupContainerMode::Plain
         );
         let payload = read_backup_payload(&path, None).unwrap();
-        let extracted = extract_payload_zip(&payload).unwrap();
+        let extracted = extract_payload_zip(payload).unwrap();
         validate_extracted_payload(extracted.path()).unwrap();
         assert_eq!(
             fs::read(
@@ -789,7 +793,7 @@ mod tests {
             BackupContainerMode::Encrypted
         );
         assert_eq!(
-            read_backup_payload(backup.path(), Some(password)).unwrap(),
+            payload_bytes(read_backup_payload(backup.path(), Some(password)).unwrap()),
             payload
         );
         assert_backup_error(
@@ -983,6 +987,309 @@ mod tests {
         );
     }
 
+    /// Reads a payload back into memory, for comparisons.
+    fn payload_bytes(mut payload: BackupPayload) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        payload.read_to_end(&mut bytes).unwrap();
+
+        bytes
+    }
+
+    /// A deflated payload ZIP with `entries` of `data`, named `resources/<index>.bin`.
+    fn payload_zip(entries: usize, data: &[u8]) -> Vec<u8> {
+        let mut buffer = Cursor::new(Vec::new());
+        {
+            let mut zip = ZipWriter::new(&mut buffer);
+            let options =
+                SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+            for index in 0..entries {
+                zip.start_file(format!("resources/{index}.bin"), options)
+                    .unwrap();
+                zip.write_all(data).unwrap();
+            }
+            zip.finish().unwrap();
+        }
+
+        buffer.into_inner()
+    }
+
+    /// Renames the first entry in both its local and central header, padded to the same length
+    /// with leading `/` (a root `enclosed_name` drops), as a crafted ZIP would (`ZipWriter` refuses names that climb out of the folder).
+    fn rename_first_entry(zip: &mut [u8], from: &str, to: &str) {
+        let to = format!("{to:/>width$}", width = from.len());
+        assert_eq!(to.len(), from.len());
+        let mut renamed = 0;
+        for start in 0..zip.len().saturating_sub(from.len()) {
+            if &zip[start..start + from.len()] == from.as_bytes() {
+                zip[start..start + from.len()].copy_from_slice(to.as_bytes());
+                renamed += 1;
+            }
+        }
+        assert_eq!(renamed, 2);
+    }
+
+    /// Rewrites the uncompressed size declared by every local and central header, as a crafted
+    /// ZIP would. The entries' data must not contain a header signature.
+    fn declare_uncompressed_size(zip: &mut [u8], size: u32) {
+        for start in 0..zip.len().saturating_sub(4) {
+            let offset = match &zip[start..start + 4] {
+                b"PK\x03\x04" => 22,
+                b"PK\x01\x02" => 24,
+                _ => continue,
+            };
+            zip[start + offset..start + offset + 4].copy_from_slice(&size.to_le_bytes());
+        }
+    }
+
+    #[test]
+    fn backup_file_one_byte_over_the_limit_is_refused() {
+        ensure_backup_len(MAX_BACKUP_FILE_BYTES).unwrap();
+        assert_backup_error(
+            ensure_backup_len(MAX_BACKUP_FILE_BYTES + 1),
+            Key::BackupTooLarge,
+        );
+    }
+
+    /// The same limit on a real file, before any byte is read. A sparse file on Unix volumes;
+    /// NTFS would reserve the whole length.
+    #[cfg(unix)]
+    #[test]
+    fn oversized_backup_file_is_refused_before_reading() {
+        let backup = tempfile::Builder::new()
+            .suffix(".plicobak")
+            .tempfile()
+            .unwrap();
+        backup.as_file().set_len(MAX_BACKUP_FILE_BYTES + 1).unwrap();
+
+        assert_backup_error(inspect_backup_file(backup.path()), Key::BackupTooLarge);
+        assert_backup_error(
+            read_backup_payload(backup.path(), None),
+            Key::BackupTooLarge,
+        );
+    }
+
+    #[test]
+    fn payload_with_too_many_entries_is_refused() {
+        let limits = PayloadLimits {
+            entries: 3,
+            uncompressed_bytes: u64::MAX,
+        };
+
+        extract_payload_zip_within(Cursor::new(payload_zip(3, b"x")), limits).unwrap();
+        assert_backup_error(
+            extract_payload_zip_within(Cursor::new(payload_zip(4, b"x")), limits),
+            Key::BackupTooLarge,
+        );
+    }
+
+    #[test]
+    fn payload_declaring_too_many_bytes_is_refused() {
+        let limits = PayloadLimits {
+            entries: usize::MAX,
+            uncompressed_bytes: 10,
+        };
+
+        extract_payload_zip_within(Cursor::new(payload_zip(2, b"12345")), limits).unwrap();
+        assert_backup_error(
+            extract_payload_zip_within(Cursor::new(payload_zip(3, b"12345")), limits),
+            Key::BackupTooLarge,
+        );
+    }
+
+    /// A few hundred bytes that declare ~36 GiB hit the real limit before anything is written.
+    #[test]
+    fn payload_declaring_a_zip_bomb_size_is_refused() {
+        let mut zip = payload_zip(9, b"x");
+        declare_uncompressed_size(&mut zip, u32::MAX - 1);
+        assert!(9 * u64::from(u32::MAX - 1) > MAX_PAYLOAD_UNCOMPRESSED_BYTES);
+
+        assert_backup_error(extract_payload_zip(Cursor::new(zip)), Key::BackupTooLarge);
+    }
+
+    /// Refused by the zip reader's own size check or by `copy_entry_within`, whichever comes
+    /// first; `entry_copy_stops_past_the_declared_size` covers the latter alone.
+    #[test]
+    fn payload_entry_larger_than_declared_is_refused() {
+        let mut zip = payload_zip(1, &[0u8; 64 * 1024]);
+        declare_uncompressed_size(&mut zip, 16);
+
+        assert_backup_error(extract_payload_zip(Cursor::new(zip)), Key::BackupNotValid);
+    }
+
+    /// The copy stops on its own at the declared size, whatever the zip reader enforces.
+    #[test]
+    fn entry_copy_stops_past_the_declared_size() {
+        let mut buffer = [0u8; 4];
+        let mut written = Vec::new();
+        copy_entry_within(&mut &[7u8; 10][..], &mut written, 10, &mut buffer).unwrap();
+        assert_eq!(written, [7u8; 10]);
+
+        let mut written = Vec::new();
+        assert_backup_error(
+            copy_entry_within(&mut &[7u8; 11][..], &mut written, 10, &mut buffer),
+            Key::BackupNotValid,
+        );
+        assert!(written.len() <= 10);
+    }
+
+    /// An export with an image-sized resource comes back byte for byte, plain and encrypted.
+    #[test]
+    fn backup_round_trips_within_the_limits() {
+        let temp = tempdir().unwrap();
+        let root = temp.path();
+        let image_dir = root.join("resources/clipboard-images/origin/ab");
+        fs::create_dir_all(&image_dir).unwrap();
+        let image: Vec<u8> = (0..256 * 1024u32)
+            .map(|value| (value.wrapping_mul(2_654_435_761) >> 13) as u8)
+            .collect();
+        fs::write(image_dir.join("ab.png"), &image).unwrap();
+        fs::write(root.join("clipboard.db"), b"db").unwrap();
+        fs::write(root.join("settings.json"), b"{}").unwrap();
+        let source_paths = BackupSourcePaths {
+            db_path: root.join("clipboard.db"),
+            resources_dir: root.join("resources"),
+            settings_path: root.join("settings.json"),
+        };
+        let manifest = BackupManifest {
+            format_version: FORMAT_VERSION,
+            app_name: "Plico".to_owned(),
+            app_version: "1.4.0".to_owned(),
+            exported_at: Utc::now(),
+            platform: "macos".to_owned(),
+            encryption: ManifestEncryption::None,
+            item_count: 1,
+            text_count: 0,
+            image_count: 1,
+            files_count: 0,
+            resource_bytes: image.len() as u64,
+        };
+
+        for (mode, password) in [
+            (BackupExportMode::Plain, None),
+            (BackupExportMode::Encrypted, Some("round-trip-123")),
+        ] {
+            let target = root.join(format!("round-{mode:?}.plicobak"));
+            let payload = root.join("payload.zip");
+            write_payload_zip(&source_paths, &payload, &manifest, &target).unwrap();
+            ensure_payload_importable(&payload).unwrap();
+            write_container(
+                &target,
+                &payload,
+                mode,
+                password.map(|value| Zeroizing::new(value.to_owned())),
+            )
+            .unwrap();
+
+            let payload = read_backup_payload(&target, password).unwrap();
+            let extracted = extract_payload_zip(payload).unwrap();
+            validate_extracted_payload(extracted.path()).unwrap();
+            assert_eq!(
+                fs::read(
+                    extracted
+                        .path()
+                        .join("resources/clipboard-images/origin/ab/ab.png")
+                )
+                .unwrap(),
+                image
+            );
+            assert_eq!(
+                fs::read(extracted.path().join("db/clipboard.db")).unwrap(),
+                b"db"
+            );
+        }
+    }
+
+    /// The export refuses a payload the import would refuse, before writing the backup.
+    #[cfg(unix)]
+    #[test]
+    fn export_refuses_a_payload_import_would_refuse() {
+        let payload = tempfile::NamedTempFile::new().unwrap();
+        payload
+            .as_file()
+            .set_len(MAX_BACKUP_FILE_BYTES - CONTAINER_OVERHEAD_BYTES + 1)
+            .unwrap();
+
+        assert_backup_error(
+            ensure_payload_importable(payload.path()),
+            Key::BackupExportTooLarge,
+        );
+    }
+
+    /// Entry names go through `enclosed_name`, as zip's own `extract` did: names that climb out
+    /// of the folder are refused, a leading root is dropped.
+    #[test]
+    fn payload_entry_names_stay_inside_the_folder() {
+        for name in ["../evil.bin", "a/../../e.bin"] {
+            let mut zip = payload_zip(1, b"x");
+            rename_first_entry(&mut zip, "resources/0.bin", name);
+            assert_backup_error(extract_payload_zip(Cursor::new(zip)), Key::BackupNotValid);
+        }
+
+        let mut zip = payload_zip(1, b"x");
+        rename_first_entry(&mut zip, "resources/0.bin", "/db/x.bin");
+        let extracted = extract_payload_zip(Cursor::new(zip)).unwrap();
+        assert_eq!(fs::read(extracted.path().join("db/x.bin")).unwrap(), b"x");
+    }
+
+    #[test]
+    fn payload_directory_entries_are_created() {
+        let mut buffer = Cursor::new(Vec::new());
+        {
+            let mut zip = ZipWriter::new(&mut buffer);
+            let options = SimpleFileOptions::default();
+            zip.add_directory("resources/empty/", options).unwrap();
+            zip.start_file("resources/empty/../x.bin", options).unwrap();
+            zip.write_all(b"x").unwrap();
+            zip.finish().unwrap();
+        }
+
+        let extracted = extract_payload_zip(Cursor::new(buffer.into_inner())).unwrap();
+        assert!(extracted.path().join("resources/empty").is_dir());
+        assert_eq!(
+            fs::read(extracted.path().join("resources/x.bin")).unwrap(),
+            b"x"
+        );
+    }
+
+    #[test]
+    fn payload_entry_names_too_long_or_deep_are_refused() {
+        let deep = format!("{}x.bin", "a/".repeat(MAX_ENTRY_DEPTH + 1));
+        let long = format!("resources/{}", "a".repeat(MAX_ENTRY_NAME_BYTES));
+        for name in [deep, long] {
+            let mut buffer = Cursor::new(Vec::new());
+            {
+                let mut zip = ZipWriter::new(&mut buffer);
+                zip.start_file(name, SimpleFileOptions::default()).unwrap();
+                zip.write_all(b"x").unwrap();
+                zip.finish().unwrap();
+            }
+
+            assert_backup_error(
+                extract_payload_zip(Cursor::new(buffer.into_inner())),
+                Key::BackupNotValid,
+            );
+        }
+    }
+
+    #[test]
+    fn import_password_is_wrapped_and_kept_out_of_debug_output() {
+        let input: ImportHistoryBackupInput =
+            serde_json::from_str(r#"{"path":"a.plicobak","password":"test-secret-123"}"#).unwrap();
+        assert_eq!(
+            input.password.as_deref().map(String::as_str),
+            Some("test-secret-123")
+        );
+        assert!(!format!("{input:?}").contains("test-secret-123"));
+
+        for json in [
+            r#"{"path":"a.plicobak"}"#,
+            r#"{"path":"a.plicobak","password":null}"#,
+        ] {
+            let input: ImportHistoryBackupInput = serde_json::from_str(json).unwrap();
+            assert!(input.password.is_none());
+        }
+    }
+
     /// A backup written by EcoPaste (old extension, old app name in the manifest) goes through
     /// every import step Plico runs before merging: extension check, header, decryption,
     /// unzip and payload validation. Plain and encrypted.
@@ -1034,8 +1341,8 @@ mod tests {
             };
             assert_eq!(inspect_backup_file(&target).unwrap(), expected);
 
-            let bytes = read_backup_payload(&target, password).unwrap();
-            let extracted = extract_payload_zip(&bytes).unwrap();
+            let payload = read_backup_payload(&target, password).unwrap();
+            let extracted = extract_payload_zip(payload).unwrap();
             validate_extracted_payload(extracted.path()).unwrap();
         }
     }

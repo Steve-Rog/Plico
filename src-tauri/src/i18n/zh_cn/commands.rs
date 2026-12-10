@@ -34,6 +34,8 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupWrongExtension => "备份文件后缀必须是 .plicobak",
         Key::BackupPickFile => "请选择 .plicobak 或 .ecopastebak 备份文件",
         Key::BackupNotValid => "不是有效的 Plico 备份文件",
+        Key::BackupTooLarge => "备份过大，无法导入",
+        Key::BackupExportTooLarge => "历史记录过大，无法放入单个备份",
         Key::BackupHeaderInvalid => "备份文件头无效",
         Key::BackupEncryptionUnsupported => "暂不支持该备份加密格式",
         Key::BackupWrongPassword => "备份密码不正确或文件已损坏",

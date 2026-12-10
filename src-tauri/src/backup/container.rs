@@ -11,6 +11,13 @@ pub(super) const ZIP_MAGIC: &[u8; 2] = b"PK";
 
 pub(super) const HEADER_LEN_BYTES: usize = 4;
 
+pub(super) const MAX_HEADER_BYTES: usize = 64 * 1024;
+
+/// What an encrypted container adds to its payload, at most: magic, header length, header and
+/// the Poly1305 tag.
+pub(super) const CONTAINER_OVERHEAD_BYTES: u64 =
+    (MAGIC.len() + HEADER_LEN_BYTES + MAX_HEADER_BYTES + 16) as u64;
+
 pub(super) const FORMAT_VERSION: u16 = 1;
 
 pub(super) const ARGON2_MEMORY_KIB: u32 = 64 * 1024;
@@ -30,6 +37,44 @@ pub(super) const SALT_LEN: usize = 16;
 pub(super) const NONCE_LEN: usize = 24;
 
 pub(super) const KEY_LEN: usize = 32;
+
+const GIB: u64 = 1024 * 1024 * 1024;
+
+/// Largest backup file opened for import. Images dominate a backup and are stored as PNG, which
+/// deflate cannot shrink, so the file weighs about as much as the image store: 3,000 Retina
+/// screenshots of ~3 MB under an unlimited history are ~9 GiB. Encrypted backups are also
+/// bounded by memory, since the export holds the payload and its ciphertext in RAM at once.
+/// The export refuses a payload over this limit ([`ensure_payload_importable`]), so every backup
+/// Plico writes can be imported again.
+pub(super) const MAX_BACKUP_FILE_BYTES: u64 = 16 * GIB;
+
+/// Most entries extracted from a payload ZIP: the manifest, the database, the settings and one
+/// file per stored resource (an image original and its thumbnail are two).
+pub(super) const MAX_PAYLOAD_ENTRIES: usize = 500_000;
+
+/// Longest entry name and deepest entry path accepted. Plico writes names such as
+/// `resources/clipboard-images/origin/ab/<hash>.png`: about 100 bytes, five levels.
+pub(super) const MAX_ENTRY_NAME_BYTES: usize = 1024;
+pub(super) const MAX_ENTRY_DEPTH: usize = 32;
+
+/// Largest sum of the uncompressed sizes the payload entries declare. PNG resources stay the same
+/// size inside the ZIP and only the database compresses well, so twice the file limit leaves
+/// room for any history the file limit lets in.
+pub(super) const MAX_PAYLOAD_UNCOMPRESSED_BYTES: u64 = 2 * MAX_BACKUP_FILE_BYTES;
+
+/// The checks run on a payload ZIP before extraction.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct PayloadLimits {
+    pub(super) entries: usize,
+    pub(super) uncompressed_bytes: u64,
+}
+
+pub(super) const PAYLOAD_LIMITS: PayloadLimits = PayloadLimits {
+    entries: MAX_PAYLOAD_ENTRIES,
+    uncompressed_bytes: MAX_PAYLOAD_UNCOMPRESSED_BYTES,
+};
+
+const EXTRACT_BUFFER_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -354,59 +399,127 @@ pub(super) fn write_header<W: Write>(writer: &mut W, header: &ContainerHeader) -
     Ok(())
 }
 
-/// Reads a backup file and returns the payload ZIP bytes: a plain file as is, an encrypted
-/// container after checking the header and decrypting with `password`.
-pub(super) fn read_backup_payload(path: &Path, password: Option<&str>) -> Result<Vec<u8>> {
-    let mut file = File::open(path).with_context(|| format!("failed to open backup {path:?}"))?;
-    let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)
-        .with_context(|| format!("failed to read backup {path:?}"))?;
-
-    if bytes.starts_with(ZIP_MAGIC) {
-        return Ok(bytes);
-    }
-    if !bytes.starts_with(MAGIC) {
-        return Err(AppError::user(crate::i18n::commands::Key::BackupNotValid));
-    }
-
-    let mut cursor = Cursor::new(bytes.as_slice());
-    cursor.set_position(MAGIC.len() as u64);
-    let header = read_container_header_after_magic(&mut cursor)?;
-    let ciphertext_start = cursor.position() as usize;
-    let Some(kdf) = header.kdf else {
-        return Err(AppError::user(
-            crate::i18n::commands::Key::BackupHeaderInvalid,
-        ));
-    };
-    let Some(cipher) = header.cipher else {
-        return Err(AppError::user(
-            crate::i18n::commands::Key::BackupHeaderInvalid,
-        ));
-    };
-    let Some(password) = password else {
-        return Err(AppError::user(
-            crate::i18n::commands::Key::BackupPasswordRequired,
-        ));
-    };
-
-    decrypt_payload(&bytes[ciphertext_start..], password, &kdf, &cipher)
+/// The payload ZIP of a backup being imported: a plain backup is the file itself, read from disk;
+/// an encrypted one is the decrypted bytes.
+pub(super) enum BackupPayload {
+    Plain(BufReader<File>),
+    Decrypted(Cursor<Zeroizing<Vec<u8>>>),
 }
 
+/// Names the variant only: the decrypted bytes are history content.
+impl std::fmt::Debug for BackupPayload {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Plain(_) => f.write_str("BackupPayload::Plain"),
+            Self::Decrypted(_) => f.write_str("BackupPayload::Decrypted"),
+        }
+    }
+}
+
+impl Read for BackupPayload {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            Self::Plain(file) => file.read(buf),
+            Self::Decrypted(bytes) => bytes.read(buf),
+        }
+    }
+}
+
+impl Seek for BackupPayload {
+    fn seek(&mut self, pos: std::io::SeekFrom) -> std::io::Result<u64> {
+        match self {
+            Self::Plain(file) => file.seek(pos),
+            Self::Decrypted(bytes) => bytes.seek(pos),
+        }
+    }
+}
+
+/// Refuses a backup file over [`MAX_BACKUP_FILE_BYTES`] before any of it is read; returns its
+/// length.
+pub(super) fn ensure_backup_file_size(file: &File) -> Result<u64> {
+    let len = file
+        .metadata()
+        .context("failed to read backup file metadata")?
+        .len();
+    ensure_backup_len(len)?;
+
+    Ok(len)
+}
+
+/// Refuses a backup length over [`MAX_BACKUP_FILE_BYTES`].
+pub(super) fn ensure_backup_len(len: u64) -> Result<()> {
+    if len > MAX_BACKUP_FILE_BYTES {
+        log::warn!("refuse backup of {len} bytes, over the {MAX_BACKUP_FILE_BYTES} byte limit");
+        return Err(AppError::user(Key::BackupTooLarge));
+    }
+
+    Ok(())
+}
+
+/// Opens a backup file and returns its payload ZIP: a plain file as is (streamed from disk), an
+/// encrypted container after checking the header and decrypting with `password`.
+pub(super) fn read_backup_payload(path: &Path, password: Option<&str>) -> Result<BackupPayload> {
+    let mut file = File::open(path).with_context(|| format!("failed to open backup {path:?}"))?;
+    let file_len = ensure_backup_file_size(&file)?;
+
+    let mut magic = Vec::with_capacity(MAGIC.len());
+    (&mut file)
+        .take(MAGIC.len() as u64)
+        .read_to_end(&mut magic)
+        .with_context(|| format!("failed to read backup {path:?}"))?;
+    if magic.starts_with(ZIP_MAGIC) {
+        file.rewind()
+            .with_context(|| format!("failed to rewind backup {path:?}"))?;
+        return Ok(BackupPayload::Plain(BufReader::new(file)));
+    }
+    if magic != MAGIC {
+        return Err(AppError::user(Key::BackupNotValid));
+    }
+
+    let header = read_container_header_after_magic(&mut file)?;
+    let Some(kdf) = header.kdf else {
+        return Err(AppError::user(Key::BackupHeaderInvalid));
+    };
+    let Some(cipher) = header.cipher else {
+        return Err(AppError::user(Key::BackupHeaderInvalid));
+    };
+    let Some(password) = password else {
+        return Err(AppError::user(Key::BackupPasswordRequired));
+    };
+
+    let ciphertext_start = file
+        .stream_position()
+        .context("failed to read backup position")?;
+    let ciphertext_len = file_len.saturating_sub(ciphertext_start);
+    let mut ciphertext = Vec::new();
+    // A failed allocation would abort the process; refuse the file instead.
+    ciphertext
+        .try_reserve_exact(usize::try_from(ciphertext_len).unwrap_or(usize::MAX))
+        .map_err(|_| AppError::user(Key::BackupTooLarge))?;
+    (&mut file)
+        .take(ciphertext_len)
+        .read_to_end(&mut ciphertext)
+        .with_context(|| format!("failed to read backup {path:?}"))?;
+
+    let payload = decrypt_payload(ciphertext, password, &kdf, &cipher)?;
+
+    Ok(BackupPayload::Decrypted(Cursor::new(Zeroizing::new(
+        payload,
+    ))))
+}
+
+/// Decrypts the ciphertext in place, so the payload is never held twice.
 pub(super) fn decrypt_payload(
-    ciphertext: &[u8],
+    mut ciphertext: Vec<u8>,
     password: &str,
     kdf: &KdfHeader,
     cipher_header: &CipherHeader,
 ) -> Result<Vec<u8>> {
     if kdf.algorithm != "argon2id" || cipher_header.algorithm != "xchacha20poly1305" {
-        return Err(AppError::user(
-            crate::i18n::commands::Key::BackupEncryptionUnsupported,
-        ));
+        return Err(AppError::user(Key::BackupEncryptionUnsupported));
     }
     if kdf.salt.len() != SALT_LEN || cipher_header.nonce.len() != NONCE_LEN {
-        return Err(AppError::user(
-            crate::i18n::commands::Key::BackupHeaderInvalid,
-        ));
+        return Err(AppError::user(Key::BackupHeaderInvalid));
     }
 
     let params = kdf.import_params()?;
@@ -422,40 +535,165 @@ pub(super) fn decrypt_payload(
     nonce.copy_from_slice(&cipher_header.nonce);
     let nonce = XNonce::from(nonce);
     cipher
-        .decrypt(&nonce, ciphertext)
-        .map_err(|_| AppError::user(Key::BackupWrongPassword))
+        .decrypt_in_place(&nonce, b"", &mut ciphertext)
+        .map_err(|_| AppError::user(Key::BackupWrongPassword))?;
+
+    Ok(ciphertext)
 }
 
-/// Extracts a backup payload into a temp dir. A payload with a symbolic link is refused before
-/// anything is written: zip creates links with any target, and the import copies would follow a
-/// link out of the data folder (e.g. a link named like an image pointing at a private file).
-/// Plico's own export never writes links.
+/// Extracts a backup payload into a temp dir. The entries are checked before anything is
+/// written: at most [`MAX_PAYLOAD_ENTRIES`], at most [`MAX_PAYLOAD_UNCOMPRESSED_BYTES`] declared
+/// in total, and no symbolic link (zip creates links with any target, and the import copies would
+/// follow a link out of the data folder, e.g. a link named like an image pointing at a private
+/// file; Plico's own export never writes links). While writing, an entry that inflates past its
+/// declared size stops the extraction, since a ZIP can lie about it.
 ///
 /// SQLite sidecars of the backup database are deleted after extraction: the export checkpoints
 /// the WAL and ships only the main file, so a `-wal` / `-shm` / `-journal` here was crafted, and
 /// SQLite would replay it when the database is opened.
-pub(super) fn extract_payload_zip(payload: &[u8]) -> Result<TempDir> {
-    let cursor = Cursor::new(payload);
-    let mut archive = ZipArchive::new(cursor).context("failed to read backup zip payload")?;
-    for index in 0..archive.len() {
-        let entry = archive
-            .by_index(index)
-            .context("failed to read backup zip entry")?;
-        if entry.is_symlink() {
-            log::warn!("refuse backup payload with a symbolic link entry");
-            return Err(AppError::Other(anyhow!(crate::i18n::text(
-                crate::i18n::commands::Key::BackupNotValid
-            ))));
-        }
-    }
+pub(super) fn extract_payload_zip<R: Read + Seek>(payload: R) -> Result<TempDir> {
+    extract_payload_zip_within(payload, PAYLOAD_LIMITS)
+}
+
+/// [`extract_payload_zip`] with explicit limits.
+pub(super) fn extract_payload_zip_within<R: Read + Seek>(
+    payload: R,
+    limits: PayloadLimits,
+) -> Result<TempDir> {
+    let mut archive = ZipArchive::new(payload).context("failed to read backup zip payload")?;
+    check_payload_entries(&archive, limits)?;
 
     let temp = tempfile::tempdir().context("failed to create temporary import directory")?;
-    archive
-        .extract(temp.path())
-        .context("failed to extract backup payload")?;
+    let mut buffer = vec![0u8; EXTRACT_BUFFER_BYTES];
+    for index in 0..archive.len() {
+        let mut entry = archive
+            .by_index(index)
+            .context("failed to read backup zip entry")?;
+        let Some(relative) = entry.enclosed_name() else {
+            log::warn!("refuse backup payload with an entry outside its folder");
+            return Err(AppError::user(Key::BackupNotValid));
+        };
+        let target = temp.path().join(relative);
+        if entry.is_dir() {
+            fs::create_dir_all(&target).with_context(|| format!("failed to create {target:?}"))?;
+            continue;
+        }
+        if let Some(parent) = target.parent() {
+            fs::create_dir_all(parent).with_context(|| format!("failed to create {parent:?}"))?;
+        }
+
+        let declared = entry.size();
+        let mut file =
+            File::create(&target).with_context(|| format!("failed to create {target:?}"))?;
+        copy_entry_within(&mut entry, &mut file, declared, &mut buffer)?;
+    }
     remove_database_sidecars(temp.path())?;
 
     Ok(temp)
+}
+
+/// Checks the entry count, the declared uncompressed total, the name length and depth, and
+/// refuses symbolic links, from the central directory already in memory. `ZipArchive::new` has
+/// parsed the whole central directory by then, so this bounds the extraction, not that parse.
+fn check_payload_entries<R: Read + Seek>(
+    archive: &ZipArchive<R>,
+    limits: PayloadLimits,
+) -> Result<()> {
+    let entries = archive.len();
+    if entries > limits.entries {
+        log::warn!(
+            "refuse backup payload with {entries} entries, over {}",
+            limits.entries
+        );
+        return Err(AppError::user(Key::BackupTooLarge));
+    }
+
+    let mut declared_total = 0u64;
+    for index in 0..entries {
+        let entry = archive
+            .by_index_data(index)
+            .context("failed to read backup zip entry")?;
+        if entry.is_symlink() {
+            log::warn!("refuse backup payload with a symbolic link entry");
+            return Err(AppError::user(Key::BackupNotValid));
+        }
+        let name = entry.name_raw();
+        let depth = name
+            .iter()
+            .filter(|&&byte| matches!(byte, b'/' | b'\\'))
+            .count();
+        if name.len() > MAX_ENTRY_NAME_BYTES || depth > MAX_ENTRY_DEPTH {
+            log::warn!(
+                "refuse backup payload entry with a {} byte name",
+                name.len()
+            );
+            return Err(AppError::user(Key::BackupNotValid));
+        }
+        declared_total = declared_total.saturating_add(entry.size());
+        if declared_total > limits.uncompressed_bytes {
+            log::warn!(
+                "refuse backup payload declaring over {} bytes",
+                limits.uncompressed_bytes
+            );
+            return Err(AppError::user(Key::BackupTooLarge));
+        }
+    }
+
+    Ok(())
+}
+
+/// Refuses at export a payload that import would refuse (file size, entry count, declared size),
+/// before the backup file is written: every backup Plico writes must import again.
+pub(super) fn ensure_payload_importable(payload_path: &Path) -> Result<()> {
+    let file = File::open(payload_path)
+        .with_context(|| format!("failed to open payload {payload_path:?}"))?;
+    let len = file
+        .metadata()
+        .context("failed to read payload metadata")?
+        .len();
+    let importable = ensure_backup_len(len.saturating_add(CONTAINER_OVERHEAD_BYTES)).is_ok() && {
+        let archive =
+            ZipArchive::new(BufReader::new(file)).context("failed to read backup payload")?;
+        check_payload_entries(&archive, PAYLOAD_LIMITS).is_ok()
+    };
+    if !importable {
+        log::warn!("refuse to export a {len} byte payload over the import limits");
+        return Err(AppError::user(Key::BackupExportTooLarge));
+    }
+
+    Ok(())
+}
+
+/// Copies one entry, refusing it as soon as it yields more than its `declared` size. A read
+/// error (bad checksum, corrupt deflate stream) means a damaged backup; a write error keeps its
+/// cause (e.g. a full disk).
+pub(super) fn copy_entry_within<R: Read, W: Write>(
+    entry: &mut R,
+    writer: &mut W,
+    declared: u64,
+    buffer: &mut [u8],
+) -> Result<()> {
+    let mut limited = entry.take(declared.saturating_add(1));
+    let mut copied = 0u64;
+    loop {
+        let read = match limited.read(buffer) {
+            Ok(0) => return Ok(()),
+            Ok(read) => read,
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(err) => {
+                log::warn!("refuse unreadable backup payload entry: {err}");
+                return Err(AppError::user(Key::BackupNotValid));
+            }
+        };
+        copied += read as u64;
+        if copied > declared {
+            log::warn!("refuse backup payload entry larger than its declared {declared} bytes");
+            return Err(AppError::user(Key::BackupNotValid));
+        }
+        writer
+            .write_all(&buffer[..read])
+            .context("failed to write extracted backup entry")?;
+    }
 }
 
 /// Deletes the extracted backup database's `-wal` / `-shm` / `-journal` (file or folder).
@@ -508,7 +746,7 @@ pub(super) fn read_container_header_after_magic<R: Read>(
         .read_exact(&mut len)
         .context("failed to read backup header length")?;
     let header_len = u32::from_le_bytes(len) as usize;
-    if header_len == 0 || header_len > 64 * 1024 {
+    if header_len == 0 || header_len > MAX_HEADER_BYTES {
         return Err(AppError::user(
             crate::i18n::commands::Key::BackupHeaderInvalid,
         ));
