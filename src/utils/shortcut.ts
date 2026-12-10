@@ -157,10 +157,10 @@ export interface ShortcutRecorderConflict {
 }
 
 /** Looks up a recorded combo in the conflicts supplied by its caller. */
-export function findShortcutConflict(
+export const findShortcutConflict = (
   nextValue: string,
   conflicts: readonly ShortcutRecorderConflict[],
-) {
+) => {
   const normalizedNextValue = normalizeShortcutValue(nextValue);
   if (!normalizedNextValue) return null;
 
@@ -169,7 +169,7 @@ export function findShortcutConflict(
       return normalizeShortcutValue(conflict.value) === normalizedNextValue;
     }) ?? null
   );
-}
+};
 
 /**
  * Whether a keyboard event comes from a modifier pressed alone.

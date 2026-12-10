@@ -11,7 +11,7 @@ import { TAURI_EVENT } from "@/constants/events";
 import { WINDOW_LABEL } from "@/constants/windows";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
-import type { TauriEventPayloads } from "@/types/events";
+import type { TauriEventPayload } from "@/types/events";
 import { cn } from "@/utils/cn";
 import { log } from "@/utils/log";
 import { cacheKey } from "./cache";
@@ -106,7 +106,7 @@ const Preview: FC = () => {
   });
 
   const handleBeforeDestroy = (event: {
-    payload: TauriEventPayloads[typeof TAURI_EVENT.WINDOW_BEFORE_DESTROY];
+    payload: TauriEventPayload<typeof TAURI_EVENT.WINDOW_BEFORE_DESTROY>;
   }) => {
     if (event.payload.label !== WINDOW_LABEL.PREVIEW) return;
 

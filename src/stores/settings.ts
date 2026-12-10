@@ -7,7 +7,7 @@ import {
   updateSettings as invokeUpdateSettings,
 } from "@/commands";
 import { TAURI_EVENT } from "@/constants/events";
-import type { TauriEventPayloads } from "@/types/events";
+import type { TauriEventPayload } from "@/types/events";
 import type { Settings, SettingsPatch } from "@/types/settings";
 
 /**
@@ -33,7 +33,7 @@ export const settingsState = proxy<Settings>({} as Settings);
  * Each webview loads this module once, so the subscription is a singleton by nature.
  */
 export const settingsReady: Promise<void> = (async () => {
-  await listen<TauriEventPayloads[typeof TAURI_EVENT.SETTINGS_UPDATED]>(
+  await listen<TauriEventPayload<typeof TAURI_EVENT.SETTINGS_UPDATED>>(
     TAURI_EVENT.SETTINGS_UPDATED,
     (event) => {
       Object.assign(settingsState, event.payload);

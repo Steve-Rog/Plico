@@ -5,16 +5,17 @@ import {
 } from "@tauri-apps/api/event";
 import { useMount, useUnmount } from "ahooks";
 import { useRef } from "react";
-import type { TauriEventPayloads } from "@/types/events";
+import type { TauriEventPayload, TauriEventPayloads } from "@/types/events";
 import { log } from "@/utils/log";
 
 /**
  * Subscribes to a Tauri event and unsubscribes when the component unmounts.
+ * Events delivered after unmount are ignored.
  * The optional callback runs once the subscription attempt settles, even if it failed.
  */
 export function useTauriListen<K extends keyof TauriEventPayloads>(
   event: K,
-  handler: EventCallback<TauriEventPayloads[K]>,
+  handler: EventCallback<TauriEventPayload<K>>,
   onReady?: () => void,
 ): void;
 export function useTauriListen(

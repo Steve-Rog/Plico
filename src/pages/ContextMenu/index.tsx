@@ -24,13 +24,13 @@ import { WINDOW_LABEL } from "@/constants/windows";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { useTauriSnapshot } from "@/hooks/useTauriSnapshot";
 import type { ClipboardAction } from "@/types/clipboard";
-import type { TauriEventPayloads } from "@/types/events";
+import type { TauriEventPayload } from "@/types/events";
 import { cn } from "@/utils/cn";
 import { log } from "@/utils/log";
 import { formatShortcutDisplay } from "@/utils/shortcut";
 import { resolveMenuKey, resolveSubmenuKey } from "./menuKeys";
 
-type MenuKeyPayload = TauriEventPayloads[typeof TAURI_EVENT.KEYBOARD_MENU_NAV];
+type MenuKeyPayload = TauriEventPayload<typeof TAURI_EVENT.KEYBOARD_MENU_NAV>;
 
 interface MenuSurfaceProps {
   children: ReactNode;
@@ -96,7 +96,7 @@ const ContextMenu: FC = () => {
   );
 
   const handleBeforeDestroy = (event: {
-    payload: TauriEventPayloads[typeof TAURI_EVENT.WINDOW_BEFORE_DESTROY];
+    payload: TauriEventPayload<typeof TAURI_EVENT.WINDOW_BEFORE_DESTROY>;
   }) => {
     if (event.payload.label !== WINDOW_LABEL.CONTEXT_MENU) return;
 
@@ -405,7 +405,7 @@ export const ContextSubmenu: FC = () => {
   );
 
   const handleBeforeDestroy = (event: {
-    payload: TauriEventPayloads[typeof TAURI_EVENT.WINDOW_BEFORE_DESTROY];
+    payload: TauriEventPayload<typeof TAURI_EVENT.WINDOW_BEFORE_DESTROY>;
   }) => {
     if (event.payload.label !== WINDOW_LABEL.CONTEXT_SUBMENU) return;
 

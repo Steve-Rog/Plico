@@ -1,6 +1,6 @@
 import { useMount, useUnmount } from "ahooks";
 import { useRef } from "react";
-import type { TauriEventPayloads } from "@/types/events";
+import type { TauriEventPayload, TauriEventPayloads } from "@/types/events";
 import { useTauriListen } from "./useTauriListen";
 
 /**
@@ -12,10 +12,10 @@ export function useTauriSnapshot<K extends keyof TauriEventPayloads, T>(
   event: K,
   read: () => Promise<T>,
   apply: (
-    snapshot: T | TauriEventPayloads[K],
+    snapshot: T | TauriEventPayload<K>,
     source: "initial" | "event",
   ) => void,
-  options?: { waitForListener: true },
+  options?: { waitForListener?: boolean },
 ) {
   const eventSeenRef = useRef(false);
   const mountIdRef = useRef(0);
@@ -34,11 +34,6 @@ export function useTauriSnapshot<K extends keyof TauriEventPayloads, T>(
     }
   };
 
-  useMount(() => {
-    mountIdRef.current += 1;
-    eventSeenRef.current = false;
-  });
-
   useTauriListen(
     event,
     ({ payload }) => {
@@ -54,5 +49,6 @@ export function useTauriSnapshot<K extends keyof TauriEventPayloads, T>(
 
   useUnmount(() => {
     mountIdRef.current += 1;
+    eventSeenRef.current = false;
   });
 }
