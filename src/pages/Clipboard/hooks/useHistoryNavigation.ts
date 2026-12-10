@@ -11,10 +11,7 @@ import {
   clipboardViewState,
 } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
-import type {
-  ClipboardUpdatedPayload,
-  HistoryItemLocation,
-} from "@/types/clipboard";
+import type { HistoryItemLocation } from "@/types/clipboard";
 import { getMessageApi } from "@/utils/feedback";
 import { log } from "@/utils/log";
 
@@ -93,29 +90,23 @@ export function useHistoryNavigation() {
     );
   }, [cancel]);
 
-  useTauriListen<{ label: string; visible: boolean }>(
-    TAURI_EVENT.WINDOW_VISIBILITY,
-    (event) => {
-      if (
-        event.payload.label === WINDOW_LABEL.CLIPBOARD &&
-        !event.payload.visible
-      ) {
-        cancel();
-      }
-    },
-  );
+  useTauriListen(TAURI_EVENT.WINDOW_VISIBILITY, (event) => {
+    if (
+      event.payload.label === WINDOW_LABEL.CLIPBOARD &&
+      !event.payload.visible
+    ) {
+      cancel();
+    }
+  });
 
-  useTauriListen<ClipboardUpdatedPayload>(
-    TAURI_EVENT.CLIPBOARD_UPDATED,
-    (event) => {
-      const { cleared, imported } = event.payload;
-      if (cleared || imported) {
-        cancel();
-      } else {
-        changesRef.current += 1;
-      }
-    },
-  );
+  useTauriListen(TAURI_EVENT.CLIPBOARD_UPDATED, (event) => {
+    const { cleared, imported } = event.payload;
+    if (cleared || imported) {
+      cancel();
+    } else {
+      changesRef.current += 1;
+    }
+  });
 
   const showInHistory = async (id: string) => {
     if (!canShowInHistory(clipboardViewState)) return;

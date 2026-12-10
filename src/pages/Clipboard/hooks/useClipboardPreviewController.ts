@@ -9,6 +9,7 @@ import { useKeyboardEvent } from "@/hooks/useKeyboardEvent";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
 import type { ClipboardItem } from "@/types/clipboard";
+import type { TauriEventPayloads } from "@/types/events";
 import { log } from "@/utils/log";
 import { hasPointerMoved, type ScreenPoint } from "../lib/pointer";
 import { isSpaceKey } from "../lib/shelfKeymap";
@@ -20,7 +21,6 @@ import {
   type PreviewSession,
   type PreviewTrigger,
   type UseClipboardPreviewControllerOptions,
-  type WindowVisibilityPayload,
 } from "./previewController";
 
 const KEYBOARD_PREVIEW_MAX_FRAMES = 36;
@@ -117,7 +117,7 @@ export function useClipboardPreviewController(
   }, []);
 
   const handleWindowVisibility = (event: {
-    payload: WindowVisibilityPayload;
+    payload: TauriEventPayloads[typeof TAURI_EVENT.WINDOW_VISIBILITY];
   }) => {
     if (event.payload.label !== WINDOW_LABEL.CLIPBOARD) return;
 

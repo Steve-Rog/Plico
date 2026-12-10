@@ -11,6 +11,7 @@ import { TAURI_EVENT } from "@/constants/events";
 import { WINDOW_LABEL } from "@/constants/windows";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
+import type { TauriEventPayloads } from "@/types/events";
 import { cn } from "@/utils/cn";
 import { log } from "@/utils/log";
 import { cacheKey } from "./cache";
@@ -50,10 +51,6 @@ const EMPTY_CONNECTOR = {
   targetDot: EMPTY_POINT,
   targetSide: "left",
 } as const;
-
-interface BeforeDestroyPayload {
-  label: string;
-}
 
 /**
  * System-level clipboard preview window.
@@ -104,14 +101,13 @@ const Preview: FC = () => {
     }
   });
 
-  useTauriListen<ClipboardPreviewState | null>(
-    TAURI_EVENT.PREVIEW_UPDATED,
-    (event) => {
-      setPreviewState(event.payload);
-    },
-  );
+  useTauriListen(TAURI_EVENT.PREVIEW_UPDATED, (event) => {
+    setPreviewState(event.payload);
+  });
 
-  const handleBeforeDestroy = (event: { payload: BeforeDestroyPayload }) => {
+  const handleBeforeDestroy = (event: {
+    payload: TauriEventPayloads[typeof TAURI_EVENT.WINDOW_BEFORE_DESTROY];
+  }) => {
     if (event.payload.label !== WINDOW_LABEL.PREVIEW) return;
 
     setPreviewState(null);
@@ -120,10 +116,7 @@ const Preview: FC = () => {
     });
   };
 
-  useTauriListen<BeforeDestroyPayload>(
-    TAURI_EVENT.WINDOW_BEFORE_DESTROY,
-    handleBeforeDestroy,
-  );
+  useTauriListen(TAURI_EVENT.WINDOW_BEFORE_DESTROY, handleBeforeDestroy);
 
   if (!visibleState) {
     return <div className="fixed inset-0 overflow-hidden bg-transparent" />;

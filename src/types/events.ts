@@ -1,0 +1,79 @@
+import type {
+  AvailableUpdate,
+  BackupReceivedPayload,
+  ClipboardPreviewState,
+  ContextMenuShowPayload,
+  ShowContextSubmenuInput,
+  TextEditorSession,
+  UpdateProgress,
+} from "@/commands/types";
+import type { TAURI_EVENT } from "@/constants/events";
+import type {
+  ClipboardAction,
+  ClipboardItem,
+  ClipboardUpdatedPayload,
+  PasteStackStatus,
+} from "./clipboard";
+import type { Settings } from "./settings";
+
+/** Pointer position during a card drag, in client pixels. */
+export interface DragPoint {
+  x: number;
+  y: number;
+  inside: boolean;
+}
+
+export interface DragEndedPayload extends DragPoint {
+  itemId: string;
+}
+
+interface MenuKeyPayload {
+  key: string;
+  shiftKey?: boolean;
+}
+
+interface NavEventPayload extends MenuKeyPayload {
+  code?: string;
+  type: "keydown" | "keyup";
+  altKey?: boolean;
+  ctrlKey?: boolean;
+  repeat?: boolean;
+  text?: string;
+}
+
+interface WindowVisibilityPayload {
+  label: string;
+  visible: boolean;
+}
+
+/** Payloads shared by event producers and subscribers at the Tauri boundary. */
+export interface TauriEventPayloads {
+  [TAURI_EVENT.BACKUP_RECEIVED]: BackupReceivedPayload;
+  [TAURI_EVENT.CLIPBOARD_MENU_ACTION]: {
+    action: ClipboardAction;
+    groupId?: string;
+    itemId: string;
+  };
+  [TAURI_EVENT.CLIPBOARD_OCR_UPDATED]: {
+    availableActions: ClipboardAction[];
+    id: string;
+  };
+  [TAURI_EVENT.CLIPBOARD_TEXT_EDITED]: ClipboardItem;
+  [TAURI_EVENT.CLIPBOARD_UPDATED]: ClipboardUpdatedPayload;
+  [TAURI_EVENT.CONTEXT_MENU_SHOW]: ContextMenuShowPayload;
+  [TAURI_EVENT.CONTEXT_SUBMENU_KEY]: MenuKeyPayload;
+  [TAURI_EVENT.CONTEXT_SUBMENU_SHOW]: ShowContextSubmenuInput;
+  [TAURI_EVENT.DRAG_OUT_ENDED]: DragEndedPayload;
+  [TAURI_EVENT.DRAG_OUT_MOVED]: DragPoint;
+  [TAURI_EVENT.KEYBOARD_MENU_NAV]: MenuKeyPayload;
+  [TAURI_EVENT.KEYBOARD_NAV]: NavEventPayload;
+  [TAURI_EVENT.PASTE_STACK_UPDATED]: PasteStackStatus;
+  [TAURI_EVENT.PREFERENCE_HIGHLIGHT_SETTING]: { settingId: string };
+  [TAURI_EVENT.PREVIEW_UPDATED]: ClipboardPreviewState | null;
+  [TAURI_EVENT.SETTINGS_UPDATED]: Settings;
+  [TAURI_EVENT.TEXT_EDITOR_SESSION]: TextEditorSession | null;
+  [TAURI_EVENT.UPDATE_AVAILABLE]: AvailableUpdate | null;
+  [TAURI_EVENT.UPDATE_PROGRESS]: UpdateProgress | null;
+  [TAURI_EVENT.WINDOW_BEFORE_DESTROY]: { label: string };
+  [TAURI_EVENT.WINDOW_VISIBILITY]: WindowVisibilityPayload;
+}

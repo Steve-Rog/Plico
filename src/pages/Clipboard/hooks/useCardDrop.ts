@@ -4,13 +4,13 @@ import { toggleClipboardItemFavorite } from "@/commands";
 import { TAURI_EVENT } from "@/constants/events";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import type { ClipboardGroupRecord, ClipboardItem } from "@/types/clipboard";
+import type { DragEndedPayload } from "@/types/events";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { getMessageApi } from "@/utils/feedback";
 import { isWin } from "@/utils/is";
 import {
   CARD_DROPPED_EVENT,
   type CardDroppedDetail,
-  type DragEndedPayload,
   type DropTarget,
   findDropTarget,
 } from "../dropTarget";
@@ -89,7 +89,7 @@ export const useCardDrop = (options: UseCardDropOptions) => {
     await applyCardDrop(payload.itemId, target);
   };
 
-  useTauriListen<DragEndedPayload>(TAURI_EVENT.DRAG_OUT_ENDED, (event) => {
+  useTauriListen(TAURI_EVENT.DRAG_OUT_ENDED, (event) => {
     if (isWin) return;
 
     void handleDragEnded(event.payload);

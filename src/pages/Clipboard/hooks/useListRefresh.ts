@@ -12,9 +12,9 @@ import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardStatsState } from "@/stores/clipboardStats";
 import { clipboardViewState } from "@/stores/clipboardView";
 import type { ClipboardUpdatedPayload } from "@/types/clipboard";
+import type { TauriEventPayloads } from "@/types/events";
 import type { Window as WindowSettings } from "@/types/settings";
 import { shouldRefreshCurrentGroup } from "../lib/listQuery";
-import type { WindowVisibilityPayload } from "./previewController";
 
 interface UseListRefreshOptions {
   clearMultiSelection: () => void;
@@ -230,17 +230,14 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     requestReloadAtTop();
   };
 
-  useTauriListen<ClipboardUpdatedPayload>(
-    TAURI_EVENT.CLIPBOARD_UPDATED,
-    handleClipboardUpdated,
-  );
+  useTauriListen(TAURI_EVENT.CLIPBOARD_UPDATED, handleClipboardUpdated);
 
   /**
    * Shelf visibility change: updates the visibility mirror; on show resets the pinboard and
    * scroll position as configured.
    */
   const handleWindowVisibility = (event: {
-    payload: WindowVisibilityPayload;
+    payload: TauriEventPayloads[typeof TAURI_EVENT.WINDOW_VISIBILITY];
   }) => {
     const { label, visible } = event.payload;
     if (label !== WINDOW_LABEL.CLIPBOARD) return;
@@ -301,10 +298,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     consumeDeferredReloadAtTop();
   };
 
-  useTauriListen<WindowVisibilityPayload>(
-    TAURI_EVENT.WINDOW_VISIBILITY,
-    handleWindowVisibility,
-  );
+  useTauriListen(TAURI_EVENT.WINDOW_VISIBILITY, handleWindowVisibility);
 
   // A link preview arrived: reload the visible cards so the link card picks it up.
   useTauriListen(TAURI_EVENT.LINK_PREVIEW_UPDATED, () => {

@@ -25,22 +25,12 @@ import type {
   ClipboardItem,
   PasteFormat,
 } from "@/types/clipboard";
+import type { TauriEventPayloads } from "@/types/events";
 import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { getMessageApi } from "@/utils/feedback";
 import { getPasteFormat } from "../lib/itemActions";
 import type { PreviewSession } from "./previewController";
-
-interface ClipboardOcrUpdatedPayload {
-  availableActions: ClipboardAction[];
-  id: string;
-}
-
-interface ClipboardMenuActionPayload {
-  action: ClipboardAction;
-  groupId?: string;
-  itemId: string;
-}
 
 interface UseItemActionsOptions {
   canDeleteItem: (item: ClipboardItem) => boolean;
@@ -365,30 +355,28 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     getMessageApi().success(t("commands:messages.textSaved"));
   };
 
-  useTauriListen<ClipboardItem>(
-    TAURI_EVENT.CLIPBOARD_TEXT_EDITED,
-    handleTextEdited,
-  );
+  useTauriListen(TAURI_EVENT.CLIPBOARD_TEXT_EDITED, handleTextEdited);
 
   /**
    * Text was recognized in an image in the background: the card gains "copy text" in place,
    * without reloading the list.
    */
-  const handleOcrUpdated = (event: { payload: ClipboardOcrUpdatedPayload }) => {
+  const handleOcrUpdated = (event: {
+    payload: TauriEventPayloads[typeof TAURI_EVENT.CLIPBOARD_OCR_UPDATED];
+  }) => {
     const { availableActions, id } = event.payload;
 
     patchItemById(id, { availableActions });
   };
 
-  useTauriListen<ClipboardOcrUpdatedPayload>(
-    TAURI_EVENT.CLIPBOARD_OCR_UPDATED,
-    handleOcrUpdated,
-  );
+  useTauriListen(TAURI_EVENT.CLIPBOARD_OCR_UPDATED, handleOcrUpdated);
 
   /**
    * Rust context-menu click: `{ action, itemId, groupId? }`.
    */
-  const handleMenuAction = (event: { payload: ClipboardMenuActionPayload }) => {
+  const handleMenuAction = (event: {
+    payload: TauriEventPayloads[typeof TAURI_EVENT.CLIPBOARD_MENU_ACTION];
+  }) => {
     const { action, groupId: targetGroupId, itemId } = event.payload;
     if (action === "showInHistory") {
       showInHistory(itemId);
@@ -460,10 +448,7 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     }
   };
 
-  useTauriListen<ClipboardMenuActionPayload>(
-    TAURI_EVENT.CLIPBOARD_MENU_ACTION,
-    handleMenuAction,
-  );
+  useTauriListen(TAURI_EVENT.CLIPBOARD_MENU_ACTION, handleMenuAction);
 
   /**
    * A hover quick-action button of a card (vertical list).

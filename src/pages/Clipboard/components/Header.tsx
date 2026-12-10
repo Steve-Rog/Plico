@@ -31,6 +31,7 @@ import {
 import { settingsState } from "@/stores/settings";
 import { isShelfDialogOpen } from "@/stores/shelfDialog";
 import { shelfSelectionState } from "@/stores/shelfSelection";
+import type { TauriEventPayloads } from "@/types/events";
 import { cn } from "@/utils/cn";
 import { isWinClipboardWindow } from "@/utils/is";
 import { SHELF_CLEAR_AFTER_HIDE_MS } from "@/utils/motion";
@@ -40,17 +41,6 @@ import { useQuietSearchRefocus } from "../hooks/useQuietSearchRefocus";
 import { removeLastFilterChip } from "../lib/filterChips";
 import FilterChips from "./FilterChips";
 import SearchInput from "./SearchInput";
-
-interface NavTypingPayload {
-  type: "keydown" | "keyup";
-  key: string;
-  text?: string;
-}
-
-interface WindowVisibilityPayload {
-  label: string;
-  visible: boolean;
-}
 
 type HeaderMoreMenuKey = "clear" | "preference";
 
@@ -223,7 +213,7 @@ const Header: FC = () => {
    * show, focus after showing when set.
    */
   const handleWindowVisibility = (event: {
-    payload: WindowVisibilityPayload;
+    payload: TauriEventPayloads[typeof TAURI_EVENT.WINDOW_VISIBILITY];
   }) => {
     const { label, visible } = event.payload;
     if (label !== WINDOW_LABEL.CLIPBOARD) return;
@@ -265,10 +255,7 @@ const Header: FC = () => {
     focusSearch();
   };
 
-  useTauriListen<WindowVisibilityPayload>(
-    TAURI_EVENT.WINDOW_VISIBILITY,
-    handleWindowVisibility,
-  );
+  useTauriListen(TAURI_EVENT.WINDOW_VISIBILITY, handleWindowVisibility);
 
   useUnmount(() => {
     window.clearTimeout(clearOnHideTimerRef.current);
@@ -289,7 +276,7 @@ const Header: FC = () => {
     void setClipboardSearchTyping(next.length > 0);
   };
 
-  useTauriListen<NavTypingPayload>(TAURI_EVENT.KEYBOARD_NAV, (event) => {
+  useTauriListen(TAURI_EVENT.KEYBOARD_NAV, (event) => {
     if (!isWinClipboardWindow() || isShelfDialogOpen()) return;
 
     const active = document.activeElement;

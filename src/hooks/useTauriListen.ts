@@ -5,16 +5,28 @@ import {
 } from "@tauri-apps/api/event";
 import { useMount, useUnmount } from "ahooks";
 import { useRef } from "react";
+import type { TauriEventPayloads } from "@/types/events";
 import { log } from "@/utils/log";
 
 /**
  * Subscribes to a Tauri event and unsubscribes when the component unmounts.
- * The same as `listen(event, handler)` + cleanup, without the boilerplate.
+ * The optional callback runs once the subscription attempt settles, even if it failed.
  */
-export const useTauriListen = <T>(
+export function useTauriListen<K extends keyof TauriEventPayloads>(
+  event: K,
+  handler: EventCallback<TauriEventPayloads[K]>,
+  onReady?: () => void,
+): void;
+export function useTauriListen(
+  event: EventName,
+  handler: EventCallback<unknown>,
+  onReady?: () => void,
+): void;
+export function useTauriListen<T>(
   event: EventName,
   handler: EventCallback<T>,
-) => {
+  onReady?: () => void,
+) {
   const unlistenRef = useRef<(() => void) | undefined>(void 0);
   // Moves on every mount and unmount: a `listen` that resolves under an older value belongs to a
   // mount that is gone (also when the same component mounts again with its refs kept).
@@ -28,6 +40,8 @@ export const useTauriListen = <T>(
 
     try {
       const unlisten = await listen<T>(event, (payload) => {
+        if (mountIdRef.current !== mountId) return;
+
         handlerRef.current(payload);
       });
 
@@ -41,6 +55,8 @@ export const useTauriListen = <T>(
     } catch (error) {
       log.error(`Failed to listen tauri event: ${event}`, error);
     }
+
+    if (mountIdRef.current === mountId) onReady?.();
   });
 
   useUnmount(() => {
@@ -48,4 +64,4 @@ export const useTauriListen = <T>(
     unlistenRef.current?.();
     unlistenRef.current = void 0;
   });
-};
+}
