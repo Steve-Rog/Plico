@@ -6,8 +6,16 @@ import type {
   KeyboardEvent,
   PointerEvent,
   ReactNode,
+  Ref,
 } from "react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useReducer,
+  useRef,
+  useState,
+} from "react";
 import KeyHint from "@/components/KeyHint";
 import { prepareClipboardWindowEditableFocus } from "@/hooks/useClipboardWindowEditableFocus";
 import { cn } from "@/utils/cn";
@@ -20,26 +28,27 @@ const SEARCH_INPUT_CLASS_NAMES = {
   prefix: "min-w-0 shrink",
 };
 
-interface SearchInputProps extends Omit<InputProps, "prefix"> {
+export interface SearchInputHandle {
+  blur: () => void;
+  clear: () => void;
+  focus: () => void;
+  focusQuietly: () => void;
+}
+
+interface SearchInputProps extends Omit<InputProps, "prefix" | "ref"> {
+  ref?: Ref<SearchInputHandle>;
   /** Filter chips and filter button shown after the search icon. */
   filters?: ReactNode;
   /** Backspace in an empty field; returns true when it removed something. */
   onBackspaceEmpty?: () => boolean;
-  blurToken?: number;
-  clearToken?: number;
-  focusToken?: number;
-  /**
-   * Focuses the box without looking focused (macOS shelf), so the first typed key already reaches
-   * a text field and macOS can compose dead keys, ⌥ characters and IME text. A click or ⌘F makes
-   * the focus visible again.
-   */
-  quietFocusToken?: number;
   /**
    * Text typed while the window is not focusable (Windows shelf type-to-search).
    * Mirrored into the uncontrolled input so the user sees what they type.
    */
   typedValue?: string;
 }
+
+const INITIAL_INPUT_REQUESTS = { blur: 0, clear: 0, focus: 0, focusQuietly: 0 };
 
 /**
  * Search input with a shortcut hint, focused with ⌘F / Ctrl+F.
@@ -49,10 +58,7 @@ interface SearchInputProps extends Omit<InputProps, "prefix"> {
  */
 const SearchInput: FC<SearchInputProps> = (props) => {
   const {
-    blurToken = 0,
-    clearToken = 0,
-    focusToken = 0,
-    quietFocusToken = 0,
+    ref,
     typedValue,
     className,
     onChange,
@@ -68,6 +74,24 @@ const SearchInput: FC<SearchInputProps> = (props) => {
   const inputRef = useRef<InputRef>(null);
   const composingRef = useRef(false);
   const [quiet, setQuiet] = useState(false);
+  // Keep the reset and focus requests in React state so effects see only committed requests.
+  const [
+    {
+      blur: blurRequest,
+      clear: inputKey,
+      focus: focusRequest,
+      focusQuietly: quietFocusRequest,
+    },
+    requestInputChange,
+  ] = useReducer(
+    (
+      requests: typeof INITIAL_INPUT_REQUESTS,
+      action: keyof typeof INITIAL_INPUT_REQUESTS,
+    ) => {
+      return { ...requests, [action]: requests[action] + 1 };
+    },
+    INITIAL_INPUT_REQUESTS,
+  );
 
   /**
    * Focuses the search box and selects its text, so typing replaces it.
@@ -78,6 +102,24 @@ const SearchInput: FC<SearchInputProps> = (props) => {
     setQuiet(false);
     await prepareClipboardWindowEditableFocus();
     inputRef.current?.focus({ cursor: "all" });
+  }, []);
+
+  useImperativeHandle(ref, () => {
+    return {
+      blur() {
+        requestInputChange("blur");
+      },
+      clear() {
+        // Reset Ant Design's uncontrolled value and its clear-button state together.
+        requestInputChange("clear");
+      },
+      focus() {
+        requestInputChange("focus");
+      },
+      focusQuietly() {
+        requestInputChange("focusQuietly");
+      },
+    };
   }, []);
 
   useEffect(() => {
@@ -97,7 +139,7 @@ const SearchInput: FC<SearchInputProps> = (props) => {
   }, [typedValue]);
 
   useEffect(() => {
-    if (quietFocusToken <= 0) return;
+    if (quietFocusRequest === 0) return;
 
     const frame = requestAnimationFrame(() => {
       const input = inputRef.current?.input;
@@ -110,16 +152,14 @@ const SearchInput: FC<SearchInputProps> = (props) => {
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [quietFocusToken]);
+  }, [quietFocusRequest]);
 
   useEffect(() => {
-    if (blurToken <= 0) return;
-
-    inputRef.current?.blur();
-  }, [blurToken]);
+    if (blurRequest > 0) inputRef.current?.blur();
+  }, [blurRequest]);
 
   useEffect(() => {
-    if (focusToken <= 0) return;
+    if (focusRequest === 0) return;
 
     const frame = requestAnimationFrame(() => {
       void focusSearch();
@@ -128,7 +168,7 @@ const SearchInput: FC<SearchInputProps> = (props) => {
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [focusToken, focusSearch]);
+  }, [focusRequest, focusSearch]);
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
     if (composingRef.current) return;
@@ -176,7 +216,7 @@ const SearchInput: FC<SearchInputProps> = (props) => {
       className={cn(className, { "shelf-search-quiet": quiet })}
       classNames={SEARCH_INPUT_CLASS_NAMES}
       data-allow-global-keyboard="true"
-      key={clearToken}
+      key={inputKey}
       onChange={handleChange}
       onCompositionEnd={handleCompositionEnd}
       onCompositionStart={handleCompositionStart}
