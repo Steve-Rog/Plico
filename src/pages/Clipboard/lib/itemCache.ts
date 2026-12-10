@@ -62,6 +62,7 @@ export function mergeCachedPage(
     const index = start + offset;
     if (index < total) next.set(index, item);
   });
+
   return next;
 }
 
@@ -72,6 +73,7 @@ export function seedLocationItems(location: HistoryItemLocation) {
   page.list.forEach((item, relativeIndex) => {
     items.set(offset + relativeIndex, item);
   });
+
   return items;
 }
 

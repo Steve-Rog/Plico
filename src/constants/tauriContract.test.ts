@@ -22,6 +22,7 @@ function readRustSources(directory: string): string[] {
     if (entry.isFile() && entry.name.endsWith(".rs")) {
       return [readFileSync(path, "utf8")];
     }
+
     return [];
   });
 }

@@ -81,6 +81,7 @@ const TextEditor: FC = () => {
     (next, source) => {
       if (!next) {
         if (source === "event") resetEditor();
+
         return;
       }
 
