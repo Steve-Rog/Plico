@@ -461,6 +461,81 @@ mod native {
         menu_id.strip_prefix(MOVE_GROUP_PREFIX).map(str::to_owned)
     }
 
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn native_menu_ids_round_trip() {
+            use ClipboardMenuAction::*;
+
+            // Use an exhaustive match so a new variant must declare its expected dispatch.
+            macro_rules! check_menu_ids {
+                ($($action:ident),+ $(,)?) => {
+                    for action in [PasteAs, $($action),+] {
+                        let expected = match action {
+                            // The Paste As submenu dispatches only its format items.
+                            PasteAs => None,
+                            $($action)|+ => Some(action),
+                        };
+                        assert_eq!(ClipboardMenuAction::from_id(action.id()), expected, "{action:?}");
+                    }
+                };
+            }
+
+            check_menu_ids! {
+                Paste,
+                PasteAsPlainText,
+                PasteAsPath,
+                PasteAsMarkdown,
+                PasteAsMarkdownLink,
+                PasteAsCodeBlock,
+                PasteAsInlineCode,
+                PasteAsRichText,
+                PasteAsJsonPretty,
+                PasteAsJsonCompact,
+                PasteAsColoredCode,
+                PasteAsSqlFormatted,
+                PasteAsXmlIndented,
+                PasteAsWithoutPrompts,
+                Copy,
+                CopyText,
+                SaveImage,
+                OpenLink,
+                SendEmail,
+                RevealInFinder,
+                RevealInExplorer,
+                ShowInHistory,
+                ToggleFavorite,
+                TogglePinned,
+                // The bare ID still decodes, while actual submenu entries include a group ID.
+                MoveToGroup,
+                EditText,
+                EditImage,
+                EditNote,
+                AddToPasteStack,
+                Delete,
+            }
+        }
+
+        #[test]
+        fn move_group_menu_ids_preserve_the_entire_group_id() {
+            for group_id in ["work", "work::project"] {
+                let id = move_group_id(group_id);
+                assert_eq!(
+                    ClipboardMenuAction::from_id(&id),
+                    Some(ClipboardMenuAction::MoveToGroup)
+                );
+                assert_eq!(group_id_from_menu_id(&id).as_deref(), Some(group_id));
+            }
+
+            assert_eq!(
+                group_id_from_menu_id(ClipboardMenuAction::MoveToGroup.id()),
+                None
+            );
+        }
+    }
+
     /// The active menu + the id of the item it is shown for; the menu lives until the next popup
     /// replaces it,
     /// so there is no use-after-free while events are dispatched.

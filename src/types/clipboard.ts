@@ -17,7 +17,7 @@ export type ClipboardSubKind =
 export type ClipboardPlatform = "macos" | "windows";
 
 /**
- * Available context-menu actions. Matches Rust `ClipboardAction` (`serde(rename_all =
+ * Available context-menu actions. Matches Rust `ClipboardMenuAction` (`serde(rename_all =
  * "camelCase")`).
  * The backend gives the order; the frontend renders in that order.
  */

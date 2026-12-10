@@ -188,6 +188,38 @@ describe("Tauri contracts", () => {
     );
   });
 
+  it("mirrors the serialized clipboard menu actions", () => {
+    const rust = stripRustComments(
+      readFileSync(join(rustSource, "menu/clipboard_item.rs"), "utf8"),
+    );
+    const ts = readFileSync(
+      new URL("../types/clipboard.ts", import.meta.url),
+      "utf8",
+    );
+    const rustEnum =
+      /#\[serde\(rename_all = "camelCase"\)\]\s*pub enum ClipboardMenuAction\s*\{\s*((?:[A-Z]\w*,\s*)+)\}/u.exec(
+        rust,
+      );
+    const tsUnion =
+      /export type ClipboardAction\s*=\s*((?:\|\s*"\w+"\s*)+);/u.exec(ts);
+    expect(rustEnum).not.toBeNull();
+    expect(tsUnion).not.toBeNull();
+
+    const serialized = Array.from(
+      (rustEnum?.[1] ?? "").matchAll(/[A-Z]\w*/gu),
+      ([variant]) => {
+        return variant[0].toLowerCase() + variant.slice(1);
+      },
+    );
+    const declared = Array.from(
+      (tsUnion?.[1] ?? "").matchAll(/"(\w+)"/gu),
+      (match) => {
+        return match[1];
+      },
+    );
+    expect(declared.sort()).toEqual(serialized.sort());
+  });
+
   it("ignores event declarations in Rust comments", () => {
     const source = `
       // const RETIRED: &str = "window://retired";
