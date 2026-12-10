@@ -3,6 +3,7 @@
 //! XChaCha20-Poly1305). Published data contract: never change the layout in place.
 
 use super::*;
+use crate::i18n::commands::Key;
 
 pub(super) const MAGIC: &[u8; 12] = b"ECOPASTEBAK1";
 
@@ -17,6 +18,12 @@ pub(super) const ARGON2_MEMORY_KIB: u32 = 64 * 1024;
 pub(super) const ARGON2_TIME_COST: u32 = 3;
 
 pub(super) const ARGON2_PARALLELISM: u32 = 1;
+
+// Every v1 Plico and EcoPaste export used 64 MiB, 3 passes and 1 lane. Leave room for
+// stronger parameters while bounding the work requested by an untrusted header.
+pub(super) const MAX_ARGON2_MEMORY_KIB: u32 = 128 * 1024;
+pub(super) const MAX_ARGON2_TIME_COST: u32 = 6;
+pub(super) const MAX_ARGON2_PARALLELISM: u32 = 4;
 
 pub(super) const SALT_LEN: usize = 16;
 
@@ -41,6 +48,26 @@ pub(super) struct KdfHeader {
     time_cost: u32,
     parallelism: u32,
     salt: Vec<u8>,
+}
+
+impl KdfHeader {
+    /// Validates imported parameters before Argon2 can allocate memory or derive the key.
+    pub(super) fn import_params(&self) -> Result<Params> {
+        if self.memory_kib > MAX_ARGON2_MEMORY_KIB
+            || self.time_cost > MAX_ARGON2_TIME_COST
+            || self.parallelism > MAX_ARGON2_PARALLELISM
+        {
+            return Err(AppError::user(Key::BackupHeaderInvalid));
+        }
+
+        Ok(Params::new(
+            self.memory_kib,
+            self.time_cost,
+            self.parallelism,
+            Some(KEY_LEN),
+        )
+        .context("failed to build argon2 params")?)
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -378,14 +405,8 @@ pub(super) fn decrypt_payload(
         ));
     }
 
+    let params = kdf.import_params()?;
     let mut key = Zeroizing::new([0u8; KEY_LEN]);
-    let params = Params::new(
-        kdf.memory_kib,
-        kdf.time_cost,
-        kdf.parallelism,
-        Some(KEY_LEN),
-    )
-    .context("failed to build argon2 params")?;
     let argon2 = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
     argon2
         .hash_password_into(password.as_bytes(), &kdf.salt, key.as_mut())
@@ -396,11 +417,9 @@ pub(super) fn decrypt_payload(
     let mut nonce = [0u8; NONCE_LEN];
     nonce.copy_from_slice(&cipher_header.nonce);
     let nonce = XNonce::from(nonce);
-    cipher.decrypt(&nonce, ciphertext).map_err(|_| {
-        AppError::Other(anyhow!(crate::i18n::text(
-            crate::i18n::commands::Key::BackupWrongPassword
-        )))
-    })
+    cipher
+        .decrypt(&nonce, ciphertext)
+        .map_err(|_| AppError::user(Key::BackupWrongPassword))
 }
 
 /// Extracts a backup payload into a temp dir. A payload with a symbolic link is refused before

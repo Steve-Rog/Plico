@@ -15,6 +15,7 @@ All notable changes to Plico are listed here. The format follows
 
 ### Security
 
+- Encrypted backup imports reject Argon2 settings that exceed the supported resource limits.
 - Updated dependencies with published advisories: certificate checks for update downloads
   (`rustls-webpki`), JSON parsing (`serde_json`) and cookie handling (`cookie`).
 - Backup import uses the current ZIP library (`zip` 9) and a newer bundled SQLite (3.54+);
