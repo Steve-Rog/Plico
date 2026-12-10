@@ -36,6 +36,7 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupNotValid => "不是有效的 Plico 备份文件",
         Key::BackupTooLarge => "备份过大，无法导入",
         Key::BackupExportTooLarge => "历史记录过大，无法放入单个备份",
+        Key::BackupNoSpace => "磁盘空间不足，无法导入备份",
         Key::BackupHeaderInvalid => "备份文件头无效",
         Key::BackupEncryptionUnsupported => "暂不支持该备份加密格式",
         Key::BackupWrongPassword => "备份密码不正确或文件已损坏",

@@ -36,6 +36,7 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupNotValid => "This is not a valid Plico backup file",
         Key::BackupTooLarge => "The backup is too large to import",
         Key::BackupExportTooLarge => "The history is too large for a single backup",
+        Key::BackupNoSpace => "Not enough disk space to import the backup",
         Key::BackupHeaderInvalid => "The backup file header is not valid",
         Key::BackupEncryptionUnsupported => "This backup encryption is not supported",
         Key::BackupWrongPassword => "Wrong password or damaged backup file",

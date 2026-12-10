@@ -239,23 +239,59 @@ pub async fn import_history_backup(
 
     let path = PathBuf::from(input.path);
     ensure_backup_extension(&path)?;
-    let payload = read_backup_payload(&path, input.password.as_deref().map(String::as_str))?;
-    let temp = extract_payload_zip(payload)?;
-    validate_extracted_payload(temp.path())?;
+    let password = input.password;
+    let temp = run_blocking(move || prepare_import(&path, password.as_deref().map(String::as_str)))
+        .await?;
 
-    let _pause_guard =
+    let pause_guard =
         app.try_state::<crate::clipboard::WatcherPause>()
             .map(|watcher| match options.strategy {
                 BackupImportStrategy::Merge => watcher.pause_filing(),
                 BackupImportStrategy::Overwrite => watcher.pause_for_data_change(),
             });
-    match options.strategy {
+    let imported = match options.strategy {
         BackupImportStrategy::Merge => {
             let pool = db.pool().await;
             merge_import(app, &pool, temp.path(), &options).await
         }
         BackupImportStrategy::Overwrite => overwrite_import(app, db, temp.path(), &options).await,
-    }
+    };
+    drop(pause_guard);
+
+    // Deleting up to 32 GiB of extracted files blocks too; a failure is logged and leaves them
+    // to the system's temp cleanup.
+    let _ = run_blocking(move || {
+        drop(temp);
+        Ok(())
+    })
+    .await;
+
+    imported
+}
+
+/// Reads, decrypts (Argon2 + XChaCha20) and extracts a backup into a temp dir, and checks the
+/// extracted files: the blocking part of an import.
+fn prepare_import(path: &Path, password: Option<&str>) -> Result<TempDir> {
+    let payload = read_backup_payload(path, password)?;
+    let temp = extract_payload_zip(payload)?;
+    validate_extracted_payload(temp.path())?;
+
+    Ok(temp)
+}
+
+/// Runs blocking backup work (file reads of up to 16 GiB, key derivation, extraction) off the
+/// async runtime.
+async fn run_blocking<T, F>(work: F) -> Result<T>
+where
+    F: FnOnce() -> Result<T> + Send + 'static,
+    T: Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(work)
+        .await
+        .map_err(|err| {
+            log::error!("backup task did not finish: {err}");
+            AppError::clipboard(err)
+        })?
 }
 
 /// Reads a backup file's header and returns its container mode; does not decrypt or import.
@@ -1073,6 +1109,7 @@ mod tests {
         let limits = PayloadLimits {
             entries: 3,
             uncompressed_bytes: u64::MAX,
+            ..PAYLOAD_LIMITS
         };
 
         extract_payload_zip_within(Cursor::new(payload_zip(3, b"x")), limits).unwrap();
@@ -1087,6 +1124,7 @@ mod tests {
         let limits = PayloadLimits {
             entries: usize::MAX,
             uncompressed_bytes: 10,
+            ..PAYLOAD_LIMITS
         };
 
         extract_payload_zip_within(Cursor::new(payload_zip(2, b"12345")), limits).unwrap();
@@ -1130,6 +1168,237 @@ mod tests {
             Key::BackupNotValid,
         );
         assert!(written.len() <= 10);
+    }
+
+    /// Rewrites a 32-bit ZIP's end record (no comment) as ZIP64 records: an end record
+    /// declaring `entries` entries and a `directory_bytes` directory, its locator, and a 32-bit
+    /// end record that defers to them. The locator points `gap` bytes before the record, as in a
+    /// ZIP with bytes prepended.
+    fn with_zip64_end(zip: &[u8], entries: u64, directory_bytes: u64, gap: u64) -> Vec<u8> {
+        let (body, end) = zip.split_at(zip.len() - 22);
+        assert_eq!(&end[..4], b"PK\x05\x06");
+        let directory_offset = u32::from_le_bytes(end[16..20].try_into().unwrap());
+
+        let mut out = body.to_vec();
+        let record_offset = out.len() as u64;
+        out.extend_from_slice(b"PK\x06\x06");
+        out.extend_from_slice(&44u64.to_le_bytes());
+        out.extend_from_slice(&[45, 0, 45, 0]);
+        out.extend_from_slice(&[0; 8]);
+        for value in [
+            entries,
+            entries,
+            directory_bytes,
+            u64::from(directory_offset),
+        ] {
+            out.extend_from_slice(&value.to_le_bytes());
+        }
+        out.extend_from_slice(b"PK\x06\x07");
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&(record_offset - gap).to_le_bytes());
+        out.extend_from_slice(&1u32.to_le_bytes());
+        out.extend_from_slice(b"PK\x05\x06");
+        out.extend_from_slice(&[0; 4]);
+        out.extend_from_slice(&[0xff; 12]);
+        out.extend_from_slice(&[0; 2]);
+
+        out
+    }
+
+    /// The real directory size a 32-bit ZIP's end record (no comment) declares.
+    fn directory_size(zip: &[u8]) -> u64 {
+        let end = &zip[zip.len() - 22..];
+
+        u64::from(u32::from_le_bytes(end[12..16].try_into().unwrap()))
+    }
+
+    /// A ZIP64 end record is read before zip sizes its entry table from it: honest counts open,
+    /// too many entries or too large a directory are refused, and so is a record zip would have
+    /// to search for far before its locator.
+    #[test]
+    fn zip64_end_records_are_checked_before_zip_opens_the_payload() {
+        let zip = payload_zip(2, b"x");
+        let directory = directory_size(&zip);
+
+        let honest = with_zip64_end(&zip, 2, directory, 0);
+        let extracted = extract_payload_zip(Cursor::new(honest)).unwrap();
+        assert!(extracted.path().join("resources/1.bin").is_file());
+
+        let entries = MAX_PAYLOAD_ENTRIES as u64 + 1;
+        assert_backup_error(
+            extract_payload_zip(Cursor::new(with_zip64_end(&zip, entries, directory, 0))),
+            Key::BackupTooLarge,
+        );
+        let directory = MAX_CENTRAL_DIRECTORY_BYTES + 1;
+        assert_backup_error(
+            extract_payload_zip(Cursor::new(with_zip64_end(&zip, 2, directory, 0))),
+            Key::BackupTooLarge,
+        );
+
+        let zip = payload_zip(1_000, b"x");
+        let directory = directory_size(&zip);
+        let gap = 64 * 1024;
+        assert!(zip.len() as u64 > gap);
+        assert_backup_error(
+            extract_payload_zip(Cursor::new(with_zip64_end(&zip, 1_000, directory, gap))),
+            Key::BackupNotValid,
+        );
+    }
+
+    /// zip falls back to an earlier end record when the last one fails, so every one in the
+    /// window is checked; and a ZIP64 record found between the declared offset and the locator
+    /// (bytes prepended to the ZIP) is checked like one at the declared offset.
+    #[test]
+    fn every_zip64_end_record_zip_could_use_is_checked() {
+        let zip = payload_zip(2, b"x");
+        let directory = directory_size(&zip);
+        let entries = MAX_PAYLOAD_ENTRIES as u64 + 1;
+
+        let mut trailing = with_zip64_end(&zip, entries, directory, 0);
+        trailing.extend_from_slice(b"PK\x05\x06");
+        trailing.extend_from_slice(&[0; 18]);
+        assert_backup_error(
+            extract_payload_zip(Cursor::new(trailing)),
+            Key::BackupTooLarge,
+        );
+
+        assert_backup_error(
+            extract_payload_zip(Cursor::new(with_zip64_end(&zip, entries, directory, 100))),
+            Key::BackupTooLarge,
+        );
+    }
+
+    /// zip opens a payload at offset 0 only, so it never searches the file for headers: a ZIP
+    /// with bytes prepended, which zip would otherwise find, is refused.
+    #[test]
+    fn payload_with_bytes_before_the_zip_is_refused() {
+        let zip = payload_zip(2, b"x");
+        extract_payload_zip(Cursor::new(zip.clone())).unwrap();
+
+        let mut prefixed = vec![0u8; 64];
+        prefixed.extend_from_slice(&zip);
+        assert!(ZipArchive::new(Cursor::new(prefixed.clone())).is_ok());
+        assert!(extract_payload_zip(Cursor::new(prefixed)).is_err());
+    }
+
+    /// A payload with more entries than a 32-bit end record holds gets real ZIP64 records from
+    /// zip's writer, and they pass the check.
+    #[test]
+    fn zip64_payload_written_by_zip_opens() {
+        let entries = usize::from(u16::MAX) + 1;
+        let mut buffer = Cursor::new(Vec::new());
+        {
+            let mut zip = ZipWriter::new(&mut buffer);
+            let options =
+                SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+            for index in 0..entries {
+                zip.start_file(format!("{index}"), options).unwrap();
+            }
+            zip.finish().unwrap();
+        }
+        let zip = buffer.into_inner();
+        assert!(zip.windows(4).any(|bytes| bytes == b"PK\x06\x06"));
+
+        let archive = open_payload_zip(Cursor::new(zip), PAYLOAD_LIMITS).unwrap();
+        assert_eq!(archive.len(), entries);
+    }
+
+    /// zip may read only `open_read_bytes` while it parses the central directory; the budget no
+    /// longer applies once the archive is open, so larger entries still extract.
+    #[test]
+    fn central_directory_reads_are_bounded() {
+        let limits = PayloadLimits {
+            open_read_bytes: 1024,
+            ..PAYLOAD_LIMITS
+        };
+        let zip = payload_zip(100, b"x");
+        assert!(directory_size(&zip) > 1024);
+        assert_backup_error(
+            open_payload_zip(Cursor::new(zip), limits),
+            Key::BackupTooLarge,
+        );
+
+        let mut state = 0x2545_f491_4f6c_dd1du64;
+        let noise: Vec<u8> = (0..64 * 1024)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state.to_le_bytes()[0]
+            })
+            .collect();
+        let limits = PayloadLimits {
+            open_read_bytes: 16 * 1024,
+            ..PAYLOAD_LIMITS
+        };
+        let zip = payload_zip(1, &noise);
+        assert!(zip.len() > 32 * 1024, "the entry must not compress");
+        let extracted = extract_payload_zip_within(Cursor::new(zip), limits).unwrap();
+        assert_eq!(
+            fs::read(extracted.path().join("resources/0.bin")).unwrap(),
+            noise
+        );
+    }
+
+    /// An extraction declaring more than the temp volume holds is refused before writing.
+    #[test]
+    fn import_larger_than_the_free_space_is_refused() {
+        let temp_root = std::env::temp_dir();
+        assert!(crate::core::fs::available_space(&temp_root).unwrap() > 0);
+
+        ensure_free_space(&temp_root, 0).unwrap();
+        assert_backup_error(ensure_free_space(&temp_root, u64::MAX), Key::BackupNoSpace);
+    }
+
+    /// The import's blocking work runs on another thread than the async caller, and the whole
+    /// preparation (read, decrypt, extract, validate) goes through it.
+    #[tokio::test]
+    async fn import_preparation_runs_off_the_async_runtime() {
+        let caller = std::thread::current().id();
+        let worker = run_blocking(|| Ok(std::thread::current().id()))
+            .await
+            .unwrap();
+        assert_ne!(worker, caller);
+
+        let temp = tempdir().unwrap();
+        let root = temp.path();
+        fs::create_dir_all(root.join("resources")).unwrap();
+        fs::write(root.join("clipboard.db"), b"db").unwrap();
+        fs::write(root.join("settings.json"), b"{}").unwrap();
+        let source_paths = BackupSourcePaths {
+            db_path: root.join("clipboard.db"),
+            resources_dir: root.join("resources"),
+            settings_path: root.join("settings.json"),
+        };
+        let manifest = BackupManifest {
+            format_version: FORMAT_VERSION,
+            app_name: "Plico".to_owned(),
+            app_version: "1.0.0".to_owned(),
+            exported_at: Utc::now(),
+            platform: "macos".to_owned(),
+            encryption: ManifestEncryption::None,
+            item_count: 0,
+            text_count: 0,
+            image_count: 0,
+            files_count: 0,
+            resource_bytes: 0,
+        };
+        let target = root.join("backup.plicobak");
+        let payload = root.join("payload.zip");
+        write_payload_zip(&source_paths, &payload, &manifest, &target).unwrap();
+        let password = Zeroizing::new("test-password".to_owned());
+        write_container(
+            &target,
+            &payload,
+            BackupExportMode::Encrypted,
+            Some(password),
+        )
+        .unwrap();
+
+        let extracted = run_blocking(move || prepare_import(&target, Some("test-password")))
+            .await
+            .unwrap();
+        assert!(extracted.path().join(MANIFEST_FILENAME).is_file());
     }
 
     /// An export with an image-sized resource comes back byte for byte, plain and encrypted.

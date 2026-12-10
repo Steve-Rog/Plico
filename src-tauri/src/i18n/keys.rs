@@ -76,6 +76,7 @@ pub enum CommandKey {
     BackupNotValid,
     BackupTooLarge,
     BackupExportTooLarge,
+    BackupNoSpace,
     BackupHeaderInvalid,
     BackupEncryptionUnsupported,
     BackupWrongPassword,

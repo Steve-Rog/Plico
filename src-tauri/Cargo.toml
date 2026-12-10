@@ -94,6 +94,8 @@ objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSRunningApplicat
 # Not on crates.io: pinned to a commit of the v2.1 branch so `cargo update` never moves it.
 tauri-nspanel = { version = "2.1", git = "https://github.com/ahkohd/tauri-nspanel", rev = "a3122e894383aa068ec5365a42994e3ac94ba1b6" }
 plist = { version = "1", default-features = false }
+# Free space on the temp volume before a backup import (`statvfs`).
+libc = "0.2"
 tauri-plugin-macos-permissions = "2"
 # Text recognition in copied images (OCR), on the device.
 objc2-vision = { version = "0.3", default-features = false, features = ["std", "VNRequest", "VNRecognizeTextRequest", "VNRequestHandler", "VNObservation"] }

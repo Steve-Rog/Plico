@@ -3977,6 +3977,7 @@ dependencies = [
  "file_icon_provider",
  "htmd",
  "image",
+ "libc",
  "log",
  "objc2",
  "objc2-app-kit",

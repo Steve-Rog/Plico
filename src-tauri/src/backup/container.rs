@@ -2,6 +2,10 @@
 //! the encrypted container around it (magic `ECOPASTEBAK1`, JSON header, Argon2id key,
 //! XChaCha20-Poly1305). Published data contract: never change the layout in place.
 
+use std::cell::Cell;
+use std::io::SeekFrom;
+use std::rc::Rc;
+
 use super::*;
 use crate::i18n::commands::Key;
 
@@ -38,7 +42,9 @@ pub(super) const NONCE_LEN: usize = 24;
 
 pub(super) const KEY_LEN: usize = 32;
 
-const GIB: u64 = 1024 * 1024 * 1024;
+const MIB: u64 = 1024 * 1024;
+
+const GIB: u64 = 1024 * MIB;
 
 /// Largest backup file opened for import. Images dominate a backup and are stored as PNG, which
 /// deflate cannot shrink, so the file weighs about as much as the image store: 3,000 Retina
@@ -62,19 +68,63 @@ pub(super) const MAX_ENTRY_DEPTH: usize = 32;
 /// room for any history the file limit lets in.
 pub(super) const MAX_PAYLOAD_UNCOMPRESSED_BYTES: u64 = 2 * MAX_BACKUP_FILE_BYTES;
 
-/// The checks run on a payload ZIP before extraction.
+/// Largest central directory a ZIP64 end record may declare. Plico writes about 180 bytes per
+/// entry (header, a ~100 byte name, extra fields), so [`MAX_PAYLOAD_ENTRIES`] take ~90 MiB.
+pub(super) const MAX_CENTRAL_DIRECTORY_BYTES: u64 = 256 * MIB;
+
+// The directory of the largest history, overestimated (header, the longest name Plico writes,
+// extra fields), fits the limit.
+const _: () = assert!(
+    (MAX_PAYLOAD_ENTRIES * (46 + "resources/clipboard-images/thumbnail/ab/".len() + 64 + 8 + 64))
+        as u64
+        <= MAX_CENTRAL_DIRECTORY_BYTES
+);
+
+/// Most bytes zip may read while it opens a payload: the central directory plus the end records
+/// search over the last 64 KiB and its probes. zip keeps what it reads; a CP437 name or comment
+/// is also kept decoded (up to 3 bytes per byte), so opening holds at most about four times
+/// this, ~1 GiB, besides the table of at most [`MAX_PAYLOAD_ENTRIES`] entries.
+pub(super) const MAX_OPEN_READ_BYTES: u64 = MAX_CENTRAL_DIRECTORY_BYTES + 4 * MIB;
+
+/// The checks run on a payload ZIP before and while it is opened, and before extraction.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct PayloadLimits {
     pub(super) entries: usize,
     pub(super) uncompressed_bytes: u64,
+    pub(super) central_directory_bytes: u64,
+    pub(super) open_read_bytes: u64,
 }
 
 pub(super) const PAYLOAD_LIMITS: PayloadLimits = PayloadLimits {
     entries: MAX_PAYLOAD_ENTRIES,
     uncompressed_bytes: MAX_PAYLOAD_UNCOMPRESSED_BYTES,
+    central_directory_bytes: MAX_CENTRAL_DIRECTORY_BYTES,
+    open_read_bytes: MAX_OPEN_READ_BYTES,
 };
 
+const EOCD_SIGNATURE: &[u8; 4] = b"PK\x05\x06";
+
+const ZIP64_LOCATOR_SIGNATURE: &[u8; 4] = b"PK\x06\x07";
+
+const ZIP64_EOCD_SIGNATURE: &[u8; 4] = b"PK\x06\x06";
+
+const ZIP64_LOCATOR_LEN: usize = 20;
+
+/// The signature and the size field that start a ZIP64 end record: the size counts the rest.
+const ZIP64_EOCD_LEAD_LEN: u64 = 12;
+
+/// Where zip searches the end of central directory record: the last 22 bytes of the record, the
+/// longest comment (64 KiB) and a few bytes of its own. A little more is searched here.
+const END_RECORD_SEARCH_BYTES: u64 = 66 * 1024;
+
+/// Farthest a ZIP64 end record may start before its locator. Plico's sits right before it (56
+/// bytes, no extensible data); only bytes prepended to a ZIP move it, and no backup has them.
+const MAX_ZIP64_RECORD_DISTANCE: u64 = 64 * 1024;
+
 const EXTRACT_BUFFER_BYTES: usize = 64 * 1024;
+
+/// What an extracted file takes on disk at least: one 4 KiB block (APFS, NTFS).
+const FILE_BLOCK_BYTES: u64 = 4 * 1024;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -541,11 +591,12 @@ pub(super) fn decrypt_payload(
     Ok(ciphertext)
 }
 
-/// Extracts a backup payload into a temp dir. The entries are checked before anything is
-/// written: at most [`MAX_PAYLOAD_ENTRIES`], at most [`MAX_PAYLOAD_UNCOMPRESSED_BYTES`] declared
-/// in total, and no symbolic link (zip creates links with any target, and the import copies would
-/// follow a link out of the data folder, e.g. a link named like an image pointing at a private
-/// file; Plico's own export never writes links). While writing, an entry that inflates past its
+/// Extracts a backup payload into a temp dir. The ZIP is opened with bounded memory
+/// ([`open_payload_zip`]), then the entries are checked before anything is written: at most
+/// [`MAX_PAYLOAD_ENTRIES`], at most [`MAX_PAYLOAD_UNCOMPRESSED_BYTES`] declared in total and no
+/// more than the temp volume's free space, and no symbolic link (zip creates links with any
+/// target, and the import copies would follow a link out of the data folder, e.g. a link named
+/// like an image pointing at a private file; Plico's own export never writes links). While writing, an entry that inflates past its
 /// declared size stops the extraction, since a ZIP can lie about it.
 ///
 /// SQLite sidecars of the backup database are deleted after extraction: the export checkpoints
@@ -560,10 +611,17 @@ pub(super) fn extract_payload_zip_within<R: Read + Seek>(
     payload: R,
     limits: PayloadLimits,
 ) -> Result<TempDir> {
-    let mut archive = ZipArchive::new(payload).context("failed to read backup zip payload")?;
-    check_payload_entries(&archive, limits)?;
+    let mut archive = open_payload_zip(payload, limits)?;
+    let declared_total = check_payload_entries(&archive, limits)?;
+    // Each file takes at least a block on disk, however small it is.
+    let needed = (archive.len() as u64)
+        .saturating_mul(FILE_BLOCK_BYTES)
+        .saturating_add(declared_total);
+    let temp_root = std::env::temp_dir();
+    ensure_free_space(&temp_root, needed)?;
 
-    let temp = tempfile::tempdir().context("failed to create temporary import directory")?;
+    let temp =
+        tempfile::tempdir_in(&temp_root).context("failed to create temporary import directory")?;
     let mut buffer = vec![0u8; EXTRACT_BUFFER_BYTES];
     for index in 0..archive.len() {
         let mut entry = archive
@@ -592,13 +650,243 @@ pub(super) fn extract_payload_zip_within<R: Read + Seek>(
     Ok(temp)
 }
 
+/// Opens a payload ZIP with zip's own parser, with its memory bounded. `ZipArchive::new` sizes
+/// its entry table from the count in the end record before it reads any header, then reads that
+/// many headers, past the directory size the record declares, keeping every name and extra field
+/// in memory. So the ZIP64 end records are checked first ([`check_end_records`]), and zip may
+/// read at most `limits.open_read_bytes` until the archive is open.
+///
+/// The archive must start at offset 0, as every Plico and EcoPaste payload does: zip then probes
+/// the offsets the end records give instead of searching the file for header signatures, a search
+/// whose cost a crafted file can make quadratic without reading more.
+pub(super) fn open_payload_zip<R: Read + Seek>(
+    mut payload: R,
+    limits: PayloadLimits,
+) -> Result<ZipArchive<BudgetedReader<R>>> {
+    check_end_records(&mut payload, limits)?;
+
+    let budget = Rc::new(ReadBudget {
+        remaining: Cell::new(Some(limits.open_read_bytes)),
+        exceeded: Cell::new(false),
+    });
+    let reader = BudgetedReader {
+        inner: payload,
+        budget: Rc::clone(&budget),
+    };
+    let config = zip::read::Config {
+        archive_offset: zip::read::ArchiveOffset::Known(0),
+    };
+    match ZipArchive::with_config(config, reader) {
+        Ok(archive) => {
+            budget.remaining.set(None);
+            Ok(archive)
+        }
+        Err(err) if budget.exceeded.get() => {
+            log::warn!(
+                "refuse backup payload whose central directory reads over {} bytes: {err}",
+                limits.open_read_bytes
+            );
+            Err(AppError::user(Key::BackupTooLarge))
+        }
+        Err(err) => Err(anyhow::Error::new(err)
+            .context("failed to read backup zip payload")
+            .into()),
+    }
+}
+
+/// What zip may still read from a payload; `None` once the archive is open.
+#[derive(Debug)]
+pub(super) struct ReadBudget {
+    remaining: Cell<Option<u64>>,
+    exceeded: Cell<bool>,
+}
+
+/// The payload reader handed to zip: while the budget is armed, a read past it fails.
+#[derive(Debug)]
+pub(super) struct BudgetedReader<R> {
+    inner: R,
+    budget: Rc<ReadBudget>,
+}
+
+impl<R: Read> Read for BudgetedReader<R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let Some(remaining) = self.budget.remaining.get() else {
+            return self.inner.read(buf);
+        };
+        if remaining == 0 && !buf.is_empty() {
+            self.budget.exceeded.set(true);
+            return Err(std::io::Error::other(
+                "backup payload read budget exhausted",
+            ));
+        }
+
+        let len = buf
+            .len()
+            .min(usize::try_from(remaining).unwrap_or(usize::MAX));
+        let read = self.inner.read(&mut buf[..len])?;
+        self.budget
+            .remaining
+            .set(Some(remaining.saturating_sub(read as u64)));
+
+        Ok(read)
+    }
+}
+
+impl<R: Seek> Seek for BudgetedReader<R> {
+    fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+        self.inner.seek(pos)
+    }
+}
+
+/// Refuses a ZIP64 end record zip could use that declares more than `limits.entries` entries or
+/// a central directory over `limits.central_directory_bytes`. Every end of central directory
+/// signature in the window zip searches is checked, not only the last one, since zip falls back
+/// to earlier ones; for each, every ZIP64 record zip would look at (one that ends at the locator,
+/// between the offset the locator declares and the locator). A 32-bit end record declares at
+/// most 65,535 entries, under the limit; its directory is bounded by the read budget alone.
+pub(super) fn check_end_records<R: Read + Seek>(
+    reader: &mut R,
+    limits: PayloadLimits,
+) -> Result<()> {
+    let file_len = reader
+        .seek(SeekFrom::End(0))
+        .context("failed to read backup payload length")?;
+    let start = file_len.saturating_sub(
+        END_RECORD_SEARCH_BYTES + MAX_ZIP64_RECORD_DISTANCE + ZIP64_LOCATOR_LEN as u64,
+    );
+    reader
+        .seek(SeekFrom::Start(start))
+        .context("failed to seek in backup payload")?;
+    let mut tail = Vec::new();
+    reader
+        .by_ref()
+        .take(file_len - start)
+        .read_to_end(&mut tail)
+        .context("failed to read backup payload end")?;
+    reader.rewind().context("failed to rewind backup payload")?;
+
+    let search_from = file_len.saturating_sub(END_RECORD_SEARCH_BYTES) - start;
+    let search_from = usize::try_from(search_from).unwrap_or(usize::MAX);
+    for eocd in signature_positions(&tail, EOCD_SIGNATURE, search_from, tail.len()) {
+        check_zip64_end_record(&tail, start, eocd, limits)?;
+    }
+
+    Ok(())
+}
+
+/// Checks the ZIP64 records behind the end of central directory signature at `tail[eocd]`;
+/// `tail` starts at file offset `start`.
+fn check_zip64_end_record(
+    tail: &[u8],
+    start: u64,
+    eocd: usize,
+    limits: PayloadLimits,
+) -> Result<()> {
+    // zip looks for a locator only behind a record with a field set to all ones; without a
+    // locator right before it, zip reads the record as a 32-bit one.
+    let defers_to_zip64 = tail.get(eocd + 10..eocd + 20).is_some_and(|fields| {
+        fields[..2] == [0xff; 2] || fields[2..6] == [0xff; 4] || fields[6..] == [0xff; 4]
+    });
+    if !defers_to_zip64 {
+        return Ok(());
+    }
+    let Some(locator) = eocd.checked_sub(ZIP64_LOCATOR_LEN) else {
+        return Ok(());
+    };
+    if tail.get(locator..locator + 4) != Some(&ZIP64_LOCATOR_SIGNATURE[..]) {
+        return Ok(());
+    }
+    let Some(record_offset) = le_u64(tail, locator + 8) else {
+        return Ok(());
+    };
+    let locator_offset = start + locator as u64;
+    if record_offset >= locator_offset {
+        return Ok(());
+    }
+    let from = record_offset
+        .checked_sub(start)
+        .filter(|_| locator_offset - record_offset <= MAX_ZIP64_RECORD_DISTANCE)
+        .and_then(|from| usize::try_from(from).ok());
+    let Some(from) = from else {
+        log::warn!(
+            "refuse backup payload with a ZIP64 end record {} bytes before its locator",
+            locator_offset - record_offset
+        );
+        return Err(AppError::user(Key::BackupNotValid));
+    };
+
+    for record in signature_positions(tail, ZIP64_EOCD_SIGNATURE, from, locator) {
+        let ends_at_locator = le_u64(tail, record + 4)
+            .and_then(|size| (record as u64 + ZIP64_EOCD_LEAD_LEN).checked_add(size))
+            == Some(locator as u64);
+        if !ends_at_locator {
+            continue;
+        }
+        let entries = le_u64(tail, record + 24).max(le_u64(tail, record + 32));
+        let directory_bytes = le_u64(tail, record + 40);
+        if entries.is_some_and(|entries| entries > limits.entries as u64) {
+            log::warn!(
+                "refuse backup payload declaring over {} entries",
+                limits.entries
+            );
+            return Err(AppError::user(Key::BackupTooLarge));
+        }
+        if directory_bytes.is_some_and(|bytes| bytes > limits.central_directory_bytes) {
+            log::warn!(
+                "refuse backup payload declaring a central directory over {} bytes",
+                limits.central_directory_bytes
+            );
+            return Err(AppError::user(Key::BackupTooLarge));
+        }
+    }
+
+    Ok(())
+}
+
+/// Positions in `bytes[from..to]` where `signature` starts.
+fn signature_positions<'a>(
+    bytes: &'a [u8],
+    signature: &'a [u8; 4],
+    from: usize,
+    to: usize,
+) -> impl Iterator<Item = usize> + 'a {
+    (from..to.min(bytes.len().saturating_sub(signature.len() - 1)))
+        .filter(move |&at| &bytes[at..at + signature.len()] == signature)
+}
+
+/// The little-endian `u64` at `bytes[at..at + 8]`, if the slice is that long.
+fn le_u64(bytes: &[u8], at: usize) -> Option<u64> {
+    let field = bytes.get(at..at.checked_add(8)?)?;
+
+    Some(u64::from_le_bytes(field.try_into().ok()?))
+}
+
+/// Refuses an extraction of `needed` bytes that does not fit in the free space of `dir`'s
+/// volume. A failed query lets the import go on: extraction still stops at the first failed
+/// write.
+pub(super) fn ensure_free_space(dir: &Path, needed: u64) -> Result<()> {
+    let available = match crate::core::fs::available_space(dir) {
+        Ok(available) => available,
+        Err(err) => {
+            log::warn!("failed to read the free space for a backup import: {err}");
+            return Ok(());
+        }
+    };
+    if needed > available {
+        log::warn!("refuse backup import of {needed} bytes with {available} bytes free");
+        return Err(AppError::user(Key::BackupNoSpace));
+    }
+
+    Ok(())
+}
+
 /// Checks the entry count, the declared uncompressed total, the name length and depth, and
-/// refuses symbolic links, from the central directory already in memory. `ZipArchive::new` has
-/// parsed the whole central directory by then, so this bounds the extraction, not that parse.
+/// refuses symbolic links, from the central directory already in memory; returns the declared
+/// uncompressed total.
 fn check_payload_entries<R: Read + Seek>(
     archive: &ZipArchive<R>,
     limits: PayloadLimits,
-) -> Result<()> {
+) -> Result<u64> {
     let entries = archive.len();
     if entries > limits.entries {
         log::warn!(
@@ -639,11 +927,12 @@ fn check_payload_entries<R: Read + Seek>(
         }
     }
 
-    Ok(())
+    Ok(declared_total)
 }
 
-/// Refuses at export a payload that import would refuse (file size, entry count, declared size),
-/// before the backup file is written: every backup Plico writes must import again.
+/// Refuses at export a payload that import would refuse (file size, end records, central
+/// directory, entry count, declared size), before the backup file is written: every backup Plico
+/// writes must import again.
 pub(super) fn ensure_payload_importable(payload_path: &Path) -> Result<()> {
     let file = File::open(payload_path)
         .with_context(|| format!("failed to open payload {payload_path:?}"))?;
@@ -651,11 +940,13 @@ pub(super) fn ensure_payload_importable(payload_path: &Path) -> Result<()> {
         .metadata()
         .context("failed to read payload metadata")?
         .len();
-    let importable = ensure_backup_len(len.saturating_add(CONTAINER_OVERHEAD_BYTES)).is_ok() && {
-        let archive =
-            ZipArchive::new(BufReader::new(file)).context("failed to read backup payload")?;
-        check_payload_entries(&archive, PAYLOAD_LIMITS).is_ok()
-    };
+    let importable = ensure_backup_len(len.saturating_add(CONTAINER_OVERHEAD_BYTES)).is_ok()
+        && match open_payload_zip(BufReader::new(file), PAYLOAD_LIMITS) {
+            Ok(archive) => check_payload_entries(&archive, PAYLOAD_LIMITS).is_ok(),
+            // A read failure keeps its cause; a refused limit is a user error.
+            Err(AppError::Other(err)) => return Err(AppError::Other(err)),
+            Err(_) => false,
+        };
     if !importable {
         log::warn!("refuse to export a {len} byte payload over the import limits");
         return Err(AppError::user(Key::BackupExportTooLarge));

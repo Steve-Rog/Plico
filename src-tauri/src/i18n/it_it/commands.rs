@@ -36,6 +36,7 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupNotValid => "Non è un file di backup di Plico valido",
         Key::BackupTooLarge => "Il backup è troppo grande da importare",
         Key::BackupExportTooLarge => "La cronologia è troppo grande per un solo backup",
+        Key::BackupNoSpace => "Spazio su disco insufficiente per importare il backup",
         Key::BackupHeaderInvalid => "L'intestazione del file di backup non è valida",
         Key::BackupEncryptionUnsupported => "Questo tipo di cifratura del backup non è supportato",
         Key::BackupWrongPassword => "Password errata o file di backup danneggiato",

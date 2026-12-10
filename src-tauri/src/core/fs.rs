@@ -137,6 +137,87 @@ pub fn remove_dir_if_empty(path: &Path) {
     let _ = fs::remove_dir(path);
 }
 
+/// Bytes the current user can still write on the volume holding `dir`: `statvfs`, or more when
+/// APFS reports purgeable space (local snapshots, caches) it frees for an important write.
+#[cfg(target_os = "macos")]
+pub fn available_space(dir: &Path) -> std::io::Result<u64> {
+    let free = statvfs_available(dir)?;
+
+    Ok(important_usage_capacity(dir).map_or(free, |important| important.max(free)))
+}
+
+/// Free bytes the current user can write on the volume holding `dir`, per `statvfs`.
+#[cfg(target_os = "macos")]
+fn statvfs_available(dir: &Path) -> std::io::Result<u64> {
+    use std::ffi::CString;
+    use std::mem::MaybeUninit;
+    use std::os::unix::ffi::OsStrExt;
+
+    let path = CString::new(dir.as_os_str().as_bytes())?;
+    let mut stats = MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: `path` is NUL-terminated and outlives the call; `stats` is valid for writes of a
+    // whole `statvfs`.
+    if unsafe { libc::statvfs(path.as_ptr(), stats.as_mut_ptr()) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: `statvfs` returned 0, so it filled `stats`.
+    let stats = unsafe { stats.assume_init() };
+
+    Ok(u64::from(stats.f_bavail).saturating_mul(stats.f_frsize))
+}
+
+/// The volume's `NSURLVolumeAvailableCapacityForImportantUsageKey`, purgeable space included;
+/// `None` when the volume does not report it.
+#[cfg(target_os = "macos")]
+fn important_usage_capacity(dir: &Path) -> Option<u64> {
+    use objc2::rc::autoreleasepool;
+    use objc2_foundation::{
+        NSArray, NSNumber, NSString, NSURLVolumeAvailableCapacityForImportantUsageKey, NSURL,
+    };
+
+    let path = dir.to_str()?;
+    autoreleasepool(|_| {
+        let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+        // SAFETY: a Foundation string constant, valid for the whole program.
+        let key = unsafe { NSURLVolumeAvailableCapacityForImportantUsageKey };
+        let values = url
+            .resourceValuesForKeys_error(&NSArray::from_slice(&[key]))
+            .ok()?;
+        let capacity = values.objectForKey(key)?.downcast::<NSNumber>().ok()?;
+
+        u64::try_from(capacity.longLongValue()).ok()
+    })
+}
+
+/// Bytes the current user can still write on the volume holding `dir` (`GetDiskFreeSpaceExW`,
+/// which honors disk quotas).
+#[cfg(target_os = "windows")]
+pub fn available_space(dir: &Path) -> std::io::Result<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+    let wide: Vec<u16> = dir
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut available = 0u64;
+    // SAFETY: `wide` is NUL-terminated and outlives the call; `available` is a valid out pointer
+    // and the other two outputs are not requested.
+    unsafe {
+        GetDiskFreeSpaceExW(
+            PCWSTR(wide.as_ptr()),
+            Some(&mut available as *mut u64),
+            None,
+            None,
+        )
+    }
+    .map_err(std::io::Error::from)?;
+
+    Ok(available)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
