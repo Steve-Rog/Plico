@@ -175,7 +175,6 @@ jobs:
         with:
           name: windows-unsigned
           path: dist-release
-          digest-mismatch: warn # Preserve v4's digest warning behavior.
 
       - name: Check the signature
         id: check
@@ -344,7 +343,6 @@ jobs:
           path: packages
           pattern: plico-*
           merge-multiple: true
-          digest-mismatch: warn
 
       - name: Sign
         env:
@@ -393,7 +391,6 @@ jobs:
           path: dist-release
           pattern: plico-*
           merge-multiple: true
-          digest-mismatch: warn
 
       # Read by the app's update notice (src-tauri/src/update_notice): only the version, a short
       # note, the release page and the platforms this release has an installer for. The version

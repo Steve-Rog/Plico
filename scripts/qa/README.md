@@ -56,7 +56,9 @@ $copy = Join-Path $qa 'prod'
 Copy-Item -Recurse (Join-Path $env:LOCALAPPDATA 'app.plico\prod') $copy
 py -3 scripts\qa\seed-history.py "$copy" 5000 --files-dir "$qa\files"
 $identity = @{ version = 1; environment = 'prod'; createdAt = [DateTime]::UtcNow.ToString('o') }
-$identity | ConvertTo-Json | Set-Content -Encoding utf8NoBOM (Join-Path $copy '.ecopaste-storage.json')
+# UTF-8 without BOM in Windows PowerShell 5.1 too: Rust rejects a leading BOM.
+[IO.File]::WriteAllText((Join-Path $copy '.ecopaste-storage.json'),
+  ($identity | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
 ```
 
 To open the seeded shelf, point `dataDir` in the test profile's `%LOCALAPPDATA%\app.plico\prod\storage.json`

@@ -60,13 +60,17 @@ impl KdfHeader {
             return Err(AppError::user(Key::BackupHeaderInvalid));
         }
 
-        Ok(Params::new(
+        // Below Argon2's minimums (a zero cost, too little memory for the lanes): a damaged header.
+        Params::new(
             self.memory_kib,
             self.time_cost,
             self.parallelism,
             Some(KEY_LEN),
         )
-        .context("failed to build argon2 params")?)
+        .map_err(|err| {
+            log::warn!("backup header has unusable argon2 params: {err}");
+            AppError::user(Key::BackupHeaderInvalid)
+        })
     }
 }
 

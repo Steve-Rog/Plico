@@ -858,6 +858,34 @@ mod tests {
     }
 
     #[test]
+    fn imported_key_derivation_parameters_have_lower_bounds() {
+        for (field, value) in [
+            ("memoryKib", 0),
+            ("timeCost", 0),
+            ("parallelism", 0),
+            // Argon2 needs at least 8 KiB per lane.
+            ("memoryKib", 8 * MAX_ARGON2_PARALLELISM - 1),
+        ] {
+            let mut kdf = encrypted_test_header()["kdf"].clone();
+            kdf["parallelism"] = MAX_ARGON2_PARALLELISM.into();
+            kdf[field] = value.into();
+            let kdf: KdfHeader = serde_json::from_value(kdf).unwrap();
+            assert_backup_error(kdf.import_params(), Key::BackupHeaderInvalid);
+        }
+    }
+
+    #[test]
+    fn imported_key_derivation_accepts_historical_parameters() {
+        // Every Plico and EcoPaste v1 encrypted backup was written with 64 MiB, 3 passes, 1 lane.
+        let mut kdf = encrypted_test_header()["kdf"].clone();
+        kdf["memoryKib"] = (64 * 1024).into();
+        kdf["timeCost"] = 3.into();
+        kdf["parallelism"] = 1.into();
+        let kdf: KdfHeader = serde_json::from_value(kdf).unwrap();
+        assert!(kdf.import_params().is_ok());
+    }
+
+    #[test]
     fn encrypted_backup_rejects_unknown_algorithms() {
         for section in ["kdf", "cipher"] {
             let mut header = encrypted_test_header();
