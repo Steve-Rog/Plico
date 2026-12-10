@@ -1,9 +1,15 @@
 import { proxy } from "valtio";
+import {
+  parseWindowOpenGroupId,
+  WINDOW_OPEN_SELECTION_ALL,
+  WINDOW_OPEN_SELECTION_PRESERVE,
+} from "@/constants/windowOpenSelection";
 import type {
   ClipboardCategory,
   ClipboardDateFilter,
   ClipboardRange,
 } from "@/types/clipboard";
+import type { Window as WindowSettings } from "@/types/settings";
 
 interface ClipboardViewState {
   category: ClipboardCategory | null;
@@ -27,7 +33,7 @@ interface ClipboardViewState {
  * `pinned`, i.e. items pinned to the top).
  * `limit` / `offset` are not here: paging is managed inside `useClipboardItems`.
  */
-export const clipboardViewState = proxy<ClipboardViewState>({
+const viewState = proxy<ClipboardViewState>({
   appFilter: null,
   category: null,
   copyOrder: false,
@@ -37,5 +43,88 @@ export const clipboardViewState = proxy<ClipboardViewState>({
   range: "all",
 });
 
+export const clipboardViewState: Readonly<ClipboardViewState> = viewState;
+
+const searchEdit = { revision: 0 };
+
 /** Counts edits before the debounced keyword is written to the view. */
-export const clipboardSearchEdit = { revision: 0 };
+export const clipboardSearchEdit: Readonly<typeof searchEdit> = searchEdit;
+
+type ClearableViewFilter = "appFilter" | "category" | "dateFilter" | "groupId";
+type ViewFilter = ClearableViewFilter | "range";
+
+type WindowOpenSelection = Pick<
+  WindowSettings,
+  "selectCategoryOnOpen" | "selectGroupOnOpen" | "selectRangeOnOpen"
+>;
+
+export function exitCopyOrder() {
+  viewState.copyOrder = false;
+}
+
+/** Enter copy order from the unfiltered history so the located index matches the list. */
+export function enterCopyOrder() {
+  viewState.range = "all";
+  viewState.groupId = null;
+  viewState.category = null;
+  viewState.appFilter = null;
+  viewState.dateFilter = null;
+  viewState.keyword = "";
+  viewState.copyOrder = true;
+}
+
+/** An explicit selection returns the shelf to its normal history order. */
+export function selectViewFilter<K extends ViewFilter>(
+  filter: K,
+  value: ClipboardViewState[K],
+) {
+  exitCopyOrder();
+  viewState[filter] = value;
+}
+
+/** Clicking the selected type or pinboard switches it off. */
+export function toggleViewFilter<K extends "category" | "groupId">(
+  filter: K,
+  value: NonNullable<ClipboardViewState[K]>,
+) {
+  selectViewFilter(filter, viewState[filter] === value ? null : value);
+}
+
+/** Removing a filter leaves the current order alone. */
+export function clearViewFilter(filter: ClearableViewFilter) {
+  viewState[filter] = null;
+}
+
+/** Apply only the filters named by the shelf's on-open preferences. */
+export function applyWindowOpenSelection(settings: WindowOpenSelection) {
+  const { selectRangeOnOpen, selectCategoryOnOpen, selectGroupOnOpen } =
+    settings;
+
+  if (selectRangeOnOpen !== WINDOW_OPEN_SELECTION_PRESERVE) {
+    viewState.range = selectRangeOnOpen;
+  }
+
+  if (selectCategoryOnOpen === WINDOW_OPEN_SELECTION_ALL) {
+    viewState.category = null;
+  } else if (selectCategoryOnOpen !== WINDOW_OPEN_SELECTION_PRESERVE) {
+    viewState.category = selectCategoryOnOpen;
+  }
+
+  const openGroupId = parseWindowOpenGroupId(selectGroupOnOpen);
+  if (selectGroupOnOpen === WINDOW_OPEN_SELECTION_ALL) {
+    viewState.groupId = null;
+  } else if (openGroupId) {
+    viewState.groupId = openGroupId;
+  }
+}
+
+/** Cancel a history jump immediately, even when the query write is debounced. */
+export function beginSearchEdit() {
+  searchEdit.revision += 1;
+  exitCopyOrder();
+}
+
+/** Commit the input value, preserving the current order when clearing it programmatically. */
+export function setSearchKeyword(value: string) {
+  viewState.keyword = value.trim();
+}

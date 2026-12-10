@@ -19,7 +19,12 @@ import {
 import { useClipboardGroups } from "@/hooks/useClipboardGroups";
 import { useKeyboardEvent } from "@/hooks/useKeyboardEvent";
 import { useShelfShortcuts } from "@/hooks/useShelfShortcuts";
-import { clipboardViewState } from "@/stores/clipboardView";
+import {
+  clearViewFilter,
+  clipboardViewState,
+  selectViewFilter,
+  toggleViewFilter,
+} from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import { registerShelfDialog } from "@/stores/shelfDialog";
 import type {
@@ -27,7 +32,6 @@ import type {
   ClipboardGroupInput,
   ClipboardGroupRecord,
   ClipboardRange,
-  ClipboardTypeFilter,
 } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
 import { isEditableElement } from "@/utils/editableTarget";
@@ -125,31 +129,6 @@ const Group: FC = () => {
   }
 
   /**
-   * Switches the range; exactly one range is always selected.
-   */
-  const selectRange = (value: ClipboardRange) => {
-    clipboardViewState.copyOrder = false;
-    clipboardViewState.range = value;
-  };
-
-  /**
-   * Quick type icon: same state as the type chip in the search bar; clicking the active one clears it.
-   */
-  const toggleCategory = (value: ClipboardTypeFilter) => {
-    clipboardViewState.copyOrder = false;
-    clipboardViewState.category =
-      clipboardViewState.category === value ? null : value;
-  };
-
-  /**
-   * Switches to a custom pinboard; clicking the current one again deselects it.
-   */
-  const toggleCustomGroup = (id: string) => {
-    clipboardViewState.copyOrder = false;
-    clipboardViewState.groupId = clipboardViewState.groupId === id ? null : id;
-  };
-
-  /**
    * A pinboard button click switches the filter from its data attributes.
    */
   const handleGroupClick = (event: MouseEvent<HTMLButtonElement>) => {
@@ -158,17 +137,17 @@ const Group: FC = () => {
     const nextGroupId = event.currentTarget.dataset.groupId;
 
     if (nextGroupId) {
-      toggleCustomGroup(nextGroupId);
+      toggleViewFilter("groupId", nextGroupId);
       return;
     }
 
     if (type === "range" && isRangeGroup(value)) {
-      selectRange(value);
+      selectViewFilter("range", value);
       return;
     }
 
     if (type === "category" && isTypeFilter(value)) {
-      toggleCategory(value);
+      toggleViewFilter("category", value);
     }
   };
 
@@ -227,7 +206,7 @@ const Group: FC = () => {
 
     if (!nextGroupId) return;
 
-    toggleCustomGroup(nextGroupId);
+    toggleViewFilter("groupId", nextGroupId);
   };
 
   useKeyboardEvent("keydown", handleKeyDown);
@@ -236,7 +215,10 @@ const Group: FC = () => {
    * Cycles between all / favorites without touching the category and pinboard filters.
    */
   const toggleRange = () => {
-    selectRange(clipboardViewState.range === "all" ? "favorite" : "all");
+    selectViewFilter(
+      "range",
+      clipboardViewState.range === "all" ? "favorite" : "all",
+    );
   };
 
   /**
@@ -248,11 +230,9 @@ const Group: FC = () => {
       return option.value;
     });
 
-    clipboardViewState.copyOrder = false;
-    clipboardViewState.category = getAdjacentCategory(
-      options,
-      clipboardViewState.category,
-      direction,
+    selectViewFilter(
+      "category",
+      getAdjacentCategory(options, clipboardViewState.category, direction),
     );
   };
 
@@ -360,7 +340,7 @@ const Group: FC = () => {
     const id = parseMoreMenuGroupId(info.key);
     if (!id) return;
 
-    toggleCustomGroup(id);
+    toggleViewFilter("groupId", id);
   };
 
   /**
@@ -398,7 +378,7 @@ const Group: FC = () => {
     await deleteClipboardGroup(record.id);
 
     if (clipboardViewState.groupId === record.id) {
-      clipboardViewState.groupId = null;
+      clearViewFilter("groupId");
     }
 
     deleteGroupRef.current = null;
@@ -639,7 +619,7 @@ function ensureSelectedGroupStillExists(groups: ClipboardGroupRecord[]) {
   });
   if (exists) return;
 
-  clipboardViewState.groupId = null;
+  clearViewFilter("groupId");
 }
 
 export default Group;

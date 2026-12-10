@@ -1,4 +1,4 @@
-import { clipboardViewState } from "@/stores/clipboardView";
+import { clearViewFilter, clipboardViewState } from "@/stores/clipboardView";
 
 /**
  * Removes the last chip of the search field, in reverse display order: date first, then app,
@@ -6,19 +6,19 @@ import { clipboardViewState } from "@/stores/clipboardView";
  */
 export function removeLastFilterChip() {
   if (clipboardViewState.dateFilter !== null) {
-    clipboardViewState.dateFilter = null;
+    clearViewFilter("dateFilter");
 
     return true;
   }
 
   if (clipboardViewState.appFilter !== null) {
-    clipboardViewState.appFilter = null;
+    clearViewFilter("appFilter");
 
     return true;
   }
 
   if (clipboardViewState.category !== null) {
-    clipboardViewState.category = null;
+    clearViewFilter("category");
 
     return true;
   }

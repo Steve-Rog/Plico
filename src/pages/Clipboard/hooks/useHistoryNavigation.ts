@@ -9,6 +9,8 @@ import { useTauriListen } from "@/hooks/useTauriListen";
 import {
   clipboardSearchEdit,
   clipboardViewState,
+  enterCopyOrder,
+  exitCopyOrder,
 } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import type { HistoryItemLocation } from "@/types/clipboard";
@@ -59,7 +61,7 @@ export function useHistoryNavigation() {
   const cancel = useCallback(() => {
     requestRef.current = null;
     landingRef.current = null;
-    clipboardViewState.copyOrder = false;
+    exitCopyOrder();
     setHistoryLocation(null);
   }, []);
 
@@ -145,13 +147,7 @@ export function useHistoryNavigation() {
 
       landingRef.current = { changes, id };
       setHistoryLocation(location);
-      clipboardViewState.range = "all";
-      clipboardViewState.groupId = null;
-      clipboardViewState.category = null;
-      clipboardViewState.appFilter = null;
-      clipboardViewState.dateFilter = null;
-      clipboardViewState.keyword = "";
-      clipboardViewState.copyOrder = true;
+      enterCopyOrder();
     } catch (error) {
       if (!isCurrent(request)) return;
 

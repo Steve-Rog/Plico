@@ -5,7 +5,7 @@ import { hideWindow, restoreDeletedClipboardItem } from "@/commands";
 import { WINDOW_LABEL } from "@/constants/windows";
 import { useKeyboardEvent } from "@/hooks/useKeyboardEvent";
 import { useShelfShortcuts } from "@/hooks/useShelfShortcuts";
-import { clipboardViewState } from "@/stores/clipboardView";
+import { clearViewFilter, clipboardViewState } from "@/stores/clipboardView";
 import type { ClipboardItem } from "@/types/clipboard";
 import { isEditableElement } from "@/utils/editableTarget";
 import { isMac } from "@/utils/is";
@@ -143,22 +143,22 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     }
 
     if (clipboardViewState.groupId !== null) {
-      clipboardViewState.groupId = null;
+      clearViewFilter("groupId");
       return;
     }
 
     if (clipboardViewState.category !== null) {
-      clipboardViewState.category = null;
+      clearViewFilter("category");
       return;
     }
 
     if (clipboardViewState.appFilter !== null) {
-      clipboardViewState.appFilter = null;
+      clearViewFilter("appFilter");
       return;
     }
 
     if (clipboardViewState.dateFilter !== null) {
-      clipboardViewState.dateFilter = null;
+      clearViewFilter("dateFilter");
       return;
     }
 

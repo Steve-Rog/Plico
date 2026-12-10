@@ -18,7 +18,7 @@ import VirtuosoScroller, {
 import { buildItemActionLabels } from "@/constants/itemActions";
 import { useClipboardGroups } from "@/hooks/useClipboardGroups";
 import { useClipboardItems } from "@/hooks/useClipboardItems";
-import { clipboardViewState } from "@/stores/clipboardView";
+import { clipboardViewState, exitCopyOrder } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import type {
   ClipboardAction,
@@ -251,7 +251,7 @@ const List: FC = () => {
     }
 
     if (getItem(index)?.id !== id) {
-      clipboardViewState.copyOrder = false;
+      exitCopyOrder();
       return;
     }
 

@@ -25,8 +25,9 @@ import { usePasteStackStatus } from "@/hooks/usePasteStackStatus";
 import { useShelfShortcuts } from "@/hooks/useShelfShortcuts";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import {
-  clipboardSearchEdit,
+  beginSearchEdit,
   clipboardViewState,
+  setSearchKeyword,
 } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import { isShelfDialogOpen } from "@/stores/shelfDialog";
@@ -135,7 +136,7 @@ const Header: FC = () => {
   const { cancel: cancelKeywordChange, run: handleKeywordChange } =
     useDebounceFn(
       (event: ChangeEvent<HTMLInputElement>) => {
-        clipboardViewState.keyword = event.target.value.trim();
+        setSearchKeyword(event.target.value);
       },
       { wait: 200 },
     );
@@ -145,7 +146,7 @@ const Header: FC = () => {
    */
   const clearSearch = useCallback(() => {
     cancelKeywordChange();
-    clipboardViewState.keyword = "";
+    setSearchKeyword("");
     typedQueryRef.current = "";
     setTypedQuery("");
     void setClipboardSearchTyping(false);
@@ -267,12 +268,11 @@ const Header: FC = () => {
    * query here without ever moving focus away from the app that will receive the paste.
    */
   const applyTypedQuery = (next: string) => {
-    clipboardSearchEdit.revision += 1;
-    clipboardViewState.copyOrder = false;
+    beginSearchEdit();
     typedQueryRef.current = next;
     setTypedQuery(next);
     cancelKeywordChange();
-    clipboardViewState.keyword = next.trim();
+    setSearchKeyword(next);
     void setClipboardSearchTyping(next.length > 0);
   };
 
@@ -358,8 +358,7 @@ const Header: FC = () => {
       return;
     }
 
-    clipboardSearchEdit.revision += 1;
-    clipboardViewState.copyOrder = false;
+    beginSearchEdit();
     typedQueryRef.current = event.target.value;
     setTypedQuery(event.target.value);
     void setClipboardSearchTyping(event.target.value.length > 0);
