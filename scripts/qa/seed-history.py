@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Seeds a Plico data folder with a large, realistic history for load tests (M6). macOS only.
+"""Seeds a Plico data copy with a large history for load tests on macOS and Windows.
 
-Only ever run it on a COPY of the data in a throwaway folder, never on the real
-`~/Library/Application Support/app.plico`: it refuses paths under the real data root.
+Run only on a throwaway copy of an initialized data folder while Plico is stopped.
 
     python3 scripts/qa/seed-history.py <data_root> <count> [--files-dir DIR] [--seed N]
+        [--ocr {pending,skipped}]
 
-Needs Pillow (`pip3 install --user pillow`).
+Needs Pillow (`python3 -m pip install Pillow`). Image and file OCR is skipped by default.
 
 `<data_root>` is the `prod` folder (it holds `db/clipboard.db` and `resources/`), e.g.
 `/tmp/plico-perf/home/Library/Application Support/app.plico/prod`. Mix: ~62% plain text,
@@ -17,20 +17,16 @@ Timestamps spread over the last year; the app must be quit while this runs.
 
 import argparse
 import hashlib
+import json
 import os
-import pwd
 import random
 import sqlite3
 import sys
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from PIL import Image
-
-# From the account database, not $HOME: the app is often run with a throwaway HOME.
-REAL_ROOT = os.path.join(
-    pwd.getpwuid(os.getuid()).pw_dir, "Library", "Application Support", "app.plico"
-)
 
 WORDS = (
     "riunione progetto cliente fattura ordine consegna giovedì venerdì settimana prossima "
@@ -63,6 +59,45 @@ APPS = [
 FILE_EXTS = ["pdf", "docx", "xlsx", "png", "jpg", "zip", "txt", "key", "mov", "md"]
 
 
+def platform_and_app_root():
+    """Finds the real Tauri app root even when a test uses a throwaway HOME on macOS."""
+    if sys.platform == "darwin":
+        import pwd
+
+        account_home = Path(pwd.getpwuid(os.getuid()).pw_dir)
+        return "macos", account_home / "Library/Application Support/app.plico"
+    if sys.platform == "win32":
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if not local_app_data:
+            sys.exit("LOCALAPPDATA is required to identify the real Plico data folder")
+        return "windows", Path(local_app_data) / "app.plico"
+    sys.exit("Plico history seeding is supported on macOS and Windows")
+
+
+def protected_data_roots(app_root):
+    """Includes relocated data folders referenced by the real installation's manifests."""
+    roots = [app_root.resolve()]
+    for environment in ("prod", "dev"):
+        manifest_path = app_root / environment / "storage.json"
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            continue
+        data_dir = manifest.get("dataDir") if isinstance(manifest, dict) else None
+        if isinstance(data_dir, str) and data_dir:
+            roots.append(Path(data_dir).resolve())
+    return roots
+
+
+def is_within(path, root):
+    """Checks directory identity too, since macOS paths can differ only in case."""
+    if path.is_relative_to(root):
+        return True
+    if not root.exists():
+        return False
+    return any(parent.exists() and parent.samefile(root) for parent in (path, *path.parents))
+
+
 def iso(ts):
     """ISO 8601 with microseconds and +00:00, the format Rust's chrono writes."""
     return ts.isoformat(timespec="microseconds")
@@ -84,20 +119,23 @@ def plain_text(rng):
     return "\n\n".join(sentence(rng, 40) for _ in range(rng.randint(80, 200)))
 
 
-def write_png(images_root, img, rng):
-    """Saves `img` as the app does: origin/<hash[:2]>/<hash>.png, name = blake3-like hash."""
-    tmp = os.path.join(images_root, f".seed-{uuid.uuid4()}.png")
-    img.save(tmp, "PNG", compress_level=1)
-    with open(tmp, "rb") as handle:
-        data = handle.read()
-    digest = hashlib.sha256(data).hexdigest()
-    shard = os.path.join(images_root, "origin", digest[:2])
-    os.makedirs(shard, exist_ok=True)
-    path = os.path.join(shard, f"{digest}.png")
-    if os.path.exists(path):
-        os.remove(tmp)
-    else:
-        os.replace(tmp, path)
+def write_png(images_root, img):
+    """Saves a PNG using the hex filename and shard layout expected by ImageStore."""
+    tmp = images_root / f".seed-{uuid.uuid4()}.png"
+    try:
+        img.save(tmp, "PNG", compress_level=1)
+        data = tmp.read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        origin = (images_root / "origin").resolve()
+        shard = origin / digest[:2]
+        if shard.resolve().parent != origin:
+            sys.exit("refusing to write an image outside the seed image directory")
+        shard.mkdir(parents=True, exist_ok=True)
+        path = shard / f"{digest}.png"
+        if not path.exists():
+            tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
     return f"{digest}.png", len(data)
 
 
@@ -128,37 +166,47 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("data_root")
     parser.add_argument("count", type=int)
-    parser.add_argument("--files-dir", default="/tmp/plico-perf/files")
+    parser.add_argument("--files-dir", type=Path, help="defaults to seed-files beside data_root")
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--ocr", choices=("pending", "skipped"), default="skipped")
     args = parser.parse_args()
 
-    data_root = os.path.realpath(args.data_root)
-    db_path = os.path.realpath(os.path.join(data_root, "db", "clipboard.db"))
-    images_root = os.path.realpath(os.path.join(data_root, "resources", "clipboard-images"))
-    real_root = os.path.realpath(REAL_ROOT)
-    for path in (data_root, db_path, images_root):
-        if path == real_root or path.startswith(real_root + os.sep):
+    platform, app_root = platform_and_app_root()
+    data_root = Path(args.data_root).resolve()
+    db_path = (data_root / "db" / "clipboard.db").resolve()
+    images_root = (data_root / "resources" / "clipboard-images").resolve()
+    files_dir = (args.files_dir or data_root.parent / "seed-files").resolve()
+    protected_roots = protected_data_roots(app_root)
+    for path in (data_root, db_path, images_root, (images_root / "origin").resolve(), files_dir):
+        if any(is_within(path, root) for root in protected_roots):
             sys.exit("refusing to seed the real Plico data folder; use a copy")
-    os.makedirs(images_root, exist_ok=True)
-    os.makedirs(args.files_dir, exist_ok=True)
+    if not db_path.is_file():
+        parser.error("data_root must contain db/clipboard.db from an initialized Plico data folder")
+
+    conn = sqlite3.connect(f"{db_path.as_uri()}?mode=rw", uri=True)
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("SELECT ocr_status FROM clipboard_items LIMIT 0")
+    images_root.mkdir(parents=True, exist_ok=True)
+    files_dir.mkdir(parents=True, exist_ok=True)
 
     rng = random.Random(args.seed)
     files_pool = []
     for i in range(300):
         name = f"{rng.choice(WORDS)}-{i}.{rng.choice(FILE_EXTS)}"
-        path = os.path.join(args.files_dir, name)
-        if not os.path.exists(path):
-            with open(path, "w", encoding="utf-8") as handle:
+        path = files_dir / name
+        try:
+            with path.open("x", encoding="utf-8") as handle:
                 handle.write("seed\n")
-        files_pool.append(path)
+        except FileExistsError:
+            pass
+        files_pool.append(str(path))
 
-    conn = sqlite3.connect(db_path)
     now = datetime.now(timezone.utc)
     for app_id, app_name in APPS:
         conn.execute(
             "INSERT OR IGNORE INTO clipboard_apps (id, name, icon_file, platform, created_at, "
-            "updated_at) VALUES (?, ?, NULL, 'macos', ?, ?)",
-            (app_id, app_name, iso(now), iso(now)),
+            "updated_at) VALUES (?, ?, NULL, ?, ?, ?)",
+            (app_id, app_name, platform, iso(now), iso(now)),
         )
 
     rows = []
@@ -185,7 +233,7 @@ def main():
         elif roll < 0.95:
             img, width, height = make_image(rng, image_index)
             image_index += 1
-            content, size = write_png(images_root, img, rng)
+            content, size = write_png(images_root, img)
             kind, search_text = "image", None
         else:
             paths = rng.sample(files_pool, rng.choice([1, 1, 1, 2, 3]))
@@ -193,15 +241,19 @@ def main():
             kind, search_text = "files", "\n".join(os.path.basename(p) for p in paths)
             file_types = ",".join("f" for _ in paths)
 
-        if kind != "image":
-            size = len(content)
+        if kind == "text":
+            size = len(content.encode("utf-8"))
+        elif kind == "files":
+            size = None
+        ocr_status = "skipped" if args.ocr == "skipped" and kind in ("image", "files") else None
         summary = search_text.strip()[:256] if kind == "text" else None
         content_hash = hashlib.sha256(f"{kind}:{content}:{i}".encode()).hexdigest()
         rows.append(
             (
                 str(uuid.uuid4()), kind, sub_kind, app_id, content, content_hash, search_text,
                 summary, file_types, size, width, height, rng.randint(1, 5),
-                1 if rng.random() < 0.01 else 0, 1 if i < 3 else 0, iso(created), iso(created),
+                1 if rng.random() < 0.01 else 0, 1 if i < 3 else 0, platform,
+                ocr_status, iso(created), iso(created),
             )
         )
         if len(rows) >= 2000:
@@ -218,8 +270,8 @@ def insert(conn, rows):
     conn.executemany(
         "INSERT INTO clipboard_items (id, kind, sub_kind, source_app_id, content, content_hash, "
         "search_text, summary, file_types, size, width, height, use_count, is_favorite, "
-        "is_pinned, platform, created_at, updated_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'macos', ?, ?)",
+        "is_pinned, platform, ocr_status, created_at, updated_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         rows,
     )
 

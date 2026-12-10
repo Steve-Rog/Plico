@@ -597,6 +597,7 @@ fn app_error<T>(message: impl Into<String>) -> Result<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::i18n::commands::Key;
     use std::io::Cursor;
     use tempfile::tempdir;
     use zip::ZipArchive;
@@ -749,21 +750,6 @@ mod tests {
     }
 
     #[test]
-    fn encrypted_payload_header_round_trips() {
-        let encrypted = encrypt_payload(b"hello", "password-123").unwrap();
-        let mut bytes = Vec::new();
-        write_header(&mut bytes, &encrypted.header).unwrap();
-        bytes.extend_from_slice(&encrypted.ciphertext);
-
-        let mut cursor = Cursor::new(bytes);
-
-        assert_eq!(
-            inspect_backup_reader(&mut cursor).unwrap(),
-            BackupContainerMode::Encrypted
-        );
-    }
-
-    #[test]
     fn inspect_backup_reader_recognizes_plain_zip() {
         let mut cursor = Cursor::new(b"PK\x03\x04demo".to_vec());
 
@@ -773,18 +759,167 @@ mod tests {
         );
     }
 
+    /// Writes a complete encrypted container to a file removed at the end of the test.
+    fn encrypted_backup_file(header: &ContainerHeader, ciphertext: &[u8]) -> NamedTempFile {
+        let mut file = tempfile::Builder::new()
+            .suffix(".plicobak")
+            .tempfile()
+            .unwrap();
+        write_header(&mut file, header).unwrap();
+        file.write_all(ciphertext).unwrap();
+
+        file
+    }
+
+    /// Compares the same localized error the command layer sends to the frontend.
+    fn assert_backup_error<T: std::fmt::Debug>(result: Result<T>, key: Key) {
+        let error = result.unwrap_err();
+        assert!(matches!(error, AppError::Clipboard(message) if message == crate::i18n::text(key)));
+    }
+
     #[test]
-    fn inspect_backup_reader_recognizes_encrypted_container() {
-        let encrypted = encrypt_payload(b"hello", "password-123").unwrap();
-        let mut bytes = Vec::new();
-        write_header(&mut bytes, &encrypted.header).unwrap();
-        bytes.extend_from_slice(&encrypted.ciphertext);
-        let mut cursor = Cursor::new(bytes);
+    fn encrypted_backup_checks_password_and_authenticates_the_payload() {
+        let payload = b"synthetic backup payload";
+        let password = "test-password";
+        let encrypted = encrypt_payload(payload, password).unwrap();
+        let backup = encrypted_backup_file(&encrypted.header, &encrypted.ciphertext);
 
         assert_eq!(
-            inspect_backup_reader(&mut cursor).unwrap(),
+            inspect_backup_file(backup.path()).unwrap(),
             BackupContainerMode::Encrypted
         );
+        assert_eq!(
+            read_backup_payload(backup.path(), Some(password)).unwrap(),
+            payload
+        );
+        assert_backup_error(
+            read_backup_payload(backup.path(), None),
+            Key::BackupPasswordRequired,
+        );
+        assert_backup_error(
+            read_backup_payload(backup.path(), Some("wrong-test-password")),
+            Key::BackupWrongPassword,
+        );
+
+        let mut altered_ciphertext = encrypted.ciphertext.clone();
+        altered_ciphertext[0] ^= 1;
+        let backup = encrypted_backup_file(&encrypted.header, &altered_ciphertext);
+        assert_backup_error(
+            read_backup_payload(backup.path(), Some(password)),
+            Key::BackupWrongPassword,
+        );
+
+        let mut header = serde_json::to_value(&encrypted.header).unwrap();
+        let nonce_byte = &mut header["cipher"]["nonce"][0];
+        *nonce_byte = (nonce_byte.as_u64().unwrap() ^ 1).into();
+        let header = serde_json::from_value(header).unwrap();
+        let backup = encrypted_backup_file(&header, &encrypted.ciphertext);
+        assert_backup_error(
+            read_backup_payload(backup.path(), Some(password)),
+            Key::BackupWrongPassword,
+        );
+    }
+
+    /// Builds header fields without invoking Argon2 for validation-only tests.
+    fn encrypted_test_header() -> serde_json::Value {
+        serde_json::json!({
+            "formatVersion": FORMAT_VERSION,
+            "mode": "encrypted",
+            "kdf": {
+                "algorithm": "argon2id",
+                "memoryKib": ARGON2_MEMORY_KIB,
+                "timeCost": ARGON2_TIME_COST,
+                "parallelism": ARGON2_PARALLELISM,
+                "salt": vec![0; SALT_LEN],
+            },
+            "cipher": { "algorithm": "xchacha20poly1305", "nonce": vec![0; NONCE_LEN] },
+        })
+    }
+
+    #[test]
+    fn imported_key_derivation_parameters_have_upper_bounds() {
+        let mut header = encrypted_test_header();
+        for (field, maximum) in [
+            ("memoryKib", MAX_ARGON2_MEMORY_KIB),
+            ("timeCost", MAX_ARGON2_TIME_COST),
+            ("parallelism", MAX_ARGON2_PARALLELISM),
+        ] {
+            header["kdf"][field] = maximum.into();
+        }
+        let kdf: KdfHeader = serde_json::from_value(header["kdf"].clone()).unwrap();
+        assert!(kdf.import_params().is_ok());
+
+        for field in ["memoryKib", "timeCost", "parallelism"] {
+            let mut kdf = header["kdf"].clone();
+            kdf[field] = (kdf[field].as_u64().unwrap() + 1).into();
+            let kdf: KdfHeader = serde_json::from_value(kdf).unwrap();
+            assert_backup_error(kdf.import_params(), Key::BackupHeaderInvalid);
+        }
+    }
+
+    #[test]
+    fn imported_key_derivation_parameters_have_lower_bounds() {
+        for (field, value) in [
+            ("memoryKib", 0),
+            ("timeCost", 0),
+            ("parallelism", 0),
+            // Argon2 needs at least 8 KiB per lane.
+            ("memoryKib", 8 * MAX_ARGON2_PARALLELISM - 1),
+        ] {
+            let mut kdf = encrypted_test_header()["kdf"].clone();
+            kdf["parallelism"] = MAX_ARGON2_PARALLELISM.into();
+            kdf[field] = value.into();
+            let kdf: KdfHeader = serde_json::from_value(kdf).unwrap();
+            assert_backup_error(kdf.import_params(), Key::BackupHeaderInvalid);
+        }
+    }
+
+    #[test]
+    fn imported_key_derivation_accepts_historical_parameters() {
+        // Every Plico and EcoPaste v1 encrypted backup was written with 64 MiB, 3 passes, 1 lane.
+        let mut kdf = encrypted_test_header()["kdf"].clone();
+        kdf["memoryKib"] = (64 * 1024).into();
+        kdf["timeCost"] = 3.into();
+        kdf["parallelism"] = 1.into();
+        let kdf: KdfHeader = serde_json::from_value(kdf).unwrap();
+        assert!(kdf.import_params().is_ok());
+    }
+
+    #[test]
+    fn encrypted_backup_rejects_unknown_algorithms() {
+        for section in ["kdf", "cipher"] {
+            let mut header = encrypted_test_header();
+            header[section]["algorithm"] = "unsupported".into();
+            let header = serde_json::from_value(header).unwrap();
+            let backup = encrypted_backup_file(&header, &[]);
+            assert_backup_error(
+                read_backup_payload(backup.path(), Some("test-password")),
+                Key::BackupEncryptionUnsupported,
+            );
+        }
+    }
+
+    #[test]
+    fn encrypted_backup_rejects_invalid_header_lengths() {
+        for length in [0_u32, 64 * 1024 + 1] {
+            let mut backup = NamedTempFile::new().unwrap();
+            backup.write_all(MAGIC).unwrap();
+            backup.write_all(&length.to_le_bytes()).unwrap();
+            assert_backup_error(
+                read_backup_payload(backup.path(), Some("test-password")),
+                Key::BackupHeaderInvalid,
+            );
+        }
+    }
+
+    #[test]
+    fn encrypted_backup_rejects_truncated_headers() {
+        for length_bytes in [&[][..], &1_u32.to_le_bytes()[..]] {
+            let mut backup = NamedTempFile::new().unwrap();
+            backup.write_all(MAGIC).unwrap();
+            backup.write_all(length_bytes).unwrap();
+            assert!(read_backup_payload(backup.path(), Some("test-password")).is_err());
+        }
     }
 
     #[test]

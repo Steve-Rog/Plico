@@ -13,8 +13,16 @@ import {
 } from "./clipboardView";
 
 beforeEach(() => {
-  enterCopyOrder();
-  exitCopyOrder();
+  Object.assign(clipboardViewState, {
+    appFilter: null,
+    category: null,
+    copyOrder: false,
+    dateFilter: null,
+    groupId: null,
+    keyword: "",
+    range: "all",
+  } satisfies typeof clipboardViewState);
+  Object.assign(clipboardSearchEdit, { revision: 0 });
 });
 
 describe("clipboard view actions", () => {
@@ -40,13 +48,20 @@ describe("clipboard view actions", () => {
   });
 
   it("exits copy order without changing other fields", () => {
-    enterCopyOrder();
-    setSearchKeyword(" existing ");
+    Object.assign(clipboardViewState, {
+      appFilter: "Safari",
+      category: "image",
+      copyOrder: true,
+      dateFilter: "today",
+      groupId: "work",
+      keyword: "existing",
+      range: "favorite",
+    } satisfies typeof clipboardViewState);
+    const before = { ...clipboardViewState };
 
     exitCopyOrder();
 
-    expect(clipboardViewState.copyOrder).toBe(false);
-    expect(clipboardViewState.keyword).toBe("existing");
+    expect(clipboardViewState).toEqual({ ...before, copyOrder: false });
   });
 
   it("selects explicit filters in normal order", () => {

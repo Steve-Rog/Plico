@@ -38,5 +38,29 @@ unrelated screen content before sharing: it is the user's desktop.
 
 ## Seeding (a throwaway data copy only, never the real data folder)
 
-- `seed-history.py` (macOS): a large realistic history for load tests.
+- `seed-history.py` (macOS and Windows): a large realistic history for load tests. Requires Python
+  3.9+ and Pillow. Use the `prod` copy containing `db/clipboard.db` from an initialized app on the
+  current schema. Quit Plico before copying or seeding. Image and file OCR is skipped by default.
+  Pass `--ocr pending` to exercise the OCR queue.
 - `seed-groups.mjs`: sample colored pinboards.
+
+On Windows, run from PowerShell in a disposable Windows account or VM. Set `$copy` to the
+throwaway `prod` folder. For the default storage location, this example creates that copy first.
+If the test profile uses custom storage, copy its current data folder instead.
+
+```powershell
+py -3 -m pip install Pillow
+$qa = Join-Path $env:TEMP ("plico-qa-" + [guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $qa | Out-Null
+$copy = Join-Path $qa 'prod'
+Copy-Item -Recurse (Join-Path $env:LOCALAPPDATA 'app.plico\prod') $copy
+py -3 scripts\qa\seed-history.py "$copy" 5000 --files-dir "$qa\files"
+$identity = @{ version = 1; environment = 'prod'; createdAt = [DateTime]::UtcNow.ToString('o') }
+# UTF-8 without BOM in Windows PowerShell 5.1 too: Rust rejects a leading BOM.
+[IO.File]::WriteAllText((Join-Path $copy '.ecopaste-storage.json'),
+  ($identity | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
+```
+
+To open the seeded shelf, point `dataDir` in the test profile's `%LOCALAPPDATA%\app.plico\prod\storage.json`
+at `$copy` while the app is stopped. Launch the release build and check opening, scrolling, search,
+and image cards. Quit the test app, restore its manifest and remove `$qa` when finished.

@@ -18,7 +18,7 @@ import {
   setSearchKeyword,
 } from "@/stores/clipboardView";
 import { isShelfDialogOpen } from "@/stores/shelfDialog";
-import type { TauriEventPayloads } from "@/types/events";
+import type { TauriEventPayload } from "@/types/events";
 import type { Search } from "@/types/settings";
 import { isWinClipboardWindow } from "@/utils/is";
 import { SHELF_CLEAR_AFTER_HIDE_MS } from "@/utils/motion";
@@ -89,7 +89,7 @@ export function useShelfSearch(isMacShelf: boolean, settings: Search) {
    * show, focus after showing when set.
    */
   const handleWindowVisibility = (
-    event: Event<TauriEventPayloads[typeof TAURI_EVENT.WINDOW_VISIBILITY]>,
+    event: Event<TauriEventPayload<typeof TAURI_EVENT.WINDOW_VISIBILITY>>,
   ) => {
     const { label, visible } = event.payload;
     if (label !== WINDOW_LABEL.CLIPBOARD) return;

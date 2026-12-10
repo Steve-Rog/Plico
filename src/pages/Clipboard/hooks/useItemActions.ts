@@ -25,7 +25,7 @@ import type {
   ClipboardItem,
   PasteFormat,
 } from "@/types/clipboard";
-import type { TauriEventPayloads } from "@/types/events";
+import type { TauriEventPayload } from "@/types/events";
 import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { getMessageApi } from "@/utils/feedback";
@@ -362,7 +362,7 @@ export const useItemActions = (options: UseItemActionsOptions) => {
    * without reloading the list.
    */
   const handleOcrUpdated = (event: {
-    payload: TauriEventPayloads[typeof TAURI_EVENT.CLIPBOARD_OCR_UPDATED];
+    payload: TauriEventPayload<typeof TAURI_EVENT.CLIPBOARD_OCR_UPDATED>;
   }) => {
     const { availableActions, id } = event.payload;
 
@@ -375,7 +375,7 @@ export const useItemActions = (options: UseItemActionsOptions) => {
    * Rust context-menu click: `{ action, itemId, groupId? }`.
    */
   const handleMenuAction = (event: {
-    payload: TauriEventPayloads[typeof TAURI_EVENT.CLIPBOARD_MENU_ACTION];
+    payload: TauriEventPayload<typeof TAURI_EVENT.CLIPBOARD_MENU_ACTION>;
   }) => {
     const { action, groupId: targetGroupId, itemId } = event.payload;
     if (action === "showInHistory") {

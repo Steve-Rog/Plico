@@ -11,7 +11,7 @@ import {
   clipboardViewState,
 } from "@/stores/clipboardView";
 import type { ClipboardUpdatedPayload } from "@/types/clipboard";
-import type { TauriEventPayloads } from "@/types/events";
+import type { TauriEventPayload } from "@/types/events";
 import type { Window as WindowSettings } from "@/types/settings";
 import { shouldRefreshCurrentGroup } from "../lib/listQuery";
 
@@ -236,7 +236,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
    * scroll position as configured.
    */
   const handleWindowVisibility = (event: {
-    payload: TauriEventPayloads[typeof TAURI_EVENT.WINDOW_VISIBILITY];
+    payload: TauriEventPayload<typeof TAURI_EVENT.WINDOW_VISIBILITY>;
   }) => {
     const { label, visible } = event.payload;
     if (label !== WINDOW_LABEL.CLIPBOARD) return;
