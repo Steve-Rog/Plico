@@ -76,6 +76,10 @@ describe("shortcut helpers on Windows", () => {
     );
   });
 
+  it.todo(
+    "matches a recorded Control shortcut against a stored CmdOrCtrl shortcut on Windows",
+  );
+
   it("builds a global shortcut only with a modifier or a function key", () => {
     expect(
       shortcut.buildShortcutFromEvent(
@@ -151,4 +155,8 @@ describe("shortcut helpers on macOS", () => {
   it("joins a recorded combo without separators", () => {
     expect(shortcut.formatRecordedShortcut("Command+Shift+V")).toBe("⌘⇧V");
   });
+
+  it.todo(
+    "matches a recorded Command shortcut against a stored CmdOrCtrl shortcut on macOS",
+  );
 });

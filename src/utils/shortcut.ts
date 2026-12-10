@@ -151,6 +151,26 @@ export const normalizeShortcutValue = (value: string) => {
     .join("+");
 };
 
+export interface ShortcutRecorderConflict {
+  label: string;
+  value: string;
+}
+
+/** Looks up a recorded combo in the conflicts supplied by its caller. */
+export function findShortcutConflict(
+  nextValue: string,
+  conflicts: readonly ShortcutRecorderConflict[],
+) {
+  const normalizedNextValue = normalizeShortcutValue(nextValue);
+  if (!normalizedNextValue) return null;
+
+  return (
+    conflicts.find((conflict) => {
+      return normalizeShortcutValue(conflict.value) === normalizedNextValue;
+    }) ?? null
+  );
+}
+
 /**
  * Whether a keyboard event comes from a modifier pressed alone.
  */

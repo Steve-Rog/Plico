@@ -8,6 +8,7 @@ import {
 import { TAURI_EVENT } from "@/constants/events";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
+import type { ClipboardItem } from "@/types/clipboard";
 import { log } from "@/utils/log";
 import {
   forgetCachedPayload,
@@ -71,14 +72,11 @@ export function usePreviewPayload(
   /**
    * The text of an item was edited: its cached preview is stale.
    */
-  const handleTextEdited = (event: { payload: { id: string } }) => {
+  const handleTextEdited = (event: { payload: ClipboardItem }) => {
     forgetCachedPayload(cacheRef.current, event.payload.id);
   };
 
-  useTauriListen<{ id: string }>(
-    TAURI_EVENT.CLIPBOARD_TEXT_EDITED,
-    handleTextEdited,
-  );
+  useTauriListen(TAURI_EVENT.CLIPBOARD_TEXT_EDITED, handleTextEdited);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: resetToken only triggers clearing the cache before a destroy.
   useEffect(() => {

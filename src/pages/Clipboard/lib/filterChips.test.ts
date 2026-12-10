@@ -1,18 +1,22 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { clipboardViewState } from "@/stores/clipboardView";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  clipboardViewState,
+  enterCopyOrder,
+  exitCopyOrder,
+  selectViewFilter,
+} from "@/stores/clipboardView";
 import { removeLastFilterChip } from "./filterChips";
 
-afterEach(() => {
-  clipboardViewState.appFilter = null;
-  clipboardViewState.category = null;
-  clipboardViewState.dateFilter = null;
+beforeEach(() => {
+  enterCopyOrder();
+  exitCopyOrder();
 });
 
 describe("removeLastFilterChip", () => {
   it("removes the date chip, then the app chip, then the type chip", () => {
-    clipboardViewState.category = "link";
-    clipboardViewState.appFilter = "Safari";
-    clipboardViewState.dateFilter = "yesterday";
+    selectViewFilter("category", "link");
+    selectViewFilter("appFilter", "Safari");
+    selectViewFilter("dateFilter", "yesterday");
 
     expect(removeLastFilterChip()).toBe(true);
     expect(clipboardViewState.dateFilter).toBeNull();
@@ -29,8 +33,8 @@ describe("removeLastFilterChip", () => {
   });
 
   it("removes a lone date chip first", () => {
-    clipboardViewState.dateFilter = "today";
-    clipboardViewState.category = "image";
+    selectViewFilter("dateFilter", "today");
+    selectViewFilter("category", "image");
 
     expect(removeLastFilterChip()).toBe(true);
     expect(clipboardViewState.dateFilter).toBeNull();

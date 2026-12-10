@@ -21,16 +21,6 @@ const EDITABLE_GLOBAL_HANDOFF_KEYS = new Set([
   "Tab",
 ]);
 
-interface NavEventPayload {
-  code?: string;
-  type: KeyboardEventType;
-  key: string;
-  altKey?: boolean;
-  ctrlKey?: boolean;
-  repeat?: boolean;
-  shiftKey?: boolean;
-}
-
 /**
  * Cross-platform keyboard event hook.
  *
@@ -63,7 +53,7 @@ export const useKeyboardEvent = (
 
   useEventListener(type, handleBrowserEvent);
 
-  useTauriListen<NavEventPayload>(TAURI_EVENT.KEYBOARD_NAV, (event) => {
+  useTauriListen(TAURI_EVENT.KEYBOARD_NAV, (event) => {
     if (!isWindowsClipboardWindow) return;
     if (dialogOwnsKey(type)) return;
     if (shouldUseNativeEditableKeyboard(document.activeElement)) return;

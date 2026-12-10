@@ -2,19 +2,18 @@ import { type RefObject, useEffect, useRef } from "react";
 import type { VirtuosoHandle } from "react-virtuoso";
 import type { Snapshot } from "valtio";
 import { TAURI_EVENT } from "@/constants/events";
-import {
-  parseWindowOpenGroupId,
-  WINDOW_OPEN_SELECTION_ALL,
-  WINDOW_OPEN_SELECTION_PRESERVE,
-} from "@/constants/windowOpenSelection";
+import { WINDOW_OPEN_SELECTION_PRESERVE } from "@/constants/windowOpenSelection";
 import { WINDOW_LABEL } from "@/constants/windows";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardStatsState } from "@/stores/clipboardStats";
-import { clipboardViewState } from "@/stores/clipboardView";
+import {
+  applyWindowOpenSelection,
+  clipboardViewState,
+} from "@/stores/clipboardView";
 import type { ClipboardUpdatedPayload } from "@/types/clipboard";
+import type { TauriEventPayloads } from "@/types/events";
 import type { Window as WindowSettings } from "@/types/settings";
 import { shouldRefreshCurrentGroup } from "../lib/listQuery";
-import type { WindowVisibilityPayload } from "./previewController";
 
 interface UseListRefreshOptions {
   clearMultiSelection: () => void;
@@ -230,17 +229,14 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     requestReloadAtTop();
   };
 
-  useTauriListen<ClipboardUpdatedPayload>(
-    TAURI_EVENT.CLIPBOARD_UPDATED,
-    handleClipboardUpdated,
-  );
+  useTauriListen(TAURI_EVENT.CLIPBOARD_UPDATED, handleClipboardUpdated);
 
   /**
    * Shelf visibility change: updates the visibility mirror; on show resets the pinboard and
    * scroll position as configured.
    */
   const handleWindowVisibility = (event: {
-    payload: WindowVisibilityPayload;
+    payload: TauriEventPayloads[typeof TAURI_EVENT.WINDOW_VISIBILITY];
   }) => {
     const { label, visible } = event.payload;
     if (label !== WINDOW_LABEL.CLIPBOARD) return;
@@ -277,22 +273,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
 
     closePreview("windowOpenReset");
 
-    if (selectRangeOnOpen !== WINDOW_OPEN_SELECTION_PRESERVE) {
-      clipboardViewState.range = selectRangeOnOpen;
-    }
-
-    if (selectCategoryOnOpen === WINDOW_OPEN_SELECTION_ALL) {
-      clipboardViewState.category = null;
-    } else if (selectCategoryOnOpen !== WINDOW_OPEN_SELECTION_PRESERVE) {
-      clipboardViewState.category = selectCategoryOnOpen;
-    }
-
-    const openGroupId = parseWindowOpenGroupId(selectGroupOnOpen);
-    if (selectGroupOnOpen === WINDOW_OPEN_SELECTION_ALL) {
-      clipboardViewState.groupId = null;
-    } else if (openGroupId) {
-      clipboardViewState.groupId = openGroupId;
-    }
+    applyWindowOpenSelection(windowSettings);
 
     if (!scrollToTopOnOpen) return;
 
@@ -301,10 +282,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     consumeDeferredReloadAtTop();
   };
 
-  useTauriListen<WindowVisibilityPayload>(
-    TAURI_EVENT.WINDOW_VISIBILITY,
-    handleWindowVisibility,
-  );
+  useTauriListen(TAURI_EVENT.WINDOW_VISIBILITY, handleWindowVisibility);
 
   // A link preview arrived: reload the visible cards so the link card picks it up.
   useTauriListen(TAURI_EVENT.LINK_PREVIEW_UPDATED, () => {

@@ -1,15 +1,3 @@
-/** Pointer position during a card drag, client px (Rust `drag_out::tracker::DragPoint`). */
-export interface DragPoint {
-  x: number;
-  y: number;
-  inside: boolean;
-}
-
-/** Where a card drag ended (Rust `drag-out://ended`). */
-export interface DragEndedPayload extends DragPoint {
-  itemId: string;
-}
-
 export type DropTarget =
   | { kind: "pinboard"; groupId: string }
   | { kind: "favorite" };

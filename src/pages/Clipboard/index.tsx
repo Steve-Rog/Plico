@@ -13,11 +13,6 @@ import Header from "./components/Header";
 import List from "./components/List";
 import { useShelfMotion } from "./hooks/useShelfMotion";
 
-interface WindowVisibilityPayload {
-  label: string;
-  visible: boolean;
-}
-
 const Clipboard = () => {
   useClipboardWindowEditableFocus();
 
@@ -27,19 +22,16 @@ const Clipboard = () => {
   // The window moves, not the page (macOS); where it does not, the cards enter instead.
   const shelfMotion = useShelfMotion(panelRef, isWin);
 
-  useTauriListen<WindowVisibilityPayload>(
-    TAURI_EVENT.WINDOW_VISIBILITY,
-    (event) => {
-      const { label, visible } = event.payload;
-      if (label !== WINDOW_LABEL.CLIPBOARD) return;
+  useTauriListen(TAURI_EVENT.WINDOW_VISIBILITY, (event) => {
+    const { label, visible } = event.payload;
+    if (label !== WINDOW_LABEL.CLIPBOARD) return;
 
-      if (visible) {
-        shelfMotion.open();
-      } else {
-        shelfMotion.close();
-      }
-    },
-  );
+    if (visible) {
+      shelfMotion.open();
+    } else {
+      shelfMotion.close();
+    }
+  });
 
   if (isShelf) {
     return (

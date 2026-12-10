@@ -1,5 +1,5 @@
 /**
- * Constants matching the Rust `app.emit` event names one to one.
+ * Constants for events emitted by Rust or between webviews.
  * Names have the form `domain://action` (see AGENTS.md).
  */
 export const TAURI_EVENT = {
@@ -21,6 +21,7 @@ export const TAURI_EVENT = {
   PREFERENCE_HIGHLIGHT_SETTING: "preference://highlight-setting",
   PREVIEW_UPDATED: "preview://updated",
   SETTINGS_UPDATED: "settings://updated",
+  SHORTCUT_CONFLICT: "shortcut://conflict",
   TEXT_EDITOR_SESSION: "text-editor://session",
   UPDATE_AVAILABLE: "update://available",
   UPDATE_PROGRESS: "update://progress",

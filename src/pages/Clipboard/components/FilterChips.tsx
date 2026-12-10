@@ -11,7 +11,11 @@ import Dropdown, {
 } from "@/components/Dropdown";
 import { DATE_FILTER_OPTIONS } from "@/constants/dateFilters";
 import { TYPE_FILTER_OPTIONS } from "@/constants/typeFilters";
-import { clipboardViewState } from "@/stores/clipboardView";
+import {
+  clearViewFilter,
+  clipboardViewState,
+  selectViewFilter,
+} from "@/stores/clipboardView";
 import type {
   ClipboardApp,
   ClipboardDateFilter,
@@ -93,39 +97,38 @@ const FilterChips: FC = () => {
     const { key } = info;
 
     if (key.startsWith(TYPE_KEY_PREFIX)) {
-      clipboardViewState.copyOrder = false;
-      clipboardViewState.category = key.slice(
-        TYPE_KEY_PREFIX.length,
-      ) as ClipboardTypeFilter;
+      selectViewFilter(
+        "category",
+        key.slice(TYPE_KEY_PREFIX.length) as ClipboardTypeFilter,
+      );
 
       return;
     }
 
     if (key.startsWith(APP_KEY_PREFIX)) {
-      clipboardViewState.copyOrder = false;
-      clipboardViewState.appFilter = key.slice(APP_KEY_PREFIX.length);
+      selectViewFilter("appFilter", key.slice(APP_KEY_PREFIX.length));
 
       return;
     }
 
     if (key.startsWith(DATE_KEY_PREFIX)) {
-      clipboardViewState.copyOrder = false;
-      clipboardViewState.dateFilter = key.slice(
-        DATE_KEY_PREFIX.length,
-      ) as ClipboardDateFilter;
+      selectViewFilter(
+        "dateFilter",
+        key.slice(DATE_KEY_PREFIX.length) as ClipboardDateFilter,
+      );
     }
   };
 
   const clearType = () => {
-    clipboardViewState.category = null;
+    clearViewFilter("category");
   };
 
   const clearApp = () => {
-    clipboardViewState.appFilter = null;
+    clearViewFilter("appFilter");
   };
 
   const clearDate = () => {
-    clipboardViewState.dateFilter = null;
+    clearViewFilter("dateFilter");
   };
 
   const typeItems: DropdownMenuItem[] = TYPE_FILTER_OPTIONS.map((option) => {

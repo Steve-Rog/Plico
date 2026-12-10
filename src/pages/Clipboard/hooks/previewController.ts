@@ -18,11 +18,6 @@ export interface PreviewSession {
   trigger: PreviewTrigger;
 }
 
-export interface WindowVisibilityPayload {
-  label: string;
-  visible: boolean;
-}
-
 export interface UseClipboardPreviewControllerOptions {
   getActiveItem: () => ClipboardItem | null;
   itemElementMapRef: RefObject<Map<string, HTMLDivElement>>;

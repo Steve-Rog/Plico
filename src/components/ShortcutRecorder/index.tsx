@@ -17,16 +17,12 @@ import { log } from "@/utils/log";
 import {
   buildShortcutFromEvent,
   buildShortcutPreviewFromEvent,
+  findShortcutConflict,
   formatRecordedShortcut,
   isRecordableShortcut,
-  normalizeShortcutValue,
   resolveShortcutEventKey,
+  type ShortcutRecorderConflict,
 } from "@/utils/shortcut";
-
-export interface ShortcutRecorderConflict {
-  label: string;
-  value: string;
-}
 
 interface ShortcutRecorderProps {
   className?: string;
@@ -124,20 +120,6 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   };
 
   /**
-   * Whether the recorded value clashes with the other shortcuts the caller passed.
-   */
-  const findShortcutConflict = (nextValue: string) => {
-    const normalizedNextValue = normalizeShortcutValue(nextValue);
-    if (!normalizedNextValue) return null;
-
-    return (
-      conflicts.find((conflict) => {
-        return normalizeShortcutValue(conflict.value) === normalizedNextValue;
-      }) ?? null
-    );
-  };
-
-  /**
    * On a clash, says who uses it and clears the draft, staying in recording mode for a new combo.
    */
   const resetConflictedDraft = (
@@ -229,7 +211,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
 
     const draftValue = draftValueRef.current;
     const nextValue = isRecordableShortcut(draftValue) ? draftValue : value;
-    const conflict = findShortcutConflict(nextValue);
+    const conflict = findShortcutConflict(nextValue, conflicts);
     if (conflict) {
       resetConflictedDraft(conflict, nextValue);
       setRecordingState(false);
@@ -279,7 +261,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
     const nextValue = buildShortcutFromEvent(event);
     if (!nextValue) return;
     if (!isRecordableShortcut(nextValue)) return;
-    const conflict = findShortcutConflict(nextValue);
+    const conflict = findShortcutConflict(nextValue, conflicts);
     if (conflict) {
       resetConflictedDraft(conflict, nextValue);
 

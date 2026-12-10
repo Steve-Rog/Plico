@@ -7,8 +7,6 @@ import { dragState } from "@/stores/dragState";
 import { cn } from "@/utils/cn";
 import { isWin } from "@/utils/is";
 import {
-  type DragEndedPayload,
-  type DragPoint,
   type DropTarget,
   dispatchCardDropped,
   dropTargetKey,
@@ -47,7 +45,7 @@ export const usePinboardDropTargets = () => {
     }, DROP_LANDED_MS);
   };
 
-  useTauriListen<DragPoint>(TAURI_EVENT.DRAG_OUT_MOVED, (event) => {
+  useTauriListen(TAURI_EVENT.DRAG_OUT_MOVED, (event) => {
     if (isWin) return;
 
     // A last move event can arrive after the drag ended; it must not light a tab up again.
@@ -58,7 +56,7 @@ export const usePinboardDropTargets = () => {
     setDropHoverKey(inside ? dropTargetKey(findDropTarget(x, y)) : null);
   });
 
-  useTauriListen<DragEndedPayload>(TAURI_EVENT.DRAG_OUT_ENDED, (event) => {
+  useTauriListen(TAURI_EVENT.DRAG_OUT_ENDED, (event) => {
     const { inside, x, y } = event.payload;
 
     dragState.itemId = null;

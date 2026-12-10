@@ -58,10 +58,6 @@ type PreferenceHighlightTarget = {
   token: number;
 };
 
-interface PreferenceHighlightSettingPayload {
-  settingId: string;
-}
-
 interface AppMetadata {
   name: string;
   version: string;
@@ -343,19 +339,13 @@ const Preference: FC = () => {
     }
   });
 
-  useTauriListen<BackupReceivedPayload>(
-    TAURI_EVENT.BACKUP_RECEIVED,
-    (event) => {
-      handleBackupReceived(event.payload);
-    },
-  );
+  useTauriListen(TAURI_EVENT.BACKUP_RECEIVED, (event) => {
+    handleBackupReceived(event.payload);
+  });
 
-  useTauriListen<PreferenceHighlightSettingPayload>(
-    TAURI_EVENT.PREFERENCE_HIGHLIGHT_SETTING,
-    (event) => {
-      highlightSetting(event.payload.settingId);
-    },
-  );
+  useTauriListen(TAURI_EVENT.PREFERENCE_HIGHLIGHT_SETTING, (event) => {
+    highlightSetting(event.payload.settingId);
+  });
 
   useEffect(() => {
     if (!highlightTarget) return;

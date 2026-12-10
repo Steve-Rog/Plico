@@ -1,4 +1,4 @@
-import { useEventListener, useMount, useUnmount } from "ahooks";
+import { useEventListener, useUnmount } from "ahooks";
 import { Alert, App, Button } from "antd";
 import type { FC } from "react";
 import { useRef, useState } from "react";
@@ -12,7 +12,7 @@ import {
 } from "@/commands";
 import Tooltip from "@/components/Tooltip";
 import { TAURI_EVENT } from "@/constants/events";
-import { useTauriListen } from "@/hooks/useTauriListen";
+import { useTauriSnapshot } from "@/hooks/useTauriSnapshot";
 import { cn } from "@/utils/cn";
 import { isMac } from "@/utils/is";
 import { log } from "@/utils/log";
@@ -73,40 +73,27 @@ const TextEditor: FC = () => {
   const originalTextRef = useRef("");
   const statsTimerRef = useRef<number>(void 0);
   const confirmRef = useRef<ConfirmHandle | null>(null);
-  /** A session event arrived: the first-render pull may be older, so it is dropped. */
-  const sessionEventSeenRef = useRef(false);
-
   const canSave = loaded && changed && !stats.blank && !saving;
 
-  useMount(async () => {
-    const current = await getTextEditorSession();
-    if (!current || sessionEventSeenRef.current) return;
-
-    await startSession(current);
-  });
-
-  useUnmount(() => {
-    window.clearTimeout(statsTimerRef.current);
-  });
-
-  useTauriListen<TextEditorSession | null>(
+  useTauriSnapshot(
     TAURI_EVENT.TEXT_EDITOR_SESSION,
-    (event) => {
-      const next = event.payload;
-
-      sessionEventSeenRef.current = true;
-
+    getTextEditorSession,
+    (next, source) => {
       if (!next) {
-        resetEditor();
+        if (source === "event") resetEditor();
 
         return;
       }
 
-      if (next.sessionId === sessionIdRef.current) return;
+      if (source === "event" && next.sessionId === sessionIdRef.current) return;
 
       void startSession(next);
     },
   );
+
+  useUnmount(() => {
+    window.clearTimeout(statsTimerRef.current);
+  });
 
   useEventListener("keydown", (event: KeyboardEvent) => {
     // 229: WebKit sends the key that ends an IME composition after `compositionend`.

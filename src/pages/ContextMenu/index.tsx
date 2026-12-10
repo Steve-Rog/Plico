@@ -1,5 +1,4 @@
 import { emitTo } from "@tauri-apps/api/event";
-import { useMount } from "ahooks";
 import {
   type FC,
   Fragment,
@@ -23,24 +22,18 @@ import {
 import { TAURI_EVENT } from "@/constants/events";
 import { WINDOW_LABEL } from "@/constants/windows";
 import { useTauriListen } from "@/hooks/useTauriListen";
+import { useTauriSnapshot } from "@/hooks/useTauriSnapshot";
 import type { ClipboardAction } from "@/types/clipboard";
+import type { TauriEventPayloads } from "@/types/events";
 import { cn } from "@/utils/cn";
 import { log } from "@/utils/log";
 import { formatShortcutDisplay } from "@/utils/shortcut";
 import { resolveMenuKey, resolveSubmenuKey } from "./menuKeys";
 
+type MenuKeyPayload = TauriEventPayloads[typeof TAURI_EVENT.KEYBOARD_MENU_NAV];
+
 interface MenuSurfaceProps {
   children: ReactNode;
-}
-
-interface BeforeDestroyPayload {
-  label: string;
-}
-
-/** A key the keyboard hook (or the root menu, for the submenu) sends to a menu window. */
-interface MenuKeyPayload {
-  key: string;
-  shiftKey?: boolean;
 }
 
 /**
@@ -91,33 +84,27 @@ const ContextMenu: FC = () => {
     setSubmenuKeyboard(false);
   };
 
-  useTauriListen<ContextMenuShowPayload>(
+  useTauriSnapshot(
     TAURI_EVENT.CONTEXT_MENU_SHOW,
-    (event) => {
-      setPayload(event.payload);
-      resetHighlight(event.payload);
+    getContextMenuPayload,
+    (next) => {
+      if (!next) return;
+
+      setPayload(next);
+      resetHighlight(next);
     },
   );
 
-  const handleBeforeDestroy = (event: { payload: BeforeDestroyPayload }) => {
+  const handleBeforeDestroy = (event: {
+    payload: TauriEventPayloads[typeof TAURI_EVENT.WINDOW_BEFORE_DESTROY];
+  }) => {
     if (event.payload.label !== WINDOW_LABEL.CONTEXT_MENU) return;
 
     setPayload(null);
     resetHighlight(null);
   };
 
-  useTauriListen<BeforeDestroyPayload>(
-    TAURI_EVENT.WINDOW_BEFORE_DESTROY,
-    handleBeforeDestroy,
-  );
-
-  useMount(async () => {
-    const latestPayload = await getContextMenuPayload();
-    if (!latestPayload) return;
-
-    setPayload(latestPayload);
-    resetHighlight(latestPayload);
-  });
+  useTauriListen(TAURI_EVENT.WINDOW_BEFORE_DESTROY, handleBeforeDestroy);
 
   const handlePick = async (action: ClipboardAction) => {
     if (!payload) return;
@@ -225,7 +212,7 @@ const ContextMenu: FC = () => {
     }
   };
 
-  useTauriListen<MenuKeyPayload>(TAURI_EVENT.KEYBOARD_MENU_NAV, handleMenuKey);
+  useTauriListen(TAURI_EVENT.KEYBOARD_MENU_NAV, handleMenuKey);
 
   if (!payload) return null;
 
@@ -409,30 +396,23 @@ export const ContextSubmenu: FC = () => {
     highlight(next?.highlightFirst ? 0 : -1);
   };
 
-  useTauriListen<ShowContextSubmenuInput>(
+  useTauriSnapshot(
     TAURI_EVENT.CONTEXT_SUBMENU_SHOW,
-    (event) => {
-      applyPayload(event.payload);
+    getContextSubmenuPayload,
+    (next) => {
+      if (next) applyPayload(next);
     },
   );
 
-  const handleBeforeDestroy = (event: { payload: BeforeDestroyPayload }) => {
+  const handleBeforeDestroy = (event: {
+    payload: TauriEventPayloads[typeof TAURI_EVENT.WINDOW_BEFORE_DESTROY];
+  }) => {
     if (event.payload.label !== WINDOW_LABEL.CONTEXT_SUBMENU) return;
 
     applyPayload(null);
   };
 
-  useTauriListen<BeforeDestroyPayload>(
-    TAURI_EVENT.WINDOW_BEFORE_DESTROY,
-    handleBeforeDestroy,
-  );
-
-  useMount(async () => {
-    const latestPayload = await getContextSubmenuPayload();
-    if (!latestPayload) return;
-
-    applyPayload(latestPayload);
-  });
+  useTauriListen(TAURI_EVENT.WINDOW_BEFORE_DESTROY, handleBeforeDestroy);
 
   /**
    * Sends the picked row to the shelf and closes the menus: a "paste as" format sends its own
@@ -497,10 +477,7 @@ export const ContextSubmenu: FC = () => {
     if (group) void pickGroup(group.id);
   };
 
-  useTauriListen<MenuKeyPayload>(
-    TAURI_EVENT.CONTEXT_SUBMENU_KEY,
-    handleSubmenuKey,
-  );
+  useTauriListen(TAURI_EVENT.CONTEXT_SUBMENU_KEY, handleSubmenuKey);
 
   if (!payload) return null;
 

@@ -17,8 +17,7 @@ import VirtuosoScroller, {
 } from "@/components/VirtuosoScroller";
 import { buildItemActionLabels } from "@/constants/itemActions";
 import { useClipboardGroups } from "@/hooks/useClipboardGroups";
-import { useClipboardItems } from "@/hooks/useClipboardItems";
-import { clipboardViewState } from "@/stores/clipboardView";
+import { clipboardViewState, exitCopyOrder } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import type {
   ClipboardAction,
@@ -29,6 +28,7 @@ import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
 import { useCardDrop } from "../../hooks/useCardDrop";
+import { useClipboardItems } from "../../hooks/useClipboardItems";
 import { useClipboardPreviewController } from "../../hooks/useClipboardPreviewController";
 import {
   canShowInHistory,
@@ -251,7 +251,7 @@ const List: FC = () => {
     }
 
     if (getItem(index)?.id !== id) {
-      clipboardViewState.copyOrder = false;
+      exitCopyOrder();
       return;
     }
 
