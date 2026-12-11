@@ -1,6 +1,6 @@
-//! Windows side of the administrator launch: reads the process token, registers, runs and deletes
-//! the elevated-launch scheduled tasks, falls back to a UAC prompt, and elevates at startup when
-//! the setting asks for it (read before Tauri starts).
+//! Windows side of the administrator launch: reads the process token, registers (through
+//! `task_service`), runs and deletes the elevated-launch scheduled tasks, falls back to a UAC
+//! prompt, and elevates at startup when the setting asks for it (read before Tauri starts).
 
 use std::path::{Path, PathBuf};
 
@@ -10,6 +10,7 @@ use serde::Deserialize;
 use super::exe_trust::{
     drive_root, is_protected, without_verbatim_prefix, Ace, AceKind, ObjectSecurity, PathRole,
 };
+use super::task_service::register_task;
 use super::task_xml::{
     elevated_delete_arguments, scheduled_task_for_args, scheduled_task_xml, task_arguments,
     task_stale, ADMIN_RESTARTED_ARG, LOGIN_TASK_NAME, TASK_NAME,
@@ -431,8 +432,9 @@ fn create_scheduled_task() -> Result<()> {
     let user_sid = current_user_sid()?;
 
     for name in [TASK_NAME, LOGIN_TASK_NAME] {
-        let xml = scheduled_task_xml(&exe, &user_sid, &task_arguments(name));
-        create_task_from_xml(name, &xml)?;
+        let arguments = task_arguments(name);
+        let xml = scheduled_task_xml(&exe, &user_sid, &arguments);
+        register_task(name, &xml, &exe, &arguments)?;
     }
 
     delete_task(PREVIOUS_TASK_NAME);
@@ -440,44 +442,8 @@ fn create_scheduled_task() -> Result<()> {
     Ok(())
 }
 
-/// Registers one task from its XML definition with `schtasks /Create /XML`.
-fn create_task_from_xml(name: &str, xml: &str) -> Result<()> {
-    use std::io::Write;
-
-    // schtasks reads the definition only from a file; UTF-16 with a BOM, as the XML declares.
-    let mut file = tempfile::Builder::new()
-        .prefix("plico-admin-task-")
-        .suffix(".xml")
-        .tempfile()
-        .context("failed to create administrator launch task file")?;
-    let mut bytes = vec![0xFF, 0xFE];
-    bytes.extend(xml.encode_utf16().flat_map(u16::to_le_bytes));
-    file.write_all(&bytes)
-        .and_then(|()| file.flush())
-        .context("failed to write administrator launch task file")?;
-    // Close the handle before schtasks opens the file; the path still deletes it on drop.
-    let path = file.into_temp_path();
-
-    let output = schtasks()
-        .arg("/Create")
-        .args(["/TN", name, "/XML"])
-        .arg(&path)
-        .arg("/F")
-        .output()
-        .context("failed to create administrator launch task")?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(AppError::Other(anyhow::anyhow!(
-            "failed to create administrator launch task: {stderr}"
-        )));
-    }
-
-    Ok(())
-}
-
 /// The SID of the user running this process, as a string (`S-1-5-21-…`).
-fn current_user_sid() -> Result<String> {
+pub(super) fn current_user_sid() -> Result<String> {
     use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
     use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
