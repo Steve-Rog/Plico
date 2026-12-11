@@ -12,5 +12,12 @@
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>it</string>
+	<!-- LAN sharing: text for the macOS Local Network prompt, and the DNS-SD type Plico uses. -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Plico finds your paired computers on the local network to share copied text.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_plico._tcp</string>
+	</array>
 </dict>
 </plist>
