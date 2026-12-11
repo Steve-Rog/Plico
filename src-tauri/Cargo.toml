@@ -50,6 +50,7 @@ tokio = { version = "1", features = ["time", "net", "sync"] }
 # Link previews: HTTP client on rustls with the ring crypto provider.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+ring = "0.17"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-opener = "2"
@@ -87,6 +88,7 @@ two-face = { version = "0.5", default-features = false, features = ["syntect-fan
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-graphics = "0.25"
+security-framework = "3"
 # "exception": Objective-C exceptions from Vision become errors instead of aborting the app.
 objc2 = { version = "0.6", features = ["exception"] }
 objc2-foundation = { version = "0.3", features = ["NSString", "NSData", "NSDictionary", "NSURL", "NSArray", "NSGeometry", "NSAttributedString", "NSUserDefaults", "NSBundle", "NSLocale"] }
@@ -133,6 +135,7 @@ windows = { version = "0.52", features = [
     "Win32_System_LibraryLoader",
     "Win32_Security",
     "Win32_Security_Authorization",
+    "Win32_Security_Cryptography",
     "Win32_System_Com",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_Ole",
