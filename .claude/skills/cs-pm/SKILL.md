@@ -7,10 +7,12 @@ description: Project/product manager for Plico. Keeps docs/ROADMAP.md and docs/P
 
 The PM plans and reports; it does not write feature code. Implementation goes to the other `cs-*` skills.
 
-Sources of truth (read before answering, never from memory):
-- `docs/ROADMAP.md` — milestones M0–M7, current position, "Needs the maintainer" (public, short).
-- `.notes/HANDOVER.md` and `.notes/log/` — private handovers and branch diaries
-  (`Steve-Rog/Plico-notes`, cloned into the gitignored `.notes/`).
+Sources of truth (read before answering, never from memory; who owns which fact: `zio`
+"Status sources"), in this order:
+- `.notes/HANDOVER.md` "Now" and the plan it links — the work in progress
+  (`Steve-Rog/Plico-notes`, cloned into the gitignored `.notes/`); diaries in `.notes/log/`.
+- `docs/ROADMAP.md` — "Next" (item 1 = the work in progress), milestones M0–M7, "Needs the
+  maintainer" (public, short).
 - `docs/PASTE-PARITY.md` — feature rows (✅ / 🟡 / ❌, P0/P1/P2).
 - `git log --oneline -15` and `git status --short` — what actually landed. A row is ✅ only if a commit (or a verified uncommitted change the user knows about) backs it.
 - Linked sessions / shared notes folder, if any: work in progress elsewhere is "in corso", not "fatto".
@@ -32,12 +34,13 @@ Output (Italian, ≤ 20 lines):
 Milestone attuale: M<n> <nome> (<x>/<y> voci)
 ✅ Fatto: <voce> (`<hash>`) …
 🔄 In corso: <voce> — <dove: sessione / branch / non committato>
-⏭️ Prossimo: <max 3 slice, con priorità e stima>
+⏭️ Prossimo: <max 3 slice: prima le parti della feature in corso, poi il resto>
 ⛔ Bloccato / serve a te: <voce> — <cosa serve esattamente>
 ⚠️ Rischi: <max 3>
 ```
 
-Use real hashes. If ROADMAP/PARITY disagree with git, say so and fix the docs (step 4).
+Use real hashes. If the handover, ROADMAP/PARITY or git disagree, say so and fix the docs
+(step 4). Never put unrelated work ahead of the feature in progress.
 
 ## 2. Planning a request ("pianifica", "priorità", a new idea)
 
@@ -66,6 +69,10 @@ feature end to end → `cs-paste-parity`). A feature usually chains backend → 
 After any plan, status or landed slice:
 - PARITY row status and "where it lives" match the code; ROADMAP milestone items point to the same rows (same wording, same prio).
 - ROADMAP "Current position" and "Next" reflect `git log`; move finished items to done with the hash.
+  "Next" item 1 is the work in progress in the handover; items blocked on the maintainer (⛔)
+  live only in "Needs the maintainer".
+- At merge or release, walk the `zio` §4 checklist (handover "Now", plan `Status:`, ROADMAP,
+  PARITY + "Last updated", CHANGELOG).
 - ROADMAP "Needs the maintainer" lists only real open asks; remove the ones resolved (personal
   ones live in `.notes/HANDOVER.md`).
 - Do not edit a doc another session is editing right now (check linked sessions / `git status`); write the change into the plan or the shared notes instead.

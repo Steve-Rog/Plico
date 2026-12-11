@@ -2,8 +2,8 @@
 
 Goal: on Windows 11, the closest possible equivalent of Paste for macOS, in looks and behavior.
 Sources: Paste features as publicly documented; OpenPaste (`openwarelabs/open-paste` @ `164115e`) and
-EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-04 (Windows: Paste As, Paste Stack, OCR and link previews checked by
-the maintainer).
+EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-11 (updater and macOS build rows brought up to date; LAN sharing in
+progress). This file is the only place for per-feature status: ROADMAP points here.
 
 Legend: ✅ done in the shelf · 🟡 exists (backend or old vertical UI) but not yet in the shelf / partial · ❌ missing.
 Priority: **P0** first iteration · **P1** next · **P2** later.
@@ -76,14 +76,14 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Secret detection / redaction | ✅ | EcoPaste `secrets.rs` (beyond Paste) | — |
 | Clear history (keep pinboards) | ✅ | | — |
 | Backup / restore | ✅ | encrypted backups (beyond Paste) | — |
-| Sync between devices | ❌ | Paste uses iCloud. Plico plans LAN sharing instead (no account or server): send a text card to a paired PC or Mac, then automatic sharing per device | P2 |
+| Sync between devices | ❌ 🔄 | In progress (ROADMAP "Next" 1). Paste uses iCloud. Plico plans LAN sharing instead (no account or server): send a text card to a paired PC or Mac, then automatic sharing per device | P2 |
 
 ## Settings and platform
 
 | Item | Status | Notes | Prio |
 |---|---|---|---|
 | Italian localization | ✅ | it-IT frontend + Rust (tray, menus, errors); default language, system locale `it*` detected | — |
-| macOS build verified | 🟡 | 2026-11-10 on macOS 27.0.1 arm64: release `.app` builds (needs `src-tauri/.cargo/config.toml`, see ROADMAP), gates green; checked capture (text, URL, source app), ⌥C shelf at the bottom without taking focus, type-to-search, Enter and click + Enter paste into TextEdit (needs the accessibility permission, re-granted after each ad-hoc rebuild). Not checked: images/files, Space preview, multi-select, drag out, tray, Preferences. Signed local builds with `scripts/build-mac-app.sh`. The 20 Windows-day commits (2026-11-11) are not built on the Mac yet | P1 |
+| macOS build verified | ✅ | every release since 1.2.1 ships a universal `.dmg` from `release.yml`, signed with a stable self-signed certificate, not notarized; local builds with `scripts/build-mac-app.sh` use the same identity, so Accessibility is granted once. macOS checks per feature are in the rows above | — |
 | Launch at login, tray | ✅ | | — |
-| Updater pointing to our own releases (or off) | ✅ | updater removed 2026-11-25; since 2026-12-01 a daily update notice (tray item + Preferences card, setting "Controlla aggiornamenti") opens the GitHub Release page; installing stays manual | — |
+| Updater pointing to our own releases (or off) | ✅ | own releases since 1.2.2: daily check (setting "Controlla aggiornamenti") and on demand from Preferences or the tray, signed with Plico's own minisign key (`updater.json`); "Update and restart" in the notification, tray and Preferences installs it (`update_notice/`) | — |
 | Signed installer | ❌ | Defender false positives upstream (#1380) | P1 |
