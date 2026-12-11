@@ -50,6 +50,7 @@ tokio = { version = "1", features = ["time", "net", "sync"] }
 # Link previews: HTTP client on rustls with the ring crypto provider.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 ring = "0.17"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"

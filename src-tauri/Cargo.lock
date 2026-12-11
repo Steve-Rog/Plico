@@ -4020,6 +4020,7 @@ dependencies = [
  "thiserror 2.0.21",
  "time",
  "tokio",
+ "tokio-rustls",
  "two-face",
  "unicode-normalization",
  "url",
