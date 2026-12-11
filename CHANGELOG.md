@@ -6,6 +6,13 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- On Windows, "Run as administrator" starts Plico without a User Account Control prompt only
+  when Plico is installed in a folder that only administrators can change. With a per-user
+  install, any program of the user could replace Plico and get administrator rights through
+  that launch: Plico now deletes it at its next elevated start and asks through UAC instead.
+
 ## [1.3.3] - 2026-12-11
 
 ### Fixed

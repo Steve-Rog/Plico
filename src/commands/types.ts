@@ -233,6 +233,8 @@ export interface AdminLaunchStatus {
   configured: boolean;
   runningAsAdmin: boolean;
   taskReady: boolean;
+  /** False when non-administrators can change Plico's files: each elevated launch asks UAC. */
+  executableProtected: boolean;
 }
 
 export interface OnboardingLegacyDataDetection {

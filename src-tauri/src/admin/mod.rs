@@ -4,6 +4,8 @@
 //! source of truth for whether the app is actually elevated.
 
 #[cfg(any(target_os = "windows", test))]
+mod exe_trust;
+#[cfg(any(target_os = "windows", test))]
 mod task_xml;
 #[cfg(target_os = "windows")]
 mod windows;
@@ -12,8 +14,9 @@ mod windows;
 pub(crate) use windows::process_elevation;
 #[cfg(target_os = "windows")]
 pub use windows::{
-    handle_startup_auto_elevation, is_running_as_admin, is_scheduled_task_ready,
-    launch_elevated_current_process, remove_legacy_scheduled_task, sync_scheduled_task,
+    handle_startup_auto_elevation, is_executable_protected_for_tasks, is_running_as_admin,
+    is_scheduled_task_ready, launch_elevated_current_process, remove_legacy_scheduled_task,
+    sync_scheduled_task,
 };
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -22,6 +25,9 @@ pub struct AdminLaunchStatus {
     pub configured: bool,
     pub running_as_admin: bool,
     pub task_ready: bool,
+    /// Whether only administrators can change the executable, so the no-prompt launch tasks may
+    /// exist. False for a per-user install: every elevated launch then asks through UAC.
+    pub executable_protected: bool,
 }
 
 pub fn status(configured: bool) -> AdminLaunchStatus {
@@ -29,6 +35,7 @@ pub fn status(configured: bool) -> AdminLaunchStatus {
         configured,
         running_as_admin: is_running_as_admin(),
         task_ready: is_scheduled_task_ready(),
+        executable_protected: is_executable_protected_for_tasks(),
     }
 }
 
@@ -39,6 +46,11 @@ pub fn is_running_as_admin() -> bool {
 
 #[cfg(not(target_os = "windows"))]
 pub fn is_scheduled_task_ready() -> bool {
+    false
+}
+
+#[cfg(not(target_os = "windows"))]
+pub fn is_executable_protected_for_tasks() -> bool {
     false
 }
 

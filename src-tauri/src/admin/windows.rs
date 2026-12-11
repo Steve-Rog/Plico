@@ -7,6 +7,9 @@ use std::path::{Path, PathBuf};
 use anyhow::Context;
 use serde::Deserialize;
 
+use super::exe_trust::{
+    drive_root, is_protected, without_verbatim_prefix, Ace, AceKind, ObjectSecurity, PathRole,
+};
 use super::task_xml::{
     scheduled_task_for_args, scheduled_task_xml, task_arguments, ADMIN_RESTARTED_ARG,
     LOGIN_TASK_NAME, TASK_NAME,
@@ -79,9 +82,13 @@ pub(crate) fn process_elevation() -> windows::core::Result<bool> {
 }
 
 pub fn is_scheduled_task_ready() -> bool {
+    let Some(exe) = protected_task_executable() else {
+        return false;
+    };
+
     [TASK_NAME, LOGIN_TASK_NAME]
         .into_iter()
-        .all(|name| is_scheduled_task_exists(name) && is_scheduled_task_path_valid(name))
+        .all(|name| is_scheduled_task_exists(name) && is_scheduled_task_path_valid(name, &exe))
 }
 
 pub fn sync_scheduled_task(configured: bool) {
@@ -191,14 +198,17 @@ fn is_scheduled_task_exists(name: &str) -> bool {
     matches!(output, Ok(output) if output.status.success())
 }
 
-fn is_scheduled_task_path_valid(name: &str) -> bool {
+/// Whether the no-prompt launch tasks may start this executable ([`protected_task_executable`]).
+pub fn is_executable_protected_for_tasks() -> bool {
+    protected_task_executable().is_some()
+}
+
+/// Whether the task starts `exe`, the executable [`protected_task_executable`] returned.
+fn is_scheduled_task_path_valid(name: &str, exe: &str) -> bool {
     use std::os::windows::process::CommandExt;
     use std::process::Command;
 
-    let current_exe = match std::env::current_exe() {
-        Ok(path) => path.to_string_lossy().to_lowercase(),
-        Err(_) => return false,
-    };
+    let current_exe = exe.to_lowercase();
     let output = Command::new("schtasks")
         .args(["/Query", "/TN", name, "/FO", "LIST", "/V"])
         .creation_flags(CREATE_NO_WINDOW)
@@ -218,9 +228,17 @@ fn is_scheduled_task_path_valid(name: &str) -> bool {
 
 /// Creates (or replaces) the elevated-launch tasks, then removes the task under its previous
 /// name. Needs an elevated process.
+///
+/// When non-administrators can change the executable, deletes the tasks instead, also those an
+/// earlier version created: Plico then asks for elevation with a UAC prompt.
 fn create_scheduled_task() -> Result<()> {
-    let exe = std::env::current_exe().context("failed to resolve current executable")?;
-    let exe = exe.to_string_lossy();
+    let Some(exe) = protected_task_executable() else {
+        log::warn!(
+            "administrator launch tasks not created: the executable can be changed without \
+             administrator rights"
+        );
+        return delete_scheduled_task();
+    };
     let user_sid = current_user_sid()?;
 
     for name in [TASK_NAME, LOGIN_TASK_NAME] {
@@ -273,9 +291,7 @@ fn create_task_from_xml(name: &str, xml: &str) -> Result<()> {
 
 /// The SID of the user running this process, as a string (`S-1-5-21-…`).
 fn current_user_sid() -> Result<String> {
-    use windows::core::PWSTR;
-    use windows::Win32::Foundation::{CloseHandle, LocalFree, HANDLE, HLOCAL};
-    use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+    use windows::Win32::Foundation::{CloseHandle, HANDLE};
     use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
     use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 
@@ -306,16 +322,200 @@ fn current_user_sid() -> Result<String> {
         result.context("failed to read the process user")?;
 
         let token_user = &*buffer.as_ptr().cast::<TOKEN_USER>();
-        let mut sid_string = PWSTR::null();
-        ConvertSidToStringSidW(token_user.User.Sid, &mut sid_string)
-            .context("failed to convert the user SID")?;
-        let sid = sid_string.to_string();
-        // windows 0.52 reports the NULL that LocalFree returns on success as an error.
-        let _ = LocalFree(HLOCAL(sid_string.0.cast()));
-
-        let sid = sid.context("user SID is not valid UTF-16")?;
-        Ok(sid)
+        sid_to_string(token_user.User.Sid)
     }
+}
+
+/// A SID as a string (`S-1-…`).
+///
+/// # Safety
+///
+/// `sid` must point to a valid SID.
+unsafe fn sid_to_string(sid: windows::Win32::Foundation::PSID) -> Result<String> {
+    use windows::core::PWSTR;
+    use windows::Win32::Foundation::{LocalFree, HLOCAL};
+    use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+
+    let mut sid_string = PWSTR::null();
+    ConvertSidToStringSidW(sid, &mut sid_string).context("failed to convert a SID")?;
+    let text = sid_string.to_string();
+    // windows 0.52 reports the NULL that LocalFree returns on success as an error.
+    let _ = LocalFree(HLOCAL(sid_string.0.cast()));
+
+    let text = text.context("SID is not valid UTF-16")?;
+    Ok(text)
+}
+
+/// The executable the elevated-launch tasks start: this one, with links resolved so the check
+/// covers the folders it really sits in. `None` when non-administrators can change it: any
+/// process of the user can run the tasks, so it could replace the executable (or put a DLL next
+/// to it) and get administrator rights without a prompt, as with a per-user install.
+fn protected_task_executable() -> Option<String> {
+    let exe = match std::env::current_exe().and_then(std::fs::canonicalize) {
+        Ok(exe) => exe,
+        Err(err) => {
+            log::warn!("failed to resolve the current executable: {err}");
+            return None;
+        }
+    };
+    let exe = without_verbatim_prefix(&exe.to_string_lossy());
+
+    // A network share is checked against the server's accounts, not this computer's.
+    if !is_on_local_fixed_drive(&exe) {
+        log::info!("{exe:?} is not on a local fixed drive");
+        return None;
+    }
+
+    if !is_executable_protected(Path::new(&exe)) {
+        return None;
+    }
+
+    Some(exe)
+}
+
+/// Whether the path is on a drive letter of a fixed disk of this computer (not a network or
+/// removable drive, not a volume GUID path).
+fn is_on_local_fixed_drive(path: &str) -> bool {
+    use windows::core::HSTRING;
+    use windows::Win32::Storage::FileSystem::GetDriveTypeW;
+
+    const DRIVE_FIXED: u32 = 3;
+
+    let Some(root) = drive_root(path) else {
+        return false;
+    };
+
+    unsafe { GetDriveTypeW(&HSTRING::from(root)) == DRIVE_FIXED }
+}
+
+/// Whether only administrators can change the executable, its folder and every folder above it.
+fn is_executable_protected(exe: &Path) -> bool {
+    for (index, path) in exe.ancestors().enumerate() {
+        let role = PathRole::of_ancestor(index);
+        match read_object_security(path) {
+            Ok(security) if is_protected(role, &security) => {}
+            Ok(_) => {
+                log::info!("{role:?} {path:?} can be changed without administrator rights");
+                return false;
+            }
+            Err(err) => {
+                log::info!("failed to read the permissions of {path:?}: {err}");
+                return false;
+            }
+        }
+    }
+
+    true
+}
+
+/// The owner and DACL of a file or folder.
+fn read_object_security(path: &Path) -> Result<ObjectSecurity> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{LocalFree, HLOCAL, PSID};
+    use windows::Win32::Security::Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT};
+    use windows::Win32::Security::{
+        ACL, DACL_SECURITY_INFORMATION, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR,
+    };
+
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut owner = PSID::default();
+    let mut dacl: *mut ACL = std::ptr::null_mut();
+    let mut descriptor = PSECURITY_DESCRIPTOR::default();
+
+    // SAFETY: `wide` is NUL-terminated and outlives the call; `owner` and `dacl` point into
+    // `descriptor`, which stays allocated until the copy below is done.
+    unsafe {
+        GetNamedSecurityInfoW(
+            PCWSTR(wide.as_ptr()),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+            Some(&mut owner),
+            None,
+            Some(&mut dacl),
+            None,
+            &mut descriptor,
+        )
+        .context("failed to read the security descriptor")?;
+
+        // Owner and DACL point into the descriptor: copy them out before freeing it.
+        let security = copy_object_security(owner, dacl);
+        let _ = LocalFree(HLOCAL(descriptor.0));
+        security
+    }
+}
+
+/// Copies the owner and the DACL entries out of a security descriptor.
+///
+/// # Safety
+///
+/// `owner` must point to a valid SID or be null, and `dacl` to a valid ACL or be null (a NULL
+/// DACL).
+unsafe fn copy_object_security(
+    owner: windows::Win32::Foundation::PSID,
+    dacl: *const windows::Win32::Security::ACL,
+) -> Result<ObjectSecurity> {
+    use windows::Win32::Foundation::PSID;
+    use windows::Win32::Security::{GetAce, ACCESS_ALLOWED_ACE, ACE_HEADER, INHERIT_ONLY_ACE};
+
+    const ACCESS_ALLOWED_ACE_TYPE: u8 = 0x0;
+    const ACCESS_DENIED_ACE_TYPE: u8 = 0x1;
+    const ACCESS_ALLOWED_CALLBACK_ACE_TYPE: u8 = 0x9;
+    const ACCESS_DENIED_CALLBACK_ACE_TYPE: u8 = 0xA;
+
+    if owner.0.is_null() {
+        return Err(AppError::Other(anyhow::anyhow!("the object has no owner")));
+    }
+    let owner = sid_to_string(owner)?;
+    if dacl.is_null() {
+        return Ok(ObjectSecurity { owner, dacl: None });
+    }
+
+    let count = (*dacl).AceCount;
+    let mut aces = Vec::with_capacity(usize::from(count));
+    for index in 0..u32::from(count) {
+        let mut ace = std::ptr::null_mut();
+        GetAce(dacl, index, &mut ace).context("failed to read an access control entry")?;
+        // SAFETY: GetAce returned an entry inside the ACL. Raw reads, not references: the SID
+        // runs past the end of the fixed-size struct.
+        let header = ace.cast::<ACE_HEADER>().read_unaligned();
+        let kind = match header.AceType {
+            ACCESS_ALLOWED_ACE_TYPE | ACCESS_ALLOWED_CALLBACK_ACE_TYPE => AceKind::Allow,
+            ACCESS_DENIED_ACE_TYPE | ACCESS_DENIED_CALLBACK_ACE_TYPE => AceKind::Deny,
+            _ => AceKind::Other,
+        };
+        let inherit_only = u32::from(header.AceFlags) & INHERIT_ONLY_ACE.0 != 0;
+
+        if kind == AceKind::Other {
+            aces.push(Ace {
+                kind,
+                inherit_only,
+                mask: 0,
+                sid: String::new(),
+            });
+            continue;
+        }
+
+        // Allowed and denied entries, callback ones included, share this layout.
+        let entry = ace.cast::<ACCESS_ALLOWED_ACE>();
+        let mask = std::ptr::addr_of!((*entry).Mask).read_unaligned();
+        let sid = PSID(std::ptr::addr_of_mut!((*entry).SidStart).cast());
+        aces.push(Ace {
+            kind,
+            inherit_only,
+            mask,
+            sid: sid_to_string(sid)?,
+        });
+    }
+
+    Ok(ObjectSecurity {
+        owner,
+        dacl: Some(aces),
+    })
 }
 
 /// Deletes a scheduled task by name. Best effort: also the case when it does not exist.
@@ -383,9 +583,12 @@ fn run_via_scheduled_task(name: &str) -> bool {
 
 fn try_launch_elevated_current_process() -> bool {
     let args = std::env::args().skip(1).collect::<Vec<_>>();
-    if let Some(name) = scheduled_task_for_args(&args) {
+    // A task is run only for an executable that passes the check, never to clean up after one
+    // that fails it: that one may already have been replaced.
+    let task = scheduled_task_for_args(&args).zip(protected_task_executable());
+    if let Some((name, exe)) = task {
         if is_scheduled_task_exists(name)
-            && is_scheduled_task_path_valid(name)
+            && is_scheduled_task_path_valid(name, &exe)
             && run_via_scheduled_task(name)
         {
             return true;
@@ -500,4 +703,51 @@ fn wide_null(value: &str) -> Vec<u16> {
         .encode_wide()
         .chain(std::iter::once(0))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use super::{is_executable_protected, is_on_local_fixed_drive, read_object_security};
+    use crate::admin::exe_trust::{is_protected, PathRole};
+
+    fn system32() -> PathBuf {
+        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
+        PathBuf::from(root).join("System32")
+    }
+
+    #[test]
+    fn system_executable_is_protected() {
+        let folder = system32();
+        let exe = folder.join("cmd.exe");
+
+        let exe_security = read_object_security(&exe).unwrap();
+        let folder_security = read_object_security(&folder).unwrap();
+
+        assert!(is_protected(PathRole::Executable, &exe_security));
+        assert!(is_protected(PathRole::Folder, &folder_security));
+    }
+
+    #[test]
+    fn system_executable_path_is_protected_up_to_the_root() {
+        let exe = system32().join("cmd.exe");
+
+        assert!(is_on_local_fixed_drive(&exe.to_string_lossy()));
+        assert!(is_executable_protected(&exe));
+    }
+
+    #[test]
+    fn user_temp_file_is_not_protected() {
+        let file = tempfile::NamedTempFile::new().unwrap();
+
+        assert!(!is_executable_protected(file.path()));
+    }
+
+    #[test]
+    fn missing_file_is_not_protected() {
+        let dir = tempfile::tempdir().unwrap();
+
+        assert!(!is_executable_protected(&dir.path().join("missing.exe")));
+    }
 }

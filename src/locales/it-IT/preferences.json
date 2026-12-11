@@ -473,6 +473,7 @@
           "description": "Serve per l'incolla rapido, il controllo delle finestre e interazioni di sistema più affidabili.",
           "title": "Permesso di Accessibilità"
         },
+        "adminPromptNote": "Plico è installato in una cartella che anche le app senza privilegi di amministratore possono modificare (per esempio un'installazione solo per questo utente), quindi Windows chiede conferma (Controllo account utente) a ogni avvio di Plico come amministratore. Reinstalla Plico per tutti gli utenti per evitarlo.",
         "adminRestartConfirm": {
           "content": "Per applicare la modifica l'app deve riavviarsi con privilegi di amministratore. Windows potrebbe chiedere conferma (Controllo account utente).",
           "ok": "Riavvia",

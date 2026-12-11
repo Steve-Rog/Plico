@@ -6,6 +6,7 @@
  * - `label`: window label (defaults from the route)
  * - `theme`: `light` | `dark`; `platform`: `macos` | `windows`; `lang`: `it-IT` | `en-US` | `zh-CN`
  * - `empty=1`: no items (empty state); `slow=1`: items and preview payload arrive after 3 s.
+ * - `adminPrompt=1`: Plico in a folder users can change, so "Run as administrator" asks UAC.
  */
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
@@ -25,6 +26,7 @@ const theme = params.get("theme") === "dark" ? "dark" : "light";
 const platform = params.get("platform") ?? "macos";
 const lang = params.get("lang") ?? "it-IT";
 const empty = params.get("empty") === "1";
+const adminPrompt = params.get("adminPrompt") === "1";
 
 const ROUTE_LABELS: Record<string, string> = {
   "/": "clipboard",
@@ -200,7 +202,12 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
         isCustom: false,
       };
     case "get_run_as_admin_status":
-      return { configured: false, runningAsAdmin: false, taskReady: false };
+      return {
+        configured: false,
+        executableProtected: !adminPrompt,
+        runningAsAdmin: false,
+        taskReady: false,
+      };
     case "get_window_lifecycle_snapshot":
       return [];
     case "plugin:window|theme":

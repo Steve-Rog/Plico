@@ -15,14 +15,15 @@
 
 ; On uninstall, remove what Plico itself registered outside its install folder: the scheduled
 ; tasks of "Run as administrator", the launch-at-login approval value (the template already
-; deletes the `Run` value) and the `plico://` link of the update notification. Names must match `src-tauri/src/admin.rs` (TASK_NAME,
-; LOGIN_TASK_NAME, PREVIOUS_TASK_NAME) and the app name the autostart module registers
-; (`productName`).
+; deletes the `Run` value) and the `plico://` link of the update notification. Names must match
+; `src-tauri/src/admin/task_xml.rs` (TASK_NAME, LOGIN_TASK_NAME) and `admin/windows.rs`
+; (PREVIOUS_TASK_NAME), and the app name the autostart module registers (`productName`).
 ;
-; The tasks run Plico's executable with the highest privileges: left behind by a per-user
-; uninstall, they would start whatever is later placed at that user-writable path without a
-; prompt. So when the plain delete leaves one, the uninstaller asks for elevation once (UAC) to
-; delete them; a silent uninstall cannot ask and leaves them.
+; The tasks run Plico's executable with the highest privileges, and Plico only keeps them when
+; that executable is in a folder only administrators can change (`admin/exe_trust.rs`). Left
+; behind, they would start whatever is later placed at that path without a prompt. So when the
+; plain delete leaves one, the uninstaller asks for elevation once (UAC) to delete them; a silent
+; uninstall cannot ask and leaves them.
 ;
 ; The in-app updater installs without running the uninstaller, and an uninstaller started with
 ; /UPDATE removes nothing here. A manual install over Plico runs it when the user picks "uninstall
@@ -37,7 +38,9 @@
 
     ${If} $1 = 1
     ${AndIfNot} ${Silent}
-      ExecShellWait "runas" "$SYSDIR\cmd.exe" '/c schtasks /Delete /TN PlicoAdminLaunch /F & schtasks /Delete /TN PlicoAdminLogin /F & schtasks /Delete /TN PlicoAdmin /F' SW_HIDE
+      ; Full paths: the elevated cmd would look for schtasks in the current folder first. The
+      ; outer quotes are the pair cmd /c strips when the line holds more than two.
+      ExecShellWait "runas" "$SYSDIR\cmd.exe" '/c ""$SYSDIR\schtasks.exe" /Delete /TN PlicoAdminLaunch /F & "$SYSDIR\schtasks.exe" /Delete /TN PlicoAdminLogin /F & "$SYSDIR\schtasks.exe" /Delete /TN PlicoAdmin /F"' SW_HIDE
     ${EndIf}
 
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Plico"
