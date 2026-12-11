@@ -12,9 +12,9 @@
 //! bytes' hash, so deduplication follows the bytes. A [`ClipboardPayload::RawImage`] (TIFF / DIB)
 //! is converted to PNG here first, which is slow: the watcher calls this on its image worker.
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 
-use super::detect::detect_text_sub_kind;
+use super::detect::{detect_plain_text_sub_kind, detect_text_sub_kind};
 use super::image_convert::raw_to_png;
 use super::payload::{ClipboardPayload, ImagePayload, TextPayload};
 use super::secrets::contains_secret;
@@ -89,13 +89,7 @@ fn draft_from_text(text: &TextPayload, capture: &Capture, plain_only: bool) -> O
         return None;
     }
 
-    let plain = text.text.trim();
-    if plain.is_empty() {
-        return None;
-    }
-
-    let plain_search = Some(plain.to_owned());
-    let summary = make_summary(plain);
+    let plain = normalized_plain_text(&text.text)?;
 
     // A rich source over the text limit (HTML with inline base64 images, …) is passed over for
     // the next form instead of losing the whole copy.
@@ -116,8 +110,8 @@ fn draft_from_text(text: &TextPayload, capture: &Capture, plain_only: bool) -> O
                             kind: ClipboardKind::Text,
                             sub_kind: Some(ClipboardSubKind::Html),
                             content: html.clone(),
-                            search_text: plain_search.clone(),
-                            summary: summary.clone(),
+                            search_text: Some(plain.to_owned()),
+                            summary: make_summary(plain),
                             file_types: None,
                             width: None,
                             height: None,
@@ -131,8 +125,8 @@ fn draft_from_text(text: &TextPayload, capture: &Capture, plain_only: bool) -> O
                             kind: ClipboardKind::Text,
                             sub_kind: Some(ClipboardSubKind::Rtf),
                             content: rtf.clone(),
-                            search_text: plain_search.clone(),
-                            summary: summary.clone(),
+                            search_text: Some(plain.to_owned()),
+                            summary: make_summary(plain),
                             file_types: None,
                             width: None,
                             height: None,
@@ -141,7 +135,7 @@ fn draft_from_text(text: &TextPayload, capture: &Capture, plain_only: bool) -> O
                     }
                 }
                 CaptureKind::Text => {
-                    return Some(draft_plain_text(plain, plain_search, summary));
+                    return Some(draft_plain_text(plain, detect_text_sub_kind(plain)));
                 }
                 CaptureKind::Files | CaptureKind::Image => {}
             }
@@ -154,17 +148,23 @@ fn draft_from_text(text: &TextPayload, capture: &Capture, plain_only: bool) -> O
         return None;
     }
 
-    Some(draft_plain_text(plain, plain_search, summary))
+    Some(draft_plain_text(plain, detect_text_sub_kind(plain)))
 }
 
-/// Builds a text draft from the plain-text form and detects the URL / email / color / path kind.
-fn draft_plain_text(plain: &str, plain_search: Option<String>, summary: Option<String>) -> Draft {
+/// Normalizes plain clipboard text and skips copies consisting only of whitespace.
+pub(crate) fn normalized_plain_text(text: &str) -> Option<&str> {
+    let plain = text.trim();
+    (!plain.is_empty()).then_some(plain)
+}
+
+/// Builds the persisted fields of a plain-text copy.
+fn draft_plain_text(plain: &str, sub_kind: Option<ClipboardSubKind>) -> Draft {
     Draft {
         kind: ClipboardKind::Text,
-        sub_kind: detect_text_sub_kind(plain),
+        sub_kind,
         content: plain.to_owned(),
-        search_text: plain_search,
-        summary,
+        search_text: Some(plain.to_owned()),
+        summary: make_summary(plain),
         file_types: None,
         width: None,
         height: None,
@@ -188,7 +188,7 @@ pub(crate) struct EditedText {
 
 /// Derives the stored fields for `text` typed in the editor.
 pub(crate) fn edited_text_fields(text: &str) -> EditedText {
-    let draft = draft_plain_text(text, Some(text.to_owned()), make_summary(text));
+    let draft = draft_plain_text(text, detect_text_sub_kind(text));
     let contains_secret = contains_secret(text);
     let code_language = if contains_secret {
         None
@@ -217,7 +217,7 @@ fn count_text_bytes(text: &str) -> i64 {
 }
 
 /// Whether a byte count exceeds the limit derived from the MB setting; `None` means no limit.
-pub(super) fn exceeds_limit(size: usize, limit: Option<u64>) -> bool {
+pub(crate) fn exceeds_limit(size: usize, limit: Option<u64>) -> bool {
     limit.is_some_and(|limit| size as u64 > limit)
 }
 
@@ -364,14 +364,54 @@ pub fn build_item_with_settings(
         _ => None,
     };
 
-    let now = Utc::now();
-    Ok(Some(ClipboardItem {
+    Ok(Some(make_item(
+        draft,
+        is_sensitive,
+        code_language,
+        Utc::now(),
+    )))
+}
+
+/// Builds an attributed card from validated LAN text without consulting filesystem paths.
+/// A new received card has zero uses until it is used on this device.
+pub(crate) fn build_received_text(
+    plain: &str,
+    received_at: DateTime<Utc>,
+    device_id: &str,
+    device_name: &str,
+) -> ClipboardItem {
+    let sub_kind = detect_plain_text_sub_kind(plain);
+    let draft = draft_plain_text(plain, sub_kind);
+    let item = make_item(
+        draft,
+        false,
+        code_language(plain, None, sub_kind),
+        received_at,
+    );
+    ClipboardItem {
+        source_device_id: Some(device_id.to_owned()),
+        source_device_name: Some(device_name.to_owned()),
+        use_count: 0,
+        ..item
+    }
+}
+
+/// Applies the shared defaults for a new history card.
+fn make_item(
+    draft: Draft,
+    is_sensitive: bool,
+    code_language: Option<String>,
+    now: DateTime<Utc>,
+) -> ClipboardItem {
+    ClipboardItem {
         id: uuid::Uuid::new_v4().to_string(),
         content_hash: content_hash(draft.kind, &draft.content),
         kind: draft.kind,
         sub_kind: draft.sub_kind,
         group_id: None,
         source_app_id: None,
+        source_device_id: None,
+        source_device_name: None,
         content: draft.content,
         search_text: draft.search_text,
         summary: draft.summary,
@@ -404,7 +444,7 @@ pub fn build_item_with_settings(
         code_language,
         code_language_name: None,
         code_lines: None,
-    }))
+    }
 }
 
 /// The language tag of copied code: what the copying editor said, else the local guess. Links,

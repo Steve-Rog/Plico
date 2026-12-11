@@ -748,14 +748,14 @@ mod tests {
         backup.close().await;
 
         assert_eq!(outcome.imported_items, 1);
-        let (content, is_favorite): (String, bool) =
-            sqlx::query_as("SELECT content, is_favorite FROM clipboard_items WHERE id = ?")
-                .bind("fixture-item")
-                .fetch_one(&current)
-                .await
-                .unwrap();
-        assert_eq!(content, "Hello from a zip 4.6 backup");
-        assert!(is_favorite);
+        let item = crate::db::items::find_item_by_id(&current, "fixture-item")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(item.content, "Hello from a zip 4.6 backup");
+        assert!(item.is_favorite);
+        assert!(item.source_device_id.is_none());
+        assert!(item.source_device_name.is_none());
         let pinboards: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM clipboard_item_groups WHERE item_id = 'fixture-item'",
         )

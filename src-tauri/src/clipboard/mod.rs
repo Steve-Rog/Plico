@@ -18,7 +18,7 @@ pub(crate) mod ocr;
 pub(crate) mod paste;
 mod payload;
 mod read;
-mod secrets;
+pub(crate) mod secrets;
 mod sound;
 mod source;
 mod storage;

@@ -297,7 +297,10 @@ async fn fetch_items<'e>(
         .fetch_all(executor)
         .await
         .context("failed to query clipboard items")?;
-    Ok(items)
+    Ok(items
+        .into_iter()
+        .map(ClipboardItem::with_valid_provenance)
+        .collect())
 }
 
 /// The ids of the page [`query_items_page`] would return for `q`, in list order, without loading
