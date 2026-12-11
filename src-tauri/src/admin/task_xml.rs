@@ -100,12 +100,75 @@ pub(super) fn task_arguments(name: &str) -> String {
     ADMIN_RESTARTED_ARG.to_owned()
 }
 
+/// Whether an existing task should go rather than stay. Plico keeps a task only while the setting
+/// is on, the executable is protected and the task starts it (`starts_this_exe`, asked last: it
+/// runs `schtasks`). Any other task is left over or unsafe: non-administrators can change what it
+/// starts, so any process of the user could replace that and run the task to get administrator
+/// rights without a prompt. EcoPaste's task (`legacy`) always goes: Plico never runs it.
+pub(super) fn task_stale(
+    legacy: bool,
+    configured: bool,
+    executable_protected: bool,
+    starts_this_exe: impl FnOnce() -> bool,
+) -> bool {
+    legacy || !configured || !executable_protected || !starts_this_exe()
+}
+
+/// The `cmd.exe` arguments that delete the tasks `names` in one elevated run, so one User Account
+/// Control prompt covers them all. `/d` skips the user's `AutoRun` commands, which would otherwise
+/// run elevated too; `schtasks` by its full path, as cmd looks in the current folder first. The
+/// outer quotes are the pair `/c` strips when the line holds more than two.
+pub(super) fn elevated_delete_arguments(schtasks: &str, names: &[&str]) -> String {
+    let commands = names
+        .iter()
+        .map(|name| format!(r#""{schtasks}" /Delete /TN "{name}" /F"#))
+        .collect::<Vec<_>>()
+        .join(" & ");
+
+    format!(r#"/d /c "{commands}""#)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        scheduled_task_for_args, scheduled_task_xml, task_arguments, xml_escape, LOGIN_TASK_NAME,
-        TASK_NAME,
+        elevated_delete_arguments, scheduled_task_for_args, scheduled_task_xml, task_arguments,
+        task_stale, xml_escape, LOGIN_TASK_NAME, TASK_NAME,
     };
+
+    #[test]
+    fn a_task_stays_only_when_on_protected_and_starting_this_exe() {
+        assert!(!task_stale(false, true, true, || true));
+        assert!(task_stale(false, true, true, || false));
+        assert!(task_stale(false, true, false, || true));
+        assert!(task_stale(false, false, true, || true));
+        assert!(task_stale(true, true, true, || true));
+    }
+
+    #[test]
+    fn the_task_path_is_read_only_when_it_decides() {
+        let unreachable = || -> bool { panic!("schtasks must not run") };
+
+        assert!(task_stale(false, false, true, unreachable));
+        assert!(task_stale(false, true, false, unreachable));
+        assert!(task_stale(true, true, true, unreachable));
+    }
+
+    #[test]
+    fn elevated_delete_runs_one_schtasks_per_task() {
+        let schtasks = r"C:\Windows\System32\schtasks.exe";
+
+        assert_eq!(
+            elevated_delete_arguments(schtasks, &[TASK_NAME, LOGIN_TASK_NAME]),
+            concat!(
+                r#"/d /c ""C:\Windows\System32\schtasks.exe" /Delete /TN "PlicoAdminLaunch" /F"#,
+                r#" & "C:\Windows\System32\schtasks.exe" /Delete /TN "PlicoAdminLogin" /F""#,
+            )
+        );
+        assert_eq!(
+            elevated_delete_arguments(schtasks, &["PlicoAdmin"]),
+            r#"/d /c ""C:\Windows\System32\schtasks.exe" /Delete /TN "PlicoAdmin" /F""#
+        );
+    }
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()

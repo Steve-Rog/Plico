@@ -109,6 +109,18 @@ pub enum CommandKey {
     DeleteProtected,
     ItemNotFound,
     CopyFoundLink,
+    /// The user declined the UAC prompt that deletes the stale administrator launch tasks.
+    #[cfg_attr(
+        not(target_os = "windows"),
+        allow(dead_code, reason = "administrator tasks exist only on Windows")
+    )]
+    AdminTasksRemoveCancelled,
+    /// The elevated delete of those tasks did not start, or left some of them.
+    #[cfg_attr(
+        not(target_os = "windows"),
+        allow(dead_code, reason = "administrator tasks exist only on Windows")
+    )]
+    AdminTasksRemoveFailed,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -165,6 +177,14 @@ pub enum DragGhostKey {
     Image,
     Files,
     Text,
+}
+
+/// The notification about stale "Run as administrator" tasks.
+#[cfg(target_os = "windows")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdminKey {
+    StaleTasksTitle,
+    StaleTasksBody,
 }
 
 /// Self-update text: the system notification and the causes of a failed install.

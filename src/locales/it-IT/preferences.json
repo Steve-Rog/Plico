@@ -479,6 +479,11 @@
           "ok": "Riavvia",
           "title": "Riavvio necessario"
         },
+        "adminStaleTasks": {
+          "note": "Sono rimaste attività pianificate che avviano Plico come amministratore senza chiedere conferma: l'opzione è disattivata, oppure Plico è in una cartella che anche le app senza privilegi di amministratore possono modificare, e un'app potrebbe sfruttare queste attività per ottenere quei privilegi. Rimuovile: Windows chiederà conferma una sola volta.",
+          "remove": "Rimuovi attività",
+          "removed": "Attività rimosse"
+        },
         "fullDiskAccess": {
           "description": "Facoltativo: Plico funziona anche senza. Serve solo a evitare le richieste di accesso quando copi file da Scrivania, Documenti o Download, ma concede anche l'accesso ai dati di Mail, Messaggi e Safari.",
           "title": "Accesso completo al disco"

@@ -235,6 +235,11 @@ export interface AdminLaunchStatus {
   taskReady: boolean;
   /** False when non-administrators can change Plico's files: each elevated launch asks UAC. */
   executableProtected: boolean;
+  /**
+   * Tasks of "Run as administrator" are left that this process (not elevated) cannot delete:
+   * the setting is off or `executableProtected` is false. `removeStaleAdminTasks` deletes them.
+   */
+  staleTasks: boolean;
 }
 
 export interface OnboardingLegacyDataDetection {

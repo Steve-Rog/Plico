@@ -12,6 +12,12 @@ All notable changes to Plico are listed here. The format follows
   when Plico is installed in a folder that only administrators can change. With a per-user
   install, any program of the user could replace Plico and get administrator rights through
   that launch: Plico now deletes it at its next elevated start and asks through UAC instead.
+- Tasks of "Run as administrator" that a Plico without administrator rights cannot delete (the
+  option turned off, a per-user install, a task that starts another copy, or EcoPaste's own
+  task) no longer stay until an elevated start: Plico shows
+  a notification at launch and a "Remove tasks" button in Preferences › Permissions, turning the
+  option off removes them too, and installing for the current user removes them, each after one
+  User Account Control prompt.
 
 ## [1.3.3] - 2026-12-11
 

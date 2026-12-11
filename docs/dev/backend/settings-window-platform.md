@@ -488,6 +488,18 @@ task. Keep this Rust-owned; React only toggles `general.autoStart`.
   share fails the check: an elevated Plico deletes the tasks instead of creating them, and a
   normal one never runs them and asks through UAC. Preferences shows why
   (`AdminLaunchStatus.executableProtected`).
+- A Plico that is not elevated cannot delete these tasks (the user has only Read on them). A task
+  is stale unless the setting is on, the executable passes the check and the task starts it;
+  EcoPaste's `EcoPasteAdmin` always is (`AdminLaunchStatus.staleTasks`, `task_xml::task_stale`).
+  When it finds one, a release build shows a notification at launch
+  (`plico://admin/tasks` opens Preferences on the setting), Preferences shows "Remove tasks", and
+  turning the setting off removes them: `remove_stale_admin_tasks` runs `schtasks /Delete` for
+  each from one elevated `%SystemRoot%\System32\cmd.exe /d /c` (one UAC prompt; system folder
+  from `SHGetKnownFolderPath`, `/d` skips the user's AutoRun). Never Plico's own executable, never
+  the stale task itself: either may already have been replaced. The NSIS post-install hook does
+  the same after a per-user install (`$MultiUser.InstallMode == "CurrentUser"`), not when silent.
+  Every `schtasks` run uses its full System32 path: a bare name is looked up in Plico's own folder
+  first.
 - The NSIS uninstaller (`src-tauri/windows/hooks.nsh`, `NSIS_HOOK_POSTUNINSTALL`) deletes the
   three `PlicoAdmin*` tasks (asking for elevation once when a per-user uninstall cannot delete a
   task an elevated Plico made) and the HKCU `StartupApproved\Run` value named `Plico`; Tauri's
@@ -636,7 +648,9 @@ not a frontend-only permission prompt.
 - Executable changeable without administrator rights -> task is not considered ready and is
   never run (fallback to UAC); an elevated Plico deletes the tasks.
 - `set_run_as_admin(false)` while elevated -> Rust deletes the scheduled task
-  best-effort after settings update.
+  best-effort after settings update. Not elevated -> Preferences calls
+  `remove_stale_admin_tasks` (UAC); a declined prompt shows the error toast and leaves the
+  tasks, with "Remove tasks" still offered.
 - Early settings or storage manifest read failure -> auto-elevation is skipped
   and normal startup continues.
 

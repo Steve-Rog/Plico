@@ -479,6 +479,11 @@
           "ok": "Restart",
           "title": "Restart required"
         },
+        "adminStaleTasks": {
+          "note": "Some scheduled tasks still start Plico as administrator without asking: the option is off, or Plico is in a folder that apps without administrator rights can modify, and an app could use these tasks to get those rights. Remove them: Windows asks for confirmation once.",
+          "remove": "Remove tasks",
+          "removed": "Tasks removed"
+        },
         "fullDiskAccess": {
           "description": "Optional: Plico works without it. It only saves you the access prompts when you copy files from Desktop, Documents or Downloads, but it also gives access to Mail, Messages and Safari data.",
           "title": "Full Disk Access Permission"

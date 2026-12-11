@@ -69,5 +69,7 @@ pub fn label(key: Key) -> &'static str {
         Key::DeleteProtected => "此条目受保护，无法在此处删除",
         Key::ItemNotFound => "此条目已不存在",
         Key::CopyFoundLink => "数据文件夹中包含链接或特殊文件：已取消移动，数据保留在原位置",
+        Key::AdminTasksRemoveCancelled => "管理员启动任务仍然存在",
+        Key::AdminTasksRemoveFailed => "无法删除管理员启动任务",
     }
 }
