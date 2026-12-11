@@ -243,7 +243,7 @@ fn content_hash_is_stable_and_kind_scoped() {
 }
 
 #[tokio::test]
-async fn edited_text_replaces_content_and_keeps_metadata() {
+async fn edited_text_clears_lan_attribution_and_keeps_other_metadata() {
     let pool = memory_pool().await;
     let mut link = ClipboardItem::fixture("link");
     link.content = "https://example.com/old".to_owned();
@@ -253,6 +253,8 @@ async fn edited_text_replaces_content_and_keeps_metadata() {
     link.is_favorite = true;
     link.is_pinned = true;
     link.note = Some("titolo".to_owned());
+    link.source_device_id = Some("ab".repeat(32));
+    link.source_device_name = Some("Paired Mac".to_owned());
     insert_item(&pool, &link).await.unwrap();
 
     let fields = crate::clipboard::ingest::edited_text_fields("plain words now");
@@ -268,6 +270,8 @@ async fn edited_text_replaces_content_and_keeps_metadata() {
     assert_eq!(saved.summary.as_deref(), Some("plain words now"));
     assert!(saved.is_favorite && saved.is_pinned);
     assert_eq!(saved.note.as_deref(), Some("titolo"));
+    assert!(saved.source_device_id.is_none());
+    assert!(saved.source_device_name.is_none());
     assert_eq!(saved.updated_at, link.updated_at);
 
     let search = |keyword: &str| ClipboardItemQuery {

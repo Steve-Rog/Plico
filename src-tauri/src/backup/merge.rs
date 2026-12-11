@@ -2,6 +2,7 @@
 //! (overwrite, with the watcher paused); the frontend is notified either way.
 
 use super::*;
+use crate::db::models::ProvenanceText;
 
 /// Merge import: adds the backup's items, pinboards, apps and icons that are not already there,
 /// copies only missing resource files, then applies the backup's settings.
@@ -329,6 +330,17 @@ pub(super) async fn merge_items(
     tx: &mut sqlx::Transaction<'_, Sqlite>,
     backup: &SqlitePool,
 ) -> Result<MergeOutcome> {
+    const SELECT_WITH_PROVENANCE: &str =
+        "SELECT id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
+         summary, file_types, size, width, height, use_count, is_favorite, is_pinned, is_sensitive, platform, note, \
+         created_at, updated_at, source_device_id, source_device_name \
+         FROM clipboard_items ORDER BY created_at ASC";
+    const SELECT_LEGACY: &str =
+        "SELECT id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
+         summary, file_types, size, width, height, use_count, is_favorite, is_pinned, is_sensitive, platform, note, \
+         created_at, updated_at, NULL AS source_device_id, NULL AS source_device_name \
+         FROM clipboard_items ORDER BY created_at ASC";
+
     let provenance_columns: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM pragma_table_info('clipboard_items') \
          WHERE name IN ('source_device_id', 'source_device_name')",
@@ -336,26 +348,19 @@ pub(super) async fn merge_items(
     .fetch_one(backup)
     .await
     .context("failed to inspect backup item provenance columns")?;
-    let mut query = sqlx::QueryBuilder::<Sqlite>::new(
-        "SELECT id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
-         summary, file_types, size, width, height, use_count, is_favorite, is_pinned, is_sensitive, platform, note, \
-         created_at, updated_at, ",
-    );
-    if provenance_columns == 2 {
-        query.push("source_device_id, source_device_name");
+    let query = if provenance_columns == 2 {
+        SELECT_WITH_PROVENANCE
     } else {
-        query.push("NULL AS source_device_id, NULL AS source_device_name");
-    }
-    let rows = query
-        .push(" FROM clipboard_items ORDER BY created_at ASC")
-        .build_query_as::<BackupItemRow>()
+        SELECT_LEGACY
+    };
+    let rows = sqlx::query_as::<_, BackupItemRow>(query)
         .fetch_all(backup)
         .await
         .context("failed to read backup items")?;
 
     let mut imported_items = 0;
     let mut skipped_items = 0;
-    for row in rows {
+    for mut row in rows {
         // An image row names its file in `content`; anything but `<hash>.png` could point
         // outside the image folder, and an unknown kind would not decode in the list, so such a
         // row is not imported at all. Not counted as skipped: the toast calls those duplicates.
@@ -384,6 +389,10 @@ pub(super) async fn merge_items(
             continue;
         }
 
+        crate::lan::sanitize_history_provenance(
+            &mut row.source_device_id,
+            &mut row.source_device_name,
+        );
         sqlx::query(
             "INSERT OR IGNORE INTO clipboard_items \
              (id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
@@ -449,7 +458,9 @@ pub(super) struct BackupItemRow {
     note: Option<String>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
+    #[sqlx(try_from = "ProvenanceText")]
     source_device_id: Option<String>,
+    #[sqlx(try_from = "ProvenanceText")]
     source_device_name: Option<String>,
 }
 
@@ -628,11 +639,27 @@ mod tests {
             .unwrap();
         MIGRATOR.run(&live).await.unwrap();
         let item = ClipboardItem {
-            source_device_id: Some("example-device-id".into()),
+            source_device_id: Some("ab".repeat(32)),
             source_device_name: Some("Original display name".into()),
             ..ClipboardItem::fixture("received-item")
         };
         insert_item(&live, &item).await.unwrap();
+        let invalid = ClipboardItem {
+            source_device_id: Some("invalid-id".into()),
+            source_device_name: Some("Invalid\nname".into()),
+            ..ClipboardItem::fixture("invalid-provenance")
+        };
+        insert_item(&live, &invalid).await.unwrap();
+        let malformed = ClipboardItem::fixture("malformed-provenance");
+        insert_item(&live, &malformed).await.unwrap();
+        sqlx::query(
+            "UPDATE clipboard_items SET source_device_id = x'00', source_device_name = CAST(x'ff' AS TEXT) \
+             WHERE id = ?",
+        )
+        .bind(&malformed.id)
+        .execute(&live)
+        .await
+        .unwrap();
 
         let payload = root.join("payload.zip");
         let target = root.join("history.plicobak");
@@ -643,8 +670,8 @@ mod tests {
             exported_at: Utc::now(),
             platform: "macos".into(),
             encryption: ManifestEncryption::None,
-            item_count: 1,
-            text_count: 1,
+            item_count: 3,
+            text_count: 3,
             image_count: 0,
             files_count: 0,
             resource_bytes: 0,
@@ -660,8 +687,18 @@ mod tests {
         let archive = open_backup_db(&staged).await.unwrap();
         let merged = memory_pool().await;
         let outcome = merge_history(&merged, &archive).await.unwrap();
-        assert_eq!(outcome.imported_items, 1);
+        assert_eq!(outcome.imported_items, 3);
         archive.close().await;
+        for id in [&invalid.id, &malformed.id] {
+            let invalid_fields: (Option<String>, Option<String>) = sqlx::query_as(
+                "SELECT source_device_id, source_device_name FROM clipboard_items WHERE id = ?",
+            )
+            .bind(id)
+            .fetch_one(&merged)
+            .await
+            .unwrap();
+            assert_eq!(invalid_fields, (None, None));
+        }
 
         disable_imported_pinboard_rules(&staged).await.unwrap();
         let restored_path = root.join("restored.db");
@@ -676,6 +713,11 @@ mod tests {
             let imported = find_item_by_id(&pool, &item.id).await.unwrap().unwrap();
             assert_eq!(imported.source_device_id, item.source_device_id);
             assert_eq!(imported.source_device_name, item.source_device_name);
+            for id in [&invalid.id, &malformed.id] {
+                let sanitized = find_item_by_id(&pool, id).await.unwrap().unwrap();
+                assert!(sanitized.source_device_id.is_none());
+                assert!(sanitized.source_device_name.is_none());
+            }
             pool.close().await;
         }
     }

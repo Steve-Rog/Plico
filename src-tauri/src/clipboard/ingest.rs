@@ -372,16 +372,28 @@ pub fn build_item_with_settings(
     )))
 }
 
-/// Builds a card from validated, normalized LAN text without consulting local filesystem paths.
-pub(crate) fn build_received_text(plain: &str, received_at: DateTime<Utc>) -> ClipboardItem {
+/// Builds an attributed card from validated LAN text without consulting filesystem paths.
+/// A new received card has zero uses until it is used on this device.
+pub(crate) fn build_received_text(
+    plain: &str,
+    received_at: DateTime<Utc>,
+    device_id: &str,
+    device_name: &str,
+) -> ClipboardItem {
     let sub_kind = detect_plain_text_sub_kind(plain);
     let draft = draft_plain_text(plain, sub_kind);
-    make_item(
+    let item = make_item(
         draft,
         false,
         code_language(plain, None, sub_kind),
         received_at,
-    )
+    );
+    ClipboardItem {
+        source_device_id: Some(device_id.to_owned()),
+        source_device_name: Some(device_name.to_owned()),
+        use_count: 0,
+        ..item
+    }
 }
 
 /// Applies the shared defaults for a new history card.

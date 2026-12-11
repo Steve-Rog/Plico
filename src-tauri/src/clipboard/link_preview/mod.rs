@@ -79,6 +79,7 @@ fn wants_preview(item: &ClipboardItem) -> bool {
         && item.sub_kind == Some(ClipboardSubKind::Url)
         && !item.is_sensitive
         && item.source_device_id.is_none()
+        && item.source_device_name.is_none()
 }
 
 fn previews_enabled(app: &AppHandle) -> bool {

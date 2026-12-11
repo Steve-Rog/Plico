@@ -71,11 +71,15 @@ const LIST_SELECT_ITEM: &str = "SELECT clipboard_items.id, clipboard_items.kind,
 pub struct UpsertResult {
     pub id: String,
     pub deduplicated: bool,
+    /// True for every local upsert. A LAN match can leave the row unchanged.
     pub changed: bool,
 }
 
+/// How an upsert handles a row with the same content hash.
 pub(crate) enum ItemMatch {
+    /// Counts a local copy as a use and applies capture metadata updates.
     LocalUse,
+    /// Moves a non-sensitive match forward while preserving its attribution and use count.
     LanReceive,
 }
 
@@ -214,7 +218,7 @@ where
         .fetch_optional(executor)
         .await
         .context("failed to find clipboard item by content_hash")?;
-    Ok(item)
+    Ok(item.map(ClipboardItem::with_valid_provenance))
 }
 
 /// Inserts a clipboard record (no dedup; use [`upsert_item`] for that).
@@ -274,7 +278,7 @@ where
         .fetch_optional(executor)
         .await
         .context("failed to find clipboard item by id")?;
-    Ok(item)
+    Ok(item.map(ClipboardItem::with_valid_provenance))
 }
 
 /// [`find_item_by_id`] for callers that need the item: a missing one (deleted meanwhile, e.g. from
@@ -306,7 +310,7 @@ pub async fn find_item_for_list_by_id(
         .fetch_optional(pool)
         .await
         .context("failed to find clipboard item (list view) by id")?;
-    Ok(item)
+    Ok(item.map(ClipboardItem::with_valid_provenance))
 }
 
 /// [`find_item_for_list_by_id`] for several ids in one query (the Paste Stack panel); the
@@ -330,7 +334,10 @@ pub async fn find_items_for_list_by_ids(
         .fetch_all(pool)
         .await
         .context("failed to find clipboard items (list view) by ids")?;
-    Ok(items)
+    Ok(items
+        .into_iter()
+        .map(ClipboardItem::with_valid_provenance)
+        .collect())
 }
 
 /// Toggles `is_favorite` and returns the new state.
@@ -401,6 +408,7 @@ pub async fn files_contents(pool: &SqlitePool) -> Result<Vec<String>> {
 
 /// Replaces the text of a text item after the user edited it. `updated_at` and all metadata
 /// (favorite, pinned, pinboards, note, source app) stay as they are; FTS follows via trigger.
+/// An explicit edit makes the new text local and clears LAN attribution.
 /// A secret typed in marks the item sensitive; a sensitive item stays sensitive.
 /// Fails when no text item has this id.
 pub async fn update_item_text(
@@ -411,6 +419,7 @@ pub async fn update_item_text(
     let result = sqlx::query(
         "UPDATE clipboard_items SET content = ?, content_hash = ?, sub_kind = ?, search_text = ?, \
          summary = ?, size = ?, is_sensitive = (is_sensitive OR ?), \
+         source_device_id = NULL, source_device_name = NULL, \
          code_language = CASE WHEN is_sensitive OR ? THEN NULL ELSE ? END \
          WHERE id = ? AND kind = ?",
     )

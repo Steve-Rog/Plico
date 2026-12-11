@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::FromRow;
+use sqlx::sqlite::{SqliteTypeInfo, SqliteValueRef};
+use sqlx::{Decode, FromRow, Sqlite, Type, ValueRef};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, sqlx::Type)]
 #[sqlx(rename_all = "lowercase")]
@@ -62,9 +63,11 @@ pub struct ClipboardItem {
     /// deleting the app sets it to NULL, items are not deleted with it.
     pub source_app_id: Option<String>,
     /// Originating LAN device, independent of the current list of trusted peers.
+    #[sqlx(try_from = "ProvenanceText")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_device_id: Option<String>,
     /// Display name of the device at the time this card was received.
+    #[sqlx(try_from = "ProvenanceText")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_device_name: Option<String>,
     pub content: String,
@@ -182,6 +185,46 @@ pub struct ClipboardItem {
     #[sqlx(skip)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code_lines: Option<Vec<String>>,
+}
+
+impl ClipboardItem {
+    /// Validates historical attribution on read, including after a raw backup overwrite.
+    pub(crate) fn with_valid_provenance(mut self) -> Self {
+        crate::lan::sanitize_history_provenance(
+            &mut self.source_device_id,
+            &mut self.source_device_name,
+        );
+        self
+    }
+}
+
+/// Reads optional attribution from a potentially malformed backup row.
+pub(crate) struct ProvenanceText(Option<String>);
+
+impl Type<Sqlite> for ProvenanceText {
+    fn type_info() -> SqliteTypeInfo {
+        <String as Type<Sqlite>>::type_info()
+    }
+
+    /// Accepts every storage class here so the decoder can discard non-text values.
+    fn compatible(_: &SqliteTypeInfo) -> bool {
+        true
+    }
+}
+
+impl Decode<'_, Sqlite> for ProvenanceText {
+    fn decode(value: SqliteValueRef<'_>) -> Result<Self, sqlx::error::BoxDynError> {
+        if value.is_null() || !<String as Type<Sqlite>>::compatible(&value.type_info()) {
+            return Ok(Self(None));
+        }
+        Ok(Self(String::decode(value).ok()))
+    }
+}
+
+impl From<ProvenanceText> for Option<String> {
+    fn from(value: ProvenanceText) -> Self {
+        value.0
+    }
 }
 
 #[cfg(test)]
