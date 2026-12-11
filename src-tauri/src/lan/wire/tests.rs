@@ -1,0 +1,160 @@
+use tokio::io::duplex;
+use tokio::time::{sleep, Instant};
+
+use super::*;
+
+#[tokio::test]
+async fn v1_framing_has_a_big_endian_length_and_hex_values() -> io::Result<()> {
+    let (mut output, mut input) = duplex(512);
+    write(
+        &mut output,
+        Message::Commit {
+            commitment: Hex32([0xab; 32]),
+        },
+    )
+    .await?;
+
+    let length = input.read_u32().await? as usize;
+    let mut payload = vec![0; length];
+    input.read_exact(&mut payload).await?;
+    let json: serde_json::Value = serde_json::from_slice(&payload)?;
+    assert_eq!(json["v"], 1);
+    assert_eq!(json["message"]["type"], "commit");
+    assert_eq!(json["message"]["commitment"], "ab".repeat(32));
+
+    write(
+        &mut output,
+        Message::Commit {
+            commitment: Hex32([0xab; 32]),
+        },
+    )
+    .await?;
+    assert!(
+        matches!(read(&mut input).await?, Message::Commit { commitment } if commitment.0 == [0xab; 32])
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn frame_exactly_at_the_body_limit_is_accepted() -> io::Result<()> {
+    let (mut output, mut input) = duplex(MAX_BODY + 4);
+    let mut body = br#"{"v":1,"message":{"type":"confirm"}}"#.to_vec();
+    body.resize(MAX_BODY, b' ');
+    output.write_u32(MAX_BODY as u32).await?;
+    output.write_all(&body).await?;
+
+    assert!(matches!(read(&mut input).await?, Message::Confirm {}));
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn out_of_range_lengths_are_refused_without_reading_a_body() -> io::Result<()> {
+    for size in [0, MAX_BODY as u32 + 1, u32::MAX] {
+        let (mut output, mut input) = duplex(8);
+        output.write_u32(size).await?;
+        let start = Instant::now();
+        assert_eq!(
+            read(&mut input).await.err().map(|error| error.kind()),
+            Some(io::ErrorKind::InvalidData)
+        );
+        assert_eq!(start.elapsed(), Duration::ZERO);
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn malformed_frames_are_rejected() -> io::Result<()> {
+    let frames = [
+        r#"{"v":1,"message":{"type":"confirm"},"extra":false}"#,
+        r#"{"v":1,"message":{"type":"confirm","extra":false}}"#,
+        r#"{"v":1,"message":{"type":"reject","extra":false}}"#,
+        r#"{"v":1,"message":{"type":"commit","commitment":"00"}}"#,
+        r#"{"v":2,"message":{"type":"confirm"}}"#,
+        r#"{"message":{"type":"confirm"}}"#,
+        r#"{"v":1,"v":1,"message":{"type":"confirm"}}"#,
+        r#"{"v":1,"message":{"type":"pair"}}"#,
+        r#"{"v":1,"message":{"type":"confirm"}"#,
+    ];
+
+    for frame in frames {
+        let (mut output, mut input) = duplex(512);
+        output.write_u32(frame.len() as u32).await?;
+        output.write_all(frame.as_bytes()).await?;
+        assert_eq!(
+            read(&mut input).await.err().map(|error| error.kind()),
+            Some(io::ErrorKind::InvalidData)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn names_are_trimmed_and_bounded_by_utf8_bytes() {
+    let name = "é".repeat(32);
+    let framed_name = format!("\t\u{2028} {name} \n\u{2029}");
+    assert_eq!(
+        DeviceName::try_from(framed_name.clone()).unwrap().as_str(),
+        name
+    );
+    assert_eq!(
+        serde_json::from_value::<DeviceName>(framed_name.into())
+            .unwrap()
+            .as_str(),
+        name
+    );
+    for invalid in [
+        "  ".into(),
+        "é".repeat(33),
+        "test\tname".into(),
+        "test\u{202e}name".into(),
+        "test\u{200b}name".into(),
+        "test\u{e0001}name".into(),
+        "test\u{2028}name".into(),
+        "test\u{2029}name".into(),
+        "test\u{7f}x".into(),
+    ] {
+        assert!(DeviceName::try_from(invalid.clone()).is_err());
+        assert!(serde_json::from_value::<DeviceName>(invalid.into()).is_err());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn read_timeout_covers_the_header_and_body_together() -> io::Result<()> {
+    let (mut output, mut input) = duplex(8);
+    let start = Instant::now();
+    let writer = async {
+        output.write_u8(0).await?;
+        sleep(Duration::from_secs(8)).await;
+        output.write_all(&[0, 0, 64]).await?;
+        Ok::<_, io::Error>(output)
+    };
+
+    let (result, writer) = tokio::join!(read(&mut input), writer);
+    let _output = writer?;
+    assert_eq!(
+        result.err().map(|error| error.kind()),
+        Some(io::ErrorKind::TimedOut)
+    );
+    assert_eq!(start.elapsed(), READ_TIMEOUT);
+    Ok(())
+}
+
+#[tokio::test(start_paused = true)]
+async fn partial_confirmation_times_out_even_before_the_local_decision() -> io::Result<()> {
+    let (mut output, mut input) = duplex(8);
+    let start = Instant::now();
+    let writer = async {
+        sleep(Duration::from_secs(20)).await;
+        output.write_u8(0).await?;
+        Ok::<_, io::Error>(output)
+    };
+
+    let (result, writer) = tokio::join!(read_when_ready(&mut input), writer);
+    let _output = writer?;
+    assert_eq!(
+        result.err().map(|error| error.kind()),
+        Some(io::ErrorKind::TimedOut)
+    );
+    assert_eq!(start.elapsed(), Duration::from_secs(20) + READ_TIMEOUT);
+    Ok(())
+}
