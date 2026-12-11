@@ -75,5 +75,7 @@ pub fn label(key: Key) -> &'static str {
         Key::DeleteProtected => "Questo elemento è protetto e non può essere eliminato qui",
         Key::ItemNotFound => "Questo elemento non esiste più",
         Key::CopyFoundLink => "La cartella dati contiene un collegamento o un file speciale: spostamento annullato, i dati restano dove sono",
+        Key::AdminTasksRemoveCancelled => "Le attività per l'avvio come amministratore sono ancora presenti",
+        Key::AdminTasksRemoveFailed => "Non è stato possibile rimuovere le attività per l'avvio come amministratore",
     }
 }

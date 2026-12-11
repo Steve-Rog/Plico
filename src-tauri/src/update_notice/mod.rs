@@ -50,6 +50,8 @@ const PROGRESS_STEP: u64 = 256 * 1024;
 /// In the state folder: the last version the system notification announced.
 const NOTIFIED_FILE: &str = "update-notified.txt";
 const USER_AGENT: &str = concat!("Plico/", env!("CARGO_PKG_VERSION"), " (update check)");
+/// The Preferences setting of "Run as administrator" (`src/pages/Preference/config`).
+const ADMIN_SETTING_ID: &str = "permissions.runAsAdministrator";
 
 /// An update the last check found: what the UI shows, and the updater's handle to install it.
 #[derive(Clone)]
@@ -706,9 +708,40 @@ pub fn handle_link_args(app: &AppHandle, args: &[String]) -> bool {
             log::info!("update link without this session's token: opening Preferences");
             open_preferences(app);
         }
+        link::Link::AdminTasks => open_admin_preferences(app),
         link::Link::Open => open_preferences(app),
     }
     true
+}
+
+/// The system notification about stale "Run as administrator" tasks (see
+/// [`crate::admin::has_stale_scheduled_tasks`]); a click opens Preferences on that setting,
+/// where they can be removed.
+#[cfg(target_os = "windows")]
+pub fn notify_stale_admin_tasks(app: &AppHandle) {
+    use crate::i18n::admin::{label, Key};
+
+    let lang = crate::i18n::current_language(app);
+    toast::show_admin_tasks(
+        app,
+        label(lang, Key::StaleTasksTitle),
+        label(lang, Key::StaleTasksBody),
+    );
+}
+
+/// Shows Preferences on "Run as administrator". Safe from any thread.
+fn open_admin_preferences(app: &AppHandle) {
+    let main_app = app.clone();
+    let scheduled = app.run_on_main_thread(move || {
+        let shown =
+            crate::window::open_preference_with_highlight(&main_app, ADMIN_SETTING_ID.to_owned());
+        if let Err(err) = shown {
+            log::warn!("administrator tasks notification: open Preferences failed: {err:?}");
+        }
+    });
+    if let Err(err) = scheduled {
+        log::warn!("administrator tasks notification: schedule opening Preferences failed: {err}");
+    }
 }
 
 /// Whether `args` carry a `plico://` link (a launch by a click on the update notification, or by
@@ -718,14 +751,25 @@ pub fn is_link_launch(args: &[String]) -> bool {
     link::find(args).is_some()
 }
 
+/// Whether `args` carry the link of the stale administrator tasks notification.
+#[cfg(target_os = "windows")]
+pub fn is_admin_tasks_link(args: &[String]) -> bool {
+    link::find(args) == Some(link::Link::AdminTasks)
+}
+
 /// Plico started by a click on an update notification shown before it quit: opens Preferences
 /// and checks at once, so the update card fills in without waiting for the daily check. The
 /// link's token belonged to the old process: nothing is installed from it. Returns whether there
 /// was a link.
 #[cfg(target_os = "windows")]
 pub fn handle_launch_link(app: &AppHandle, args: &[String]) -> bool {
-    if link::find(args).is_none() {
+    let Some(found) = link::find(args) else {
         return false;
+    };
+    if found == link::Link::AdminTasks {
+        log::info!("started from the administrator tasks notification");
+        open_admin_preferences(app);
+        return true;
     }
     log::info!("update: started from an update notification");
     open_preferences(app);

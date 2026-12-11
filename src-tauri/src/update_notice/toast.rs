@@ -35,6 +35,31 @@ pub fn show_available(app: &AppHandle, text: &AvailableText<'_>) {
     macos::show(app, text);
 }
 
+/// Shows the notification about stale administrator tasks: a click opens Preferences on "Run as
+/// administrator" ([`super::link::ADMIN_TASKS_URL`]); a plain one when the toast cannot be shown.
+#[cfg(target_os = "windows")]
+pub fn show_admin_tasks(app: &AppHandle, title: &str, body: &str) {
+    let xml = link_toast_xml(title, body, super::link::ADMIN_TASKS_URL);
+    win::show_xml(app, xml, title, body);
+}
+
+/// The XML of a toast without buttons whose click opens `open_url`. Every value is escaped.
+#[cfg(any(target_os = "windows", test))]
+fn link_toast_xml(title: &str, body: &str, open_url: &str) -> String {
+    format!(
+        concat!(
+            r#"<toast activationType="protocol" launch="{open}">"#,
+            r#"<visual><binding template="ToastGeneric">"#,
+            "<text>{title}</text><text>{body}</text>",
+            "</binding></visual>",
+            "</toast>",
+        ),
+        open = escape_xml(open_url),
+        title = escape_xml(title),
+        body = escape_xml(body),
+    )
+}
+
 /// The toast XML: a click on the toast opens `open_url`, the button `install_url`. Every value
 /// is escaped, the version in the title comes from the release feed.
 #[cfg(any(target_os = "windows", test))]
@@ -99,8 +124,14 @@ mod win {
 
         let token = super::super::link_token(app);
         let xml = super::toast_xml(text, link::OPEN_URL, &link::install_url(&token));
+        show_xml(app, xml, text.title, text.plain_body);
+    }
+
+    /// Registers the links and shows the toast `xml` on a blocking thread (registry and WinRT
+    /// calls); a plain notification with `fallback_title` and `fallback_body` if that fails.
+    pub fn show_xml(app: &AppHandle, xml: String, fallback_title: &str, fallback_body: &str) {
         let app_id = app_id(app);
-        let fallback = (text.title.to_owned(), text.plain_body.to_owned());
+        let fallback = (fallback_title.to_owned(), fallback_body.to_owned());
         let app = app.clone();
 
         tauri::async_runtime::spawn_blocking(move || {
@@ -109,7 +140,7 @@ mod win {
             let Err(err) = shown else {
                 return;
             };
-            log::warn!("show update toast failed, showing a plain notification: {err:#}");
+            log::warn!("show toast failed, showing a plain notification: {err:#}");
             super::super::notify(&app, &fallback.0, &fallback.1);
         });
     }
@@ -238,5 +269,14 @@ mod tests {
         assert!(xml.contains(r#"arguments="plico://update/install?token=a&amp;b""#));
         assert!(xml.contains(r#"launch="plico://update/open""#));
         assert!(xml.starts_with(r#"<toast activationType="protocol""#));
+    }
+
+    #[test]
+    fn link_toast_xml_has_no_button() {
+        let xml = link_toast_xml("A & B", "<body>", "plico://admin/tasks");
+
+        assert!(xml.contains(r#"launch="plico://admin/tasks""#));
+        assert!(xml.contains("<text>A &amp; B</text><text>&lt;body&gt;</text>"));
+        assert!(!xml.contains("<actions>"));
     }
 }

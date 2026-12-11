@@ -62,6 +62,7 @@
     "pasteAs": "粘贴为…",
     "pinItem": "置顶",
     "playCopySound": "播放提示音",
+    "removeStaleAdminTasks": "删除管理员任务",
     "resetSettings": "重置偏好",
     "resetStorageLocation": "还原数据目录",
     "restartApp": "重启 Plico",

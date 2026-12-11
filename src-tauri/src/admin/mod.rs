@@ -7,6 +7,8 @@
 mod elevated_env;
 #[cfg(any(target_os = "windows", test))]
 mod exe_trust;
+#[cfg(target_os = "windows")]
+mod task_service;
 #[cfg(any(target_os = "windows", test))]
 mod task_xml;
 #[cfg(target_os = "windows")]
@@ -18,9 +20,9 @@ pub use elevated_env::harden_elevated_process;
 pub(crate) use windows::process_elevation;
 #[cfg(target_os = "windows")]
 pub use windows::{
-    handle_startup_auto_elevation, is_executable_protected_for_tasks, is_running_as_admin,
-    is_scheduled_task_ready, launch_elevated_current_process, remove_legacy_scheduled_task,
-    sync_scheduled_task,
+    handle_startup_auto_elevation, has_stale_scheduled_tasks, is_running_as_admin,
+    launch_elevated_current_process, remove_legacy_scheduled_task, remove_stale_scheduled_tasks,
+    status, sync_scheduled_task,
 };
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -32,30 +34,31 @@ pub struct AdminLaunchStatus {
     /// Whether only administrators can change the executable, so the no-prompt launch tasks may
     /// exist. False for a per-user install: every elevated launch then asks through UAC.
     pub executable_protected: bool,
+    /// Elevated-launch tasks exist that this process (not elevated) cannot delete and should not
+    /// keep: the setting is off, the executable is not protected, a task starts another
+    /// executable, or it is EcoPaste's. Preferences offers one elevated delete
+    /// ([`remove_stale_scheduled_tasks`]).
+    pub stale_tasks: bool,
 }
 
+#[cfg(not(target_os = "windows"))]
 pub fn status(configured: bool) -> AdminLaunchStatus {
     AdminLaunchStatus {
         configured,
-        running_as_admin: is_running_as_admin(),
-        task_ready: is_scheduled_task_ready(),
-        executable_protected: is_executable_protected_for_tasks(),
+        running_as_admin: false,
+        task_ready: false,
+        executable_protected: false,
+        stale_tasks: false,
     }
 }
 
 #[cfg(not(target_os = "windows"))]
-pub fn is_running_as_admin() -> bool {
-    false
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn is_scheduled_task_ready() -> bool {
-    false
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn is_executable_protected_for_tasks() -> bool {
-    false
+pub fn remove_stale_scheduled_tasks(
+    configured: bool,
+    owner: Option<isize>,
+) -> crate::core::Result<()> {
+    let _ = (configured, owner);
+    Ok(())
 }
 
 #[cfg(not(target_os = "windows"))]

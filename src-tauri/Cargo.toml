@@ -141,6 +141,7 @@ windows = { version = "0.52", features = [
     # The system-only environment block for an elevated Plico (admin::elevated_env).
     "Win32_System_Environment",
     "Win32_System_SystemServices",
+    "Win32_System_TaskScheduler",
     "Win32_System_Threading",
     "Win32_System_Variant",
     "Win32_System_Registry",
