@@ -473,6 +473,7 @@
           "description": "用于快捷粘贴、窗口控制和更稳定的系统交互。",
           "title": "辅助功能访问权限"
         },
+        "adminPromptNote": "Plico 安装在无需管理员权限即可修改的文件夹中（例如仅为当前用户安装），因此每次以管理员身份启动 Plico 时 Windows 都会弹出用户账户控制确认。重新为所有用户安装 Plico 即可免去此确认。",
         "adminRestartConfirm": {
           "content": "Plico 需要以管理员权限重启后，此设置才会生效。Windows 可能会弹出用户账户控制确认窗口。",
           "ok": "重启",

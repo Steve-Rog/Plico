@@ -473,6 +473,7 @@
           "description": "Used for quick paste, window control, and more reliable system interactions.",
           "title": "Accessibility Permission"
         },
+        "adminPromptNote": "Plico is installed in a folder that apps without administrator rights can modify (for example, an install for the current user only), so Windows asks for confirmation (User Account Control) every time Plico starts as administrator. Reinstall Plico for all users to avoid this.",
         "adminRestartConfirm": {
           "content": "Plico needs to restart with administrator privileges for this change to take effect. Windows may show a User Account Control prompt.",
           "ok": "Restart",

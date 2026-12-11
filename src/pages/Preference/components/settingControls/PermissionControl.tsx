@@ -10,6 +10,8 @@ import {
   requestFullDiskAccessPermission,
 } from "tauri-plugin-macos-permissions-api";
 import { getRunAsAdminStatus, restartAsAdmin, setRunAsAdmin } from "@/commands";
+import CustomIconButton from "@/components/CustomIconButton";
+import Tooltip from "@/components/Tooltip";
 import { getModalApi } from "@/utils/feedback";
 import { log } from "@/utils/log";
 import type { PreferenceSetting } from "../../types/preferences";
@@ -24,6 +26,8 @@ type PermissionStatus = "granted" | "denied" | "unknown" | "notRequired";
 
 interface PermissionState {
   configured: boolean;
+  /** Windows asks through UAC at every elevated launch: Plico is in a folder users can change. */
+  promptOnEveryLaunch: boolean;
   status: PermissionStatus;
 }
 
@@ -41,6 +45,7 @@ const PermissionControl: FC<PermissionControlProps> = (props) => {
   const { disabled, setting } = props;
   const [permissionState, setPermissionState] = useState<PermissionState>({
     configured: false,
+    promptOnEveryLaunch: false,
     status: "unknown",
   });
   const [authorizing, setAuthorizing] = useState(false);
@@ -151,13 +156,33 @@ const PermissionControl: FC<PermissionControlProps> = (props) => {
 
   return (
     <ControlFrame>
-      <Switch
-        aria-label={t(`schema.settings.${setting.id}.title`)}
-        checked={checked}
-        disabled={disabled || loading}
-        loading={loading}
-        onChange={handleChange}
-      />
+      <div className="flex items-center gap-2">
+        {permissionState.promptOnEveryLaunch ? (
+          <Tooltip
+            title={t("schema.settings.permissions.adminPromptNote")}
+            trigger={["hover", "focus", "click"]}
+          >
+            <CustomIconButton
+              aria-label={t("schema.settings.permissions.adminPromptNote")}
+              icon={
+                <i
+                  aria-hidden="true"
+                  className="i-lucide:circle-alert text-ant-warning"
+                />
+              }
+              size="small"
+              type="text"
+            />
+          </Tooltip>
+        ) : null}
+        <Switch
+          aria-label={t(`schema.settings.${setting.id}.title`)}
+          checked={checked}
+          disabled={disabled || loading}
+          loading={loading}
+          onChange={handleChange}
+        />
+      </div>
     </ControlFrame>
   );
 };
@@ -180,6 +205,7 @@ async function readPermissionState(
 
     return {
       configured: status.configured,
+      promptOnEveryLaunch: !status.executableProtected,
       status: status.runningAsAdmin ? "granted" : "denied",
     };
   }
@@ -189,6 +215,7 @@ async function readPermissionState(
 
     return {
       configured: false,
+      promptOnEveryLaunch: false,
       status: granted ? "granted" : "denied",
     };
   }
@@ -198,12 +225,14 @@ async function readPermissionState(
 
     return {
       configured: false,
+      promptOnEveryLaunch: false,
       status: granted ? "granted" : "denied",
     };
   }
 
   return {
     configured: false,
+    promptOnEveryLaunch: false,
     status: "notRequired",
   };
 }

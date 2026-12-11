@@ -480,6 +480,14 @@ task. Keep this Rust-owned; React only toggles `general.autoStart`.
   `PlicoAdminLogin` carries `--auto-launch` for the login item and `PlicoAdminLaunch` serves a
   plain launch; any other argument relaunches through UAC. Do not use these tasks as a second
   normal autostart path without redesigning the interaction with `general.auto_start`.
+- Any process of the user can run these tasks, and Windows starts them elevated with no prompt.
+  So the tasks only exist while the executable (links resolved), its folder and every folder
+  above it can be changed only by SYSTEM, Administrators or TrustedInstaller: owner and DACL
+  are checked (`admin/exe_trust.rs`), not the path, and only on a local fixed drive. A per-user
+  install under `%LOCALAPPDATA%`, a dev build, a folder made on a second drive or a network
+  share fails the check: an elevated Plico deletes the tasks instead of creating them, and a
+  normal one never runs them and asks through UAC. Preferences shows why
+  (`AdminLaunchStatus.executableProtected`).
 - The NSIS uninstaller (`src-tauri/windows/hooks.nsh`, `NSIS_HOOK_POSTUNINSTALL`) deletes the
   three `PlicoAdmin*` tasks (asking for elevation once when a per-user uninstall cannot delete a
   task an elevated Plico made) and the HKCU `StartupApproved\Run` value named `Plico`; Tauri's
@@ -625,6 +633,8 @@ not a frontend-only permission prompt.
   `administrator permission request was cancelled or failed`; current process
   remains open.
 - Scheduled task path mismatch -> task is not considered ready; fallback to UAC.
+- Executable changeable without administrator rights -> task is not considered ready and is
+  never run (fallback to UAC); an elevated Plico deletes the tasks.
 - `set_run_as_admin(false)` while elevated -> Rust deletes the scheduled task
   best-effort after settings update.
 - Early settings or storage manifest read failure -> auto-elevation is skipped
