@@ -6,6 +6,9 @@
 > Project status and next steps: `docs/ROADMAP.md`; Paste feature checklist: `docs/PASTE-PARITY.md`;
 > user-visible changes: `CHANGELOG.md`. The maintainer's private handovers and branch diaries live
 > in `.notes/` (a separate private repository, gitignored here; contributors do not have it).
+> The work in progress is item 1 of ROADMAP "Next" (its live state: `.notes/HANDOVER.md`
+> "Now"). On a status or resume request, continue it before proposing other work. Which file
+> owns which status fact, and what to update at merge: `.claude/skills/zio/SKILL.md`.
 
 Plico is a Paste-style clipboard manager for Windows 11 and macOS, local and offline, with a
 Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).

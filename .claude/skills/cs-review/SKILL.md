@@ -73,5 +73,7 @@ then a one-line verdict (approve / approve with fixes / block) and what was not 
 ## 5. Before the PR (public repository)
 
 Check the diff and the commit identity (`git log -1 --format='%an <%ae>'` must be the GitHub
-noreply address); no secret, real clipboard content, real path or log. Open the PR as draft while
+noreply address); no secret, real clipboard content, real path or log. Check that the status
+docs still match the diff (`zio` "Status sources"): a feature row, ROADMAP "Next" item or
+CHANGELOG entry this change makes stale is fixed in the same PR. Open the PR as draft while
 iterating; `gh pr ready` once final starts CI.

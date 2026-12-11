@@ -11,10 +11,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 
 - M1–M4 done: fork cleaned up and rebranded, backend and data migration, the bottom shelf that
   never steals focus, the Paste-style UI. Checked on both platforms.
-- M5 (Paste features) is nearly complete: pinboards, multi-select, Paste Stack, OCR, filters by
-  type / app / date, editable shelf shortcuts, link previews, "Paste As" and colored code
-  cards. Next feature: LAN sharing between paired computers (manual send first, then
-  automatic sharing).
+- M5 (Paste features) is nearly complete (feature rows in PASTE-PARITY). In progress: LAN
+  sharing between paired computers (manual send first, then automatic sharing).
 - M7 (release): Plico ships for Windows (unsigned NSIS installer) and macOS (universal
   `.dmg`, self-signed, not notarized). Installs from 1.2.2 on update themselves in the app; a
   check can also be started by hand from Preferences or the tray, and the update notification
@@ -28,34 +26,35 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 |---|---|---|---|---|
 | M0 | Baseline | 🔄 | fork, Windows release build, RAM / CPU / latency baseline; paste matrix: Notepad, Chrome, Edge, VS Code, Word, Excel, Terminal | WPS, chat apps (Teams, Slack, Outlook) by hand |
 | M1 | Fork cleanup | ✅ | it-IT default, CSP + `asset:` scope, Plico rebrand with data migration, English comments, i18n errors | — |
-| M2 | Backend | 🔄 | password-manager markers, pinboards N:N, app / date filters, undo delete, link previews, list order index, OCR, code language (migration 0007) | read pool separate from the write pool |
+| M2 | Backend | 🔄 | password-manager markers, pinboards N:N, app / date filters, undo delete, link previews, list order index, OCR, code language, copy order, automatic pinboard rules (schema in `src-tauri/migrations/`) | read pool separate from the write pool |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, native material, spring open, tested at 1920×1200 and 3440×1440 | mixed-DPI multi-monitor (M6) |
 | M4 | Paste-style UI | ✅ | square cards tinted by type, pinboard tabs, type-to-search (dead keys / IME on macOS), Space preview, filter chips, keyboard control of shelf dialogs and menus | CJK search on the Windows shelf |
-| M5 | Paste features | 🔄 | Ctrl/⌘+1…9, plain paste, drag out, drag onto a pinboard, multi-select, edit text, pin to the top, Paste Stack, OCR, date filter, editable shortcuts, "Paste As" (Markdown, code, JSON, SQL, XML, colored code), colored code cards | LAN sharing (manual send, then automatic sharing), "Paste As" shortcuts per form |
+| M5 | Paste features | 🔄 | every ✅ row in PASTE-PARITY (Paste Stack, OCR, multi-select, "Paste As", link previews, …) | LAN sharing 🔄 (manual send, then automatic sharing), "Paste As" shortcuts per form |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks, 10k / 50k items measured, thumbnails for every image card (HEIC / AVIF / SVG on both platforms) | WebView memory while scrolling images, mixed-DPI, 24–72 h soak, elevated apps, WebView2 RAM |
 | M7 | Release | 🔄 | unsigned NSIS installer, Italian first; manual `release.yml` (Windows installer + universal `.dmg` signed with a stable self-signed certificate); in-app updates since 1.2.2 (`updater.json`, own minisign key), in-app update to 1.2.6 confirmed; upgrade over 1.1.0 on Windows kept the data; check for updates on demand; elevated launch at login without UAC (1.2.7); installer language, license page, tray update to 1.2.7 checked on Windows; privacy policy, clean uninstall, update from the notification (1.2.8, not yet tried on Windows) | code signing / notarization ⛔, portable build |
 
 ## Next
 
-1. **Code signing.** SignPath Foundation declined for now (not enough public visibility): reapply
-   later, or a low-cost open-source certificate (Certum); unsigned installers trigger SmartScreen /
-   Defender warnings. The release job is ready (`docs/dev/code-signing.md`).
-2. **LAN sharing** (P2). Send a text card to a paired Windows PC or Mac on the local network,
+Item 1 is the work in progress; it stays first until it ships. Items blocked on the maintainer
+are not listed here but in "Needs the maintainer".
+
+1. 🔄 **LAN sharing** (P2). Send a text card to a paired Windows PC or Mac on the local network,
    no account or server; automatic sharing per device follows the manual release. The network
-   exception is approved (rules in `.claude/skills/cs-security/SKILL.md`). First a
-   feasibility check of discovery, Windows Firewall and macOS Local Network permission.
-3. **P2 fixes.**
+   exception is approved (rules in `.claude/skills/cs-security/SKILL.md`). Feasibility check of
+   discovery, Windows Firewall and macOS Local Network permission: macOS done, Windows in
+   progress; then pairing, manual delivery and its UI.
+2. **P2 fixes.**
    - WebView2 memory while scrolling many images; split `List/index.tsx`; a 24–72 h soak test.
    - A read pool separate from the write pool.
    - "Paste As" shortcuts per form.
-4. **Windows input.** Dead keys work in the hook but were not tried with a dead-key layout in the
+3. **Windows input.** Dead keys work in the hook but were not tried with a dead-key layout in the
    running app; CJK IME text goes to the app behind the shelf (macOS composes in the search box).
 
 ## Needs the maintainer
 
 | Item | Why | Blocks |
 |---|---|---|
-| Code-signing certificate or an accepted open-source signing application | Defender false positives on unsigned builds | signed installer |
+| Code-signing certificate or an accepted open-source signing application (SignPath Foundation declined for now, not enough public visibility: reapply later, or Certum) | SmartScreen / Defender warnings on unsigned builds; the release job is ready (`docs/dev/code-signing.md`) | signed installer |
 | Apple Developer account (optional) | notarization: no "Open Anyway" on macOS | smoother macOS install |
 
 ## Risks

@@ -7,10 +7,33 @@ description: Coordinate Plico when the user writes "Zio" or "/zio", or requests 
 
 Talk to the user in **Italian**. Keep code, comments and docs in English (AGENTS.md).
 
+## Status sources
+
+Each fact lives in one file; the others link to it instead of repeating it.
+
+| Fact | Owner | Updated when |
+|---|---|---|
+| Work in progress: branch, blockers, next concrete step, machine state | `.notes/HANDOVER.md` "Now" (≲60 lines) | every session that moves it |
+| Public priorities | `docs/ROADMAP.md` "Next": item 1 = the work in progress (🔄); blocked items only in "Needs the maintainer" | a PR merges, a priority changes |
+| Per-feature status | `docs/PASTE-PARITY.md` rows + "Last updated" | a feature row changes |
+| Design and implementation detail | `.notes/plans/<date>-<topic>.md`, a `Status:` line under the title | each decision; `done` at merge |
+| User-visible changes | `CHANGELOG.md` [Unreleased] | in the PR that makes them |
+
+- A fact about the code written in a plan, handover or doc cites `path:line` (at a commit for
+  plans) and is checked with a read or grep when written; never from memory.
+- The state of a PR or release comes from `gh` / `git log` when written, with its number or
+  hash ("#72 merged `850ff2d8`"), never a bare "open" or "pending".
+
 ## 1. Load context as needed
 
 For a self-contained question, answer from the chat and any sources needed for that question.
 The invocation alone does not require checking Git, reading the handover, or loading other skills.
+
+For "stato", "riprendi", "guarda la situazione" or "cosa facciamo", read `.notes/HANDOVER.md`
+"Now" and the plan of the work in progress first: that work is the next step. If it is blocked
+on another machine or on the user, propose the parts of the same feature doable here before
+anything else; other work only when the user asks or the feature is done. If the handover,
+ROADMAP "Next" and PARITY disagree, say so and fix them (§4).
 
 Before editing, check `git status --short` and inspect existing changes in the files you will
 touch. Check the branch and recent commits when the task depends on branch or release history.
@@ -64,6 +87,11 @@ Load the skill with the Skill tool when the slice starts, not from memory.
    Update the public `docs/ROADMAP.md` only when a milestone, "Next" or a risk changes, PARITY
    when a row changes, and `CHANGELOG.md` ([Unreleased]) for user-visible changes. Diaries,
    machine details and personal setup never go in the public repo.
+   When a PR merges or a release ships (here or seen later in `git log`), walk the
+   "Status sources" table: handover "Now" (PR merged with hash, done items out), the plan's
+   `Status:` line, ROADMAP "Next" / milestones, PARITY rows + "Last updated", CHANGELOG.
+   Move superseded handover sections into `.notes/log/<date>-<topic>.md`, then check
+   `wc -l .notes/HANDOVER.md` (≲60).
 4. Commit and push only when the user asks. Use Conventional Commits (lowercase subject, lines
    under 100 chars). Never merge to `main` without the user's yes. The repo is public (AGENTS.md
    "Public repository"): open PRs as draft while iterating, mark them ready once final so CI
