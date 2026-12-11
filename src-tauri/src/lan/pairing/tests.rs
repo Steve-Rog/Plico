@@ -1,9 +1,11 @@
-use std::future::{pending, ready};
+use std::future::{pending, poll_fn, ready, Future};
 use std::sync::Arc;
+use std::task::Poll;
 use std::time::Duration;
 
 use anyhow::{bail, Result};
 use tempfile::TempDir;
+use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
 use tokio::time::{self, timeout, Instant};
@@ -93,8 +95,8 @@ async fn successful_pairing_persists_both_keys_and_enables_bidirectional_deliver
         assert_eq!(b_code.peer_name.as_str(), "Alpha");
         a.assert_empty();
         b.assert_empty();
-        assert!(a_decide.send(UserDecision::UserConfirmed).is_ok());
-        assert!(b_decide.send(UserDecision::UserConfirmed).is_ok());
+        assert!(a_decide.send(UserDecision::Confirmed).is_ok());
+        assert!(b_decide.send(UserDecision::Confirmed).is_ok());
         Ok::<_, anyhow::Error>(())
     };
     let (a_result, b_result, ()) = timeout(TEST_TIMEOUT, async {
@@ -169,6 +171,70 @@ async fn successful_pairing_persists_both_keys_and_enables_bidirectional_deliver
 }
 
 #[tokio::test]
+async fn both_peers_pair_when_confirmations_are_thirty_seconds_apart() -> Result<()> {
+    let a = Device::new("Alpha")?;
+    let b = Device::new("Beta")?;
+    let mut a_window = a.window()?;
+    let mut b_window = b.window()?;
+    let (client, server) = tcp_pair().await?;
+    let (a_prompt, read_a) = oneshot::channel();
+    let (b_prompt, read_b) = oneshot::channel();
+    let (a_decide, a_decision) = oneshot::channel();
+    let (b_decide, b_decision) = oneshot::channel();
+
+    let mut a_pairing = std::pin::pin!(a_window.attempt(
+        PairingSocket::Connect(client),
+        |comparison| {
+            assert!(a_prompt.send(comparison).is_ok());
+            async { a_decision.await.ok() }
+        },
+        pending(),
+    ));
+    let mut b_pairing = std::pin::pin!(b_window.attempt(
+        PairingSocket::Accept(server),
+        |comparison| {
+            assert!(b_prompt.send(comparison).is_ok());
+            async { b_decision.await.ok() }
+        },
+        pending(),
+    ));
+    timeout(TEST_TIMEOUT, async {
+        tokio::select! {
+            prompts = async { tokio::try_join!(read_a, read_b) } => {
+                let (a, b) = prompts?;
+                assert_eq!(a.code, b.code);
+            }
+            _ = &mut a_pairing => bail!("initiator finished before comparison"),
+            _ = &mut b_pairing => bail!("responder finished before comparison"),
+        }
+        Ok::<_, anyhow::Error>(())
+    })
+    .await??;
+
+    time::pause();
+    assert!(a_decide.send(UserDecision::Confirmed).is_ok());
+    // Poll A after its decision so the test advances time from an active confirmation wait.
+    assert!(poll_fn(|cx| Poll::Ready(a_pairing.as_mut().poll(cx).is_pending())).await);
+    time::advance(Duration::from_secs(30)).await;
+    assert!(
+        poll_fn(|cx| Poll::Ready(a_pairing.as_mut().poll(cx).is_pending())).await,
+        "the first device must still be waiting for confirmation"
+    );
+    a.assert_empty();
+    b.assert_empty();
+    time::resume();
+
+    assert!(b_decide.send(UserDecision::Confirmed).is_ok());
+    let (a, b) = timeout(TEST_TIMEOUT, async {
+        tokio::try_join!(a_pairing, b_pairing)
+    })
+    .await??;
+    assert!(matches!(a, Outcome::Paired(_)));
+    assert!(matches!(b, Outcome::Paired(_)));
+    Ok(())
+}
+
+#[tokio::test]
 async fn local_mismatch_closes_both_windows_without_trust() -> Result<()> {
     let a = Device::new("Alpha")?;
     let b = Device::new("Beta")?;
@@ -179,7 +245,7 @@ async fn local_mismatch_closes_both_windows_without_trust() -> Result<()> {
         tokio::join!(
             a_window.attempt(
                 PairingSocket::Connect(client),
-                |_| ready(Some(UserDecision::UserRejected)),
+                |_| ready(Some(UserDecision::Rejected)),
                 pending()
             ),
             b_window.attempt(PairingSocket::Accept(server), |_| pending(), pending()),
@@ -276,6 +342,45 @@ async fn responder_spends_only_after_nonce_release_and_refuses_a_fourth_attempt(
 }
 
 #[tokio::test]
+async fn incomplete_frame_is_interrupted_and_malformed_frame_is_a_protocol_error() -> Result<()> {
+    let a = identity()?;
+    let b = Device::new("Beta")?;
+    let tls = PairingTls::new(&a)?;
+    let mut window = b.window()?;
+
+    for incomplete in [true, false] {
+        let (client, server) = tcp_pair().await?;
+        let driver = async {
+            let mut connection = tls.connect(client).await?;
+            let payload = b"{";
+            let announced = payload.len() as u32 + u32::from(incomplete);
+            connection.stream.write_u32(announced).await?;
+            connection.stream.write_all(payload).await?;
+            connection.stream.flush().await?;
+            if incomplete {
+                connection.stream.shutdown().await?;
+            }
+            Ok::<_, anyhow::Error>(())
+        };
+        let (outcome, ()) = timeout(TEST_TIMEOUT, async {
+            tokio::try_join!(
+                window.attempt(PairingSocket::Accept(server), unexpected_prompt, pending()),
+                driver,
+            )
+        })
+        .await??;
+
+        assert!(matches!(
+            (incomplete, outcome),
+            (true, Outcome::Interrupted) | (false, Outcome::ProtocolError)
+        ));
+        assert_eq!(window.spent(), 0);
+    }
+    b.assert_empty();
+    Ok(())
+}
+
+#[tokio::test]
 async fn initiator_spends_only_after_reveal_release() -> Result<()> {
     let a = Device::new("Alpha")?;
     let b = identity()?;
@@ -361,7 +466,7 @@ async fn one_sided_trust_after_peer_drops_fails_closed_for_delivery() -> Result<
         tokio::try_join!(
             window.attempt(
                 PairingSocket::Connect(client),
-                |_| ready(Some(UserDecision::UserConfirmed)),
+                |_| ready(Some(UserDecision::Confirmed)),
                 pending()
             ),
             driver,
@@ -461,7 +566,7 @@ async fn assert_window_refuses(window: &mut PairingWindow, client: &DeviceIdenti
     })
     .await?;
     assert!(client.is_err());
-    assert!(matches!(server?, Outcome::Rejected));
+    assert!(matches!(server?, Outcome::Closed));
     Ok(())
 }
 
@@ -523,8 +628,8 @@ async fn codes_through_loopback_relay() -> Result<(String, String)> {
         let (a, b): (Comparison, Comparison) = tokio::try_join!(read_a, read_b)?;
         assert_eq!(a.peer_name.as_str(), "Beta");
         assert_eq!(b.peer_name.as_str(), "Alpha");
-        assert!(a_reject.send(UserDecision::UserRejected).is_ok());
-        assert!(b_reject.send(UserDecision::UserRejected).is_ok());
+        assert!(a_reject.send(UserDecision::Rejected).is_ok());
+        assert!(b_reject.send(UserDecision::Rejected).is_ok());
         Ok::<_, anyhow::Error>((a.code, b.code))
     };
 

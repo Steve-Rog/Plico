@@ -56,6 +56,8 @@ impl PeerRecord {
     }
 }
 
+/// V1 validates every record before editing. A bad record prevents removal.
+/// A future "reset LAN trust" action will recover by deleting peers.json.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PeerFile {
@@ -63,7 +65,8 @@ struct PeerFile {
     peers: Vec<PeerRecord>,
 }
 
-/// One store per installation, shared with delivery TLS. File operations run on a blocking thread.
+/// One store per installation, shared with delivery TLS.
+/// Callers on the async runtime must run synchronous file operations on a blocking thread.
 pub(super) struct PeerStore {
     path: PathBuf,
     writes: Mutex<()>,

@@ -35,6 +35,18 @@ async fn v1_framing_has_a_big_endian_length_and_hex_values() -> io::Result<()> {
     Ok(())
 }
 
+#[tokio::test]
+async fn frame_exactly_at_the_body_limit_is_accepted() -> io::Result<()> {
+    let (mut output, mut input) = duplex(MAX_BODY + 4);
+    let mut body = br#"{"v":1,"message":{"type":"confirm"}}"#.to_vec();
+    body.resize(MAX_BODY, b' ');
+    output.write_u32(MAX_BODY as u32).await?;
+    output.write_all(&body).await?;
+
+    assert!(matches!(read(&mut input).await?, Message::Confirm {}));
+    Ok(())
+}
+
 #[tokio::test(start_paused = true)]
 async fn out_of_range_lengths_are_refused_without_reading_a_body() -> io::Result<()> {
     for size in [0, MAX_BODY as u32 + 1, u32::MAX] {
@@ -79,7 +91,7 @@ async fn malformed_frames_are_rejected() -> io::Result<()> {
 #[test]
 fn names_are_trimmed_and_bounded_by_utf8_bytes() {
     let name = "é".repeat(32);
-    let framed_name = format!("  {name}  ");
+    let framed_name = format!("\t\u{2028} {name} \n\u{2029}");
     assert_eq!(
         DeviceName::try_from(framed_name.clone()).unwrap().as_str(),
         name
@@ -93,7 +105,12 @@ fn names_are_trimmed_and_bounded_by_utf8_bytes() {
     for invalid in [
         "  ".into(),
         "é".repeat(33),
-        "test\t".into(),
+        "test\tname".into(),
+        "test\u{202e}name".into(),
+        "test\u{200b}name".into(),
+        "test\u{e0001}name".into(),
+        "test\u{2028}name".into(),
+        "test\u{2029}name".into(),
         "test\u{7f}x".into(),
     ] {
         assert!(DeviceName::try_from(invalid.clone()).is_err());

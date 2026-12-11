@@ -17,8 +17,11 @@ const WINDOW_DURATION: Duration = Duration::from_secs(120);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_ATTEMPTS: u8 = 3;
 
+/// An established TCP connection with the TLS role assigned by its caller.
 pub(in crate::lan) enum PairingSocket {
+    /// An outbound connection for the initiator's TLS client.
     Connect(TcpStream),
+    /// An inbound connection for the responder's TLS server.
     Accept(TcpStream),
 }
 
@@ -58,7 +61,7 @@ impl PairingWindow {
         self.spent
     }
 
-    /// Drives one session at a time. Dropping this future closes the window by dropping its TLS.
+    /// Drives one session at a time. Dropping an in-flight attempt closes the window.
     /// The cancellation future also closes the window, including during TLS and comparison.
     pub(in crate::lan) async fn attempt<F>(
         &mut self,
@@ -70,7 +73,7 @@ impl PairingWindow {
         F: Future<Output = Option<UserDecision>>,
     {
         let Some(tls) = self.tls.take() else {
-            return Ok(Outcome::Rejected);
+            return Ok(Outcome::Closed);
         };
         if Instant::now() >= self.deadline {
             return Ok(Outcome::TimedOut);
@@ -96,7 +99,8 @@ impl PairingWindow {
             )
             .await
         };
-        let (outcome, closed) = tokio::select! {
+
+        let (outcome, close_window) = tokio::select! {
             biased;
             _ = cancelled => (Outcome::Rejected, true),
             _ = sleep_until(self.deadline) => (Outcome::TimedOut, true),
@@ -105,20 +109,33 @@ impl PairingWindow {
                 Ok(outcome) => (outcome, true),
             }
         };
-        if !closed && self.spent < MAX_ATTEMPTS && Instant::now() < self.deadline {
+
+        if !close_window && self.spent < MAX_ATTEMPTS && Instant::now() < self.deadline {
             self.tls = Some(tls);
         }
 
-        if let Outcome::Paired(peer) = &outcome {
-            let record = peer.clone();
+        self.save_and_log(outcome, peer_id.as_deref()).await
+    }
+
+    /// Saves mutually confirmed trust and logs the result with a shortened device ID.
+    async fn save_and_log(&self, outcome: Outcome, peer_id: Option<&str>) -> Result<Outcome> {
+        let peer = peer_id.and_then(|id| id.get(..12)).unwrap_or("-");
+        if let Outcome::Paired(record) = &outcome {
+            let record = record.clone();
             let peers = Arc::clone(&self.peers);
-            tokio::task::spawn_blocking(move || peers.save(record)).await??;
+            let saved = tokio::task::spawn_blocking(move || peers.save(record))
+                .await
+                .map_err(anyhow::Error::from)
+                .flatten();
+            if let Err(error) = saved {
+                log::warn!(
+                    "LAN pairing peer={peer} outcome=save_failed spent={}",
+                    self.spent
+                );
+                return Err(error);
+            }
         }
 
-        let peer = peer_id
-            .as_deref()
-            .and_then(|id| id.get(..12))
-            .unwrap_or("-");
         log::info!(
             "LAN pairing peer={peer} outcome={} spent={}",
             outcome.label(),

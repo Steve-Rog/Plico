@@ -1,6 +1,8 @@
 use std::io;
+use std::sync::LazyLock;
 use std::time::Duration;
 
+use regex::Regex;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::time::timeout;
@@ -8,6 +10,8 @@ use tokio::time::timeout;
 pub(super) const VERSION: u8 = 1;
 pub(super) const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BODY: usize = 4 * 1024;
+static FORBIDDEN_NAME_CHARACTERS: LazyLock<Result<Regex, regex::Error>> =
+    LazyLock::new(|| Regex::new(r"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]"));
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -51,7 +55,10 @@ impl TryFrom<String> for DeviceName {
     /// Trims surrounding whitespace and validates the UTF-8 byte limit and character rules.
     fn try_from(value: String) -> Result<Self, Self::Error> {
         let trimmed = value.trim();
-        if !(1..=64).contains(&trimmed.len()) || value.chars().any(char::is_control) {
+        let forbidden = FORBIDDEN_NAME_CHARACTERS
+            .as_ref()
+            .map_err(|_| "pairing device name validation unavailable")?;
+        if !(1..=64).contains(&trimmed.len()) || forbidden.is_match(trimmed) {
             return Err("invalid pairing device name");
         }
         Ok(Self(if trimmed.len() == value.len() {
@@ -123,7 +130,7 @@ async fn read_body(input: &mut (impl AsyncRead + Unpin), len: u32) -> io::Result
     Ok(frame.message)
 }
 
-/// Writes and flushes one V1 frame, allowing it to leave the TLS writer before returning.
+/// Writes and flushes one V1 frame under the pairing window deadline.
 pub(super) async fn write(
     output: &mut (impl AsyncWrite + Unpin),
     message: Message,
