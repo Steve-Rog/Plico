@@ -12,7 +12,7 @@ Follow `.claude/skills/cs-security/SKILL.md`. For a change, audit the diff range
 - capture filters (concealed markers, excluded apps, pause) applied before reading content;
 - HTML/RTF rendering and link opening; `tauri.conf.json` CSP and `assetProtocol.scope`; Tauri capabilities in `src-tauri/capabilities/`;
 - SQL parameterisation, file path handling, backup encryption, secrets in logs;
-- any network access (updater endpoint, previews) and whether it is opt-in;
+- any network access (updater endpoint, previews, LAN sharing) and whether it is opt-in; for LAN sharing, the rules in the skill's Network section (pairing, peer key check, outbound filters, receive limits);
 - new dependencies (`Cargo.toml`, `package.json`): maintenance, licence, known advisories (`cargo audit` if installed).
 
 Report: `severity (Critical/High/Medium/Low) · location · risk · fix`, plus known accepted debt you did not re-flag.
