@@ -1,3 +1,4 @@
+#[cfg(target_os = "windows")]
 pub mod admin;
 #[cfg(target_os = "macos")]
 pub mod app_menu;

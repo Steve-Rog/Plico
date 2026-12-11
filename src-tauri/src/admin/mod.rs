@@ -28,9 +28,10 @@ pub struct AdminLaunchStatus {
     /// Whether only administrators can change the executable, so the no-prompt launch tasks may
     /// exist. False for a per-user install: every elevated launch then asks through UAC.
     pub executable_protected: bool,
-    /// Tasks of "Run as administrator" exist that this process (not elevated) cannot delete and
-    /// should not keep: the setting is off, or the executable is not protected. Preferences
-    /// offers one elevated delete ([`remove_stale_scheduled_tasks`]).
+    /// Elevated-launch tasks exist that this process (not elevated) cannot delete and should not
+    /// keep: the setting is off, the executable is not protected, a task starts another
+    /// executable, or it is EcoPaste's. Preferences offers one elevated delete
+    /// ([`remove_stale_scheduled_tasks`]).
     pub stale_tasks: bool,
 }
 
@@ -43,17 +44,6 @@ pub fn status(configured: bool) -> AdminLaunchStatus {
         executable_protected: false,
         stale_tasks: false,
     }
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn is_running_as_admin() -> bool {
-    false
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn has_stale_scheduled_tasks(configured: bool) -> bool {
-    let _ = configured;
-    false
 }
 
 #[cfg(not(target_os = "windows"))]

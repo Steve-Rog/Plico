@@ -3,7 +3,8 @@ use serde_json::json;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 use crate::admin::{self, AdminLaunchStatus};
-use crate::core::Result;
+use crate::core::{AppError, Result};
+use crate::i18n::commands::Key as CommandKey;
 use crate::settings::{Settings, SettingsStore};
 
 #[tauri::command]
@@ -28,7 +29,10 @@ pub async fn remove_stale_admin_tasks(app: AppHandle, window: WebviewWindow) -> 
         admin::remove_stale_scheduled_tasks(configured, owner)
     })
     .await
-    .context("administrator task removal failed")?
+    .unwrap_or_else(|err| {
+        log::warn!("administrator task removal did not finish: {err}");
+        Err(AppError::user(CommandKey::AdminTasksRemoveFailed))
+    })
 }
 
 /// The window's raw `HWND`, for the prompt's owner.

@@ -13,7 +13,8 @@
   ${EndIf}
 !macroend
 
-; Deletes the three scheduled tasks of "Run as administrator". When the plain delete leaves one
+; Deletes the scheduled tasks of "Run as administrator", also EcoPaste's, which Plico never runs
+; (names: `admin/windows.rs` ADMIN_TASK_NAMES). When the plain delete leaves one
 ; (a task an elevated Plico made, and this installer is not elevated), asks for elevation once
 ; (UAC) and deletes them from an elevated cmd; a silent run cannot ask and leaves them. Full
 ; paths: the elevated cmd would look for schtasks in the current folder first. /d skips the
@@ -24,19 +25,21 @@
   !insertmacro PLICO_DELETE_TASK "PlicoAdminLaunch"
   !insertmacro PLICO_DELETE_TASK "PlicoAdminLogin"
   !insertmacro PLICO_DELETE_TASK "PlicoAdmin"
+  !insertmacro PLICO_DELETE_TASK "EcoPasteAdmin"
 
   ${If} $1 = 1
   ${AndIfNot} ${Silent}
-    ExecShellWait "runas" "$SYSDIR\cmd.exe" '/d /c ""$SYSDIR\schtasks.exe" /Delete /TN PlicoAdminLaunch /F & "$SYSDIR\schtasks.exe" /Delete /TN PlicoAdminLogin /F & "$SYSDIR\schtasks.exe" /Delete /TN PlicoAdmin /F"' SW_HIDE
+    ExecShellWait "runas" "$SYSDIR\cmd.exe" '/d /c ""$SYSDIR\schtasks.exe" /Delete /TN PlicoAdminLaunch /F & "$SYSDIR\schtasks.exe" /Delete /TN PlicoAdminLogin /F & "$SYSDIR\schtasks.exe" /Delete /TN PlicoAdmin /F & "$SYSDIR\schtasks.exe" /Delete /TN EcoPasteAdmin /F"' SW_HIDE
   ${EndIf}
 !macroend
 
 ; After installing for the current user only, delete the tasks of "Run as administrator" an
 ; earlier version left: Plico is then in a folder the user's programs can change, and any of them
-; could replace it and run a task to get administrator rights without a prompt. Plico itself no
-; longer keeps them there, but cannot delete them without an elevated start, which may never
-; come. Also on an in-app update (passive); with no task there is nothing to do and no prompt. A
-; per-machine install keeps them: its folder is protected (`admin/exe_trust.rs`).
+; could replace it and run a task to get administrator rights without a prompt. Plico does not
+; keep them for an executable the user can change (`admin/exe_trust.rs`), and cannot delete them
+; without an elevated start, which may never come. Also on an in-app update (passive); with no
+; task there is nothing to do and no prompt. A per-machine install keeps them: its folder is
+; protected.
 !macro NSIS_HOOK_POSTINSTALL
   ${If} $MultiUser.InstallMode == "CurrentUser"
     !insertmacro PLICO_DELETE_ADMIN_TASKS
@@ -47,7 +50,8 @@
 ; tasks of "Run as administrator", the launch-at-login approval value (the template already
 ; deletes the `Run` value) and the `plico://` link of the update notification. Names must match
 ; `src-tauri/src/admin/task_xml.rs` (TASK_NAME, LOGIN_TASK_NAME) and `admin/windows.rs`
-; (PREVIOUS_TASK_NAME), and the app name the autostart module registers (`productName`).
+; (PREVIOUS_TASK_NAME, LEGACY_TASK_NAME), and the app name the autostart module registers
+; (`productName`).
 ;
 ; The tasks run Plico's executable with the highest privileges, and Plico only keeps them when
 ; that executable is in a folder only administrators can change (`admin/exe_trust.rs`). Left

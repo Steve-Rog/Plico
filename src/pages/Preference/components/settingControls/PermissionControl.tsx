@@ -80,18 +80,18 @@ const PermissionControl: FC<PermissionControlProps> = (props) => {
    * Deletes the stale administrator tasks (Windows asks through UAC) and confirms it; the
    * command shows the error toast when the prompt is declined.
    */
-  const deleteStaleTasks = async () => {
+  const removeStaleTasksAndNotify = async () => {
     await removeStaleAdminTasks();
     getMessageApi().success(
       t("schema.settings.permissions.adminStaleTasks.removed"),
     );
   };
 
-  const removeStaleTasks = async () => {
+  const handleRemoveStaleTasks = async () => {
     setAuthorizing(true);
 
     try {
-      await deleteStaleTasks();
+      await removeStaleTasksAndNotify();
     } catch (error) {
       log.warn("remove stale administrator tasks failed", error);
     } finally {
@@ -105,15 +105,25 @@ const PermissionControl: FC<PermissionControlProps> = (props) => {
 
     try {
       await setRunAsAdmin(false);
+    } catch (error) {
+      log.warn("disable administrator launch failed", error);
+      setAuthorizing(false);
+      await checkPermission();
+      return;
+    }
 
+    try {
       // Not elevated, Plico cannot delete the tasks itself: one UAC prompt does it now.
       const status = await getRunAsAdminStatus();
 
       if (status.staleTasks) {
-        await deleteStaleTasks();
+        await removeStaleTasksAndNotify();
       }
     } catch (error) {
-      log.warn("disable administrator launch failed", error);
+      log.warn(
+        "remove stale administrator tasks after disabling failed",
+        error,
+      );
     } finally {
       setAuthorizing(false);
       await checkPermission();
@@ -172,8 +182,11 @@ const PermissionControl: FC<PermissionControlProps> = (props) => {
     void checkPermission();
   });
 
+  // The administrator state changes only by a restart or by this control's own actions, which
+  // refresh it; polling would also race the refresh after removing the stale tasks.
   useEffect(() => {
     if (!isPermissionControl) return;
+    if (kind === "runAsAdministrator") return;
     if (permissionState.status === "granted") return;
 
     const timer = window.setInterval(() => {
@@ -183,7 +196,7 @@ const PermissionControl: FC<PermissionControlProps> = (props) => {
     return () => {
       window.clearInterval(timer);
     };
-  }, [checkPermission, isPermissionControl, permissionState.status]);
+  }, [checkPermission, isPermissionControl, kind, permissionState.status]);
 
   if (!isPermissionControl) return null;
 
@@ -205,7 +218,7 @@ const PermissionControl: FC<PermissionControlProps> = (props) => {
               danger
               disabled={disabled || loading}
               icon={<i aria-hidden="true" className="i-lucide:trash-2" />}
-              onClick={removeStaleTasks}
+              onClick={handleRemoveStaleTasks}
               size="small"
             >
               {t("schema.settings.permissions.adminStaleTasks.remove")}

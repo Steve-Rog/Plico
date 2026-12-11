@@ -480,7 +480,7 @@
           "title": "Restart required"
         },
         "adminStaleTasks": {
-          "note": "Scheduled tasks are left that start Plico as administrator without asking: the option is off, or Plico is in a folder that apps without administrator rights can modify, and an app could use them to get those rights. Remove them: Windows asks for confirmation once.",
+          "note": "Some scheduled tasks still start Plico as administrator without asking: the option is off, or Plico is in a folder that apps without administrator rights can modify, and an app could use these tasks to get those rights. Remove them: Windows asks for confirmation once.",
           "remove": "Remove tasks",
           "removed": "Tasks removed"
         },

@@ -100,16 +100,18 @@ pub(super) fn task_arguments(name: &str) -> String {
     ADMIN_RESTARTED_ARG.to_owned()
 }
 
-/// Whether tasks found by this process are stale and only an elevated delete removes them: they
-/// are left over when the setting is off, and unsafe when non-administrators can change the
-/// executable (any process of the user could replace it, run a task and get administrator rights
-/// without a prompt). An elevated Plico deletes such tasks itself in setup.
-pub(super) fn tasks_stale(
-    running_as_admin: bool,
+/// Whether an existing task should go rather than stay. Plico keeps a task only while the setting
+/// is on, the executable is protected and the task starts it (`starts_this_exe`, asked last: it
+/// runs `schtasks`). Any other task is left over or unsafe: non-administrators can change what it
+/// starts, so any process of the user could replace that and run the task to get administrator
+/// rights without a prompt. EcoPaste's task (`legacy`) always goes: Plico never runs it.
+pub(super) fn task_stale(
+    legacy: bool,
     configured: bool,
     executable_protected: bool,
+    starts_this_exe: impl FnOnce() -> bool,
 ) -> bool {
-    !running_as_admin && (!configured || !executable_protected)
+    legacy || !configured || !executable_protected || !starts_this_exe()
 }
 
 /// The `cmd.exe` arguments that delete the tasks `names` in one elevated run, so one User Account
@@ -130,17 +132,25 @@ pub(super) fn elevated_delete_arguments(schtasks: &str, names: &[&str]) -> Strin
 mod tests {
     use super::{
         elevated_delete_arguments, scheduled_task_for_args, scheduled_task_xml, task_arguments,
-        tasks_stale, xml_escape, LOGIN_TASK_NAME, TASK_NAME,
+        task_stale, xml_escape, LOGIN_TASK_NAME, TASK_NAME,
     };
 
     #[test]
-    fn tasks_are_stale_when_off_or_unprotected_and_not_elevated() {
-        assert!(!tasks_stale(false, true, true));
-        assert!(tasks_stale(false, true, false));
-        assert!(tasks_stale(false, false, true));
-        assert!(tasks_stale(false, false, false));
-        // An elevated Plico deletes them itself.
-        assert!(!tasks_stale(true, false, false));
+    fn a_task_stays_only_when_on_protected_and_starting_this_exe() {
+        assert!(!task_stale(false, true, true, || true));
+        assert!(task_stale(false, true, true, || false));
+        assert!(task_stale(false, true, false, || true));
+        assert!(task_stale(false, false, true, || true));
+        assert!(task_stale(true, true, true, || true));
+    }
+
+    #[test]
+    fn the_task_path_is_read_only_when_it_decides() {
+        let unreachable = || -> bool { panic!("schtasks must not run") };
+
+        assert!(task_stale(false, false, true, unreachable));
+        assert!(task_stale(false, true, false, unreachable));
+        assert!(task_stale(true, true, true, unreachable));
     }
 
     #[test]

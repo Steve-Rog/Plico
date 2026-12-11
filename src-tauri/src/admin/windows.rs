@@ -12,7 +12,7 @@ use super::exe_trust::{
 };
 use super::task_xml::{
     elevated_delete_arguments, scheduled_task_for_args, scheduled_task_xml, task_arguments,
-    tasks_stale, ADMIN_RESTARTED_ARG, LOGIN_TASK_NAME, TASK_NAME,
+    task_stale, ADMIN_RESTARTED_ARG, LOGIN_TASK_NAME, TASK_NAME,
 };
 use super::AdminLaunchStatus;
 use crate::core::windows_args;
@@ -24,11 +24,17 @@ use crate::i18n::commands::Key as CommandKey;
 /// The uninstaller and installer delete this task, [`TASK_NAME`] and [`LOGIN_TASK_NAME`]: keep
 /// `windows/hooks.nsh` in step.
 const PREVIOUS_TASK_NAME: &str = "PlicoAdmin";
-/// Every name the elevated-launch tasks have had (EcoPaste's task is handled apart).
-const PLICO_TASK_NAMES: [&str; 3] = [TASK_NAME, LOGIN_TASK_NAME, PREVIOUS_TASK_NAME];
+/// The elevated-launch task of EcoPaste, which Plico never runs.
+const LEGACY_TASK_NAME: &str = "EcoPasteAdmin";
+/// Every elevated-launch task Plico deletes, under all the names it and EcoPaste gave them.
+const ADMIN_TASK_NAMES: [&str; 4] = [
+    TASK_NAME,
+    LOGIN_TASK_NAME,
+    PREVIOUS_TASK_NAME,
+    LEGACY_TASK_NAME,
+];
 /// How long to wait for the elevated `schtasks` runs once the prompt is accepted.
 const ELEVATED_DELETE_TIMEOUT_MS: u32 = 30_000;
-const LEGACY_TASK_NAME: &str = "EcoPasteAdmin";
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 const SETTINGS_FILENAME: &str = "settings.json";
 const STORAGE_MANIFEST_FILENAME: &str = "storage.json";
@@ -87,7 +93,7 @@ pub(crate) fn process_elevation() -> windows::core::Result<bool> {
     }
 }
 
-/// The administrator launch state Preferences shows. Blocking: runs `schtasks` up to five times.
+/// The administrator launch state Preferences shows. Blocking: runs `schtasks` up to eight times.
 pub fn status(configured: bool) -> AdminLaunchStatus {
     let running_as_admin = is_running_as_admin();
     let exe = protected_task_executable();
@@ -97,44 +103,62 @@ pub fn status(configured: bool) -> AdminLaunchStatus {
             .into_iter()
             .all(|name| existing.contains(&name) && is_scheduled_task_path_valid(name, exe))
     });
+    let stale_tasks = !running_as_admin
+        && existing
+            .iter()
+            .any(|name| is_task_stale(name, configured, exe.as_deref()));
 
     AdminLaunchStatus {
         configured,
         running_as_admin,
         task_ready,
         executable_protected: exe.is_some(),
-        stale_tasks: !existing.is_empty()
-            && tasks_stale(running_as_admin, configured, exe.is_some()),
+        stale_tasks,
     }
 }
 
-/// Whether this process (not elevated) finds tasks it should not keep ([`tasks_stale`]).
-/// Blocking: runs `schtasks` up to three times.
+/// Whether this process (not elevated) finds tasks that should go ([`task_stale`]). Blocking:
+/// runs `schtasks` up to eight times.
 pub fn has_stale_scheduled_tasks(configured: bool) -> bool {
     !stale_tasks(configured).is_empty()
 }
 
-/// The tasks of "Run as administrator" that exist and are stale ([`tasks_stale`]).
+/// The elevated-launch tasks that exist and should go ([`task_stale`]); none for an elevated
+/// Plico, which deletes or replaces them itself in setup.
 fn stale_tasks(configured: bool) -> Vec<&'static str> {
-    let running_as_admin = is_running_as_admin();
-    // Skip the folder checks when the answer does not depend on them.
-    let protected = configured && !running_as_admin && protected_task_executable().is_some();
-    if !tasks_stale(running_as_admin, configured, protected) {
+    if is_running_as_admin() {
         return Vec::new();
     }
+    let existing = existing_tasks();
+    if existing.is_empty() {
+        return existing;
+    }
+    // Without the setting every task goes: no need for the folder checks.
+    let exe = configured.then(protected_task_executable).flatten();
 
-    existing_tasks()
+    existing
+        .into_iter()
+        .filter(|name| is_task_stale(name, configured, exe.as_deref()))
+        .collect()
 }
 
-/// The tasks of "Run as administrator" that exist, under any name Plico gave them.
+/// [`task_stale`] for the task `name`, given the executable [`protected_task_executable`]
+/// returned.
+fn is_task_stale(name: &str, configured: bool, exe: Option<&str>) -> bool {
+    task_stale(name == LEGACY_TASK_NAME, configured, exe.is_some(), || {
+        exe.is_some_and(|exe| is_scheduled_task_path_valid(name, exe))
+    })
+}
+
+/// The elevated-launch tasks that exist, under any name Plico or EcoPaste gave them.
 fn existing_tasks() -> Vec<&'static str> {
-    PLICO_TASK_NAMES
+    ADMIN_TASK_NAMES
         .into_iter()
         .filter(|name| is_scheduled_task_exists(name))
         .collect()
 }
 
-/// Deletes the stale tasks ([`tasks_stale`]) with one elevated run, after the user accepts a User
+/// Deletes the stale tasks ([`task_stale`]) with one elevated run, after the user accepts a User
 /// Account Control prompt. Blocking: returns once that run ends. Nothing to do (no prompt) when
 /// no task is stale. `owner` is the window the prompt belongs to (its raw `HWND`), so it comes
 /// up in front.
@@ -178,7 +202,10 @@ fn run_elevated_delete(names: &[&str], owner: Option<isize>) -> Result<()> {
     };
     use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
-    let system = system_folder()?;
+    let system = system_folder().map_err(|err| {
+        log::warn!("elevated delete of the administrator launch tasks: {err:#}");
+        AppError::user(CommandKey::AdminTasksRemoveFailed)
+    })?;
     let cmd = system.join("cmd.exe");
     let schtasks = system.join("schtasks.exe");
     let params = elevated_delete_arguments(&schtasks.to_string_lossy(), names);
@@ -230,6 +257,22 @@ fn run_elevated_delete(names: &[&str], owner: Option<isize>) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// `schtasks.exe` from the system folder, without a console window. By its full path: a bare
+/// name is looked up in Plico's own folder first, which non-administrators may be able to change.
+fn schtasks() -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+
+    let program = system_folder()
+        .map(|dir| dir.join("schtasks.exe"))
+        .unwrap_or_else(|err| {
+            log::warn!("schtasks by its full path: {err:#}");
+            PathBuf::from("schtasks")
+        });
+    let mut command = std::process::Command::new(program);
+    command.creation_flags(CREATE_NO_WINDOW);
+    command
 }
 
 /// The system folder (`System32`), from the shell rather than `%SystemRoot%`, which any process
@@ -293,6 +336,9 @@ pub fn handle_startup_auto_elevation() {
         match running_instance() {
             Some(RunningInstance::Reachable) => return,
             Some(RunningInstance::Unreachable) => std::process::exit(0),
+            // The stale tasks notification: Preferences opens in this launch, not elevated, to
+            // offer their removal (an elevated Plico deletes them by itself).
+            None if crate::update_notice::is_admin_tasks_link(&args) => return,
             None if configured => std::process::exit(0),
             None => return,
         }
@@ -345,26 +391,16 @@ fn running_instance() -> Option<RunningInstance> {
 }
 
 fn is_scheduled_task_exists(name: &str) -> bool {
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
-
-    let output = Command::new("schtasks")
-        .args(["/Query", "/TN", name])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output();
+    let output = schtasks().args(["/Query", "/TN", name]).output();
 
     matches!(output, Ok(output) if output.status.success())
 }
 
 /// Whether the task starts `exe`, the executable [`protected_task_executable`] returned.
 fn is_scheduled_task_path_valid(name: &str, exe: &str) -> bool {
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
-
     let current_exe = exe.to_lowercase();
-    let output = Command::new("schtasks")
+    let output = schtasks()
         .args(["/Query", "/TN", name, "/FO", "LIST", "/V"])
-        .creation_flags(CREATE_NO_WINDOW)
         .output();
 
     let Ok(output) = output else {
@@ -400,14 +436,13 @@ fn create_scheduled_task() -> Result<()> {
     }
 
     delete_task(PREVIOUS_TASK_NAME);
+    delete_task(LEGACY_TASK_NAME);
     Ok(())
 }
 
 /// Registers one task from its XML definition with `schtasks /Create /XML`.
 fn create_task_from_xml(name: &str, xml: &str) -> Result<()> {
     use std::io::Write;
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
 
     // schtasks reads the definition only from a file; UTF-16 with a BOM, as the XML declares.
     let mut file = tempfile::Builder::new()
@@ -423,12 +458,11 @@ fn create_task_from_xml(name: &str, xml: &str) -> Result<()> {
     // Close the handle before schtasks opens the file; the path still deletes it on drop.
     let path = file.into_temp_path();
 
-    let output = Command::new("schtasks")
+    let output = schtasks()
         .arg("/Create")
         .args(["/TN", name, "/XML"])
         .arg(&path)
         .arg("/F")
-        .creation_flags(CREATE_NO_WINDOW)
         .output()
         .context("failed to create administrator launch task")?;
 
@@ -673,14 +707,7 @@ unsafe fn copy_object_security(
 
 /// Deletes a scheduled task by name. Best effort: also the case when it does not exist.
 fn delete_task(name: &str) {
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
-
-    match Command::new("schtasks")
-        .args(["/Delete", "/TN", name, "/F"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output()
-    {
+    match schtasks().args(["/Delete", "/TN", name, "/F"]).output() {
         Ok(output) if output.status.success() => {}
         // Also the case when the task does not exist.
         Ok(output) => log::info!(
@@ -694,12 +721,8 @@ fn delete_task(name: &str) {
 /// Deletes the elevated-launch task the app created under its previous name, so it cannot start
 /// the old executable. Best effort.
 pub fn remove_legacy_scheduled_task() {
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
-
-    match Command::new("schtasks")
+    match schtasks()
         .args(["/Delete", "/TN", LEGACY_TASK_NAME, "/F"])
-        .creation_flags(CREATE_NO_WINDOW)
         .output()
     {
         Ok(output) if output.status.success() => {}
@@ -716,20 +739,14 @@ pub fn remove_legacy_scheduled_task() {
 }
 
 fn delete_scheduled_task() -> Result<()> {
-    for name in PLICO_TASK_NAMES {
+    for name in ADMIN_TASK_NAMES {
         delete_task(name);
     }
     Ok(())
 }
 
 fn run_via_scheduled_task(name: &str) -> bool {
-    use std::os::windows::process::CommandExt;
-    use std::process::Command;
-
-    let output = Command::new("schtasks")
-        .args(["/Run", "/TN", name])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output();
+    let output = schtasks().args(["/Run", "/TN", name]).output();
 
     matches!(output, Ok(output) if output.status.success())
 }

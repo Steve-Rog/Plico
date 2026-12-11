@@ -3,6 +3,7 @@
 //! Only short text the user reads goes here; logs and internal error context stay in English in
 //! the code.
 
+#[cfg(target_os = "windows")]
 pub mod admin;
 #[cfg(target_os = "macos")]
 pub mod app_menu;

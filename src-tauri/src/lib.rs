@@ -294,8 +294,10 @@ pub fn run() {
             let admin_app = handle.clone();
             std::thread::spawn(move || {
                 admin::sync_scheduled_task(run_as_admin);
+                // A debug build is never protected, so it would offer to delete the tasks of the
+                // installed Plico; Preferences still shows them for QA.
                 #[cfg(target_os = "windows")]
-                if admin::has_stale_scheduled_tasks(run_as_admin) {
+                if !cfg!(debug_assertions) && admin::has_stale_scheduled_tasks(run_as_admin) {
                     update_notice::notify_stale_admin_tasks(&admin_app);
                 }
                 #[cfg(not(target_os = "windows"))]

@@ -751,6 +751,12 @@ pub fn is_link_launch(args: &[String]) -> bool {
     link::find(args).is_some()
 }
 
+/// Whether `args` carry the link of the stale administrator tasks notification.
+#[cfg(target_os = "windows")]
+pub fn is_admin_tasks_link(args: &[String]) -> bool {
+    link::find(args) == Some(link::Link::AdminTasks)
+}
+
 /// Plico started by a click on an update notification shown before it quit: opens Preferences
 /// and checks at once, so the update card fills in without waiting for the daily check. The
 /// link's token belonged to the old process: nothing is installed from it. Returns whether there
