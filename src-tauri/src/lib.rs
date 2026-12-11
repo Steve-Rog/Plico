@@ -10,6 +10,11 @@ mod i18n;
 #[cfg(target_os = "windows")]
 mod keyboard;
 mod keystroke;
+#[cfg_attr(
+    not(test),
+    allow(dead_code, reason = "LAN core is wired to the app in the delivery PRs")
+)]
+mod lan;
 mod menu;
 #[cfg(target_os = "windows")]
 mod mouse;
