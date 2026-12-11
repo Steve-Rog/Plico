@@ -80,6 +80,7 @@ version = "0.0.0"
 dependencies = [
  "if-addrs",
  "mdns-sd",
+ "windows-sys",
 ]
 
 [[package]]
