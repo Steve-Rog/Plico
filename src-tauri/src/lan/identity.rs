@@ -10,7 +10,7 @@ use super::keystore::KeyStore;
 const ED25519_SPKI_PREFIX: [u8; 12] = [
     0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
 ];
-const ED25519_SPKI_LEN: usize = ED25519_SPKI_PREFIX.len() + 32;
+pub(super) const ED25519_SPKI_LEN: usize = ED25519_SPKI_PREFIX.len() + 32;
 
 pub(super) struct DeviceIdentity {
     // The retained PKCS#8 buffer is wiped on drop. Temporary ring values are library-owned.
@@ -53,13 +53,7 @@ impl DeviceIdentity {
         spki[..ED25519_SPKI_PREFIX.len()].copy_from_slice(&ED25519_SPKI_PREFIX);
         spki[ED25519_SPKI_PREFIX.len()..].copy_from_slice(key.public_key().as_ref());
 
-        let fingerprint = digest(&SHA256, &spki);
-        let hex_digits = b"0123456789abcdef";
-        let mut device_id = String::with_capacity(fingerprint.as_ref().len() * 2);
-        for &byte in fingerprint.as_ref() {
-            device_id.push(char::from(hex_digits[usize::from(byte >> 4)]));
-            device_id.push(char::from(hex_digits[usize::from(byte & 0x0f)]));
-        }
+        let device_id = device_id_for_spki(&spki);
 
         Ok(Self {
             pkcs8,
@@ -79,6 +73,16 @@ impl DeviceIdentity {
     pub(super) fn device_id(&self) -> &str {
         &self.device_id
     }
+}
+
+/// Checks the fixed RFC 8410 header and Ed25519 key length.
+pub(super) fn is_canonical_spki(spki: &[u8]) -> bool {
+    spki.len() == ED25519_SPKI_LEN && spki.starts_with(&ED25519_SPKI_PREFIX)
+}
+
+/// Derives the installation ID from the DER key.
+pub(super) fn device_id_for_spki(spki: &[u8]) -> String {
+    hex::encode(digest(&SHA256, spki))
 }
 
 #[cfg(test)]

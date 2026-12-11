@@ -7,4 +7,6 @@
 mod identity;
 mod keystore;
 mod pairing;
+mod peers;
 mod tls;
+mod wire;
