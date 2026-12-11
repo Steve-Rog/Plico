@@ -6,3 +6,5 @@
 
 mod identity;
 mod keystore;
+mod pairing;
+mod tls;
