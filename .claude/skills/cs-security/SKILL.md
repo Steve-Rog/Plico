@@ -27,7 +27,16 @@ The database is a log of passwords, tokens, private messages and documents the u
 - File operations on user paths: canonicalise, check existence, no shell commands built from content.
 
 **Network**
-- The app is offline-first. Any new network call (link previews, sync) must be opt-in, documented, and must never send clipboard content. Self-update (`update_notice/`, `tauri-plugin-updater`): daily `GET` of `updater.json`, download only on the user's click, packages only from this repository's release assets, minisign signature bound to the version (`requireSignedVersion`) against `plugins.updater.pubkey`. The private key lives only in the `release` environment and is used only by the `sign` job of `release.yml`, which runs no dependency code; never give it to a job that runs `pnpm install` scripts or `build.rs`.
+- The app is offline-first. Any new network call must be opt-in, documented, and must never send clipboard content to the Internet. The only exception is LAN sharing (below). Self-update (`update_notice/`, `tauri-plugin-updater`): daily `GET` of `updater.json`, download only on the user's click, packages only from this repository's release assets, minisign signature bound to the version (`requireSignedVersion`) against `plugins.updater.pubkey`. The private key lives only in the `release` environment and is used only by the `sign` job of `release.yml`, which runs no dependency code; never give it to a job that runs `pnpm install` scripts or `build.rs`.
+- **LAN sharing** (approved exception, M5, two steps: manual send, then automatic sharing). Clipboard text may leave the device only under all of these rules:
+  - direct connection on the local link: no server, relay, account, Internet lookup or port forwarding;
+  - only to a device the user paired on both machines; mutual TLS 1.3 that checks the peer key saved at pairing; discovery records, names and addresses confer no trust;
+  - LAN sharing off by default; turning it off stops discovery, listening and transfers; removing a device ends its trust;
+  - V1 sends UTF-8 plain text only (no images, files, HTML/RTF, notes, app IDs or pinboards), size-capped on both sides;
+  - never sensitive cards, password-manager markers, credential-bearing URLs or cards from excluded apps; secret detection runs before sending and again on receive;
+  - received text is validated and stored by Rust without writing the OS clipboard, fetching link previews or resolving paths; limits apply before parsing;
+  - automatic sharing is a per-device opt-in, off by default; it sends only new local OS captures (never received items, backup imports or Plico's own writebacks) and keeps no offline backlog;
+  - logs carry peer IDs, kinds, sizes and outcomes, never text; `PRIVACY.md` describes each step when it ships.
 
 **Logs**: never log clipboard content, only ids/kinds/sizes.
 

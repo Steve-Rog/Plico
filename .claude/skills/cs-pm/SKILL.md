@@ -78,7 +78,8 @@ After any plan, status or landed slice:
 - Secrets in the `release` environment (macOS certificate, updater key): only the user rotates
   them; losing the updater key means every install updates by hand once.
 - Changing the app identifier (`app.plico`): moves the data dir, needs a migration.
-- Anything with network access (link previews, sync): opt-in decision and privacy note.
+- Anything with network access (link previews, sync): opt-in decision and privacy note. LAN
+  sharing is approved (manual, then automatic); new network features still ask.
 - Pushing, merging to `main`, publishing a release, installing new toolchains.
 
 Ask once, as one concrete question with a default, and record the answer in ROADMAP (personal

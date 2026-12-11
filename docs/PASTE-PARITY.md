@@ -76,7 +76,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Secret detection / redaction | ✅ | EcoPaste `secrets.rs` (beyond Paste) | — |
 | Clear history (keep pinboards) | ✅ | | — |
 | Backup / restore | ✅ | encrypted backups (beyond Paste) | — |
-| Sync between devices | ❌ | Paste uses iCloud; out of scope (offline), maybe LAN later | P2 |
+| Sync between devices | ❌ | Paste uses iCloud. Plico plans LAN sharing instead (no account or server): send a text card to a paired PC or Mac, then automatic sharing per device | P2 |
 
 ## Settings and platform
 

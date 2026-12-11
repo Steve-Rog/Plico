@@ -109,6 +109,12 @@ one follows the update notice's rules: off-switch in settings, disclosed on firs
 User-Agent, no clipboard data or identifiers, HTTPS only, capped body, and any URL it later opens
 validated in Rust (the frontend never passes it).
 
+LAN sharing (planned, M5) is the one approved exception that carries clipboard text: a direct,
+opt-in, authenticated transfer to a device the user paired, on the local link only. Manual send
+ships first, automatic sharing (per-device opt-in) later. It lives in a Rust LAN service that
+owns discovery, pairing, transfers and policy; commands carry only a card ID and a device ID, and
+Rust loads the item itself. The rules are in `.claude/skills/cs-security/SKILL.md` (Network).
+
 The Windows update notification uses protocol activation: `update_notice/toast.rs` registers
 `plico://` for the current user (`HKCU\Software\Classes\plico`) and the toast opens
 `plico://update/open` (click) or `plico://update/install?token=…` (button). Windows starts a
