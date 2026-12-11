@@ -2,7 +2,7 @@
 //! storing or skipping its text, and dropping recognized text when an item turns sensitive.
 
 use anyhow::Context;
-use sqlx::SqlitePool;
+use sqlx::{SqliteConnection, SqlitePool};
 
 use super::find_item_by_id;
 use crate::core::Result;
@@ -98,8 +98,8 @@ pub async fn mark_ocr_skipped(pool: &SqlitePool, id: &str) -> Result<()> {
 /// Marks an item sensitive for good (a password manager's copy matched it) and drops what was
 /// recognized in it: the text, and its part of `search_text` (the file names of a files item
 /// stay).
-pub async fn mark_item_sensitive(pool: &SqlitePool, id: &str) -> Result<()> {
-    let Some(item) = find_item_by_id(pool, id).await? else {
+pub async fn mark_item_sensitive(conn: &mut SqliteConnection, id: &str) -> Result<()> {
+    let Some(item) = find_item_by_id(&mut *conn, id).await? else {
         return Ok(());
     };
     let search_text = match (item.kind, item.ocr_text.is_some()) {
@@ -115,7 +115,7 @@ pub async fn mark_item_sensitive(pool: &SqlitePool, id: &str) -> Result<()> {
     )
     .bind(search_text)
     .bind(id)
-    .execute(pool)
+    .execute(&mut *conn)
     .await
     .context("failed to mark item sensitive")?;
     Ok(())

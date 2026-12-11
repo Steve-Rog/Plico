@@ -4,7 +4,7 @@
 use anyhow::Context;
 use blake3::Hasher;
 use chrono::{DateTime, Utc};
-use sqlx::{QueryBuilder, Sqlite, SqlitePool};
+use sqlx::{Executor, QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
 
 use crate::core::Result;
 use crate::db::models::{ClipboardItem, ClipboardKind};
@@ -93,25 +93,45 @@ fn kind_tag(kind: ClipboardKind) -> &'static str {
     }
 }
 
-/// Main insert entry: deduplicated by `item.content_hash`.
-/// An existing record → [`increment_item_use_count`] bumps it and sets `updated_at` to `used_at`
-/// (when the content was copied: an image converted later still sorts where it was copied), no
-/// new row;
-/// otherwise [`insert_item`] inserts it. Returns the row id in effect and whether it was a dedup.
+/// Main insert entry: deduplicated by `item.content_hash`, in one immediate (write) transaction
+/// so two writers of the same content at the same moment (local capture, a LAN receive) never
+/// both insert. See [`upsert_item_in`].
 pub async fn upsert_item(
     pool: &SqlitePool,
     item: &ClipboardItem,
     used_at: DateTime<Utc>,
 ) -> Result<UpsertResult> {
-    if let Some(existing) = find_item_by_content_hash(pool, &item.content_hash).await? {
-        increment_item_use_count(pool, &existing.id, used_at).await?;
+    let mut tx = pool
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .context("failed to start clipboard item upsert")?;
+    let result = upsert_item_in(&mut tx, item, used_at).await?;
+    tx.commit()
+        .await
+        .context("failed to commit clipboard item upsert")?;
+    Ok(result)
+}
+
+/// [`upsert_item`] on a connection the caller holds, for writes that must share its transaction.
+/// An existing record → [`increment_item_use_count`] bumps it and sets `updated_at` to `used_at`
+/// (when the content was copied: an image converted later still sorts where it was copied), no
+/// new row;
+/// otherwise [`insert_item`] inserts it. Returns the row id in effect and whether it was a dedup.
+/// The lookup and the insert are only race-free inside a write transaction.
+pub async fn upsert_item_in(
+    conn: &mut SqliteConnection,
+    item: &ClipboardItem,
+    used_at: DateTime<Utc>,
+) -> Result<UpsertResult> {
+    if let Some(existing) = find_item_by_content_hash(&mut *conn, &item.content_hash).await? {
+        increment_item_use_count(&mut *conn, &existing.id, used_at).await?;
         if item.is_sensitive && !existing.is_sensitive {
-            mark_item_sensitive(pool, &existing.id).await?;
+            mark_item_sensitive(conn, &existing.id).await?;
         }
         // Rows from before migration 0007 learn their language when copied again.
         if existing.code_language.is_none() && item.code_language.is_some() {
             if let Err(err) =
-                set_code_language(pool, &existing.id, item.code_language.as_deref()).await
+                set_code_language(&mut *conn, &existing.id, item.code_language.as_deref()).await
             {
                 log::warn!("set code language of a repeated copy failed: {err:?}");
             }
@@ -122,7 +142,7 @@ pub async fn upsert_item(
         });
     }
 
-    insert_item(pool, item).await?;
+    insert_item(&mut *conn, item).await?;
     Ok(UpsertResult {
         id: item.id.clone(),
         deduplicated: false,
@@ -130,11 +150,14 @@ pub async fn upsert_item(
 }
 
 /// Sets the programming language of an item; metadata, so `updated_at` stays.
-async fn set_code_language(pool: &SqlitePool, id: &str, language: Option<&str>) -> Result<()> {
+async fn set_code_language<'e, E>(executor: E, id: &str, language: Option<&str>) -> Result<()>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     sqlx::query("UPDATE clipboard_items SET code_language = ? WHERE id = ?")
         .bind(language)
         .bind(id)
-        .execute(pool)
+        .execute(executor)
         .await
         .context("failed to set the code language")?;
     Ok(())
@@ -142,10 +165,13 @@ async fn set_code_language(pool: &SqlitePool, id: &str, language: Option<&str>) 
 
 /// The latest record with this `content_hash` (uses the `idx_clipboard_items_content_hash`
 /// index).
-pub async fn find_item_by_content_hash(
-    pool: &SqlitePool,
+pub async fn find_item_by_content_hash<'e, E>(
+    executor: E,
     hash: &str,
-) -> Result<Option<ClipboardItem>> {
+) -> Result<Option<ClipboardItem>>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(SELECT_ITEM);
     qb.push(" WHERE content_hash = ")
         .push_bind(hash.to_owned())
@@ -153,14 +179,17 @@ pub async fn find_item_by_content_hash(
 
     let item = qb
         .build_query_as::<ClipboardItem>()
-        .fetch_optional(pool)
+        .fetch_optional(executor)
         .await
         .context("failed to find clipboard item by content_hash")?;
     Ok(item)
 }
 
 /// Inserts a clipboard record (no dedup; use [`upsert_item`] for that).
-pub async fn insert_item(pool: &SqlitePool, item: &ClipboardItem) -> Result<()> {
+pub async fn insert_item<'e, E>(executor: E, item: &ClipboardItem) -> Result<()>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     sqlx::query(
         "INSERT INTO clipboard_items \
          (id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
@@ -192,20 +221,23 @@ pub async fn insert_item(pool: &SqlitePool, item: &ClipboardItem) -> Result<()> 
     .bind(item.ocr_text.as_deref())
     .bind(item.ocr_status.as_deref())
     .bind(item.code_language.as_deref())
-    .execute(pool)
+    .execute(executor)
     .await
     .context("failed to insert clipboard item")?;
     Ok(())
 }
 
 /// Finds one record by `id`; `None` when missing.
-pub async fn find_item_by_id(pool: &SqlitePool, id: &str) -> Result<Option<ClipboardItem>> {
+pub async fn find_item_by_id<'e, E>(executor: E, id: &str) -> Result<Option<ClipboardItem>>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(SELECT_ITEM);
     qb.push(" WHERE id = ").push_bind(id.to_owned());
 
     let item = qb
         .build_query_as::<ClipboardItem>()
-        .fetch_optional(pool)
+        .fetch_optional(executor)
         .await
         .context("failed to find clipboard item by id")?;
     Ok(item)
@@ -374,18 +406,21 @@ pub async fn update_item_text(
 
 /// `use_count + 1` and moves `updated_at` forward to `used_at` (on a dedup hit or a paste); an
 /// earlier `used_at` (an image converted late, after a newer use) leaves it as it is.
-pub async fn increment_item_use_count(
-    pool: &SqlitePool,
+pub async fn increment_item_use_count<'e, E>(
+    executor: E,
     id: &str,
     used_at: DateTime<Utc>,
-) -> Result<()> {
+) -> Result<()>
+where
+    E: Executor<'e, Database = Sqlite>,
+{
     sqlx::query(
         "UPDATE clipboard_items SET use_count = use_count + 1, \
          updated_at = MAX(updated_at, ?) WHERE id = ?",
     )
     .bind(used_at)
     .bind(id)
-    .execute(pool)
+    .execute(executor)
     .await
     .context("failed to increment clipboard item use_count")?;
     Ok(())

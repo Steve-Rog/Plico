@@ -149,6 +149,42 @@ async fn upsert_dedups_same_content_bumping_use_count() {
 }
 
 #[tokio::test]
+async fn concurrent_upserts_of_equal_content_leave_one_row() {
+    let (pool, path) = crate::db::test_support::file_pool("upsert-race").await;
+    let copies: Vec<ClipboardItem> = (0..8)
+        .map(|n| {
+            let mut item = ClipboardItem::fixture(&format!("copy-{n}"));
+            item.content = "same text".to_owned();
+            item.content_hash = content_hash(ClipboardKind::Text, &item.content);
+            item
+        })
+        .collect();
+
+    let mut tasks = tokio::task::JoinSet::new();
+    for item in copies {
+        let pool = pool.clone();
+        tasks.spawn(async move { upsert_item(&pool, &item, Utc::now()).await });
+    }
+    let results = tasks.join_all().await;
+
+    let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM clipboard_items")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let use_count: i64 = sqlx::query_scalar("SELECT SUM(use_count) FROM clipboard_items")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    crate::db::test_support::remove_db_file(pool, &path).await;
+
+    let results: Vec<UpsertResult> = results.into_iter().map(Result::unwrap).collect();
+    assert_eq!(rows, 1);
+    assert_eq!(use_count, 8);
+    assert_eq!(results.iter().filter(|r| !r.deduplicated).count(), 1);
+    assert!(results.windows(2).all(|pair| pair[0].id == pair[1].id));
+}
+
+#[tokio::test]
 async fn upsert_dedup_moves_updated_at_to_the_copy_time_never_back() {
     let pool = memory_pool().await;
     let first = ClipboardItem::fixture("first");
