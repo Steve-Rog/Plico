@@ -114,6 +114,31 @@ pub(super) fn task_stale(
     legacy || !configured || !executable_protected || !starts_this_exe()
 }
 
+/// An action of a registered task, as the Task Scheduler stored it.
+#[derive(Debug)]
+pub(super) enum TaskAction {
+    Exec {
+        command: String,
+        arguments: String,
+        working_directory: String,
+    },
+    /// Any other kind (e-mail, message box, COM handler).
+    Other,
+}
+
+/// Whether a registered task does only what Plico asked for: exactly one action, which starts
+/// `exe` with `arguments`, in no particular working directory (the definition sets none).
+pub(super) fn task_actions_match(actions: &[TaskAction], exe: &str, arguments: &str) -> bool {
+    match actions {
+        [TaskAction::Exec {
+            command,
+            arguments: stored_arguments,
+            working_directory,
+        }] => command == exe && stored_arguments == arguments && working_directory.is_empty(),
+        _ => false,
+    }
+}
+
 /// The `cmd.exe` arguments that delete the tasks `names` in one elevated run, so one User Account
 /// Control prompt covers them all. `/d` skips the user's `AutoRun` commands, which would otherwise
 /// run elevated too; `schtasks` by its full path, as cmd looks in the current folder first. The
@@ -131,9 +156,59 @@ pub(super) fn elevated_delete_arguments(schtasks: &str, names: &[&str]) -> Strin
 #[cfg(test)]
 mod tests {
     use super::{
-        elevated_delete_arguments, scheduled_task_for_args, scheduled_task_xml, task_arguments,
-        task_stale, xml_escape, LOGIN_TASK_NAME, TASK_NAME,
+        elevated_delete_arguments, scheduled_task_for_args, scheduled_task_xml, task_actions_match,
+        task_arguments, task_stale, xml_escape, TaskAction, LOGIN_TASK_NAME, TASK_NAME,
     };
+
+    const EXE: &str = r"C:\Program Files\Plico\Plico.exe";
+
+    fn exec(command: &str, arguments: &str, working_directory: &str) -> TaskAction {
+        TaskAction::Exec {
+            command: command.to_owned(),
+            arguments: arguments.to_owned(),
+            working_directory: working_directory.to_owned(),
+        }
+    }
+
+    #[test]
+    fn registered_task_matches_only_its_one_plico_action() {
+        let args = "--plico-admin-restarted";
+
+        assert!(task_actions_match(&[exec(EXE, args, "")], EXE, args));
+        assert!(!task_actions_match(&[], EXE, args));
+        assert!(!task_actions_match(&[TaskAction::Other], EXE, args));
+        assert!(!task_actions_match(
+            &[exec(EXE, args, ""), exec(EXE, args, "")],
+            EXE,
+            args
+        ));
+        assert!(!task_actions_match(
+            &[exec(EXE, args, ""), TaskAction::Other],
+            EXE,
+            args
+        ));
+    }
+
+    #[test]
+    fn registered_task_with_another_command_does_not_match() {
+        let args = "--plico-admin-restarted";
+
+        assert!(!task_actions_match(
+            &[exec(r"C:\Users\u\AppData\Local\Temp\evil.exe", args, "")],
+            EXE,
+            args
+        ));
+        assert!(!task_actions_match(
+            &[exec(EXE, "--plico-admin-restarted --load evil", "")],
+            EXE,
+            args
+        ));
+        assert!(!task_actions_match(
+            &[exec(EXE, args, r"C:\Users\u")],
+            EXE,
+            args
+        ));
+    }
 
     #[test]
     fn a_task_stays_only_when_on_protected_and_starting_this_exe() {

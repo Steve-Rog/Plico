@@ -5,6 +5,8 @@
 
 #[cfg(any(target_os = "windows", test))]
 mod exe_trust;
+#[cfg(target_os = "windows")]
+mod task_service;
 #[cfg(any(target_os = "windows", test))]
 mod task_xml;
 #[cfg(target_os = "windows")]
