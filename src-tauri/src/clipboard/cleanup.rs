@@ -39,9 +39,16 @@ async fn sweep_orphan_images(app: &AppHandle) {
         }
     };
 
+    let data_root = match crate::core::paths::app_data_dir(app) {
+        Ok(root) => root,
+        Err(err) => {
+            log::warn!("orphan image sweep skipped: {err}");
+            return;
+        }
+    };
     match app
         .state::<ImageStore>()
-        .sweep_orphans(&referenced, ORPHAN_MIN_AGE)
+        .sweep_orphans(&data_root, &referenced, ORPHAN_MIN_AGE)
     {
         Ok((0, _)) => {}
         Ok((files, bytes)) => {
@@ -55,8 +62,15 @@ async fn sweep_orphan_images(app: &AppHandle) {
 
 /// Removes the file thumbnails no files item uses any more; only logged, like the image sweep.
 async fn sweep_file_thumbnails(app: &AppHandle, pool: &sqlx::SqlitePool, min_age: Duration) {
+    let data_root = match crate::core::paths::app_data_dir(app) {
+        Ok(root) => root,
+        Err(err) => {
+            log::warn!("file thumbnail sweep skipped: {err}");
+            return;
+        }
+    };
     let store = app.state::<ImageStore>();
-    match super::file_thumbnail::sweep(pool, &store, min_age).await {
+    match super::file_thumbnail::sweep(pool, &store, data_root, min_age).await {
         Ok((0, _)) => {}
         Ok((files, bytes)) => {
             log::info!("file thumbnail sweep: removed {files} files, freed {bytes} bytes");

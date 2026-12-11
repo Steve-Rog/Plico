@@ -21,6 +21,13 @@ All notable changes to Plico are listed here. The format follows
 - On Windows, the tasks of "Run as administrator" are registered with the Task Scheduler
   directly, no longer through a temporary file that another program of the user could swap
   before it was read, and Plico checks that each stored task starts only Plico.
+- On Windows, Plico started as administrator no longer keeps environment values any program of
+  the user can set: `PATH`, `SystemRoot` and the other system variables take their machine
+  values, only the user's folder and identity variables stay (WebView2 overrides such as
+  `WEBVIEW2_*` are dropped), and DLLs load only from the app and system folders.
+- The cleanups of unused images, file thumbnails, link previews and the resource cache never
+  follow a link or junction in the data folder, and delete a file only after checking it is
+  still inside that folder, so they cannot be pointed at files outside it.
 
 ## [1.3.3] - 2026-12-11
 

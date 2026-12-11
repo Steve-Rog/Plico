@@ -228,10 +228,12 @@ pub(super) fn remove(store: &ImageStore, path: &str) -> Result<()> {
 
 /// Deletes the file thumbnails no files item uses any more (deleted or changed item, cleared
 /// history) once older than `min_age`. Reads the DB and Plico's folder, never the user's files.
-/// Returns (files removed, bytes freed).
+/// `data_root` is the data folder the thumbnails must be inside of (see
+/// [`ImageStore::sweep_file_thumbnails`]). Returns (files removed, bytes freed).
 pub async fn sweep(
     pool: &SqlitePool,
     store: &ImageStore,
+    data_root: PathBuf,
     min_age: std::time::Duration,
 ) -> Result<(usize, u64)> {
     let referenced: HashSet<String> = crate::db::items::files_contents(pool)
@@ -243,9 +245,11 @@ pub async fn sweep(
         .collect();
     let store = store.clone();
 
-    tauri::async_runtime::spawn_blocking(move || store.sweep_file_thumbnails(&referenced, min_age))
-        .await
-        .context("file thumbnail sweep task failed")?
+    tauri::async_runtime::spawn_blocking(move || {
+        store.sweep_file_thumbnails(&data_root, &referenced, min_age)
+    })
+    .await
+    .context("file thumbnail sweep task failed")?
 }
 
 /// The file-name stem shared by every version of one path's thumbnail: blake3 of the path as
@@ -675,11 +679,11 @@ mod tests {
         let orphan = ensure(&store, as_str(&dropped)).unwrap();
         let referenced: HashSet<String> = [path_key(as_str(&kept))].into_iter().collect();
         let (removed, _) = store
-            .sweep_file_thumbnails(&referenced, std::time::Duration::from_secs(600))
+            .sweep_file_thumbnails(&dir.0, &referenced, std::time::Duration::from_secs(600))
             .unwrap();
         assert_eq!(removed, 0);
         let (removed, freed) = store
-            .sweep_file_thumbnails(&referenced, std::time::Duration::ZERO)
+            .sweep_file_thumbnails(&dir.0, &referenced, std::time::Duration::ZERO)
             .unwrap();
         assert_eq!(removed, 1);
         assert!(freed > 0);

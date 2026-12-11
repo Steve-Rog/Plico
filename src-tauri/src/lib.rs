@@ -25,6 +25,9 @@ use tauri::{Manager, WindowEvent};
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // First, before any thread, plugin or WebView2: an elevated process must not keep the
+    // user-writable environment (WebView2 overrides, user PATH) it was started with.
+    admin::harden_elevated_process();
     admin::handle_startup_auto_elevation();
 
     // The Webview log target sends logs to the frontend devtools console, dev only;

@@ -4,6 +4,8 @@
 //! source of truth for whether the app is actually elevated.
 
 #[cfg(any(target_os = "windows", test))]
+mod elevated_env;
+#[cfg(any(target_os = "windows", test))]
 mod exe_trust;
 #[cfg(target_os = "windows")]
 mod task_service;
@@ -12,6 +14,8 @@ mod task_xml;
 #[cfg(target_os = "windows")]
 mod windows;
 
+#[cfg(target_os = "windows")]
+pub use elevated_env::harden_elevated_process;
 #[cfg(target_os = "windows")]
 pub(crate) use windows::process_elevation;
 #[cfg(target_os = "windows")]
@@ -71,3 +75,6 @@ pub fn launch_elevated_current_process() -> crate::core::Result<()> {
 
 #[cfg(not(target_os = "windows"))]
 pub fn handle_startup_auto_elevation() {}
+
+#[cfg(not(target_os = "windows"))]
+pub fn harden_elevated_process() {}

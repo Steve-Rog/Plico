@@ -21,6 +21,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Semaphore;
 use url::Url;
 
+use crate::core::fs::PinnedDir;
 use crate::core::sync::LockExt;
 use crate::db::link_previews::{self, NewPreview};
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind, LinkPreviewView};
@@ -265,9 +266,12 @@ fn remove_files(app: &AppHandle, files: &[String]) {
 
 /// Startup cleanup: drops previews of links no longer in the history and files no row uses.
 pub async fn sweep(app: &AppHandle, pool: &SqlitePool) {
-    let dir = match previews_dir(app) {
-        Ok(dir) => dir,
-        Err(_) => return,
+    let (data_root, dir) = match (crate::core::paths::app_data_dir(app), previews_dir(app)) {
+        (Ok(data_root), Ok(dir)) => (data_root, dir),
+        (Err(err), _) | (_, Err(err)) => {
+            log::warn!("link preview sweep skipped: {err}");
+            return;
+        }
     };
 
     if !prune(app, pool).await {
@@ -281,32 +285,92 @@ pub async fn sweep(app: &AppHandle, pool: &SqlitePool) {
         }
     };
 
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        return;
+    match sweep_unreferenced(&data_root, &dir, &referenced, std::time::SystemTime::now()) {
+        Ok(0) => {}
+        Ok(removed) => log::info!("link preview sweep: removed {removed} files"),
+        Err(err) => log::warn!("link preview sweep skipped: {err}"),
+    }
+}
+
+/// Deletes the regular files in the previews folder `dir` that no row uses and that are older than
+/// ten minutes (a younger one may belong to a fetch that has not saved its row yet). Returns how
+/// many went; a missing folder is nothing to do.
+///
+/// `dir` must be a real folder under the data root `data_root` with no link on the way
+/// ([`PinnedDir`]), and links inside are left alone, so an elevated Plico never deletes files
+/// outside the data folder.
+fn sweep_unreferenced(
+    data_root: &Path,
+    dir: &Path,
+    referenced: &HashSet<String>,
+    now: std::time::SystemTime,
+) -> std::io::Result<usize> {
+    let Some(dir) = PinnedDir::open(data_root, dir)? else {
+        return Ok(0);
     };
-    let now = std::time::SystemTime::now();
+
     let mut removed = 0usize;
-    for entry in entries.flatten() {
+    for entry in std::fs::read_dir(dir.path())?.flatten() {
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
         let name = entry.file_name().to_string_lossy().into_owned();
-        // A file younger than this may belong to a fetch that has not saved its row yet.
-        let recent = entry
-            .metadata()
-            .and_then(|meta| meta.modified())
+        let recent = metadata
+            .modified()
             .ok()
             .and_then(|modified| now.duration_since(modified).ok())
             .is_none_or(|age| age < std::time::Duration::from_secs(10 * 60));
-        if !recent && !referenced.contains(&name) && std::fs::remove_file(entry.path()).is_ok() {
+        // `DirEntry::metadata` does not follow links: a link is not a regular file here.
+        if !metadata.is_file() || recent || referenced.contains(&name) {
+            continue;
+        }
+        if dir
+            .remove_file(&entry.file_name())
+            .is_ok_and(|deleted| deleted)
+        {
             removed += 1;
         }
     }
-    if removed > 0 {
-        log::info!("link preview sweep: removed {removed} files");
-    }
+
+    Ok(removed)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Only old, unreferenced, regular files go; a junction as the previews folder stops the sweep
+    /// and a junction inside is left alone, so neither deletes what it points at.
+    #[test]
+    fn sweep_deletes_only_unreferenced_files_in_the_real_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("victim.dll"), b"x").unwrap();
+        let dir = root.path().join("resources").join("link-previews");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("kept.png"), b"x").unwrap();
+        std::fs::write(dir.join("orphan.png"), b"x").unwrap();
+        crate::core::fs::link_dir(outside.path(), &dir.join("linked"));
+        let referenced = HashSet::from(["kept.png".to_owned()]);
+        let later = std::time::SystemTime::now() + std::time::Duration::from_secs(3600);
+
+        assert_eq!(
+            sweep_unreferenced(root.path(), &dir, &referenced, std::time::SystemTime::now())
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            sweep_unreferenced(root.path(), &dir, &referenced, later).unwrap(),
+            1
+        );
+        assert!(dir.join("kept.png").exists());
+        assert!(!dir.join("orphan.png").exists());
+
+        let linked = root.path().join("resources").join("other");
+        crate::core::fs::link_dir(outside.path(), &linked);
+        assert!(sweep_unreferenced(root.path(), &linked, &referenced, later).is_err());
+        assert!(outside.path().join("victim.dll").exists());
+    }
 
     #[test]
     fn preview_file_names_match_what_fetch_writes() {
