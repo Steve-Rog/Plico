@@ -12,7 +12,7 @@ A Paste-style clipboard manager for Windows 11 and macOS. Local, offline, free, 
 [![CI macOS](https://img.shields.io/github/actions/workflow/status/Steve-Rog/Plico/ci-macos.yml?branch=main&style=flat-square&label=CI%20macOS&logo=apple)](https://github.com/Steve-Rog/Plico/actions/workflows/ci-macos.yml)
 [![License](https://img.shields.io/github/license/Steve-Rog/Plico?style=flat-square&color=555)](./LICENSE)
 
-**[Download](#download)** · [Features](#features) · [Shortcuts](#keyboard-shortcuts) · [Privacy](./PRIVACY.md) · [Changelog](./CHANGELOG.md)
+**[Website](https://plico-site.vercel.app/)** · **[Download](#download)** · [Features](#features) · [Shortcuts](#keyboard-shortcuts) · [Privacy](./PRIVACY.md) · [Changelog](./CHANGELOG.md)
 
 <br />
 
@@ -41,10 +41,14 @@ using, which never loses the focus.
 
 ## Download
 
-| System | File | |
-| --- | --- | --- |
-| **Windows 11** (x64) | `Plico_<version>_x64-setup.exe` | [Latest release](https://github.com/Steve-Rog/Plico/releases/latest) |
-| **macOS** (Apple Silicon and Intel) | `Plico_<version>_universal.dmg` | [Latest release](https://github.com/Steve-Rog/Plico/releases/latest) |
+The [official Plico website](https://plico-site.vercel.app/) links directly to the
+latest stable installer for each platform. Browse [GitHub Releases](https://github.com/Steve-Rog/Plico/releases)
+for earlier versions and release notes.
+
+| System | Installer |
+| --- | --- |
+| **Windows 11** (x64) | `Plico_<version>_x64-setup.exe` |
+| **macOS** (Apple Silicon and Intel) | `Plico_<version>_universal.dmg` |
 
 Plico updates itself: once a day it checks for a new version, then **Update and restart** (in the
 notification, the tray menu or Preferences) downloads it, checks its signature and restarts. Your
