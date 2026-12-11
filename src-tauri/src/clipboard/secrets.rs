@@ -22,6 +22,42 @@ pub fn contains_secret(text: &str) -> bool {
         || has_labeled_secret(value)
 }
 
+/// Detects credential-bearing links in the plain form of a clipboard payload.
+pub(crate) fn has_credential_link(text: &str) -> bool {
+    let plain = text.trim();
+    if !plain.chars().any(char::is_whitespace)
+        && url::Url::parse(plain)
+            .is_ok_and(|url| super::link_preview::policy::is_credential_link(&url))
+    {
+        return true;
+    }
+
+    plain.split_whitespace().any(|token| {
+        let unwrapped = token.trim_matches(['(', ')', '<', '>', '"', '\'']);
+        let unwrapped = unwrapped
+            .strip_prefix('[')
+            .and_then(|inside| inside.strip_suffix(']'))
+            .unwrap_or(unwrapped);
+        is_credential_url(token) || (token != unwrapped && is_credential_url(unwrapped))
+    })
+}
+
+/// Parses a possible link without making a network request. Try the intact token before
+/// removing surrounding punctuation, since brackets can be part of an IPv6 URL.
+fn is_credential_url(token: &str) -> bool {
+    let parsed = if token
+        .get(..4)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("www."))
+    {
+        url::Url::parse(&format!("https://{token}"))
+    } else if token.contains("://") {
+        url::Url::parse(token)
+    } else {
+        return false;
+    };
+    parsed.is_ok_and(|url| super::link_preview::policy::is_credential_link(&url))
+}
+
 /// Detects PEM/OpenSSH private key blocks, so a whole private key is not stored as plain text.
 fn has_private_key_block(text: &str) -> bool {
     static PRIVATE_KEY_RE: OnceLock<Regex> = OnceLock::new();

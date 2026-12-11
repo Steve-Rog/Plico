@@ -56,6 +56,12 @@ pub fn detect_text_sub_kind(text: &str) -> Option<ClipboardSubKind> {
         return None;
     }
 
+    detect_plain_text_sub_kind(value)
+        .or_else(|| is_existing_absolute_path(value).then_some(ClipboardSubKind::Path))
+}
+
+/// Classifies normalized plain text without checking whether it names an existing path.
+pub(super) fn detect_plain_text_sub_kind(value: &str) -> Option<ClipboardSubKind> {
     if URL_RE.is_match(value) {
         return Some(ClipboardSubKind::Url);
     }
@@ -64,9 +70,6 @@ pub fn detect_text_sub_kind(text: &str) -> Option<ClipboardSubKind> {
     }
     if is_css_color_value(value) {
         return Some(ClipboardSubKind::Color);
-    }
-    if is_existing_absolute_path(value) {
-        return Some(ClipboardSubKind::Path);
     }
     None
 }

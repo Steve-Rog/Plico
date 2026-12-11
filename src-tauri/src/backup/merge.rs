@@ -113,7 +113,10 @@ pub(super) async fn merge_history(
     current: &SqlitePool,
     backup: &SqlitePool,
 ) -> Result<MergeOutcome> {
-    let mut tx = current.begin().await.context("failed to begin import")?;
+    let mut tx = current
+        .begin_with("BEGIN IMMEDIATE")
+        .await
+        .context("failed to begin import")?;
     merge_groups(&mut tx, backup).await?;
     merge_apps(&mut tx, backup).await?;
     merge_file_type_icons(&mut tx, backup).await?;
@@ -326,14 +329,29 @@ pub(super) async fn merge_items(
     tx: &mut sqlx::Transaction<'_, Sqlite>,
     backup: &SqlitePool,
 ) -> Result<MergeOutcome> {
-    let rows = sqlx::query_as::<_, BackupItemRow>(
+    let provenance_columns: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM pragma_table_info('clipboard_items') \
+         WHERE name IN ('source_device_id', 'source_device_name')",
+    )
+    .fetch_one(backup)
+    .await
+    .context("failed to inspect backup item provenance columns")?;
+    let mut query = sqlx::QueryBuilder::<Sqlite>::new(
         "SELECT id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
          summary, file_types, size, width, height, use_count, is_favorite, is_pinned, is_sensitive, platform, note, \
-         created_at, updated_at FROM clipboard_items ORDER BY created_at ASC",
-    )
-    .fetch_all(backup)
-    .await
-    .context("failed to read backup items")?;
+         created_at, updated_at, ",
+    );
+    if provenance_columns == 2 {
+        query.push("source_device_id, source_device_name");
+    } else {
+        query.push("NULL AS source_device_id, NULL AS source_device_name");
+    }
+    let rows = query
+        .push(" FROM clipboard_items ORDER BY created_at ASC")
+        .build_query_as::<BackupItemRow>()
+        .fetch_all(backup)
+        .await
+        .context("failed to read backup items")?;
 
     let mut imported_items = 0;
     let mut skipped_items = 0;
@@ -370,8 +388,8 @@ pub(super) async fn merge_items(
             "INSERT OR IGNORE INTO clipboard_items \
              (id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
               summary, file_types, size, width, height, use_count, is_favorite, is_pinned, is_sensitive, platform, note, \
-              created_at, updated_at) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+              created_at, updated_at, source_device_id, source_device_name) \
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         )
         .bind(row.id)
         .bind(row.kind)
@@ -394,6 +412,8 @@ pub(super) async fn merge_items(
         .bind(row.note)
         .bind(row.created_at)
         .bind(row.updated_at)
+        .bind(row.source_device_id)
+        .bind(row.source_device_name)
         .execute(&mut **tx)
         .await
         .context("failed to import item")?;
@@ -429,6 +449,8 @@ pub(super) struct BackupItemRow {
     note: Option<String>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
+    source_device_id: Option<String>,
+    source_device_name: Option<String>,
 }
 
 /// Disables rules before the extracted database can become live. Older backups have no table.
@@ -581,6 +603,84 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn archive_keeps_history_provenance_on_merge_and_overwrite() {
+        use crate::db::items::{find_item_by_id, insert_item};
+        use crate::db::models::ClipboardItem;
+        use crate::db::test_support::memory_pool;
+
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let sources = BackupSourcePaths {
+            db_path: root.join("clipboard.db"),
+            resources_dir: root.join("resources"),
+            settings_path: root.join("settings.json"),
+        };
+        fs::create_dir(&sources.resources_dir).unwrap();
+        fs::write(&sources.settings_path, b"{}").unwrap();
+        let live = SqlitePoolOptions::new()
+            .connect_with(
+                SqliteConnectOptions::new()
+                    .filename(&sources.db_path)
+                    .create_if_missing(true)
+                    .journal_mode(SqliteJournalMode::Wal),
+            )
+            .await
+            .unwrap();
+        MIGRATOR.run(&live).await.unwrap();
+        let item = ClipboardItem {
+            source_device_id: Some("example-device-id".into()),
+            source_device_name: Some("Original display name".into()),
+            ..ClipboardItem::fixture("received-item")
+        };
+        insert_item(&live, &item).await.unwrap();
+
+        let payload = root.join("payload.zip");
+        let target = root.join("history.plicobak");
+        let manifest = BackupManifest {
+            format_version: FORMAT_VERSION,
+            app_name: "Plico".into(),
+            app_version: "0.0.0".into(),
+            exported_at: Utc::now(),
+            platform: "macos".into(),
+            encryption: ManifestEncryption::None,
+            item_count: 1,
+            text_count: 1,
+            image_count: 0,
+            files_count: 0,
+            resource_bytes: 0,
+        };
+        checkpoint_database(&live).await.unwrap();
+        write_payload_zip(&sources, &payload, &manifest, &target).unwrap();
+        write_container(&target, &payload, BackupExportMode::Plain, None).unwrap();
+        live.close().await;
+        let extracted = extract_payload_zip(read_backup_payload(&target, None).unwrap()).unwrap();
+        validate_extracted_payload(extracted.path()).unwrap();
+        let staged = extracted.path().join(DB_ARCHIVE_DIR).join(DB_FILENAME);
+
+        let archive = open_backup_db(&staged).await.unwrap();
+        let merged = memory_pool().await;
+        let outcome = merge_history(&merged, &archive).await.unwrap();
+        assert_eq!(outcome.imported_items, 1);
+        archive.close().await;
+
+        disable_imported_pinboard_rules(&staged).await.unwrap();
+        let restored_path = root.join("restored.db");
+        fs::copy(staged, &restored_path).unwrap();
+        let restored = SqlitePoolOptions::new()
+            .connect_with(SqliteConnectOptions::new().filename(restored_path))
+            .await
+            .unwrap();
+        MIGRATOR.run(&restored).await.unwrap();
+
+        for pool in [merged, restored] {
+            let imported = find_item_by_id(&pool, &item.id).await.unwrap().unwrap();
+            assert_eq!(imported.source_device_id, item.source_device_id);
+            assert_eq!(imported.source_device_name, item.source_device_name);
+            pool.close().await;
+        }
+    }
+
+    #[tokio::test]
     async fn merge_preserves_local_rules_and_ignores_imported_rules() {
         let current = crate::db::test_support::memory_pool().await;
         let backup = crate::db::test_support::memory_pool().await;
@@ -682,6 +782,16 @@ mod tests {
         for migration in MIGRATOR.iter().filter(|migration| migration.version < 9) {
             conn.apply("_sqlx_migrations", migration).await.unwrap();
         }
+        let now = Utc::now();
+        sqlx::query(
+            "INSERT INTO clipboard_items (id, kind, content, content_hash, platform, created_at, updated_at) \
+             VALUES ('legacy-text', 'text', 'example', 'example-hash', 'macos', ?, ?)",
+        )
+        .bind(now)
+        .bind(now)
+        .execute(&mut conn)
+        .await
+        .unwrap();
         conn.close().await.unwrap();
 
         disable_imported_pinboard_rules(&path).await.unwrap();
@@ -692,6 +802,12 @@ mod tests {
             .unwrap();
         MIGRATOR.run(&pool).await.unwrap();
         assert!(list_rules(&pool).await.unwrap().is_empty());
+        let item = crate::db::items::find_item_by_id(&pool, "legacy-text")
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(item.source_device_id.is_none());
+        assert!(item.source_device_name.is_none());
         pool.close().await;
     }
 }

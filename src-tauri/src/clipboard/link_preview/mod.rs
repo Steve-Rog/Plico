@@ -73,11 +73,12 @@ fn preview_file_path(dir: &Path, name: &str) -> Option<String> {
     Some(dir.join(name).to_string_lossy().into_owned())
 }
 
-/// Link items that may get a preview: plain links, not sensitive.
+/// Only locally captured, non-sensitive plain links may get a preview.
 fn wants_preview(item: &ClipboardItem) -> bool {
     item.kind == ClipboardKind::Text
         && item.sub_kind == Some(ClipboardSubKind::Url)
         && !item.is_sensitive
+        && item.source_device_id.is_none()
 }
 
 fn previews_enabled(app: &AppHandle) -> bool {
@@ -338,6 +339,18 @@ fn sweep_unreferenced(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn received_links_never_request_or_attach_a_preview() {
+        let mut item = ClipboardItem {
+            sub_kind: Some(ClipboardSubKind::Url),
+            ..ClipboardItem::fixture("link")
+                .with_content(ClipboardKind::Text, "https://example.test")
+        };
+        assert!(wants_preview(&item));
+        item.source_device_id = Some("example-device-id".into());
+        assert!(!wants_preview(&item));
+    }
 
     /// Only old, unreferenced, regular files go; a junction as the previews folder stops the sweep
     /// and a junction inside is left alone, so neither deletes what it points at.

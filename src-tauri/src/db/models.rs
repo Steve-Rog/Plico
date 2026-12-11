@@ -61,6 +61,12 @@ pub struct ClipboardItem {
     /// `clipboard_apps(id)`;
     /// deleting the app sets it to NULL, items are not deleted with it.
     pub source_app_id: Option<String>,
+    /// Originating LAN device, independent of the current list of trusted peers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_device_id: Option<String>,
+    /// Display name of the device at the time this card was received.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_device_name: Option<String>,
     pub content: String,
     /// Dedup fingerprint: `blake3(kind:content)`, computed by `db::items::content_hash` and
     /// compared before insert.
@@ -192,6 +198,8 @@ impl ClipboardItem {
             sub_kind: None,
             group_id: None,
             source_app_id: None,
+            source_device_id: None,
+            source_device_name: None,
             content_hash: crate::db::items::content_hash(ClipboardKind::Text, &content),
             content,
             search_text: None,

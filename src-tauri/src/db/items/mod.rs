@@ -25,6 +25,7 @@ pub use search::query_items;
 pub use search::{locate_history_item, query_item_ids, query_items_page, HistoryLocation};
 
 const SELECT_ITEM: &str = "SELECT id, kind, sub_kind, group_id, source_app_id, content, \
+     source_device_id, source_device_name, \
      content_hash, search_text, summary, file_types, size, width, height, use_count, is_favorite, is_pinned, \
      is_sensitive, platform, note, created_at, updated_at, \
      ocr_text, ocr_status, (ocr_text IS NOT NULL AND is_sensitive = 0) AS has_ocr_text, \
@@ -44,6 +45,7 @@ const SELECT_ITEM: &str = "SELECT id, kind, sub_kind, group_id, source_app_id, c
 /// so the frontend needs no extra app lookup.
 const LIST_SELECT_ITEM: &str = "SELECT clipboard_items.id, clipboard_items.kind, \
      clipboard_items.sub_kind, clipboard_items.group_id, clipboard_items.source_app_id, \
+     clipboard_items.source_device_id, clipboard_items.source_device_name, \
      CASE WHEN clipboard_items.kind = 'text' \
           AND (clipboard_items.sub_kind IS NOT 'url' OR clipboard_items.is_sensitive) THEN '' \
           ELSE clipboard_items.content END AS content, \
@@ -64,13 +66,17 @@ const LIST_SELECT_ITEM: &str = "SELECT clipboard_items.id, clipboard_items.kind,
      FROM clipboard_items \
      LEFT JOIN clipboard_apps ON clipboard_apps.id = clipboard_items.source_app_id";
 
-/// Result of a deduplicated insert: `id` is the row in effect (the existing row on a hit, the new
-/// one otherwise),
-/// `deduplicated` says whether existing content matched (then only `use_count + 1`, no new row).
+/// The row in effect and whether it matched existing content. A match can leave history untouched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpsertResult {
     pub id: String,
     pub deduplicated: bool,
+    pub changed: bool,
+}
+
+pub(crate) enum ItemMatch {
+    LocalUse,
+    LanReceive,
 }
 
 /// Dedup fingerprint: `blake3("<kind>:<content>")`.
@@ -105,7 +111,7 @@ pub async fn upsert_item(
         .begin_with("BEGIN IMMEDIATE")
         .await
         .context("failed to start clipboard item upsert")?;
-    let result = upsert_item_in(&mut tx, item, used_at).await?;
+    let result = upsert_item_in(&mut tx, item, used_at, ItemMatch::LocalUse).await?;
     tx.commit()
         .await
         .context("failed to commit clipboard item upsert")?;
@@ -113,32 +119,38 @@ pub async fn upsert_item(
 }
 
 /// [`upsert_item`] on a connection the caller holds, for writes that must share its transaction.
-/// An existing record → [`increment_item_use_count`] bumps it and sets `updated_at` to `used_at`
-/// (when the content was copied: an image converted later still sorts where it was copied), no
-/// new row;
-/// otherwise [`insert_item`] inserts it. Returns the row id in effect and whether it was a dedup.
-/// The lookup and the insert are only race-free inside a write transaction.
-pub async fn upsert_item_in(
+/// The match action controls how existing content is moved forward. The lookup and insert
+/// are only race-free inside a write transaction.
+pub(crate) async fn upsert_item_in(
     conn: &mut SqliteConnection,
     item: &ClipboardItem,
     used_at: DateTime<Utc>,
+    on_match: ItemMatch,
 ) -> Result<UpsertResult> {
     if let Some(existing) = find_item_by_content_hash(&mut *conn, &item.content_hash).await? {
-        increment_item_use_count(&mut *conn, &existing.id, used_at).await?;
-        if item.is_sensitive && !existing.is_sensitive {
-            mark_item_sensitive(conn, &existing.id).await?;
-        }
-        // Rows from before migration 0007 learn their language when copied again.
-        if existing.code_language.is_none() && item.code_language.is_some() {
-            if let Err(err) =
-                set_code_language(&mut *conn, &existing.id, item.code_language.as_deref()).await
-            {
-                log::warn!("set code language of a repeated copy failed: {err:?}");
+        let changed = match on_match {
+            ItemMatch::LocalUse => {
+                increment_item_use_count(&mut *conn, &existing.id, used_at).await?;
+                if item.is_sensitive && !existing.is_sensitive {
+                    mark_item_sensitive(conn, &existing.id).await?;
+                }
+                // Rows from before migration 0007 learn their language when copied again.
+                if existing.code_language.is_none() && item.code_language.is_some() {
+                    if let Err(err) =
+                        set_code_language(&mut *conn, &existing.id, item.code_language.as_deref())
+                            .await
+                    {
+                        log::warn!("set code language of a repeated copy failed: {err:?}");
+                    }
+                }
+                true
             }
-        }
+            ItemMatch::LanReceive => accept_match(conn, &existing.id, used_at).await?,
+        };
         return Ok(UpsertResult {
             id: existing.id,
             deduplicated: true,
+            changed,
         });
     }
 
@@ -146,7 +158,27 @@ pub async fn upsert_item_in(
     Ok(UpsertResult {
         id: item.id.clone(),
         deduplicated: false,
+        changed: true,
     })
+}
+
+/// Moves a received match forward while preserving its attribution, use count and metadata.
+/// A sensitive match is never written, and an older timestamp cannot undo a more recent use.
+async fn accept_match(
+    conn: &mut SqliteConnection,
+    id: &str,
+    received_at: DateTime<Utc>,
+) -> Result<bool> {
+    let result = sqlx::query(
+        "UPDATE clipboard_items SET updated_at = ?1 \
+         WHERE id = ?2 AND is_sensitive = 0 AND updated_at < ?1",
+    )
+    .bind(received_at)
+    .bind(id)
+    .execute(conn)
+    .await
+    .context("failed to accept matching clipboard item")?;
+    Ok(result.rows_affected() != 0)
 }
 
 /// Sets the programming language of an item; metadata, so `updated_at` stays.
@@ -194,8 +226,8 @@ where
         "INSERT INTO clipboard_items \
          (id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
           summary, file_types, size, width, height, use_count, is_favorite, is_pinned, is_sensitive, platform, note, \
-          created_at, updated_at, ocr_text, ocr_status, code_language) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          created_at, updated_at, ocr_text, ocr_status, code_language, source_device_id, source_device_name) \
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(item.id.as_str())
     .bind(item.kind)
@@ -221,6 +253,8 @@ where
     .bind(item.ocr_text.as_deref())
     .bind(item.ocr_status.as_deref())
     .bind(item.code_language.as_deref())
+    .bind(item.source_device_id.as_deref())
+    .bind(item.source_device_name.as_deref())
     .execute(executor)
     .await
     .context("failed to insert clipboard item")?;

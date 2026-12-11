@@ -88,6 +88,7 @@ async fn upsert_inserts_when_content_is_new() {
         UpsertResult {
             id: "a".to_owned(),
             deduplicated: false,
+            changed: true,
         }
     );
     assert_eq!(
@@ -137,6 +138,7 @@ async fn upsert_dedups_same_content_bumping_use_count() {
         UpsertResult {
             id: "first".to_owned(),
             deduplicated: true,
+            changed: true,
         }
     );
     // Still one row, and the hit row's use_count is now 2.
