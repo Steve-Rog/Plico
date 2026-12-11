@@ -112,6 +112,7 @@ dependencies = [
  "blake2",
  "cpufeatures 0.2.17",
  "password-hash",
+ "zeroize",
 ]
 
 [[package]]
@@ -3976,6 +3977,7 @@ dependencies = [
  "file_icon_provider",
  "htmd",
  "image",
+ "libc",
  "log",
  "objc2",
  "objc2-app-kit",
@@ -7886,6 +7888,7 @@ version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa"
 dependencies = [
+ "serde",
  "zeroize_derive",
 ]
 
