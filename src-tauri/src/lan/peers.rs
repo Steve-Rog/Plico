@@ -40,7 +40,7 @@ impl PeerRecord {
     }
 
     /// Rejects records whose key, canonical hex encoding or device ID is inconsistent.
-    fn checked_spki(&self) -> Result<Vec<u8>> {
+    pub(super) fn checked_spki(&self) -> Result<Vec<u8>> {
         let mut spki = [0; ED25519_SPKI_LEN];
         hex::decode_to_slice(&self.spki, &mut spki)
             .map_err(|_| anyhow!("invalid LAN peer SPKI"))?;
@@ -71,22 +71,48 @@ pub(super) struct PeerStore {
     path: PathBuf,
     writes: Mutex<()>,
     trusted: TrustedSpkis,
+    records: RwLock<Vec<PeerRecord>>,
 }
 
 impl PeerStore {
     /// Loads the installation's store, which lives outside movable data and backups.
     pub(super) fn open(bootstrap_dir: &Path) -> Result<Self> {
         let path = bootstrap_dir.join("lan").join("peers.json");
-        let trusted = Self::validated_spkis(&Self::read(&path)?)?;
+        let records = Self::read(&path)?;
+        let trusted = Self::validated_spkis(&records)?;
         Ok(Self {
             path,
             writes: Mutex::new(()),
             trusted: Arc::new(RwLock::new(trusted)),
+            records: RwLock::new(records),
         })
     }
 
+    /// Returns the live trust set used by delivery TLS.
     pub(super) fn trusted_spkis(&self) -> TrustedSpkis {
         Arc::clone(&self.trusted)
+    }
+
+    /// Finds the current trusted record without touching disk.
+    pub(super) fn find(&self, device_id: &str) -> Option<PeerRecord> {
+        self.records
+            .read()
+            .ok()?
+            .iter()
+            .find(|peer| peer.device_id == device_id)
+            .cloned()
+    }
+
+    /// Persists a receive preference. Delivery callers hold the authorization write guard.
+    pub(super) fn set_receive_enabled(&self, device_id: &str, enabled: bool) -> Result<bool> {
+        self.update(|peers| {
+            let Some(peer) = peers.iter_mut().find(|peer| peer.device_id == device_id) else {
+                return false;
+            };
+            let changed = peer.receive_enabled != enabled;
+            peer.receive_enabled = enabled;
+            changed
+        })
     }
 
     /// Adds or replaces a peer by installation key after a mutually confirmed pairing.
@@ -150,14 +176,11 @@ impl PeerStore {
             .context("missing LAN peer store directory")?;
         fs::create_dir_all(dir).context("failed to create LAN peer store directory")?;
         let mut staged = NamedTempFile::new_in(dir).context("failed to stage LAN peer store")?;
-        serde_json::to_writer(
-            &mut staged,
-            &PeerFile {
-                version: STORE_VERSION,
-                peers,
-            },
-        )
-        .context("failed to write LAN peer store")?;
+        let file = PeerFile {
+            version: STORE_VERSION,
+            peers,
+        };
+        serde_json::to_writer(&mut staged, &file).context("failed to write LAN peer store")?;
         staged
             .as_file()
             .sync_all()
@@ -166,10 +189,15 @@ impl PeerStore {
             .trusted
             .write()
             .map_err(|_| anyhow!("LAN peer trust unavailable"))?;
+        let mut records = self
+            .records
+            .write()
+            .map_err(|_| anyhow!("LAN peer records unavailable"))?;
         staged
             .persist(&self.path)
             .context("failed to replace LAN peer store")?;
         *trusted = next;
+        *records = file.peers;
         Ok(true)
     }
 

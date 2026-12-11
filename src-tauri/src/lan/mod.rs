@@ -4,6 +4,7 @@
 //! explicitly paired by the user. Discovery, device names, and addresses confer no trust.
 //! See the LAN security rules in `.claude/skills/cs-security/SKILL.md`.
 
+mod delivery;
 mod identity;
 mod keystore;
 mod pairing;

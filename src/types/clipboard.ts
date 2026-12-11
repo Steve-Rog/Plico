@@ -245,6 +245,8 @@ export interface ClipboardItemQuery {
   keyword?: string;
   sort?: ClipboardItemSort;
   copyOrder?: boolean;
+  /** Attach stored previews without queueing network fetches. */
+  cacheOnlyPreviews?: boolean;
   limit?: number;
   offset?: number;
 }
@@ -295,6 +297,8 @@ export interface PasteStackView {
  * Absent fields are left out of the JSON.
  */
 export interface ClipboardUpdatedPayload {
+  /** A LAN receive can refresh History using cached link previews. */
+  cacheOnlyPreviews?: boolean;
   /** Items removed by a cleanup: the scheduled one, or the user's clear when `cleared` is set. */
   cleanup?: number;
   /** The user cleared the history (not the scheduled cleanup): the list goes back to the start. */

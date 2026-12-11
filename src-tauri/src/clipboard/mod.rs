@@ -47,6 +47,7 @@ pub use sound::play_copy_sound;
 pub use storage::{ImageStore, FILE_THUMBNAILS_DIR};
 pub use trash::{finalize_pending, DeletedItems};
 pub use updated::{emit_updated, ClipboardUpdated};
+pub(crate) use watcher::is_excluded;
 pub(crate) use watcher::persist_and_notify;
 pub use watcher::{init, CLIPBOARD_TEXT_EDITED_EVENT};
 pub use write::{write_html_text, write_plain_text, write_to_clipboard};

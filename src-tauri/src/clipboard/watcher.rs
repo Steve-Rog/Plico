@@ -514,7 +514,7 @@ impl Ingest {
 }
 
 /// Checks the same source aliases for rule matching and exclusions, without changing history IDs.
-fn is_excluded(platform: Platform, source_id: &str, excluded_ids: &[String]) -> bool {
+pub(crate) fn is_excluded(platform: Platform, source_id: &str, excluded_ids: &[String]) -> bool {
     let source_key = app_match_key(platform, source_id);
     excluded_ids
         .iter()
