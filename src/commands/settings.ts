@@ -45,6 +45,17 @@ export const setRunAsAdmin = (enabled: boolean) => {
 };
 
 /**
+ * Deletes the stale "Run as administrator" tasks after one UAC prompt; resolves when they are
+ * gone (also when there was none), rejects when the prompt is declined or the delete fails.
+ */
+export const removeStaleAdminTasks = () => {
+  return call<void>(
+    TAURI_COMMAND.REMOVE_STALE_ADMIN_TASKS,
+    "commands:labels.removeStaleAdminTasks",
+  );
+};
+
+/**
  * Starts a new elevated process; on success Rust exits the current one.
  */
 export const restartAsAdmin = () => {

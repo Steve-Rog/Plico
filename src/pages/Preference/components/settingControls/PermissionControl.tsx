@@ -1,5 +1,5 @@
 import { useMount } from "ahooks";
-import { Switch } from "antd";
+import { Button, Switch } from "antd";
 import type { FC } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,10 +9,15 @@ import {
   requestAccessibilityPermission,
   requestFullDiskAccessPermission,
 } from "tauri-plugin-macos-permissions-api";
-import { getRunAsAdminStatus, restartAsAdmin, setRunAsAdmin } from "@/commands";
+import {
+  getRunAsAdminStatus,
+  removeStaleAdminTasks,
+  restartAsAdmin,
+  setRunAsAdmin,
+} from "@/commands";
 import CustomIconButton from "@/components/CustomIconButton";
 import Tooltip from "@/components/Tooltip";
-import { getModalApi } from "@/utils/feedback";
+import { getMessageApi, getModalApi } from "@/utils/feedback";
 import { log } from "@/utils/log";
 import type { PreferenceSetting } from "../../types/preferences";
 import ControlFrame from "./ControlFrame";
@@ -28,6 +33,8 @@ interface PermissionState {
   configured: boolean;
   /** Windows asks through UAC at every elevated launch: Plico is in a folder users can change. */
   promptOnEveryLaunch: boolean;
+  /** "Run as administrator" tasks are left that only an elevated delete (one UAC) removes. */
+  staleTasks: boolean;
   status: PermissionStatus;
 }
 
@@ -46,6 +53,7 @@ const PermissionControl: FC<PermissionControlProps> = (props) => {
   const [permissionState, setPermissionState] = useState<PermissionState>({
     configured: false,
     promptOnEveryLaunch: false,
+    staleTasks: false,
     status: "unknown",
   });
   const [authorizing, setAuthorizing] = useState(false);
@@ -68,11 +76,42 @@ const PermissionControl: FC<PermissionControlProps> = (props) => {
     }
   }, [isPermissionControl, kind]);
 
+  /**
+   * Deletes the stale administrator tasks (Windows asks through UAC) and confirms it; the
+   * command shows the error toast when the prompt is declined.
+   */
+  const deleteStaleTasks = async () => {
+    await removeStaleAdminTasks();
+    getMessageApi().success(
+      t("schema.settings.permissions.adminStaleTasks.removed"),
+    );
+  };
+
+  const removeStaleTasks = async () => {
+    setAuthorizing(true);
+
+    try {
+      await deleteStaleTasks();
+    } catch (error) {
+      log.warn("remove stale administrator tasks failed", error);
+    } finally {
+      setAuthorizing(false);
+      await checkPermission();
+    }
+  };
+
   const disableAdminLaunch = async () => {
     setAuthorizing(true);
 
     try {
       await setRunAsAdmin(false);
+
+      // Not elevated, Plico cannot delete the tasks itself: one UAC prompt does it now.
+      const status = await getRunAsAdminStatus();
+
+      if (status.staleTasks) {
+        await deleteStaleTasks();
+      }
     } catch (error) {
       log.warn("disable administrator launch failed", error);
     } finally {
@@ -157,6 +196,22 @@ const PermissionControl: FC<PermissionControlProps> = (props) => {
   return (
     <ControlFrame>
       <div className="flex items-center gap-2">
+        {permissionState.staleTasks ? (
+          <Tooltip
+            title={t("schema.settings.permissions.adminStaleTasks.note")}
+            trigger={["hover", "focus"]}
+          >
+            <Button
+              danger
+              disabled={disabled || loading}
+              icon={<i aria-hidden="true" className="i-lucide:trash-2" />}
+              onClick={removeStaleTasks}
+              size="small"
+            >
+              {t("schema.settings.permissions.adminStaleTasks.remove")}
+            </Button>
+          </Tooltip>
+        ) : null}
         {permissionState.promptOnEveryLaunch ? (
           <Tooltip
             title={t("schema.settings.permissions.adminPromptNote")}
@@ -206,6 +261,7 @@ async function readPermissionState(
     return {
       configured: status.configured,
       promptOnEveryLaunch: !status.executableProtected,
+      staleTasks: status.staleTasks,
       status: status.runningAsAdmin ? "granted" : "denied",
     };
   }
@@ -216,6 +272,7 @@ async function readPermissionState(
     return {
       configured: false,
       promptOnEveryLaunch: false,
+      staleTasks: false,
       status: granted ? "granted" : "denied",
     };
   }
@@ -226,6 +283,7 @@ async function readPermissionState(
     return {
       configured: false,
       promptOnEveryLaunch: false,
+      staleTasks: false,
       status: granted ? "granted" : "denied",
     };
   }
@@ -233,6 +291,7 @@ async function readPermissionState(
   return {
     configured: false,
     promptOnEveryLaunch: false,
+    staleTasks: false,
     status: "notRequired",
   };
 }

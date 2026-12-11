@@ -100,12 +100,65 @@ pub(super) fn task_arguments(name: &str) -> String {
     ADMIN_RESTARTED_ARG.to_owned()
 }
 
+/// Whether tasks found by this process are stale and only an elevated delete removes them: they
+/// are left over when the setting is off, and unsafe when non-administrators can change the
+/// executable (any process of the user could replace it, run a task and get administrator rights
+/// without a prompt). An elevated Plico deletes such tasks itself in setup.
+pub(super) fn tasks_stale(
+    running_as_admin: bool,
+    configured: bool,
+    executable_protected: bool,
+) -> bool {
+    !running_as_admin && (!configured || !executable_protected)
+}
+
+/// The `cmd.exe` arguments that delete the tasks `names` in one elevated run, so one User Account
+/// Control prompt covers them all. `/d` skips the user's `AutoRun` commands, which would otherwise
+/// run elevated too; `schtasks` by its full path, as cmd looks in the current folder first. The
+/// outer quotes are the pair `/c` strips when the line holds more than two.
+pub(super) fn elevated_delete_arguments(schtasks: &str, names: &[&str]) -> String {
+    let commands = names
+        .iter()
+        .map(|name| format!(r#""{schtasks}" /Delete /TN "{name}" /F"#))
+        .collect::<Vec<_>>()
+        .join(" & ");
+
+    format!(r#"/d /c "{commands}""#)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
-        scheduled_task_for_args, scheduled_task_xml, task_arguments, xml_escape, LOGIN_TASK_NAME,
-        TASK_NAME,
+        elevated_delete_arguments, scheduled_task_for_args, scheduled_task_xml, task_arguments,
+        tasks_stale, xml_escape, LOGIN_TASK_NAME, TASK_NAME,
     };
+
+    #[test]
+    fn tasks_are_stale_when_off_or_unprotected_and_not_elevated() {
+        assert!(!tasks_stale(false, true, true));
+        assert!(tasks_stale(false, true, false));
+        assert!(tasks_stale(false, false, true));
+        assert!(tasks_stale(false, false, false));
+        // An elevated Plico deletes them itself.
+        assert!(!tasks_stale(true, false, false));
+    }
+
+    #[test]
+    fn elevated_delete_runs_one_schtasks_per_task() {
+        let schtasks = r"C:\Windows\System32\schtasks.exe";
+
+        assert_eq!(
+            elevated_delete_arguments(schtasks, &[TASK_NAME, LOGIN_TASK_NAME]),
+            concat!(
+                r#"/d /c ""C:\Windows\System32\schtasks.exe" /Delete /TN "PlicoAdminLaunch" /F"#,
+                r#" & "C:\Windows\System32\schtasks.exe" /Delete /TN "PlicoAdminLogin" /F""#,
+            )
+        );
+        assert_eq!(
+            elevated_delete_arguments(schtasks, &["PlicoAdmin"]),
+            r#"/d /c ""C:\Windows\System32\schtasks.exe" /Delete /TN "PlicoAdmin" /F""#
+        );
+    }
 
     fn args(values: &[&str]) -> Vec<String> {
         values.iter().map(|value| (*value).to_owned()).collect()

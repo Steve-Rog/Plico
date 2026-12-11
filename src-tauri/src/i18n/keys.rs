@@ -109,6 +109,9 @@ pub enum CommandKey {
     DeleteProtected,
     ItemNotFound,
     CopyFoundLink,
+    /// The user declined the UAC prompt that deletes the stale administrator launch tasks.
+    AdminTasksRemoveCancelled,
+    AdminTasksRemoveFailed,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -165,6 +168,13 @@ pub enum DragGhostKey {
     Image,
     Files,
     Text,
+}
+
+/// The notification about stale "Run as administrator" tasks (Windows).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdminKey {
+    StaleTasksTitle,
+    StaleTasksBody,
 }
 
 /// Self-update text: the system notification and the causes of a failed install.

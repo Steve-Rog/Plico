@@ -72,6 +72,7 @@ export const TAURI_COMMAND = {
   POPUP_CLIPBOARD_ITEM_MENU: "popup_clipboard_item_menu",
   RELEASE_WINDOW_KEEPALIVE: "release_window_keepalive",
   REMOVE_FROM_PASTE_STACK: "remove_from_paste_stack",
+  REMOVE_STALE_ADMIN_TASKS: "remove_stale_admin_tasks",
   RESET_SETTINGS: "reset_settings",
   RESET_STORAGE_LOCATION: "reset_storage_location",
   RESTART_APP: "restart_app",

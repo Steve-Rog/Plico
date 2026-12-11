@@ -6,7 +6,8 @@
  * - `label`: window label (defaults from the route)
  * - `theme`: `light` | `dark`; `platform`: `macos` | `windows`; `lang`: `it-IT` | `en-US` | `zh-CN`
  * - `empty=1`: no items (empty state); `slow=1`: items and preview payload arrive after 3 s.
- * - `adminPrompt=1`: Plico in a folder users can change, so "Run as administrator" asks UAC.
+ * - `adminPrompt=1`: Plico in a folder users can change, so "Run as administrator" asks UAC,
+ *   with stale tasks left to remove.
  */
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
@@ -206,8 +207,11 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
         configured: false,
         executableProtected: !adminPrompt,
         runningAsAdmin: false,
+        staleTasks: adminPrompt,
         taskReady: false,
       };
+    case "remove_stale_admin_tasks":
+      return null;
     case "get_window_lifecycle_snapshot":
       return [];
     case "plugin:window|theme":

@@ -105,6 +105,7 @@ pub fn run() {
             commands::get_run_as_admin_status,
             commands::set_run_as_admin,
             commands::restart_as_admin,
+            commands::remove_stale_admin_tasks,
             commands::list_clipboard_items,
             commands::locate_clipboard_history_item,
             commands::list_clipboard_item_ids,
@@ -285,11 +286,21 @@ pub fn run() {
             if let Err(err) = autostart::sync_enabled(&handle, settings.general.auto_start) {
                 log::warn!("autostart setting sync failed: {err}");
             }
-            // Off the main thread: up to four schtasks runs when elevated.
-            let run_as_admin = settings.general.run_as_admin;
-            std::thread::spawn(move || admin::sync_scheduled_task(run_as_admin));
-
             update_notice::init(&handle);
+
+            // Off the main thread: up to four schtasks runs. Not elevated, Plico cannot delete
+            // the tasks it should not keep: a notification leads to the elevated delete.
+            let run_as_admin = settings.general.run_as_admin;
+            let admin_app = handle.clone();
+            std::thread::spawn(move || {
+                admin::sync_scheduled_task(run_as_admin);
+                #[cfg(target_os = "windows")]
+                if admin::has_stale_scheduled_tasks(run_as_admin) {
+                    update_notice::notify_stale_admin_tasks(&admin_app);
+                }
+                #[cfg(not(target_os = "windows"))]
+                let _ = admin_app;
+            });
 
             if let Err(err) = tray::init(&handle, &settings) {
                 log::error!("tray initialization failed: {err:?}");

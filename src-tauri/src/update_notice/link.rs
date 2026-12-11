@@ -5,12 +5,17 @@
 //!
 //! Any page or program can open such a link, so a link only opens Preferences unless it carries
 //! the token of the running process, which only the notification knows.
+//!
+//! The notification about stale "Run as administrator" tasks opens [`ADMIN_TASKS_URL`] the same
+//! way: Preferences on that setting, nothing more.
 
 /// The URL scheme, registered for the current user when the notification is shown.
 pub const SCHEME: &str = "plico";
 /// A click on the notification: Preferences, with the update card.
 #[cfg(any(target_os = "windows", test))]
 pub const OPEN_URL: &str = "plico://update/open";
+/// A click on the stale administrator tasks notification: Preferences on "Run as administrator".
+pub const ADMIN_TASKS_URL: &str = "plico://admin/tasks";
 const PREFIX: &str = "plico://update/";
 const INSTALL_PATH: &str = "install";
 const TOKEN_PARAM: &str = "token=";
@@ -19,6 +24,8 @@ const TOKEN_PARAM: &str = "token=";
 #[derive(Debug, PartialEq, Eq)]
 pub enum Link {
     Open,
+    /// Preferences on "Run as administrator", where the stale tasks can be removed.
+    AdminTasks,
     /// Install the update found by the last check; `token` must match the running process.
     Install {
         token: String,
@@ -39,6 +46,12 @@ pub fn parse(arg: &str) -> Option<Link> {
         && bytes[SCHEME.len()] == b':';
     if !is_ours {
         return None;
+    }
+    if arg
+        .trim_end_matches('/')
+        .eq_ignore_ascii_case(ADMIN_TASKS_URL)
+    {
+        return Some(Link::AdminTasks);
     }
 
     let Some(rest) = arg
@@ -106,6 +119,14 @@ mod tests {
                 token: "abc".to_owned()
             })
         );
+    }
+
+    #[test]
+    fn reads_the_admin_tasks_link() {
+        assert_eq!(parse(ADMIN_TASKS_URL), Some(Link::AdminTasks));
+        assert_eq!(parse("PLICO://admin/tasks/"), Some(Link::AdminTasks));
+        assert_eq!(parse("plico://admin/tasks?x=1"), Some(Link::Open));
+        assert_eq!(parse("plico://admin"), Some(Link::Open));
     }
 
     #[test]
