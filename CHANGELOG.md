@@ -12,6 +12,13 @@ All notable changes to Plico are listed here. The format follows
   when Plico is installed in a folder that only administrators can change. With a per-user
   install, any program of the user could replace Plico and get administrator rights through
   that launch: Plico now deletes it at its next elevated start and asks through UAC instead.
+- On Windows, Plico started as administrator no longer keeps environment values any program of
+  the user can set: `PATH`, `SystemRoot` and the other system variables take their machine
+  values, only the user's folder and identity variables stay (WebView2 overrides such as
+  `WEBVIEW2_*` are dropped), and DLLs load only from the app and system folders.
+- The cleanups of unused images, file thumbnails, link previews and the resource cache never
+  follow a link or junction in the data folder, and delete a file only after checking it is
+  still inside that folder, so they cannot be pointed at files outside it.
 
 ## [1.3.3] - 2026-12-11
 

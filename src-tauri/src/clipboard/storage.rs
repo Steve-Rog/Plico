@@ -27,7 +27,7 @@ use clipboard_rs::common::{RustImage, RustImageData};
 use tauri::AppHandle;
 
 use super::payload::ImagePayload;
-use crate::core::fs::remove_dir_if_empty;
+use crate::core::fs::{remove_dir_if_empty, PinnedDir};
 use crate::core::sync::RwLockExt;
 use crate::core::{AppError, Result};
 
@@ -156,9 +156,11 @@ impl ImageStore {
     /// that were last modified more than `min_age` ago. Such files are left behind when the app is
     /// killed during the undo window of a delete. Returns (files removed, bytes freed).
     ///
-    /// `min_age` protects a capture that wrote its file but has not inserted its row yet.
+    /// `min_age` protects a capture that wrote its file but has not inserted its row yet. `data_root`
+    /// is the data folder the image folder must be inside of, with no link on the way.
     pub fn sweep_orphans(
         &self,
+        data_root: &Path,
         referenced: &std::collections::HashSet<String>,
         min_age: std::time::Duration,
     ) -> Result<(usize, u64)> {
@@ -167,6 +169,7 @@ impl ImageStore {
         let mut freed = 0u64;
         for kind_dir in [ORIGIN_DIR, THUMBNAILS_DIR] {
             let (files, bytes) = sweep_unreferenced(
+                data_root,
                 &root.join(kind_dir),
                 |name| referenced.contains(name),
                 min_age,
@@ -179,13 +182,16 @@ impl ImageStore {
     }
 
     /// Deletes file thumbnails whose path key (the name before `-`) is not in `referenced` and
-    /// that are older than `min_age`. Returns (files, bytes).
+    /// that are older than `min_age`. Returns (files, bytes). `data_root` as in
+    /// [`Self::sweep_orphans`].
     pub(super) fn sweep_file_thumbnails(
         &self,
+        data_root: &Path,
         referenced: &std::collections::HashSet<String>,
         min_age: std::time::Duration,
     ) -> Result<(usize, u64)> {
         sweep_unreferenced(
+            data_root,
             &self.images_root().join(FILE_THUMBNAILS_DIR),
             |name| referenced.contains(file_thumbnail_key(name)),
             min_age,
@@ -295,7 +301,12 @@ fn shard_key(file_name: &str) -> &str {
 /// Deletes the files of the shard folders under `dir` that `is_referenced` rejects and that were
 /// last modified more than `min_age` ago; shard folders left empty go too. Returns (files
 /// removed, bytes freed); a missing `dir` is nothing to do.
+///
+/// `dir` and its shards must be real folders under the data root `root` ([`PinnedDir`]): a link
+/// or junction there skips the folder or that shard with a log line, so an elevated Plico never
+/// deletes files it was pointed at outside the data folder.
 fn sweep_unreferenced(
+    root: &Path,
     dir: &Path,
     is_referenced: impl Fn(&str) -> bool,
     min_age: std::time::Duration,
@@ -304,16 +315,33 @@ fn sweep_unreferenced(
     let mut removed = 0usize;
     let mut freed = 0u64;
 
-    let Ok(shards) = std::fs::read_dir(dir) else {
+    let dir = match PinnedDir::open(root, dir) {
+        Ok(Some(dir)) => dir,
+        Ok(None) => return Ok((0, 0)),
+        Err(err) => {
+            log::warn!("image sweep skipped a folder: {err}");
+            return Ok((0, 0));
+        }
+    };
+    let Ok(shards) = std::fs::read_dir(dir.path()) else {
         return Ok((0, 0));
     };
     for shard in shards.flatten() {
-        let shard_path = shard.path();
-        if !shard_path.is_dir() {
+        // Files are not shards; a link goes on to `child`, which refuses it with a log line.
+        if shard.file_type().is_ok_and(|kind| kind.is_file()) {
             continue;
         }
-        let files = std::fs::read_dir(&shard_path)
-            .with_context(|| format!("failed to read {shard_path:?}"))?;
+        let entry_name = shard.file_name();
+        let shard = match dir.child(&entry_name) {
+            Ok(Some(shard)) => shard,
+            Ok(None) => continue,
+            Err(err) => {
+                log::warn!("image sweep skipped a shard: {err}");
+                continue;
+            }
+        };
+        let files = std::fs::read_dir(shard.path())
+            .with_context(|| format!("failed to read {:?}", shard.path()))?;
         for file in files.flatten() {
             let name = file.file_name().to_string_lossy().into_owned();
             let Ok(meta) = file.metadata() else { continue };
@@ -328,11 +356,18 @@ fn sweep_unreferenced(
                 continue;
             }
 
-            remove_if_present(&file.path())?;
+            let path = shard.path().join(file.file_name());
+            if !shard
+                .remove_file(&file.file_name())
+                .with_context(|| format!("failed to remove image {path:?}"))?
+            {
+                continue;
+            }
             removed += 1;
             freed += meta.len();
         }
-        remove_dir_if_empty(&shard_path);
+        drop(shard);
+        dir.remove_empty_dir(&entry_name);
     }
 
     Ok((removed, freed))
@@ -386,7 +421,7 @@ mod tests {
 
     #[test]
     fn orphan_sweep_removes_only_old_unreferenced_files() {
-        let (_dir, store) = temp_store();
+        let (dir, store) = temp_store();
         let image = |w| ImagePayload {
             bytes: sample_png(w, 8),
             width: w,
@@ -400,19 +435,51 @@ mod tests {
 
         // Fresh files are protected by the minimum age.
         let (removed, _) = store
-            .sweep_orphans(&referenced, std::time::Duration::from_secs(600))
+            .sweep_orphans(dir.path(), &referenced, std::time::Duration::from_secs(600))
             .unwrap();
         assert_eq!(removed, 0);
         assert!(store.origin_path(&orphan.file_name).unwrap().exists());
 
         let (removed, freed) = store
-            .sweep_orphans(&referenced, std::time::Duration::ZERO)
+            .sweep_orphans(dir.path(), &referenced, std::time::Duration::ZERO)
             .unwrap();
         assert_eq!(removed, 2);
         assert!(freed > 0);
         assert!(!store.origin_path(&orphan.file_name).unwrap().exists());
         assert!(!store.thumbnail_path(&orphan.file_name).unwrap().exists());
         assert!(store.origin_path(&kept.file_name).unwrap().exists());
+    }
+
+    /// A junction shard or image folder (any user can make one in the data folder) never makes the
+    /// sweep delete the files it points at.
+    #[test]
+    fn orphan_sweep_never_follows_links_out_of_the_data_root() {
+        let (dir, store) = temp_store();
+        let outside = tempdir_guard::TempDir::new();
+        let victim_shard = outside.path().join("ab");
+        std::fs::create_dir_all(&victim_shard).unwrap();
+        std::fs::write(victim_shard.join("victim.dll"), b"x").unwrap();
+        std::fs::write(outside.path().join("top.dll"), b"x").unwrap();
+        let none = std::collections::HashSet::new();
+
+        std::fs::create_dir_all(store.origin_dir()).unwrap();
+        crate::core::fs::link_dir(&victim_shard, &store.origin_dir().join("cd"));
+        assert_eq!(
+            store
+                .sweep_orphans(dir.path(), &none, std::time::Duration::ZERO)
+                .unwrap(),
+            (0, 0)
+        );
+
+        crate::core::fs::link_dir(outside.path(), &store.thumbnails_dir());
+        assert_eq!(
+            store
+                .sweep_orphans(dir.path(), &none, std::time::Duration::ZERO)
+                .unwrap(),
+            (0, 0)
+        );
+        assert!(victim_shard.join("victim.dll").exists());
+        assert!(outside.path().join("top.dll").exists());
     }
 
     #[test]
