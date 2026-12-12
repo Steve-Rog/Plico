@@ -6,8 +6,8 @@ use anyhow::Result;
 use tokio::net::TcpStream;
 use tokio::time::{sleep_until, timeout, Instant};
 
+use crate::lan::delivery::server::Authorization;
 use crate::lan::identity::{device_id_for_spki, DeviceIdentity};
-use crate::lan::peers::PeerStore;
 use crate::lan::wire::DeviceName;
 
 use super::session::{self, Comparison, Outcome, UserDecision};
@@ -30,7 +30,7 @@ pub(in crate::lan) struct PairingWindow {
     tls: Option<PairingTls>,
     local_spki: Vec<u8>,
     local_name: DeviceName,
-    peers: Arc<PeerStore>,
+    authorization: Arc<Authorization>,
     deadline: Instant,
     spent: u8,
 }
@@ -40,13 +40,13 @@ impl PairingWindow {
     pub(in crate::lan) fn open(
         identity: &DeviceIdentity,
         name: DeviceName,
-        peers: Arc<PeerStore>,
+        authorization: Arc<Authorization>,
     ) -> Result<Self> {
         Ok(Self {
             tls: Some(PairingTls::new(identity)?),
             local_spki: identity.spki().to_vec(),
             local_name: name,
-            peers,
+            authorization,
             deadline: Instant::now() + WINDOW_DURATION,
             spent: 0,
         })
@@ -121,13 +121,7 @@ impl PairingWindow {
     async fn save_and_log(&self, outcome: Outcome, peer_id: Option<&str>) -> Result<Outcome> {
         let peer = peer_id.and_then(|id| id.get(..12)).unwrap_or("-");
         if let Outcome::Paired(record) = &outcome {
-            let record = record.clone();
-            let peers = Arc::clone(&self.peers);
-            let saved = tokio::task::spawn_blocking(move || peers.save(record))
-                .await
-                .map_err(anyhow::Error::from)
-                .flatten();
-            if let Err(error) = saved {
+            if let Err(error) = self.authorization.save_peer(record.clone()).await {
                 log::warn!(
                     "LAN pairing peer={peer} outcome=save_failed spent={}",
                     self.spent

@@ -111,6 +111,8 @@ fn names_are_trimmed_and_bounded_by_utf8_bytes() {
         "test\u{e0001}name".into(),
         "test\u{2028}name".into(),
         "test\u{2029}name".into(),
+        "test\u{202E}name".into(),
+        "test\u{200B}name".into(),
         "test\u{7f}x".into(),
     ] {
         assert!(DeviceName::try_from(invalid.clone()).is_err());

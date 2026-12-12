@@ -4,13 +4,13 @@ use std::time::Duration;
 
 use anyhow::Context;
 use chrono::Utc;
-use tauri::AppHandle;
+use serde::{Deserialize, Serialize};
 use tokio::time::timeout;
 
-use super::peers::PeerRecord;
+use super::delivery::server::PeerRecord;
 use crate::clipboard::ingest::{build_received_text, exceeds_limit, normalized_plain_text};
 use crate::clipboard::secrets::{contains_secret, has_credential_link};
-use crate::clipboard::{emit_updated, ClipboardUpdated};
+use crate::clipboard::ClipboardUpdated;
 use crate::core::{AppError, Result};
 use crate::db::items::{upsert_item_in, ItemMatch, UpsertResult};
 use crate::db::models::ClipboardItem;
@@ -21,49 +21,51 @@ const DATABASE_WAIT: Duration = Duration::from_secs(2);
 /// Plaintext limit to enforce both here and when decoding delivery frames.
 pub(super) const MAX_RECEIVE_TEXT_BYTES: u64 = 256 * 1024;
 
+/// Result of applying receive policy and persisting accepted text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum ReceiveOutcome {
+    /// History accepted the text.
     Delivered,
-    Refused { reason: RefusalReason },
+    /// Local receive policy declined the transfer.
+    Refused {
+        /// Receiver policy that declined the transfer.
+        reason: RefusalReason,
+    },
+    /// The History database did not grant a write transaction in time.
     Busy,
+    /// History returned a persistence error.
     Failed,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Receiver policies that can refuse a delivery.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(super) enum RefusalReason {
+    /// The incoming text contains a secret or credential link.
     Secret,
+    /// The incoming text exceeds the receiver's byte limit.
     TooLarge,
+    /// LAN, receiving from this peer, or plaintext capture is off.
     ReceiveOff,
+}
+
+/// Checks whether LAN and plaintext receiving are enabled for this peer.
+pub(super) fn receive_allowed(peer: &PeerRecord, lan_enabled: bool, capture: &Capture) -> bool {
+    lan_enabled && peer.receive_enabled && capture.text
 }
 
 /// Takes the locally trusted record for the authenticated sender and text from a size-bounded
 /// delivery frame. The delivery service holds its receive-authorization guard across this call,
 /// including the database commit.
-#[cfg_attr(
-    test,
-    allow(
-        dead_code,
-        reason = "The service entry point is used by LAN delivery wiring"
-    )
-)]
 pub(super) async fn receive_text(
-    app: &AppHandle,
     db: &DatabaseState,
     peer: &PeerRecord,
     lan_enabled: bool,
     capture: &Capture,
     text: &str,
+    notify: impl FnOnce(ClipboardUpdated),
 ) -> ReceiveOutcome {
-    receive_text_with(
-        db,
-        peer,
-        lan_enabled,
-        capture,
-        text,
-        DATABASE_WAIT,
-        |payload| emit_updated(app, payload),
-    )
-    .await
+    receive_text_with(db, peer, lan_enabled, capture, text, DATABASE_WAIT, notify).await
 }
 
 /// Applies the local receive policy before looking up any History content. The refresh is local
@@ -77,7 +79,7 @@ async fn receive_text_with(
     database_wait: Duration,
     notify: impl FnOnce(ClipboardUpdated),
 ) -> ReceiveOutcome {
-    if !lan_enabled || !peer.receive_enabled || !capture.text {
+    if !receive_allowed(peer, lan_enabled, capture) {
         return ReceiveOutcome::Refused {
             reason: RefusalReason::ReceiveOff,
         };
@@ -106,11 +108,10 @@ async fn receive_text_with(
     match persist(db, &item, database_wait).await {
         Ok(Some(saved)) => {
             if saved.changed {
-                notify(ClipboardUpdated::copied(
+                notify(ClipboardUpdated::received(
                     &saved.id,
                     item.kind,
                     saved.deduplicated,
-                    None,
                 ));
             }
             ReceiveOutcome::Delivered

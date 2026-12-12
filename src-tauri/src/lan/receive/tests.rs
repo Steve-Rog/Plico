@@ -56,7 +56,7 @@ async fn new_text_creates_a_history_card_with_provenance_and_refresh() {
     assert_eq!(item.created_at, item.updated_at);
     assert_eq!(
         refresh,
-        Some(ClipboardUpdated::copied(&item.id, item.kind, false, None))
+        Some(ClipboardUpdated::received(&item.id, item.kind, false))
     );
     let json = serde_json::to_value(item).unwrap();
     assert_eq!(json["sourceDeviceId"], peer.device_id);
@@ -116,7 +116,7 @@ async fn matched_text_moves_forward_with_its_original_attribution_and_metadata()
     assert_eq!(item.is_sensitive, original.is_sensitive);
     assert_eq!(
         refresh,
-        Some(ClipboardUpdated::copied(&item.id, item.kind, true, None))
+        Some(ClipboardUpdated::received(&item.id, item.kind, true))
     );
 }
 

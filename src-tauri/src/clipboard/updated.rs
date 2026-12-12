@@ -20,6 +20,9 @@ pub struct ClipboardUpdated {
     pub id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub kind: Option<ClipboardKind>,
+    /// History changed after a LAN receive.
+    #[serde(skip_serializing_if = "is_false")]
+    pub received: bool,
     /// The copy matched an existing item, which moved to the top.
     #[serde(skip_serializing_if = "is_false")]
     pub deduplicated: bool,
@@ -54,6 +57,14 @@ impl ClipboardUpdated {
             deduplicated,
             group_ids,
             ..Self::default()
+        }
+    }
+
+    /// A committed LAN receive refreshes History with cached link previews only.
+    pub(crate) fn received(id: &str, kind: ClipboardKind, deduplicated: bool) -> Self {
+        Self {
+            received: true,
+            ..Self::copied(id, kind, deduplicated, None)
         }
     }
 
@@ -138,6 +149,10 @@ mod tests {
             json!({ "imported": true })
         );
         assert_eq!(wire(ClipboardUpdated::imported(false)), json!({}));
+        assert_eq!(
+            wire(ClipboardUpdated::received("a", ClipboardKind::Text, true)),
+            json!({ "id": "a", "kind": "text", "deduplicated": true, "received": true })
+        );
         assert_eq!(
             wire(ClipboardUpdated::cleanup(0, false)),
             json!({ "cleanup": 0 })

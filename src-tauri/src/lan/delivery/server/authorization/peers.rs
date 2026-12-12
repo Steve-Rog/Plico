@@ -9,26 +9,31 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
-use super::identity::{device_id_for_spki, is_canonical_spki, ED25519_SPKI_LEN};
-use super::tls::TrustedSpkis;
-use super::wire::DeviceName;
+use crate::lan::identity::{device_id_for_spki, is_canonical_spki, ED25519_SPKI_LEN};
+use crate::lan::tls::TrustedSpkis;
+use crate::lan::wire::DeviceName;
 
 const STORE_VERSION: u32 = 1;
 
+/// A pairing record validated against the device's canonical public key.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct PeerRecord {
-    pub(super) device_id: String,
+pub(in crate::lan) struct PeerRecord {
+    /// Stable identifier derived from the canonical public key.
+    pub(in crate::lan) device_id: String,
     /// Lowercase hex of the canonical DER SubjectPublicKeyInfo.
-    pub(super) spki: String,
-    pub(super) name: DeviceName,
-    pub(super) paired_at: DateTime<Utc>,
-    pub(super) receive_enabled: bool,
+    pub(in crate::lan) spki: String,
+    /// Device label confirmed during pairing.
+    pub(in crate::lan) name: DeviceName,
+    /// Time of the most recent confirmed pairing.
+    pub(in crate::lan) paired_at: DateTime<Utc>,
+    /// Whether this peer may send incoming text.
+    pub(in crate::lan) receive_enabled: bool,
 }
 
 impl PeerRecord {
     /// Builds trust for the authenticated TLS key after the confirmation exchange.
-    pub(super) fn paired(spki: &[u8], name: DeviceName) -> Result<Self> {
+    pub(in crate::lan) fn paired(spki: &[u8], name: DeviceName) -> Result<Self> {
         ensure!(is_canonical_spki(spki), "invalid LAN peer SPKI");
         Ok(Self {
             device_id: device_id_for_spki(spki),
@@ -40,7 +45,7 @@ impl PeerRecord {
     }
 
     /// Rejects records whose key, canonical hex encoding or device ID is inconsistent.
-    fn checked_spki(&self) -> Result<Vec<u8>> {
+    pub(in crate::lan) fn checked_spki(&self) -> Result<Vec<u8>> {
         let mut spki = [0; ED25519_SPKI_LEN];
         hex::decode_to_slice(&self.spki, &mut spki)
             .map_err(|_| anyhow!("invalid LAN peer SPKI"))?;
@@ -71,22 +76,48 @@ pub(super) struct PeerStore {
     path: PathBuf,
     writes: Mutex<()>,
     trusted: TrustedSpkis,
+    records: RwLock<Vec<PeerRecord>>,
 }
 
 impl PeerStore {
     /// Loads the installation's store, which lives outside movable data and backups.
     pub(super) fn open(bootstrap_dir: &Path) -> Result<Self> {
         let path = bootstrap_dir.join("lan").join("peers.json");
-        let trusted = Self::validated_spkis(&Self::read(&path)?)?;
+        let records = Self::read(&path)?;
+        let trusted = Self::validated_spkis(&records)?;
         Ok(Self {
             path,
             writes: Mutex::new(()),
             trusted: Arc::new(RwLock::new(trusted)),
+            records: RwLock::new(records),
         })
     }
 
+    /// Returns the live trust set used by delivery TLS.
     pub(super) fn trusted_spkis(&self) -> TrustedSpkis {
         Arc::clone(&self.trusted)
+    }
+
+    /// Finds the current trusted record without touching disk.
+    pub(super) fn find(&self, device_id: &str) -> Option<PeerRecord> {
+        self.records
+            .read()
+            .ok()?
+            .iter()
+            .find(|peer| peer.device_id == device_id)
+            .cloned()
+    }
+
+    /// Persists a receive preference. Delivery callers hold the authorization write guard.
+    pub(super) fn set_receive_enabled(&self, device_id: &str, enabled: bool) -> Result<bool> {
+        self.update(|peers| {
+            let Some(peer) = peers.iter_mut().find(|peer| peer.device_id == device_id) else {
+                return false;
+            };
+            let changed = peer.receive_enabled != enabled;
+            peer.receive_enabled = enabled;
+            changed
+        })
     }
 
     /// Adds or replaces a peer by installation key after a mutually confirmed pairing.
@@ -150,14 +181,11 @@ impl PeerStore {
             .context("missing LAN peer store directory")?;
         fs::create_dir_all(dir).context("failed to create LAN peer store directory")?;
         let mut staged = NamedTempFile::new_in(dir).context("failed to stage LAN peer store")?;
-        serde_json::to_writer(
-            &mut staged,
-            &PeerFile {
-                version: STORE_VERSION,
-                peers,
-            },
-        )
-        .context("failed to write LAN peer store")?;
+        let file = PeerFile {
+            version: STORE_VERSION,
+            peers,
+        };
+        serde_json::to_writer(&mut staged, &file).context("failed to write LAN peer store")?;
         staged
             .as_file()
             .sync_all()
@@ -166,10 +194,15 @@ impl PeerStore {
             .trusted
             .write()
             .map_err(|_| anyhow!("LAN peer trust unavailable"))?;
+        let mut records = self
+            .records
+            .write()
+            .map_err(|_| anyhow!("LAN peer records unavailable"))?;
         staged
             .persist(&self.path)
             .context("failed to replace LAN peer store")?;
         *trusted = next;
+        *records = file.peers;
         Ok(true)
     }
 

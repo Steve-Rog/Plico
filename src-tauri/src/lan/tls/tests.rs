@@ -156,15 +156,27 @@ async fn revoked_peer_is_refused_on_the_next_connection() -> Result<()> {
     Ok(())
 }
 
+/// Builds a test connector with a different application protocol and the same mutual trust.
+pub(in crate::lan) fn connector_with_alpn(tls: &DeliveryTls, alpn: &[u8]) -> TlsConnector {
+    let mut config = tls.0.client.config().as_ref().clone();
+    config.alpn_protocols = vec![alpn.to_vec()];
+    TlsConnector::from(Arc::new(config))
+}
+
+/// Builds a test acceptor with a different application protocol and the same mutual trust.
+pub(in crate::lan) fn acceptor_with_alpn(tls: &DeliveryTls, alpn: &[u8]) -> TlsAcceptor {
+    let mut config = tls.0.server.config().as_ref().clone();
+    config.alpn_protocols = vec![alpn.to_vec()];
+    TlsAcceptor::from(Arc::new(config))
+}
+
 #[tokio::test]
 async fn wrong_or_missing_alpn_is_refused() -> Result<()> {
     let a = identity()?;
     let b = identity()?;
     let a_tls = DeliveryTls::new(&a, trust(&b))?;
     let b_tls = DeliveryTls::new(&b, trust(&a))?;
-    let mut other_protocol = a_tls.0.client.config().as_ref().clone();
-    other_protocol.alpn_protocols = vec![b"wrong/1".to_vec()];
-    let other_protocol = TlsConnector::from(Arc::new(other_protocol));
+    let other_protocol = connector_with_alpn(&a_tls, b"wrong/1");
 
     let (client, server) = loopback(
         |io| other_protocol.connect(ServerName::from(std::net::Ipv4Addr::LOCALHOST), io),

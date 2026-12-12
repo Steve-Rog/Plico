@@ -23,6 +23,7 @@ import {
 const PRELOAD_ROWS = 30;
 
 interface FetchRangeOptions {
+  cacheOnlyPreviews?: boolean;
   force?: boolean;
   replace?: boolean;
   token: number;
@@ -194,6 +195,7 @@ export const useClipboardItems = (
       try {
         const page = await listClipboardItems({
           ...queryRef.current,
+          cacheOnlyPreviews: options.cacheOnlyPreviews || void 0,
           limit: range.end - range.start + 1,
           offset: range.start,
         });
@@ -260,33 +262,37 @@ export const useClipboardItems = (
     ],
   );
 
-  const reload = useCallback(() => {
-    const token = requestTokenRef.current + 1;
-    requestTokenRef.current = token;
-    resetLoadingRanges();
-    if (!loadedInitialRef.current) {
-      commitItems(new Map());
-      commitTotal(0);
-      commitLoadedInitial(false);
-      setLoading(true);
-    }
-    viewRangeRef.current = {
-      end: PAGE_SIZE - 1,
-      start: 0,
-    };
+  const reload = useCallback(
+    (cacheOnlyPreviews = false) => {
+      const token = requestTokenRef.current + 1;
+      requestTokenRef.current = token;
+      resetLoadingRanges();
+      if (!loadedInitialRef.current) {
+        commitItems(new Map());
+        commitTotal(0);
+        commitLoadedInitial(false);
+        setLoading(true);
+      }
+      viewRangeRef.current = {
+        end: PAGE_SIZE - 1,
+        start: 0,
+      };
 
-    void fetchRange(0, PAGE_SIZE - 1, {
-      force: true,
-      replace: true,
-      token,
-    });
-  }, [
-    commitItems,
-    commitLoadedInitial,
-    commitTotal,
-    fetchRange,
-    resetLoadingRanges,
-  ]);
+      void fetchRange(0, PAGE_SIZE - 1, {
+        cacheOnlyPreviews,
+        force: true,
+        replace: true,
+        token,
+      });
+    },
+    [
+      commitItems,
+      commitLoadedInitial,
+      commitTotal,
+      fetchRange,
+      resetLoadingRanges,
+    ],
+  );
 
   const resetAndReload = useCallback(() => {
     const token = requestTokenRef.current + 1;
@@ -318,18 +324,22 @@ export const useClipboardItems = (
    * Refetches the cards around the view; the shown cards stay until the answer replaces them, so
    * the list does not blink to placeholders and remount.
    */
-  const reloadCurrentRange = useCallback(() => {
-    const token = requestTokenRef.current + 1;
-    requestTokenRef.current = token;
-    resetLoadingRanges();
+  const reloadCurrentRange = useCallback(
+    (cacheOnlyPreviews = false) => {
+      const token = requestTokenRef.current + 1;
+      requestTokenRef.current = token;
+      resetLoadingRanges();
 
-    const { end, start } = viewRangeRef.current;
-    void fetchRange(start - PRELOAD_ROWS, end + PRELOAD_ROWS, {
-      force: true,
-      replace: true,
-      token,
-    });
-  }, [fetchRange, resetLoadingRanges]);
+      const { end, start } = viewRangeRef.current;
+      void fetchRange(start - PRELOAD_ROWS, end + PRELOAD_ROWS, {
+        cacheOnlyPreviews,
+        force: true,
+        replace: true,
+        token,
+      });
+    },
+    [fetchRange, resetLoadingRanges],
+  );
 
   const loadRange = useCallback(
     (startIndex: number, endIndex: number) => {
