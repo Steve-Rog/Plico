@@ -42,7 +42,8 @@ are not listed here but in "Needs the maintainer".
    no account or server; automatic sharing per device follows the manual release. The network
    exception is approved (rules in `.claude/skills/cs-security/SKILL.md`). Feasibility check of
    discovery, Windows Firewall and macOS Local Network permission: macOS done, Windows in
-   progress; then pairing, manual delivery and its UI.
+   progress. Pairing, receiving into History and manual text delivery are built and tested, but
+   not active in the app yet; next: discovery, the listener and the UI that turn them on.
 2. **P2 fixes.**
    - WebView2 memory while scrolling many images; split `List/index.tsx`; a 24–72 h soak test.
    - A read pool separate from the write pool.
