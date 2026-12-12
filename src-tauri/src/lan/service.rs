@@ -167,8 +167,8 @@ impl LanService {
         .map_err(anyhow::Error::from)?
     }
 
-    /// Installs the loaded state and resumes a previously opted-in listener.
-    async fn finish_initialization(&self, mut loaded: Lifecycle, app: Option<&AppHandle>) {
+    /// Installs the loaded state, resumes the listener if opted in, and publishes before edits.
+    async fn finish_initialization(&self, mut loaded: Lifecycle, publish: impl FnOnce(&Lifecycle)) {
         let mut lifecycle = self.0.lifecycle.lock().await;
         if lifecycle.closing {
             return;
@@ -182,10 +182,7 @@ impl LanService {
 
         *lifecycle = loaded;
         self.0.initialized.send_replace(true);
-        if let Some(app) = app {
-            lifecycle.emit_status(app);
-            lifecycle.emit_peers(app);
-        }
+        publish(&lifecycle);
     }
 
     async fn shutdown(&self) {
@@ -460,7 +457,12 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
                 ..Lifecycle::new()
             }
         });
-        service.finish_initialization(loaded, Some(&app)).await;
+        service
+            .finish_initialization(loaded, |lifecycle| {
+                lifecycle.emit_status(&app);
+                lifecycle.emit_peers(&app);
+            })
+            .await;
     });
 }
 

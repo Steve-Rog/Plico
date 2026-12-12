@@ -30,7 +30,7 @@ async fn corrupt_peers_are_reported_and_reset_recovers_without_replacing_the_key
     let peers = lan.join("peers.json");
     std::fs::write(&peers, b"synthetic invalid peer file").unwrap();
     service
-        .finish_initialization(load(dir.path(), &service, pool, &key), None)
+        .finish_initialization(load(dir.path(), &service, pool, &key), |_| {})
         .await;
 
     let status = service.status().await;
@@ -66,7 +66,7 @@ async fn windows_refuses_enable_before_binding_or_persisting() {
     let pool = DatabaseState::new(memory_pool().await);
     let key = MemoryKeyStore::default();
     service
-        .finish_initialization(load(dir.path(), &service, pool, &key), None)
+        .finish_initialization(load(dir.path(), &service, pool, &key), |_| {})
         .await;
     let err = service
         .0
@@ -136,7 +136,7 @@ mod macos {
         let key = MemoryKeyStore::default();
         let service = LanService::new(loopback_only);
         service
-            .finish_initialization(load(dir.path(), &service, db.clone(), &key), None)
+            .finish_initialization(load(dir.path(), &service, db.clone(), &key), |_| {})
             .await;
         assert!(!service.status().await.enabled);
 
@@ -161,7 +161,7 @@ mod macos {
 
         let restarted = LanService::new(loopback_only);
         restarted
-            .finish_initialization(load(dir.path(), &restarted, db, &key), None)
+            .finish_initialization(load(dir.path(), &restarted, db, &key), |_| {})
             .await;
         assert!(restarted.status().await.listening);
         let addr = (Ipv4Addr::LOCALHOST, port(&restarted).await);
@@ -184,7 +184,7 @@ mod macos {
         let db = DatabaseState::new(memory_pool().await);
         let service = LanService::new(loopback_only);
         service
-            .finish_initialization(load(dir.path(), &service, db, &key), None)
+            .finish_initialization(load(dir.path(), &service, db, &key), |_| {})
             .await;
         let status = service.status().await;
         assert!(!status.enabled);
@@ -227,7 +227,7 @@ mod macos {
 
         let receiver_auth = loaded.authorization.clone().unwrap();
         receiver_auth.save_peer(peer(&sender_key)).await.unwrap();
-        receiver.finish_initialization(loaded, None).await;
+        receiver.finish_initialization(loaded, |_| {}).await;
         change(&receiver, LanChange::Enabled(true)).await.unwrap();
 
         let sender = DeliveryEndpoint::new(
