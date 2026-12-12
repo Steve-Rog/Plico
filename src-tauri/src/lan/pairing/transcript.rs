@@ -2,9 +2,10 @@ use ring::digest::{Context, SHA256};
 use subtle::ConstantTimeEq;
 
 use crate::lan::tls::PAIRING_ALPN;
-use crate::lan::wire::{Hex32, VERSION};
+use crate::lan::wire::Hex32;
 
 const COMMIT_LABEL: &[u8] = b"plico-pair-commit-v1";
+const SAS_TRANSCRIPT_VERSION: u8 = 1;
 const SAS_LABEL: &[u8] = b"plico-pair-sas-v1";
 
 /// Binds the client's key, name and nonce before it sees nonce B.
@@ -49,7 +50,7 @@ pub(super) fn sas(
     let mut digest = Context::new(&SHA256);
     for input in [
         SAS_LABEL,
-        &[VERSION],
+        &[SAS_TRANSCRIPT_VERSION],
         PAIRING_ALPN,
         exporter,
         initiator.spki,

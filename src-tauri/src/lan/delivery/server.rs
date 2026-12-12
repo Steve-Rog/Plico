@@ -165,9 +165,7 @@ impl DeliveryServer {
         admitted: bool,
     ) -> io::Result<Reply> {
         let header: Header = session.io(HEADER_TIMEOUT, wire::read_frame(stream)).await?;
-        let early_outcome = if header.v != wire::VERSION {
-            Some(Outcome::Incompatible)
-        } else if header.len > MAX_RECEIVE_TEXT_BYTES {
+        let early_outcome = if header.len > MAX_RECEIVE_TEXT_BYTES {
             Some(Outcome::Refused {
                 reason: RefusalReason::TooLarge,
             })
@@ -197,7 +195,6 @@ impl DeliveryServer {
             header.len
         );
         Ok(Reply {
-            v: wire::VERSION,
             transfer_id: header.transfer_id,
             outcome,
         })

@@ -186,7 +186,6 @@ async fn raw_request(sender: &Device, receiver: &Device, id: TransferId, text: &
         .unwrap()
         .unwrap();
     assert_eq!(reply.transfer_id, id);
-    assert_eq!(reply.v, wire::VERSION);
     finish(handler).await.unwrap();
     reply.outcome
 }
@@ -385,7 +384,7 @@ async fn removal_or_lan_disable_ends_a_connection_with_a_partial_body() {
             serve(&b.server, &listener),
         );
         let mut stream = stream.unwrap();
-        let header = header_json(TransferId::random().unwrap(), wire::VERSION, 100);
+        let header = header_json(TransferId::random().unwrap(), 100);
         wire::write_frame(&mut stream, &header).await.unwrap();
         stream.write_all(b"partial body").await.unwrap();
         stream.flush().await.unwrap();
@@ -452,35 +451,28 @@ async fn unknown_sender_is_not_paired_and_wrong_alpn_is_refused() {
     assert!(b.cards().await.is_empty());
 }
 
-fn header_json(id: TransferId, v: u32, len: u64) -> serde_json::Value {
-    json!({ "v": v, "transfer_id": id, "kind": "text", "len": len })
+fn header_json(id: TransferId, len: u64) -> serde_json::Value {
+    json!({ "transfer_id": id, "kind": "text", "len": len })
 }
 
 #[tokio::test]
-async fn rejects_unbounded_or_malformed_requests_and_negotiates_version() {
+async fn rejects_unbounded_or_malformed_requests() {
     let (a, b) = pair(false).await;
     let id = TransferId::random().unwrap();
     let endpoint = listener().await;
     let address = endpoint.local_addr().unwrap();
-    let unknown_version_body = vec![0xff; MAX_RECEIVE_TEXT_BYTES as usize];
-    let mut extra = header_json(id, wire::VERSION, 1);
+    let mut extra = header_json(id, 1);
     extra["extra"] = json!(true);
+    let mut legacy_version = header_json(id, 1);
+    legacy_version["v"] = json!(1);
 
     for (header, bytes, expected) in [
         (None, &[][..], None),
         (Some(extra), &[][..], None),
-        (Some(header_json(id, wire::VERSION, 1)), &[0xff][..], None),
+        (Some(header_json(id, 1)), &[0xff][..], None),
+        (Some(legacy_version), &[][..], None),
         (
-            Some(header_json(
-                id,
-                wire::VERSION + 1,
-                unknown_version_body.len() as u64,
-            )),
-            unknown_version_body.as_slice(),
-            Some(Outcome::Incompatible),
-        ),
-        (
-            Some(header_json(id, wire::VERSION, MAX_RECEIVE_TEXT_BYTES + 1)),
+            Some(header_json(id, MAX_RECEIVE_TEXT_BYTES + 1)),
             &[][..],
             Some(Outcome::Refused {
                 reason: RefusalReason::TooLarge,

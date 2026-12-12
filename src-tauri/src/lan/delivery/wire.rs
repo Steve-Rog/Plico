@@ -8,8 +8,6 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 use crate::lan::receive::RefusalReason;
 
-/// Version of both delivery envelopes.
-pub(super) const VERSION: u32 = 1;
 /// Upper bound for either JSON envelope, excluding the big-endian size prefix.
 pub(super) const MAX_FRAME_BYTES: usize = 1024;
 /// Number of random bytes in a transfer ID.
@@ -62,8 +60,6 @@ enum Kind {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Header {
-    /// Delivery protocol version.
-    pub(super) v: u32,
     /// ID to echo in the reply and use for retry deduplication.
     pub(super) transfer_id: TransferId,
     kind: Kind,
@@ -86,16 +82,12 @@ pub(super) enum Outcome {
     Busy,
     /// The receiver encountered a persistence error.
     Failed,
-    /// The receiver cannot read the requested protocol version.
-    Incompatible,
 }
 
 /// The single response to one delivery request.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Reply {
-    /// Delivery protocol version.
-    pub(super) v: u32,
     /// Echo of the request ID.
     pub(super) transfer_id: TransferId,
     /// Result of this request.
@@ -151,7 +143,6 @@ pub(super) async fn write_request(
     text: &str,
 ) -> io::Result<()> {
     let header = Header {
-        v: VERSION,
         transfer_id,
         kind: Kind::Text,
         len: text.len() as u64,
@@ -173,8 +164,8 @@ mod tests {
     async fn v1_header_and_reply_match_the_wire_contract() {
         let transfer_id = TransferId([0xab; ID_BYTES]);
         let header_json =
-            br#"{"v":1,"transfer_id":"abababababababababababababababab","kind":"text","len":4}"#;
-        let reply_json = br#"{"v":1,"transfer_id":"abababababababababababababababab","outcome":{"type":"refused","reason":"receive_off"}}"#;
+            br#"{"transfer_id":"abababababababababababababababab","kind":"text","len":4}"#;
+        let reply_json = br#"{"transfer_id":"abababababababababababababababab","outcome":{"type":"refused","reason":"receive_off"}}"#;
 
         let mut request = Vec::new();
         write_request(&mut request, transfer_id, "🧪")
@@ -185,7 +176,6 @@ mod tests {
         assert_eq!(&request[4 + header_json.len()..], "🧪".as_bytes());
 
         let reply = Reply {
-            v: VERSION,
             transfer_id,
             outcome: Outcome::Refused {
                 reason: RefusalReason::ReceiveOff,

@@ -7,7 +7,6 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::time::timeout;
 
-pub(super) const VERSION: u8 = 1;
 pub(super) const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BODY: usize = 4 * 1024;
 static FORBIDDEN_NAME_CHARACTERS: LazyLock<Result<Regex, regex::Error>> =
@@ -76,7 +75,6 @@ impl TryFrom<String> for DeviceName {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Frame {
-    v: u8,
     message: Message,
 }
 
@@ -125,12 +123,6 @@ async fn read_body(input: &mut (impl AsyncRead + Unpin), len: u32) -> io::Result
     input.read_exact(&mut body[..len]).await?;
     let frame: Frame = serde_json::from_slice(&body[..len])
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid pairing frame JSON"))?;
-    if frame.v != VERSION {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "unsupported pairing frame version",
-        ));
-    }
     Ok(frame.message)
 }
 
@@ -139,10 +131,7 @@ pub(super) async fn write(
     output: &mut (impl AsyncWrite + Unpin),
     message: Message,
 ) -> io::Result<()> {
-    let body = serde_json::to_vec(&Frame {
-        v: VERSION,
-        message,
-    })?;
+    let body = serde_json::to_vec(&Frame { message })?;
     if body.len() > MAX_BODY {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,

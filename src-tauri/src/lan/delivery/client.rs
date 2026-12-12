@@ -231,9 +231,7 @@ async fn send_once(
         .io(REPLY_TIMEOUT, wire::read_frame::<Reply>(&mut stream))
         .await
     {
-        Ok(reply) if reply.transfer_id == id && reply.v == wire::VERSION => {
-            Attempt::Reply(reply.outcome)
-        }
+        Ok(reply) if reply.transfer_id == id => Attempt::Reply(reply.outcome),
         Ok(_) => Attempt::InvalidReply,
         Err(error) if error.kind() == io::ErrorKind::InvalidData => {
             tls_rejection(&error).unwrap_or(Attempt::InvalidReply)
@@ -293,7 +291,6 @@ impl Attempt {
                 Outcome::Refused { reason } => SendOutcome::Refused { reason },
                 Outcome::Busy => SendOutcome::Busy,
                 Outcome::Failed => SendOutcome::Failed,
-                Outcome::Incompatible => SendOutcome::Incompatible,
             },
             Self::TlsRejected(outcome) => outcome,
             Self::Offline => SendOutcome::Offline,

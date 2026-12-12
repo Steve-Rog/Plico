@@ -21,6 +21,8 @@ use tokio_rustls::{TlsAcceptor, TlsConnector, TlsStream};
 use super::identity::DeviceIdentity;
 use super::pairing::PairingPolicy;
 
+// ALPN is the sole wire version for delivery and pairing. A new version gets a
+// new ALPN identifier, offered alongside the old one by clients supporting both.
 const DELIVERY_ALPN: &[u8] = b"plico-lan/1";
 pub(super) const PAIRING_ALPN: &[u8] = b"plico-pair/1";
 
