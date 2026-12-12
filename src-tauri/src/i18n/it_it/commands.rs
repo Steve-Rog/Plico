@@ -77,5 +77,15 @@ pub fn label(key: Key) -> &'static str {
         Key::CopyFoundLink => "La cartella dati contiene un collegamento o un file speciale: spostamento annullato, i dati restano dove sono",
         Key::AdminTasksRemoveCancelled => "Le attività per l'avvio come amministratore sono ancora presenti",
         Key::AdminTasksRemoveFailed => "Non è stato possibile rimuovere le attività per l'avvio come amministratore",
+        Key::LanShuttingDown => "La condivisione in rete locale si sta chiudendo",
+        Key::LanAuthorizationUnavailable => "I dispositivi abbinati non sono disponibili",
+        Key::LanServiceUnavailable => "La condivisione in rete locale non è disponibile",
+        Key::LanBindFailed => "Impossibile aprire una porta sulla rete locale",
+        Key::LanKeyStoreUnavailable => "La chiave di questo dispositivo non è disponibile",
+        Key::LanPeerStoreUnreadable => "L'elenco dei dispositivi abbinati non è leggibile",
+        Key::LanStateVersionUnsupported => "Le impostazioni della rete locale vengono da una versione più recente di Plico",
+        Key::LanStateUnreadable => "Le impostazioni della rete locale non sono leggibili",
+        Key::LanFirewallRuleMissing => "Manca la regola del Firewall di Windows per Plico",
+        Key::LanElevatedUnsupported => "La condivisione in rete locale non è disponibile quando Plico è avviato come amministratore",
     }
 }

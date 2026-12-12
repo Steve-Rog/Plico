@@ -16,11 +16,11 @@ mod pairing;
 mod peers;
 mod receive;
 mod service;
+mod session;
 mod session_error;
 mod state;
 mod text;
 mod tls;
-mod traffic;
 mod wire;
 
 use std::fs::File;
@@ -65,7 +65,7 @@ fn read_lan_file(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
 fn log_history_failure(action: std::fmt::Arguments<'_>, error: &AppError) {
     let cause = match error {
         AppError::Other(err) => err.downcast_ref::<sqlx::Error>(),
-        AppError::Clipboard(_) => None,
+        AppError::Clipboard(_) | AppError::Lan { .. } => None,
     };
     match cause {
         Some(sqlx::Error::PoolClosed) => log::warn!("{action}: {error} (pool closed)"),

@@ -46,6 +46,7 @@ async fn corrupt_peers_are_reported_and_reset_recovers_without_replacing_the_key
         .await
         .apply(&LanChange::Reset, is_local)
         .await
+        .1
         .unwrap();
     let status = service.status().await;
     assert!(status.available);
@@ -55,6 +56,29 @@ async fn corrupt_peers_are_reported_and_reset_recovers_without_replacing_the_key
     assert_eq!(
         DeviceIdentity::load_or_create(&key).unwrap().device_id(),
         own.device_id()
+    );
+}
+
+#[test]
+fn peer_edits_publish_only_real_changes() {
+    let (publish, result) = Publish::peers_if(Ok(false));
+    assert!(!publish.peers && !publish.status && result.is_ok());
+    let (publish, _) = Publish::peers_if(Ok(true));
+    assert!(publish.peers && !publish.status);
+    let (publish, result) = Publish::peers_if(Err(AppError::user(Key::LanServiceUnavailable)));
+    assert!(!publish.peers && result.is_err());
+}
+
+#[test]
+fn problems_reach_the_frontend_as_lan_errors_with_their_code() {
+    let error = AppError::from(Problem::StateUnreadable);
+    let value = serde_json::to_value(&error).unwrap();
+    assert_eq!(value["kind"], "Lan");
+    assert_eq!(value["code"], "stateUnreadable");
+    assert!(!value["message"].as_str().unwrap().is_empty());
+    assert_eq!(
+        serde_json::to_value(Problem::PeerStoreUnreadable).unwrap(),
+        "peerStoreUnreadable"
     );
 }
 
@@ -75,8 +99,15 @@ async fn windows_refuses_enable_before_binding_or_persisting() {
         .await
         .apply(&LanChange::Enabled(true), is_local)
         .await
+        .1
         .unwrap_err();
-    assert_eq!(err.to_string(), "firewallRuleMissing");
+    assert!(matches!(
+        err,
+        AppError::Lan {
+            code: "firewallRuleMissing",
+            ..
+        }
+    ));
 
     let status = service.status().await;
     assert!(!status.enabled);
@@ -116,7 +147,7 @@ mod macos {
             .listener
             .as_ref()
             .unwrap()
-            .port
+            .port()
     }
 
     async fn change(service: &LanService, change: LanChange) -> Result<()> {
@@ -127,6 +158,7 @@ mod macos {
             .await
             .apply(&change, loopback_only)
             .await
+            .1
     }
 
     #[tokio::test]
@@ -295,7 +327,11 @@ mod macos {
         change(&receiver, LanChange::Reset).await.unwrap();
         assert!(session.cancelled());
         assert!(receiver.peers().await.unwrap().is_empty());
-        assert!(!receiver.status().await.enabled);
+        let status = receiver.status().await;
+        assert!(status.enabled);
+        assert!(status.listening);
+        assert_eq!(port(&receiver).await, addr.port());
+        assert!(state::read(&lan_dir(receiver_dir.path()).join("state.json")).unwrap());
         let mut byte = [0];
         let closed = timeout(TEST_WAIT, active.read(&mut byte)).await.unwrap();
         assert!(matches!(closed, Ok(0) | Err(_)));
@@ -305,6 +341,74 @@ mod macos {
                 .device_id(),
             receiver_key.device_id()
         );
+    }
+
+    #[tokio::test]
+    async fn saved_opt_in_survives_reset_and_resumes_after_bad_peers() {
+        let dir = tempfile::tempdir().unwrap();
+        let lan = lan_dir(dir.path());
+        std::fs::create_dir(&lan).unwrap();
+        state::write(&lan.join("state.json"), true).unwrap();
+        std::fs::write(lan.join("peers.json"), b"synthetic invalid peer file").unwrap();
+        let db = DatabaseState::new(memory_pool().await);
+        let key = MemoryKeyStore::default();
+        let service = LanService::new(loopback_only);
+        service
+            .finish_initialization(load(dir.path(), &service, db, &key), |_| {})
+            .await;
+
+        let status = service.status().await;
+        assert!(status.enabled);
+        assert!(!status.listening);
+        assert_eq!(status.problem, Some(Problem::PeerStoreUnreadable));
+
+        change(&service, LanChange::Reset).await.unwrap();
+        let status = service.status().await;
+        assert!(status.enabled);
+        assert!(status.listening);
+        assert!(status.problem.is_none());
+        assert!(state::read(&lan.join("state.json")).unwrap());
+    }
+
+    #[tokio::test]
+    async fn disable_ends_open_sessions() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = DatabaseState::new(memory_pool().await);
+        let key = MemoryKeyStore::default();
+        let service = LanService::new(loopback_only);
+        let loaded = load(dir.path(), &service, db, &key);
+        let authorization = loaded.authorization.clone().unwrap();
+        let peer_key = DeviceIdentity::load_or_create(&MemoryKeyStore::default()).unwrap();
+        authorization.save_peer(peer(&peer_key)).await.unwrap();
+        service.finish_initialization(loaded, |_| {}).await;
+        change(&service, LanChange::Enabled(true)).await.unwrap();
+
+        let session = authorization
+            .start_receive(peer_key.device_id().clone(), authorization.subscribe())
+            .await
+            .unwrap();
+        change(&service, LanChange::Enabled(false)).await.unwrap();
+        assert!(session.cancelled());
+        assert!(!service.status().await.listening);
+        assert_eq!(service.peers().await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn failed_persist_leaves_the_opt_in_unsaved() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = DatabaseState::new(memory_pool().await);
+        let key = MemoryKeyStore::default();
+        let service = LanService::new(loopback_only);
+        service
+            .finish_initialization(load(dir.path(), &service, db, &key), |_| {})
+            .await;
+        // A directory in place of the state file makes the atomic write fail after binding.
+        std::fs::create_dir_all(lan_dir(dir.path()).join("state.json")).unwrap();
+
+        assert!(change(&service, LanChange::Enabled(true)).await.is_err());
+        let status = service.status().await;
+        assert!(!status.enabled);
+        assert!(!status.listening);
     }
 
     fn peer(key: &DeviceIdentity) -> PeerRecord {

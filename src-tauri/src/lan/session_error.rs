@@ -1,36 +1,9 @@
-//! Typed delivery failures and deadlines for individual transfer stages.
+//! Typed delivery failures shared by both directions of a session.
 
-use std::future::Future;
 use std::io;
-use std::time::Duration;
 
 use super::frame::FrameError;
-
-/// Identifies the operation that exceeded its delivery deadline.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum Stage {
-    Connect,
-    Handshake,
-    Request,
-    Header,
-    Body,
-    Reply,
-    ReplyWrite,
-}
-
-impl Stage {
-    /// Distinguishes an application deadline from an error reported by the socket.
-    pub(super) async fn run<T, E: Into<DeliveryError>>(
-        self,
-        limit: Duration,
-        operation: impl Future<Output = Result<T, E>>,
-    ) -> Result<T, DeliveryError> {
-        tokio::time::timeout(limit, operation)
-            .await
-            .map_err(|_| DeliveryError::Timeout(self))?
-            .map_err(Into::into)
-    }
-}
+use super::session::Stage;
 
 /// Failures before a delivery reply can be exchanged.
 #[derive(Debug, thiserror::Error)]

@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{watch, Mutex};
 
@@ -14,31 +14,79 @@ use super::authorization::{Authorization, ReceivePause};
 use super::delivery::DeliveryEndpoint;
 use super::identity::{DeviceId, DeviceIdentity};
 use super::listener::{is_local, Listener, LocalPeer};
+use super::state::StateError;
 use super::wire::DeviceName;
 use super::{lan_dir, state, PeerRecord};
 use crate::clipboard::{emit_updated, ClipboardUpdated};
-use crate::core::Result;
+use crate::core::{AppError, Result};
 use crate::db::DatabaseState;
+use crate::i18n::commands::Key;
 use crate::settings::{Clipboard, SettingsStore};
 
 const LAN_STATUS_EVENT: &str = "lan://status";
 const LAN_PEERS_EVENT: &str = "lan://peers";
 const EXIT_WAIT: Duration = Duration::from_secs(3);
 
-#[derive(Clone, Copy, Serialize, thiserror::Error, Debug)]
-#[serde(rename_all = "camelCase")]
+/// A condition that keeps LAN from starting. Reported in `LanStatus` and, when an edit fails,
+/// as an `AppError::Lan` carrying the same code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Problem {
-    #[error("keyStoreUnavailable")]
     KeyStoreUnavailable,
-    #[error("peerStoreUnreadable")]
     PeerStoreUnreadable,
-    #[error("stateVersionUnsupported")]
     StateVersionUnsupported,
+    StateUnreadable,
     #[cfg(target_os = "windows")]
-    #[error("firewallRuleMissing")]
     FirewallRuleMissing,
+    #[cfg(target_os = "windows")]
+    ElevatedUnsupported,
 }
 
+impl Problem {
+    /// The stable code mirrored by the frontend's `LanProblem`.
+    fn code(self) -> &'static str {
+        match self {
+            Self::KeyStoreUnavailable => "keyStoreUnavailable",
+            Self::PeerStoreUnreadable => "peerStoreUnreadable",
+            Self::StateVersionUnsupported => "stateVersionUnsupported",
+            Self::StateUnreadable => "stateUnreadable",
+            #[cfg(target_os = "windows")]
+            Self::FirewallRuleMissing => "firewallRuleMissing",
+            #[cfg(target_os = "windows")]
+            Self::ElevatedUnsupported => "elevatedUnsupported",
+        }
+    }
+
+    fn text(self) -> Key {
+        match self {
+            Self::KeyStoreUnavailable => Key::LanKeyStoreUnavailable,
+            Self::PeerStoreUnreadable => Key::LanPeerStoreUnreadable,
+            Self::StateVersionUnsupported => Key::LanStateVersionUnsupported,
+            Self::StateUnreadable => Key::LanStateUnreadable,
+            #[cfg(target_os = "windows")]
+            Self::FirewallRuleMissing => Key::LanFirewallRuleMissing,
+            #[cfg(target_os = "windows")]
+            Self::ElevatedUnsupported => Key::LanElevatedUnsupported,
+        }
+    }
+}
+
+impl Serialize for Problem {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.code())
+    }
+}
+
+impl From<Problem> for AppError {
+    fn from(problem: Problem) -> Self {
+        AppError::Lan {
+            code: problem.code(),
+            message: crate::i18n::text(problem.text()).to_owned(),
+        }
+    }
+}
+
+/// What the Devices page shows. `enabled` is the saved opt-in; `listening` is the live socket,
+/// so an opt-in whose listener could not start reads as enabled but not listening.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LanStatus {
@@ -51,6 +99,7 @@ pub(crate) struct LanStatus {
     problem: Option<Problem>,
 }
 
+/// A saved pairing as the frontend sees it, without key material.
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PairedDevice {
@@ -71,11 +120,46 @@ impl From<PeerRecord> for PairedDevice {
     }
 }
 
+/// One user edit, applied in order with startup and shutdown.
 pub(crate) enum LanChange {
+    /// Turns LAN on (bind, then save) or off (end sessions, close, then save).
     Enabled(bool),
+    /// Turns receiving from one paired device on or off.
     Receive(DeviceId, bool),
+    /// Forgets one paired device and ends its sessions.
     Remove(DeviceId),
+    /// Forgets every paired device. LAN keeps its on/off state.
     Reset,
+}
+
+/// Events an edit publishes, decided even when the edit fails part way.
+#[derive(Clone, Copy)]
+struct Publish {
+    status: bool,
+    peers: bool,
+}
+
+impl Publish {
+    const STATUS: Self = Self {
+        status: true,
+        peers: false,
+    };
+    const ALL: Self = Self {
+        status: true,
+        peers: true,
+    };
+
+    /// Publishes the peer list only when a saved record actually changed.
+    fn peers_if(changed: Result<bool>) -> (Self, Result<()>) {
+        let peers = matches!(changed, Ok(true));
+        (
+            Self {
+                status: false,
+                peers,
+            },
+            changed.map(drop),
+        )
+    }
 }
 
 struct SavedState {
@@ -83,14 +167,17 @@ struct SavedState {
     enabled: bool,
 }
 
+/// Everything the service owns, guarded by one mutex so edits, startup and shutdown serialize.
 struct Lifecycle {
     name: String,
     authorization: Option<Arc<Authorization>>,
     endpoint: Option<Arc<DeliveryEndpoint>>,
     saved: Option<SavedState>,
-    invalid_state: bool,
+    /// Why `state.json` could not be used.
+    state_problem: Option<Problem>,
     invalid_peers: bool,
-    key_unavailable: bool,
+    /// Why the identity or the whole LAN core is missing.
+    unavailable: Option<Problem>,
     #[cfg(target_os = "windows")]
     firewall_missing: bool,
     listener: Option<Listener>,
@@ -118,10 +205,12 @@ impl LanService {
         }))
     }
 
+    /// The current status, after any edit already in progress.
     pub(crate) async fn status(&self) -> LanStatus {
         self.0.lifecycle.lock().await.status()
     }
 
+    /// The saved pairings; empty until trust has loaded.
     pub(crate) async fn peers(&self) -> Result<Vec<PairedDevice>> {
         self.0.lifecycle.lock().await.peers()
     }
@@ -147,19 +236,14 @@ impl LanService {
                 .await;
             let mut lifecycle = service.0.lifecycle.lock().await;
             if lifecycle.closing {
-                return Err(anyhow::anyhow!("LAN service is shutting down").into());
+                return Err(AppError::user(Key::LanShuttingDown));
             }
-            let result = lifecycle.apply(&change, service.0.local_peer).await;
-            match change {
-                LanChange::Enabled(_) => lifecycle.emit_status(&app),
-                LanChange::Receive(_, _) | LanChange::Remove(_) if result.is_ok() => {
-                    lifecycle.emit_peers(&app);
-                }
-                LanChange::Reset => {
-                    lifecycle.emit_status(&app);
-                    lifecycle.emit_peers(&app);
-                }
-                _ => {}
+            let (publish, result) = lifecycle.apply(&change, service.0.local_peer).await;
+            if publish.status {
+                lifecycle.emit_status(&app);
+            }
+            if publish.peers {
+                lifecycle.emit_peers(&app);
             }
             result
         })
@@ -185,6 +269,7 @@ impl LanService {
         publish(&lifecycle);
     }
 
+    /// Refuses further edits, ends every session and joins the listener. The opt-in stays saved.
     async fn shutdown(&self) {
         let mut lifecycle = self.0.lifecycle.lock().await;
         lifecycle.closing = true;
@@ -201,13 +286,21 @@ impl Lifecycle {
             authorization: None,
             endpoint: None,
             saved: None,
-            invalid_state: false,
+            state_problem: None,
             invalid_peers: false,
-            key_unavailable: false,
+            unavailable: None,
             #[cfg(target_os = "windows")]
             firewall_missing: false,
             listener: None,
             closing: false,
+        }
+    }
+
+    /// A lifecycle with nothing loaded, reporting why.
+    fn unavailable(problem: Problem) -> Self {
+        Self {
+            unavailable: Some(problem),
+            ..Self::new()
         }
     }
 
@@ -226,7 +319,10 @@ impl Lifecycle {
             Ok(enabled) => lifecycle.saved = Some(SavedState { path, enabled }),
             Err(error) => {
                 log::warn!("LAN state unavailable: {error:#}");
-                lifecycle.invalid_state = true;
+                lifecycle.state_problem = Some(match error {
+                    StateError::Version => Problem::StateVersionUnsupported,
+                    StateError::Unreadable(_) => Problem::StateUnreadable,
+                });
             }
         }
 
@@ -250,7 +346,7 @@ impl Lifecycle {
             Ok(endpoint) => lifecycle.endpoint = Some(Arc::new(endpoint)),
             Err(error) => {
                 log::warn!("LAN identity unavailable: {error:#}");
-                lifecycle.key_unavailable = true;
+                lifecycle.unavailable = Some(Problem::KeyStoreUnavailable);
             }
         }
         lifecycle
@@ -261,26 +357,26 @@ impl Lifecycle {
         if self.firewall_missing {
             return Some(Problem::FirewallRuleMissing);
         }
-        if self.invalid_state {
-            return Some(Problem::StateVersionUnsupported);
+        if let Some(problem) = self.state_problem {
+            return Some(problem);
         }
         if self.invalid_peers {
             return Some(Problem::PeerStoreUnreadable);
         }
-        if self.key_unavailable {
-            return Some(Problem::KeyStoreUnavailable);
-        }
-        None
+        self.unavailable
+    }
+
+    fn listening(&self) -> bool {
+        self.listener.as_ref().is_some_and(Listener::is_running)
     }
 
     fn status(&self) -> LanStatus {
-        let listening = self.listener.as_ref().is_some_and(Listener::is_running);
         LanStatus {
-            enabled: listening,
+            enabled: self.saved.as_ref().is_some_and(|saved| saved.enabled),
             available: self.endpoint.is_some() && self.saved.is_some() && !self.invalid_peers,
             device_name: self.name.clone(),
             device_kind: DEVICE_KIND,
-            listening,
+            listening: self.listening(),
             problem: self.problem(),
         }
     }
@@ -327,7 +423,7 @@ impl Lifecycle {
     fn authorization(&self) -> Result<&Authorization> {
         self.authorization
             .as_deref()
-            .ok_or_else(|| anyhow::anyhow!("LAN authorization is unavailable").into())
+            .ok_or_else(|| AppError::user(Key::LanAuthorizationUnavailable))
     }
 
     /// Binds first. A failed bind or persistence error cannot publish an enabled listener.
@@ -336,29 +432,29 @@ impl Lifecycle {
         {
             let rule = check_firewall_rule();
             self.firewall_missing = rule.is_err();
-            rule.map_err(anyhow::Error::new)?;
+            rule?;
         }
 
         if let Some(problem) = self.problem() {
-            return Err(anyhow::Error::new(problem).into());
+            return Err(problem.into());
         }
-        if self.listener.as_ref().is_some_and(Listener::is_running) {
+        if self.listening() {
             return Ok(());
         }
 
         let endpoint = self
             .endpoint
             .clone()
-            .ok_or_else(|| anyhow::anyhow!("LAN service is unavailable"))?;
-        let socket = Listener::bind().map_err(|error| {
+            .ok_or_else(|| AppError::user(Key::LanServiceUnavailable))?;
+        let (socket, port) = Listener::bind().map_err(|error| {
             log::warn!("LAN listener could not bind: {:?}", error.kind());
-            anyhow::anyhow!("LAN listener could not bind")
+            AppError::user(Key::LanBindFailed)
         })?;
         if save {
             self.persist(true).await?;
         }
         self.authorization()?.set_enabled(true).await;
-        self.listener = Some(Listener::start(socket, endpoint, local_peer));
+        self.listener = Some(Listener::start(socket, port, endpoint, local_peer));
         Ok(())
     }
 
@@ -373,31 +469,49 @@ impl Lifecycle {
         }
     }
 
-    async fn apply(&mut self, change: &LanChange, local_peer: LocalPeer) -> Result<()> {
+    /// Applies one edit and says which events to publish, including after a failure.
+    async fn apply(&mut self, change: &LanChange, local_peer: LocalPeer) -> (Publish, Result<()>) {
         match change {
-            LanChange::Enabled(true) => self.enable(local_peer, true).await,
+            LanChange::Enabled(true) => (Publish::STATUS, self.enable(local_peer, true).await),
             LanChange::Enabled(false) => {
                 self.stop().await;
-                self.persist(false).await
+                (Publish::STATUS, self.persist(false).await)
             }
             LanChange::Receive(device_id, enabled) => {
-                self.authorization()?
-                    .set_receive_enabled(device_id.clone(), *enabled)
-                    .await?;
-                Ok(())
+                let changed = match self.authorization() {
+                    Ok(authorization) => authorization
+                        .set_receive_enabled(device_id.clone(), *enabled)
+                        .await
+                        .map_err(AppError::from),
+                    Err(error) => Err(error),
+                };
+                Publish::peers_if(changed)
             }
             LanChange::Remove(device_id) => {
-                self.authorization()?.remove_peer(device_id.clone()).await?;
-                Ok(())
+                let changed = match self.authorization() {
+                    Ok(authorization) => authorization
+                        .remove_peer(device_id.clone())
+                        .await
+                        .map_err(AppError::from),
+                    Err(error) => Err(error),
+                };
+                Publish::peers_if(changed)
             }
-            LanChange::Reset => {
-                self.stop().await;
-                let saved = self.persist(false).await;
-                self.authorization()?.reset_trust().await?;
-                self.invalid_peers = false;
-                saved
+            LanChange::Reset => (Publish::ALL, self.reset(local_peer).await),
+        }
+    }
+
+    /// Forgets all trust and ends every session through `reset_trust`. The opt-in and a running
+    /// listener stay; a saved opt-in that bad peers kept from starting resumes now.
+    async fn reset(&mut self, local_peer: LocalPeer) -> Result<()> {
+        self.authorization()?.reset_trust().await?;
+        self.invalid_peers = false;
+        if self.saved.as_ref().is_some_and(|saved| saved.enabled) && !self.listening() {
+            if let Err(error) = self.enable(local_peer, false).await {
+                log::warn!("LAN could not resume listening after reset: {error}");
             }
         }
+        Ok(())
     }
 }
 
@@ -452,10 +566,7 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
         .await
         .unwrap_or_else(|error| {
             log::warn!("LAN initialization worker failed: {error}");
-            Lifecycle {
-                key_unavailable: true,
-                ..Lifecycle::new()
-            }
+            Lifecycle::unavailable(Problem::KeyStoreUnavailable)
         });
         service
             .finish_initialization(loaded, |lifecycle| {
@@ -467,21 +578,17 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
 }
 
 fn load_for_app(app: AppHandle, suspension: Arc<AtomicUsize>, db: DatabaseState) -> Lifecycle {
-    let unavailable = || Lifecycle {
-        key_unavailable: true,
-        ..Lifecycle::new()
-    };
     #[cfg(target_os = "windows")]
     if !matches!(crate::admin::process_elevation(), Ok(false)) {
         // TODO: Confine LAN file I/O against reparse-point races before using it when elevated.
-        return unavailable();
+        return Lifecycle::unavailable(Problem::ElevatedUnsupported);
     }
 
     let bootstrap = match crate::core::paths::bootstrap_dir(&app) {
         Ok(path) => path,
         Err(error) => {
             log::warn!("LAN bootstrap directory unavailable: {error}");
-            return unavailable();
+            return Lifecycle::unavailable(Problem::KeyStoreUnavailable);
         }
     };
     let settings = app.clone();
@@ -490,7 +597,12 @@ fn load_for_app(app: AppHandle, suspension: Arc<AtomicUsize>, db: DatabaseState)
         || load_platform_key(&bootstrap),
         suspension,
         db,
-        move || settings.state::<SettingsStore>().snapshot().clipboard,
+        move || {
+            settings
+                .try_state::<SettingsStore>()
+                .map(|store| store.snapshot().clipboard)
+                .unwrap_or_default()
+        },
         move |payload| emit_updated(&app, payload),
     )
 }

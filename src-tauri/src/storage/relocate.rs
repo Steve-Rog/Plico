@@ -50,6 +50,10 @@ pub async fn change_location(
     let _pause_guard = app
         .try_state::<crate::clipboard::WatcherPause>()
         .map(|watcher| watcher.pause_for_data_change());
+    let _lan_pause = match app.try_state::<crate::lan::LanService>() {
+        Some(service) => Some(service.suspend_receive().await),
+        None => None,
+    };
     let target_before = TargetSnapshot::take(&target);
     let switch_error = Arc::new(Mutex::new(None::<String>));
     let switch_error_for_task = switch_error.clone();

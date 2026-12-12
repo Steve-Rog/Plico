@@ -11,14 +11,16 @@ use tokio_rustls::{LazyConfigAcceptor, TlsStream};
 
 use super::wire::{self, Header, Outcome, Reply, TransferId};
 use super::DeliveryEndpoint;
-use crate::lan::authorization::Session;
 use crate::lan::identity::DeviceId;
 use crate::lan::receive::{receive_allowed, receive_text, ReceiveOutcome, RefusalReason};
-use crate::lan::session_error::{DeliveryError, Stage};
+use crate::lan::session::{Session, Stage};
+use crate::lan::session_error::DeliveryError;
 use crate::lan::text::MAX_TEXT_BYTES;
 use crate::lan::tls::{peer_spki, DELIVERY_ALPN, PAIRING_ALPN};
 use crate::lan::HANDSHAKE_TIMEOUT;
 
+/// Time for an unauthenticated socket to deliver its ClientHello, inside the handshake deadline.
+const CLIENT_HELLO_TIMEOUT: Duration = Duration::from_secs(2);
 /// Time to read the entire length-prefixed request header.
 const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 /// Time to read the announced body once the header has been accepted.
@@ -128,7 +130,8 @@ impl DeliveryEndpoint {
             biased;
             _ = cancel.changed() => Err(DeliveryError::Revoked),
             result = Stage::Handshake.run(HANDSHAKE_TIMEOUT, async {
-                let handshake = LazyConfigAcceptor::new(rustls::server::Acceptor::default(), socket).await?;
+                let hello = LazyConfigAcceptor::new(rustls::server::Acceptor::default(), socket);
+                let handshake = Stage::ClientHello.run(CLIENT_HELLO_TIMEOUT, hello).await?;
                 if !handshake.client_hello().alpn().is_some_and(use_delivery_tls) {
                     return Err(DeliveryError::Tls(rustls::Error::NoApplicationProtocol));
                 }
@@ -158,7 +161,7 @@ impl DeliveryEndpoint {
         } else if !admitted {
             Some(
                 self.cached(session, header.transfer_id)
-                    .await?
+                    .await
                     .unwrap_or(Outcome::Busy),
             )
         } else {
@@ -185,14 +188,9 @@ impl DeliveryEndpoint {
     }
 
     /// Looks up a receipt even when the connection can only send a Busy reply.
-    async fn cached(
-        &self,
-        session: &Session,
-        id: TransferId,
-    ) -> Result<Option<Outcome>, DeliveryError> {
+    async fn cached(&self, session: &Session, id: TransferId) -> Option<Outcome> {
         let _gate = self.authorization.gate.read().await;
-        let mut traffic = session.traffic()?;
-        Ok(traffic.cached(id))
+        session.traffic().cached(id)
     }
 
     /// Reserves rate budget before allocating or decoding text. Known or denied requests still
@@ -205,7 +203,7 @@ impl DeliveryEndpoint {
     ) -> Result<Outcome, DeliveryError> {
         let admission = {
             let _gate = self.authorization.gate.read().await;
-            let mut traffic = session.traffic()?;
+            let mut traffic = session.traffic();
             if let Some(outcome) = traffic.cached(header.transfer_id) {
                 Admission::Cached(outcome)
             } else if traffic.admit() {
@@ -264,7 +262,7 @@ impl DeliveryEndpoint {
             .authorization
             .find(&session.device_id)
             .ok_or(DeliveryError::Revoked)?;
-        if let Some(outcome) = session.traffic()?.cached(id) {
+        if let Some(outcome) = session.traffic().cached(id) {
             return Ok(outcome);
         }
 
@@ -287,7 +285,7 @@ impl DeliveryEndpoint {
             Incoming::RateLimited => Outcome::Busy,
         };
 
-        session.traffic()?.remember(id, outcome);
+        session.traffic().remember(id, outcome);
         Ok(outcome)
     }
 }

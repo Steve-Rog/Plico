@@ -13,10 +13,11 @@ use super::DeliveryEndpoint;
 use crate::clipboard::is_excluded;
 use crate::db::items::find_item_by_id;
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
-use crate::lan::authorization::{SendAuthorizationError, Session};
+use crate::lan::authorization::SendAuthorizationError;
 use crate::lan::identity::{DeviceId, Spki};
 use crate::lan::receive::RefusalReason;
-use crate::lan::session_error::{DeliveryError, Stage};
+use crate::lan::session::{Session, Stage};
+use crate::lan::session_error::DeliveryError;
 use crate::lan::text::{self, TextRejection, MAX_TEXT_BYTES};
 use crate::lan::HANDSHAKE_TIMEOUT;
 use crate::settings::Filters;
@@ -158,10 +159,6 @@ async fn send_to_peer(
         Ok(authorized) => authorized,
         Err(SendAuthorizationError::Disabled) => return SendOutcome::Cancelled,
         Err(SendAuthorizationError::Unpaired) => return SendOutcome::NotPaired,
-        Err(SendAuthorizationError::Unavailable) => {
-            log::warn!("LAN send peer={short_id} authorization unavailable");
-            return SendOutcome::LocalError;
-        }
     };
     let id = match TransferId::random() {
         Ok(id) => id,

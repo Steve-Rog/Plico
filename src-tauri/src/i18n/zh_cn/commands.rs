@@ -71,5 +71,15 @@ pub fn label(key: Key) -> &'static str {
         Key::CopyFoundLink => "数据文件夹中包含链接或特殊文件：已取消移动，数据保留在原位置",
         Key::AdminTasksRemoveCancelled => "管理员启动任务仍然存在",
         Key::AdminTasksRemoveFailed => "无法删除管理员启动任务",
+        Key::LanShuttingDown => "局域网共享正在关闭",
+        Key::LanAuthorizationUnavailable => "已配对设备不可用",
+        Key::LanServiceUnavailable => "局域网共享不可用",
+        Key::LanBindFailed => "无法在局域网上打开端口",
+        Key::LanKeyStoreUnavailable => "此设备的密钥不可用",
+        Key::LanPeerStoreUnreadable => "无法读取已配对设备列表",
+        Key::LanStateVersionUnsupported => "局域网设置来自更新版本的 Plico",
+        Key::LanStateUnreadable => "无法读取局域网设置",
+        Key::LanFirewallRuleMissing => "缺少 Plico 的 Windows 防火墙规则",
+        Key::LanElevatedUnsupported => "以管理员身份运行 Plico 时无法使用局域网共享",
     }
 }

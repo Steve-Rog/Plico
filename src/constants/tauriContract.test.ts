@@ -155,25 +155,6 @@ describe("Tauri contracts", () => {
     expect(new Set(registered)).toEqual(new Set(Object.values(TAURI_COMMAND)));
   });
 
-  it("mirrors the explicit LAN command constants", () => {
-    const source = stripRustComments(
-      readFileSync(join(rustSource, "commands/lan.rs"), "utf8"),
-    );
-    const rust = /const LAN_COMMANDS[^=]*=\s*&\[([\s\S]*?)\];/u.exec(source);
-    expect(rust).not.toBeNull();
-
-    const names = Array.from(
-      (rust?.[1] ?? "").matchAll(/__tauri_command_name_(lan_\w+)!\(\)/gu),
-      (match) => {
-        return match[1];
-      },
-    );
-    const frontend = Object.values(TAURI_COMMAND).filter((command) => {
-      return command.startsWith("lan_");
-    });
-    expect(names.sort()).toEqual(frontend.sort());
-  });
-
   it("uses constants for Tauri event names emitted by Rust", () => {
     expect(readRustSources(rustSource).flatMap(readInlineRustEvents)).toEqual(
       [],

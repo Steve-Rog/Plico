@@ -9,6 +9,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
+use crate::core::sync::{LockExt, RwLockExt};
 use crate::lan::identity::{DeviceId, Spki};
 use crate::lan::tls::TrustedSpkis;
 use crate::lan::wire::DeviceName;
@@ -95,26 +96,14 @@ impl PeerStore {
 
     /// Lists current peers without exposing private state from the store.
     pub(super) fn list(&self) -> Result<Vec<PeerRecord>> {
-        self.records
-            .read()
-            .map(|peers| peers.clone())
-            .map_err(|_| anyhow!("LAN peer records unavailable"))
+        Ok(self.records.read_or_recover().clone())
     }
 
     /// Deletes persisted trust, including a file that failed validation at startup.
     pub(super) fn reset(&self) -> Result<()> {
-        let _writer = self
-            .writes
-            .lock()
-            .map_err(|_| anyhow!("LAN peer store unavailable"))?;
-        let mut trusted = self
-            .trusted
-            .write()
-            .map_err(|_| anyhow!("LAN peer trust unavailable"))?;
-        let mut records = self
-            .records
-            .write()
-            .map_err(|_| anyhow!("LAN peer records unavailable"))?;
+        let _writer = self.writes.lock_or_recover();
+        let mut trusted = self.trusted.write_or_recover();
+        let mut records = self.records.write_or_recover();
         match fs::remove_file(&self.path) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -134,8 +123,7 @@ impl PeerStore {
     /// Finds the current trusted record without touching disk.
     pub(super) fn find(&self, device_id: &DeviceId) -> Option<PeerRecord> {
         self.records
-            .read()
-            .ok()?
+            .read_or_recover()
             .iter()
             .find(|peer| &peer.device_id == device_id)
             .cloned()
@@ -197,10 +185,7 @@ impl PeerStore {
 
     /// Revalidates the on-disk contract before editing, then publishes trust after an atomic save.
     fn update(&self, edit: impl FnOnce(&mut Vec<PeerRecord>) -> bool) -> Result<bool> {
-        let _writer = self
-            .writes
-            .lock()
-            .map_err(|_| anyhow!("LAN peer store unavailable"))?;
+        let _writer = self.writes.lock_or_recover();
         let mut peers = Self::read(&self.path)?;
         Self::validated_spkis(&peers)?;
         if !edit(&mut peers) {
@@ -227,14 +212,8 @@ impl PeerStore {
         staged_file
             .sync_all()
             .context("failed to sync LAN peer store")?;
-        let mut trusted = self
-            .trusted
-            .write()
-            .map_err(|_| anyhow!("LAN peer trust unavailable"))?;
-        let mut records = self
-            .records
-            .write()
-            .map_err(|_| anyhow!("LAN peer records unavailable"))?;
+        let mut trusted = self.trusted.write_or_recover();
+        let mut records = self.records.write_or_recover();
         staged
             .persist(&self.path)
             .context("failed to replace LAN peer store")?;

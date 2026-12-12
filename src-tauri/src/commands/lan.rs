@@ -5,20 +5,6 @@ use tauri::{AppHandle, State};
 use crate::core::Result;
 use crate::lan::{DeviceId, LanChange, LanService, LanStatus, PairedDevice};
 
-/// LAN IPC names come from the same macros as Tauri's invoke handler.
-#[allow(
-    dead_code,
-    reason = "The TypeScript contract test checks this list against its IPC names"
-)]
-pub(crate) const LAN_COMMANDS: &[&str] = &[
-    __tauri_command_name_lan_status!(),
-    __tauri_command_name_lan_set_enabled!(),
-    __tauri_command_name_lan_list_peers!(),
-    __tauri_command_name_lan_set_receive!(),
-    __tauri_command_name_lan_remove_peer!(),
-    __tauri_command_name_lan_reset_trust!(),
-];
-
 #[tauri::command]
 pub(crate) async fn lan_status(service: State<'_, LanService>) -> Result<LanStatus> {
     Ok(service.status().await)

@@ -20,6 +20,7 @@ use tokio_rustls::{StartHandshake, TlsAcceptor, TlsConnector, TlsStream};
 
 use super::identity::{DeviceIdentity, Spki};
 use super::pairing::PairingPolicy;
+use crate::core::sync::RwLockExt;
 
 // ALPN is the sole wire version for delivery and pairing. A new version gets a
 // new ALPN identifier, offered alongside the old one by clients supporting both.
@@ -32,7 +33,7 @@ pub(super) type TrustedSpkis = Arc<RwLock<HashSet<Spki>>>;
 pub(super) struct DeliveryTls(RpkTls);
 
 impl DeliveryTls {
-    /// Pins both TLS roles to the live trusted set. A poisoned set fails closed.
+    /// Pins both TLS roles to the live trusted set.
     pub(super) fn new(identity: &DeviceIdentity, trusted: TrustedSpkis) -> Result<Self, Error> {
         RpkTls::new(identity, PeerPolicy::Trusted(trusted)).map(Self)
     }
@@ -189,7 +190,7 @@ impl RpkVerifier {
         }
         let authorized = match &self.policy {
             PeerPolicy::Trusted(trusted) => Spki::parse(spki.as_ref())
-                .is_ok_and(|spki| trusted.read().is_ok_and(|peers| peers.contains(&spki))),
+                .is_ok_and(|spki| trusted.read_or_recover().contains(&spki)),
             PeerPolicy::Pairing(_) => true,
         };
         if !authorized {

@@ -121,6 +121,28 @@ pub enum CommandKey {
         allow(dead_code, reason = "administrator tasks exist only on Windows")
     )]
     AdminTasksRemoveFailed,
+    /// The LAN service is closing with the app.
+    LanShuttingDown,
+    /// Saved LAN trust was never loaded.
+    LanAuthorizationUnavailable,
+    /// The LAN identity or delivery endpoint is missing.
+    LanServiceUnavailable,
+    /// The LAN listener could not open its port.
+    LanBindFailed,
+    LanKeyStoreUnavailable,
+    LanPeerStoreUnreadable,
+    LanStateVersionUnsupported,
+    LanStateUnreadable,
+    #[cfg_attr(
+        not(target_os = "windows"),
+        allow(dead_code, reason = "the firewall rule exists only on Windows")
+    )]
+    LanFirewallRuleMissing,
+    #[cfg_attr(
+        not(target_os = "windows"),
+        allow(dead_code, reason = "elevation is checked only on Windows")
+    )]
+    LanElevatedUnsupported,
 }
 
 #[derive(Debug, Clone, Copy)]

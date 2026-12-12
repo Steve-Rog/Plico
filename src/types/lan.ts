@@ -5,7 +5,9 @@ export type LanProblem =
   | "keyStoreUnavailable"
   | "peerStoreUnreadable"
   | "stateVersionUnsupported"
-  | "firewallRuleMissing";
+  | "stateUnreadable"
+  | "firewallRuleMissing"
+  | "elevatedUnsupported";
 
 export interface LanStatus {
   enabled: boolean;

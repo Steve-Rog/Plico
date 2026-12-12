@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use anyhow::{anyhow, ensure, Context, Result};
+use anyhow::{anyhow, Context, Result};
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
@@ -18,15 +18,36 @@ struct StateFile {
     enabled: bool,
 }
 
+/// Why the saved opt-in could not be used.
+#[derive(Debug, thiserror::Error)]
+pub(super) enum StateError {
+    /// Written by a newer Plico; the file is kept as written.
+    #[error("unsupported LAN state version")]
+    Version,
+    /// Unreadable, oversized or corrupt.
+    #[error(transparent)]
+    Unreadable(#[from] anyhow::Error),
+}
+
 /// Missing state is off. Invalid or unknown state must be left on disk as written.
-pub(super) fn read(path: &Path) -> Result<bool> {
+/// The version is checked before the schema, so a newer file is never reported as corrupt.
+pub(super) fn read(path: &Path) -> std::result::Result<bool, StateError> {
+    #[derive(Deserialize)]
+    struct Header {
+        version: u32,
+    }
+
     let Some(bytes) = read_lan_file(path, MAX_STATE_BYTES).context("failed to read LAN state")?
     else {
         return Ok(false);
     };
+    let header: Header =
+        serde_json::from_slice(&bytes).map_err(|_| anyhow!("invalid LAN state"))?;
+    if header.version != VERSION {
+        return Err(StateError::Version);
+    }
     let state: StateFile =
         serde_json::from_slice(&bytes).map_err(|_| anyhow!("invalid LAN state"))?;
-    ensure!(state.version == VERSION, "unsupported LAN state version");
     Ok(state.enabled)
 }
 
@@ -66,8 +87,21 @@ mod tests {
         bytes.resize(MAX_STATE_BYTES as usize + 1, b' ');
         std::fs::write(&path, &bytes).unwrap();
 
-        assert!(read(&path).is_err());
+        assert!(matches!(read(&path), Err(StateError::Unreadable(_))));
         assert!(write(&path, true).is_err());
         assert_eq!(std::fs::read(path).unwrap(), bytes);
+    }
+
+    #[test]
+    fn newer_version_is_told_apart_from_corrupt_state() {
+        let bootstrap = tempfile::tempdir().unwrap();
+        let path = bootstrap.path().join("state.json");
+        std::fs::write(&path, br#"{"version":2,"enabled":true,"future":20}"#).unwrap();
+        assert!(matches!(read(&path), Err(StateError::Version)));
+
+        std::fs::write(&path, b"synthetic corrupt state").unwrap();
+        assert!(matches!(read(&path), Err(StateError::Unreadable(_))));
+        std::fs::write(&path, br#"{"version":1,"enabled":"yes"}"#).unwrap();
+        assert!(matches!(read(&path), Err(StateError::Unreadable(_))));
     }
 }

@@ -5,6 +5,8 @@ pub(super) mod client;
 mod server;
 mod wire;
 
+pub(super) use self::wire::{Outcome, TransferId};
+
 use std::sync::Arc;
 
 use tokio::sync::Semaphore;

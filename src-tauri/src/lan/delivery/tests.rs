@@ -21,10 +21,10 @@ use crate::db::models::{
 };
 use crate::db::test_support::{file_pool, memory_pool, remove_db_file};
 use crate::db::DatabaseState;
-use crate::lan::authorization::{Authorization, MAX_PEER_BUSY_REPLIES, MAX_PEER_CONNECTIONS};
+use crate::lan::authorization::Authorization;
 use crate::lan::identity::DeviceIdentity;
+use crate::lan::session::{MAX_PEER_BUSY_REPLIES, MAX_PEER_CONNECTIONS, RECEIPT_TTL};
 use crate::lan::tls::tests::{connector_with_alpn, identity};
-use crate::lan::traffic::RECEIPT_TTL;
 use crate::lan::PeerRecord;
 use crate::settings::{Clipboard, Filters};
 
@@ -547,7 +547,7 @@ async fn rate_limit_returns_busy_and_keeps_a_previous_receipt() {
         .await
         .unwrap();
     {
-        let mut traffic = session.traffic().unwrap();
+        let mut traffic = session.traffic();
         while traffic.admit() {}
     }
 
@@ -650,7 +650,7 @@ async fn caps_established_connections_and_pending_handshakes_separately() {
 }
 
 #[tokio::test]
-async fn stalled_handshake_hits_its_deadline() {
+async fn silent_socket_hits_the_client_hello_deadline() {
     let b = Device::new("Receiver", false).await;
     let endpoint = listener().await;
     let _stall = TcpStream::connect(endpoint.local_addr().unwrap())
@@ -660,6 +660,49 @@ async fn stalled_handshake_hits_its_deadline() {
 
     tokio::time::pause();
     wait_for(|| b.delivery.handshakes.available_permits() == MAX_HANDSHAKES - 1).await;
+    tokio::time::advance(CLIENT_HELLO_TIMEOUT - Duration::from_millis(1)).await;
+    assert!(!handler.is_finished());
+    tokio::time::advance(Duration::from_millis(1)).await;
+    assert!(matches!(
+        handler.await.unwrap(),
+        Err(DeliveryError::Timeout(Stage::ClientHello))
+    ));
+    assert_eq!(b.delivery.handshakes.available_permits(), MAX_HANDSHAKES);
+}
+
+/// Captures the first flight a delivery client sends, without completing its handshake.
+async fn client_hello(sender: &Device) -> Vec<u8> {
+    let (client, mut server) = tokio::io::duplex(64 * 1024);
+    let connector = connector_with_alpn(&sender.delivery.tls, DELIVERY_ALPN);
+    let name = rustls::pki_types::ServerName::from(std::net::IpAddr::from(Ipv4Addr::LOCALHOST));
+    let handshake = tokio::spawn(async move { connector.connect(name, client).await });
+    let mut hello = vec![0; 64 * 1024];
+    let len = timeout(TEST_TIMEOUT, server.read(&mut hello))
+        .await
+        .unwrap()
+        .unwrap();
+    handshake.abort();
+    hello.truncate(len);
+    hello
+}
+
+#[tokio::test]
+async fn stalled_handshake_after_client_hello_hits_its_deadline() {
+    let (a, b) = pair(false).await;
+    let endpoint = listener().await;
+    let mut stall = TcpStream::connect(endpoint.local_addr().unwrap())
+        .await
+        .unwrap();
+    stall.write_all(&client_hello(&a).await).await.unwrap();
+    let handler = serve(&b.delivery, &endpoint).await;
+
+    // The server answers the ClientHello once it has read it; the client then never finishes.
+    let mut flight = [0; 1];
+    timeout(TEST_TIMEOUT, stall.read_exact(&mut flight))
+        .await
+        .unwrap()
+        .unwrap();
+    tokio::time::pause();
     tokio::time::advance(HANDSHAKE_TIMEOUT).await;
     assert!(matches!(
         handler.await.unwrap(),
