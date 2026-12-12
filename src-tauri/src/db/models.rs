@@ -1,3 +1,5 @@
+use std::marker::PhantomData;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::{SqliteTypeInfo, SqliteValueRef};
@@ -63,12 +65,10 @@ pub struct ClipboardItem {
     /// deleting the app sets it to NULL, items are not deleted with it.
     pub source_app_id: Option<String>,
     /// Originating LAN device, independent of the current list of trusted peers.
-    #[sqlx(try_from = "ProvenanceText")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[sqlx(try_from = "SourceDeviceId")]
     pub source_device_id: Option<String>,
     /// Display name of the device at the time this card was received.
-    #[sqlx(try_from = "ProvenanceText")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[sqlx(try_from = "SourceDeviceName")]
     pub source_device_name: Option<String>,
     pub content: String,
     /// Dedup fingerprint: `blake3(kind:content)`, computed by `db::items::content_hash` and
@@ -187,44 +187,64 @@ pub struct ClipboardItem {
     pub code_lines: Option<Vec<String>>,
 }
 
-impl ClipboardItem {
-    /// Validates historical attribution on read, including after a raw backup overwrite.
-    pub(crate) fn with_valid_provenance(mut self) -> Self {
-        crate::lan::sanitize_history_provenance(
-            &mut self.source_device_id,
-            &mut self.source_device_name,
-        );
-        self
+pub(crate) type SourceDeviceId = Provenance<ValidateDeviceId>;
+pub(crate) type SourceDeviceName = Provenance<ValidateDeviceName>;
+
+/// A nullable attribution column decoded using a field-specific validator.
+pub(crate) struct Provenance<V>(Option<String>, PhantomData<V>);
+
+trait ValidateProvenance {
+    fn validate(value: String) -> Option<String>;
+}
+
+pub(crate) struct ValidateDeviceId;
+
+impl ValidateProvenance for ValidateDeviceId {
+    fn validate(value: String) -> Option<String> {
+        crate::lan::history_device_id(value)
     }
 }
 
-/// Reads optional attribution from a potentially malformed backup row.
-pub(crate) struct ProvenanceText(Option<String>);
+pub(crate) struct ValidateDeviceName;
 
-impl Type<Sqlite> for ProvenanceText {
+impl ValidateProvenance for ValidateDeviceName {
+    fn validate(value: String) -> Option<String> {
+        crate::lan::history_device_name(value)
+    }
+}
+
+impl<V> Type<Sqlite> for Provenance<V> {
     fn type_info() -> SqliteTypeInfo {
         <String as Type<Sqlite>>::type_info()
     }
 
-    /// Accepts every storage class here so the decoder can discard non-text values.
+    // Let the decoder discard malformed backup values without dropping the rest of the row.
     fn compatible(_: &SqliteTypeInfo) -> bool {
         true
     }
 }
 
-impl Decode<'_, Sqlite> for ProvenanceText {
+impl<V: ValidateProvenance> Decode<'_, Sqlite> for Provenance<V> {
     fn decode(value: SqliteValueRef<'_>) -> Result<Self, sqlx::error::BoxDynError> {
-        if value.is_null() || !<String as Type<Sqlite>>::compatible(&value.type_info()) {
-            return Ok(Self(None));
-        }
-        Ok(Self(String::decode(value).ok()))
+        Ok(Self(
+            provenance_text(value).and_then(V::validate),
+            PhantomData,
+        ))
     }
 }
 
-impl From<ProvenanceText> for Option<String> {
-    fn from(value: ProvenanceText) -> Self {
+impl<V> From<Provenance<V>> for Option<String> {
+    fn from(value: Provenance<V>) -> Self {
         value.0
     }
+}
+
+/// Reads text attribution from a potentially malformed backup row.
+fn provenance_text(value: SqliteValueRef<'_>) -> Option<String> {
+    if value.is_null() || !<String as Type<Sqlite>>::compatible(&value.type_info()) {
+        return None;
+    }
+    String::decode(value).ok()
 }
 
 #[cfg(test)]
@@ -443,8 +463,6 @@ pub struct ClipboardItemQuery {
     pub sort: ClipboardItemSort,
     /// Temporary history view ordered by creation time, with pins in place.
     pub copy_order: bool,
-    /// A LAN-triggered History refresh may decorate cards with stored previews only.
-    pub cache_only_previews: bool,
     pub limit: i64,
     pub offset: i64,
 }
@@ -522,7 +540,6 @@ impl Default for ClipboardItemQuery {
             keyword: None,
             sort: ClipboardItemSort::UpdatedAt,
             copy_order: false,
-            cache_only_previews: false,
             limit: 20,
             offset: 0,
         }

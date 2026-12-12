@@ -87,14 +87,14 @@ fn previews_enabled(app: &AppHandle) -> bool {
         .is_some_and(|store| store.snapshot().clipboard.link_preview.enabled)
 }
 
-/// Attaches an eligible link's stored preview and calls `on_missing` for a miss or old failure.
+/// Attaches a stored preview to an eligible link, or requests one after a miss or old failure.
 /// Without `dir`, the card keeps its title but no image or icon. Never fails the caller:
 /// problems are logged.
 pub async fn attach(
+    app: &AppHandle,
     pool: &SqlitePool,
     dir: Option<&Path>,
     item: &mut ClipboardItem,
-    on_missing: Option<impl FnOnce(&ClipboardItem)>,
 ) {
     if !wants_preview(item) {
         return;
@@ -124,11 +124,7 @@ pub async fn attach(
             });
         }
         Some(row) if Utc::now() - row.fetched_at < ChronoDuration::hours(RETRY_AFTER_HOURS) => {}
-        _ => {
-            if let Some(request) = on_missing {
-                request(item);
-            }
-        }
+        _ => request(app, item),
     }
 }
 
@@ -355,49 +351,6 @@ mod tests {
         assert!(wants_preview(&item));
         item.source_device_id = Some("example-device-id".into());
         assert!(!wants_preview(&item));
-    }
-
-    #[tokio::test]
-    async fn cache_only_refresh_attaches_saved_previews_to_existing_local_links() {
-        let pool = crate::db::test_support::memory_pool().await;
-        let mut item = ClipboardItem {
-            sub_kind: Some(ClipboardSubKind::Url),
-            ..ClipboardItem::fixture("local-link")
-                .with_content(ClipboardKind::Text, "https://example.test/article")
-        };
-
-        attach(&pool, None, &mut item, None::<fn(&ClipboardItem)>).await;
-        assert!(item.link_preview.is_none());
-        let mut retried = false;
-        attach(
-            &pool,
-            None,
-            &mut item,
-            Some(|_: &ClipboardItem| retried = true),
-        )
-        .await;
-        assert!(retried);
-
-        link_previews::save_preview(
-            &pool,
-            &NewPreview {
-                url: &item.content,
-                title: Some("Cached title".into()),
-                description: None,
-                site_name: None,
-                image_file: None,
-                icon_file: None,
-            },
-            Utc::now(),
-        )
-        .await
-        .unwrap();
-
-        attach(&pool, None, &mut item, None::<fn(&ClipboardItem)>).await;
-        assert_eq!(
-            item.link_preview.unwrap().title.as_deref(),
-            Some("Cached title")
-        );
     }
 
     /// Only old, unreferenced, regular files go; a junction as the previews folder stops the sweep

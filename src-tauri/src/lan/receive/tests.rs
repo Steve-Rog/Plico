@@ -11,10 +11,9 @@ const TEST_WAIT: Duration = Duration::from_secs(30);
 
 fn peer(name: &str) -> PeerRecord {
     PeerRecord::paired(
-        identity().unwrap().spki(),
+        *identity().unwrap().spki(),
         name.to_owned().try_into().unwrap(),
     )
-    .unwrap()
 }
 
 #[tokio::test]
@@ -59,7 +58,7 @@ async fn new_text_creates_a_history_card_with_provenance_and_refresh() {
         Some(ClipboardUpdated::received(&item.id, item.kind, false))
     );
     let json = serde_json::to_value(item).unwrap();
-    assert_eq!(json["sourceDeviceId"], peer.device_id);
+    assert_eq!(json["sourceDeviceId"], peer.device_id.as_str());
     assert_eq!(json["sourceDeviceName"], "Paired Mac");
 }
 
@@ -169,7 +168,7 @@ async fn receiver_checks_the_byte_limit_secrets_and_receive_permissions() {
         max_text_mb: 0,
         ..Capture::default()
     };
-    let oversized = "à".repeat(MAX_RECEIVE_TEXT_BYTES as usize / 2 + 1);
+    let oversized = "à".repeat(MAX_TEXT_BYTES as usize / 2 + 1);
     let private_key_marker = ["-----BEGIN ", "PRIVATE KEY", "-----"].concat();
     for (enabled, text, reason) in [
         (true, oversized.as_str(), RefusalReason::TooLarge),

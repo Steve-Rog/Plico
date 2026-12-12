@@ -318,8 +318,7 @@ pub async fn list_clipboard_items(
     let pool = db.pool().await;
     let q = query.unwrap_or_default();
     let (mut items, total) = crate::db::items::query_items_page(&pool, &q).await?;
-    let view = list_view(&app, &pool, &image_store, &app_icon_store, &file_icon_store)
-        .with_cache_only_previews(q.cache_only_previews);
+    let view = list_view(&app, &pool, &image_store, &app_icon_store, &file_icon_store);
     for item in &mut items {
         view.decorate(item).await?;
     }

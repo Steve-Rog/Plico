@@ -1,3 +1,4 @@
+use std::fmt;
 use std::future::Future;
 use std::io;
 
@@ -5,9 +6,10 @@ use ring::rand::{SecureRandom, SystemRandom};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_rustls::TlsStream;
 
-use crate::lan::delivery::server::PeerRecord;
-use crate::lan::identity::is_canonical_spki;
-use crate::lan::wire::{self, DeviceName, Hex32, Message};
+use crate::lan::hex_bytes::HexBytes;
+use crate::lan::identity::Spki;
+use crate::lan::wire::{self, DeviceName, Message};
+use crate::lan::PeerRecord;
 
 use super::tls::PairingConnection;
 use super::transcript::{self, Participant};
@@ -42,9 +44,9 @@ pub(in crate::lan) enum Outcome {
     TimedOut,
 }
 
-impl Outcome {
-    pub(super) fn label(&self) -> &'static str {
-        match self {
+impl fmt::Display for Outcome {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::Paired(_) => "paired",
             Self::Mismatch => "mismatch",
             Self::Rejected => "rejected",
@@ -52,9 +54,11 @@ impl Outcome {
             Self::Closed => "closed",
             Self::Interrupted => "interrupted",
             Self::TimedOut => "timed_out",
-        }
+        })
     }
+}
 
+impl Outcome {
     /// Converts failures on the socket into redacted outcomes.
     pub(super) fn from_io(error: io::Error) -> Self {
         match error.kind() {
@@ -69,7 +73,7 @@ impl Outcome {
 /// Borrows the window's spent counter so the charge survives cancellation of this future.
 pub(super) async fn run<F>(
     connection: PairingConnection,
-    local_spki: &[u8],
+    local_spki: &Spki,
     local_name: &DeviceName,
     spent: &mut u8,
     decide: impl FnOnce(Comparison) -> F,
@@ -82,21 +86,22 @@ where
         peer_spki,
         exporter,
     } = connection;
-    if !is_canonical_spki(&peer_spki) {
+    if peer_spki == *local_spki {
         return Err(unexpected_frame());
     }
 
-    let mut nonce = Hex32([0; 32]);
+    let mut nonce = HexBytes([0; 32]);
     SystemRandom::new()
         .fill(&mut nonce.0)
         .map_err(|_| io::Error::other("LAN nonce generation failed"))?;
 
     let is_initiator = matches!(stream, TlsStream::Client(_));
     let (peer_name, peer_nonce) = if is_initiator {
-        exchange_as_initiator(&mut stream, local_spki, local_name, nonce, spent).await?
+        exchange_as_initiator(&mut stream, local_spki.as_bytes(), local_name, nonce, spent).await?
     } else {
         let Some(peer) =
-            exchange_as_responder(&mut stream, &peer_spki, local_name, nonce, spent).await?
+            exchange_as_responder(&mut stream, peer_spki.as_bytes(), local_name, nonce, spent)
+                .await?
         else {
             return Ok(Outcome::Mismatch);
         };
@@ -104,12 +109,12 @@ where
     };
 
     let local = Participant {
-        spki: local_spki,
+        spki: local_spki.as_bytes(),
         name: local_name.as_str(),
         nonce,
     };
     let peer = Participant {
-        spki: &peer_spki,
+        spki: peer_spki.as_bytes(),
         name: peer_name.as_str(),
         nonce: peer_nonce,
     };
@@ -126,9 +131,7 @@ where
 
     let (reader, writer) = tokio::io::split(stream);
     match confirm(reader, writer, decide(comparison)).await? {
-        Confirmation::Both => PeerRecord::paired(&peer_spki, peer_name)
-            .map(Outcome::Paired)
-            .map_err(io::Error::other),
+        Confirmation::Both => Ok(Outcome::Paired(PeerRecord::paired(peer_spki, peer_name))),
         Confirmation::Mismatch => Ok(Outcome::Mismatch),
         Confirmation::Rejected => Ok(Outcome::Rejected),
     }
@@ -139,9 +142,9 @@ async fn exchange_as_initiator(
     stream: &mut (impl AsyncRead + AsyncWrite + Unpin),
     local_spki: &[u8],
     local_name: &DeviceName,
-    nonce: Hex32,
+    nonce: HexBytes<32>,
     spent: &mut u8,
-) -> io::Result<(DeviceName, Hex32)> {
+) -> io::Result<(DeviceName, HexBytes<32>)> {
     let commitment = transcript::commit(local_spki, local_name.as_str(), nonce);
     wire::write(stream, Message::Commit { commitment }).await?;
     let Message::Nonce { nonce_b, name } = wire::read(stream).await? else {
@@ -166,9 +169,9 @@ async fn exchange_as_responder(
     stream: &mut (impl AsyncRead + AsyncWrite + Unpin),
     peer_spki: &[u8],
     local_name: &DeviceName,
-    nonce: Hex32,
+    nonce: HexBytes<32>,
     spent: &mut u8,
-) -> io::Result<Option<(DeviceName, Hex32)>> {
+) -> io::Result<Option<(DeviceName, HexBytes<32>)>> {
     let Message::Commit { commitment } = wire::read(stream).await? else {
         return Err(unexpected_frame());
     };

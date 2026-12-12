@@ -5,7 +5,7 @@ use tokio::net::TcpStream;
 use tokio_rustls::TlsStream;
 use zeroize::Zeroizing;
 
-use crate::lan::identity::DeviceIdentity;
+use crate::lan::identity::{DeviceIdentity, Spki};
 use crate::lan::tls::{peer_spki, PeerPolicy, RpkTls};
 
 use super::PairingPolicy;
@@ -16,7 +16,7 @@ pub(super) struct PairingTls(RpkTls);
 
 pub(super) struct PairingConnection {
     pub(super) stream: TlsStream<TcpStream>,
-    pub(super) peer_spki: Vec<u8>,
+    pub(super) peer_spki: Spki,
     pub(super) exporter: Zeroizing<[u8; 32]>,
 }
 
@@ -40,7 +40,7 @@ impl PairingTls {
 impl PairingConnection {
     /// Captures the handshake-authenticated peer key and the exporter for this session.
     fn from_stream(stream: TlsStream<TcpStream>) -> io::Result<Self> {
-        let peer_spki = peer_spki(stream.get_ref().1)?.to_vec();
+        let peer_spki = peer_spki(stream.get_ref().1)?;
         let mut exporter = Zeroizing::new([0; 32]);
 
         match &stream {

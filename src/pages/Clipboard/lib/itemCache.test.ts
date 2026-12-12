@@ -29,6 +29,8 @@ const ITEM: ClipboardItem = {
   searchText: null,
   size: null,
   sourceAppId: null,
+  sourceDeviceId: null,
+  sourceDeviceName: null,
   subKind: null,
   summary: null,
   updatedAt: "2026-01-01T00:00:00Z",

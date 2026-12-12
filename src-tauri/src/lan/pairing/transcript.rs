@@ -1,15 +1,20 @@
 use ring::digest::{Context, SHA256};
 use subtle::ConstantTimeEq;
 
+use crate::lan::hex_bytes::HexBytes;
 use crate::lan::tls::PAIRING_ALPN;
-use crate::lan::wire::{Hex32, VERSION};
 
 const COMMIT_LABEL: &[u8] = b"plico-pair-commit-v1";
+const SAS_TRANSCRIPT_VERSION: u8 = 1;
 const SAS_LABEL: &[u8] = b"plico-pair-sas-v1";
 
 /// Binds the client's key, name and nonce before it sees nonce B.
 /// The name is part of the SAS and must be fixed at the same time as the nonce.
-pub(super) fn commit(initiator_spki: &[u8], initiator_name: &str, nonce_a: Hex32) -> Hex32 {
+pub(super) fn commit(
+    initiator_spki: &[u8],
+    initiator_name: &str,
+    nonce_a: HexBytes<32>,
+) -> HexBytes<32> {
     let mut digest = Context::new(&SHA256);
     digest.update(COMMIT_LABEL);
     field(&mut digest, initiator_spki);
@@ -17,15 +22,15 @@ pub(super) fn commit(initiator_spki: &[u8], initiator_name: &str, nonce_a: Hex32
     digest.update(&nonce_a.0);
     let mut result = [0; 32];
     result.copy_from_slice(digest.finish().as_ref());
-    Hex32(result)
+    HexBytes(result)
 }
 
 /// Verifies a reveal using a constant-time comparison of the two fixed-length digests.
 pub(super) fn verifies(
-    commitment: Hex32,
+    commitment: HexBytes<32>,
     initiator_spki: &[u8],
     initiator_name: &str,
-    nonce_a: Hex32,
+    nonce_a: HexBytes<32>,
 ) -> bool {
     bool::from(
         commitment
@@ -37,7 +42,7 @@ pub(super) fn verifies(
 pub(super) struct Participant<'a> {
     pub(super) spki: &'a [u8],
     pub(super) name: &'a str,
-    pub(super) nonce: Hex32,
+    pub(super) nonce: HexBytes<32>,
 }
 
 /// Derives the numeric comparison code in TLS client/server order on both endpoints.
@@ -49,7 +54,7 @@ pub(super) fn sas(
     let mut digest = Context::new(&SHA256);
     for input in [
         SAS_LABEL,
-        &[VERSION],
+        &[SAS_TRANSCRIPT_VERSION],
         PAIRING_ALPN,
         exporter,
         initiator.spki,

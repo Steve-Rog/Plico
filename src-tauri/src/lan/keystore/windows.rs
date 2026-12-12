@@ -19,7 +19,9 @@ use windows::Win32::Security::Cryptography::{
 use zeroize::{Zeroize, Zeroizing};
 
 use super::KeyStore;
+use crate::lan::lan_dir;
 
+const KEY_FILE: &str = "device-key.bin";
 const ENTROPY: &[u8] = b"plico-lan-device-key-v1";
 const MAX_PROTECTED_KEY_BYTES: usize = 64 * 1024;
 
@@ -34,12 +36,12 @@ pub(in crate::lan) struct WindowsKeyStore {
 impl WindowsKeyStore {
     pub(in crate::lan) fn new(bootstrap_dir: &Path) -> Self {
         Self {
-            dir: bootstrap_dir.join("lan"),
+            dir: lan_dir(bootstrap_dir),
         }
     }
 
     fn path(&self) -> PathBuf {
-        self.dir.join("device-key.bin")
+        self.dir.join(KEY_FILE)
     }
 }
 

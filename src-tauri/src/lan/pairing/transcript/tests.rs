@@ -9,7 +9,7 @@ fn spki(byte: u8) -> [u8; 44] {
 #[test]
 fn v1_commitment_matches_vector_and_binds_the_key_name_and_nonce() {
     let initiator = spki(1);
-    let nonce = Hex32([3; 32]);
+    let nonce = HexBytes([3; 32]);
     let commitment = commit(&initiator, "Initiator", nonce);
     assert_eq!(
         hex::encode(commitment.0),
@@ -22,7 +22,7 @@ fn v1_commitment_matches_vector_and_binds_the_key_name_and_nonce() {
         commitment,
         &initiator,
         "Initiator",
-        Hex32([4; 32])
+        HexBytes([4; 32])
     ));
 }
 
@@ -36,12 +36,12 @@ fn v1_sas_matches_vector_and_changes_when_responder_key_is_substituted() {
             Participant {
                 spki: &spki(1),
                 name: "Initiator",
-                nonce: Hex32([3; 32]),
+                nonce: HexBytes([3; 32]),
             },
             Participant {
                 spki: responder_spki,
                 name: "Responder",
-                nonce: Hex32([4; 32]),
+                nonce: HexBytes([4; 32]),
             },
         )
     };
