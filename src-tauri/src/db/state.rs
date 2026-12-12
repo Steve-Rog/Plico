@@ -1,4 +1,5 @@
 use std::future::Future;
+use std::sync::Arc;
 
 use sqlx::SqlitePool;
 use tokio::sync::Mutex;
@@ -6,15 +7,16 @@ use tokio::sync::Mutex;
 use crate::core::Result;
 
 /// Holds the current SQLite pool and serializes hot replacement during backup overwrite import.
+#[derive(Clone)]
 pub struct DatabaseState {
-    pool: Mutex<SqlitePool>,
+    pool: Arc<Mutex<SqlitePool>>,
 }
 
 impl DatabaseState {
     /// Creates database state from the startup pool.
     pub fn new(pool: SqlitePool) -> Self {
         Self {
-            pool: Mutex::new(pool),
+            pool: Arc::new(Mutex::new(pool)),
         }
     }
 

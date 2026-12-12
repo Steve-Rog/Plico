@@ -11,7 +11,6 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
 use super::super::client::{send_text, SendOutcome};
-use super::super::traffic::RECEIPT_TTL;
 use super::super::{MAX_CONNECTIONS, MAX_HANDSHAKES};
 use super::*;
 use crate::clipboard::ClipboardUpdated;
@@ -22,12 +21,12 @@ use crate::db::models::{
 };
 use crate::db::test_support::{file_pool, memory_pool, remove_db_file};
 use crate::db::DatabaseState;
-use crate::lan::authorization::{Authorization, MAX_PEER_CONNECTIONS};
+use crate::lan::authorization::{Authorization, MAX_PEER_BUSY_REPLIES, MAX_PEER_CONNECTIONS};
 use crate::lan::identity::DeviceIdentity;
 use crate::lan::tls::tests::{connector_with_alpn, identity};
+use crate::lan::traffic::RECEIPT_TTL;
 use crate::lan::PeerRecord;
-use crate::settings::Capture;
-use crate::settings::Filters;
+use crate::settings::{Clipboard, Filters};
 
 const TEST_TIMEOUT: Duration = Duration::from_secs(8);
 const FIXTURE_TEXT: &str = "Synthetic clipboard text · 🧪 \nescaped \"\\ content";
@@ -39,7 +38,7 @@ struct Device {
     name: &'static str,
     key: DeviceIdentity,
     peers: Arc<Authorization>,
-    capture: Arc<Mutex<Capture>>,
+    settings: Arc<Mutex<Clipboard>>,
     pool: SqlitePool,
     db_file: Option<PathBuf>,
     delivery: Arc<DeliveryEndpoint>,
@@ -60,14 +59,14 @@ impl Device {
         let key = identity().unwrap();
         let refreshes = Arc::new(Mutex::new(Vec::new()));
         let received = refreshes.clone();
-        let capture = Arc::new(Mutex::new(Capture::default()));
-        let current_capture = capture.clone();
+        let settings = Arc::new(Mutex::new(Clipboard::default()));
+        let current_settings = settings.clone();
         let delivery = Arc::new(
             DeliveryEndpoint::new(
                 &key,
                 peers.clone(),
-                Arc::new(DatabaseState::new(pool.clone())),
-                move || current_capture.lock().unwrap().clone(),
+                DatabaseState::new(pool.clone()),
+                move || current_settings.lock().unwrap().clone(),
                 move |refresh| received.lock().unwrap().push(refresh),
             )
             .unwrap(),
@@ -78,7 +77,7 @@ impl Device {
             name,
             key,
             peers,
-            capture,
+            settings,
             pool,
             db_file,
             delivery,
@@ -111,8 +110,7 @@ impl Device {
     }
 
     async fn send(&self, addr: SocketAddr, other: &Self, card: &ClipboardItem) -> SendOutcome {
-        self.send_with_filters(addr, other, card, &Filters::default())
-            .await
+        send_text(&self.delivery, &card.id, other.key.device_id(), addr).await
     }
 
     async fn send_with_filters(
@@ -122,14 +120,8 @@ impl Device {
         card: &ClipboardItem,
         filters: &Filters,
     ) -> SendOutcome {
-        send_text(
-            &self.delivery,
-            filters,
-            &card.id,
-            other.key.device_id(),
-            addr,
-        )
-        .await
+        self.settings.lock().unwrap().filters = filters.clone();
+        self.send(addr, other, card).await
     }
 }
 
@@ -155,7 +147,7 @@ async fn serve(
         .unwrap()
         .unwrap()
         .0;
-    tokio::spawn(async move { delivery.handle(socket).await })
+    tokio::spawn(async move { delivery.dispatch(socket).await })
 }
 
 async fn finish(task: JoinHandle<Result<(), DeliveryError>>) -> Result<(), DeliveryError> {
@@ -397,10 +389,12 @@ async fn receiving_can_be_disabled_for_one_peer_or_for_lan() {
 
     assert!(b.peers.set_receive_enabled(peer, true).await.unwrap());
     b.peers.set_enabled(false).await;
-    assert_eq!(
-        raw_request(&a, &b, TransferId::random().unwrap(), FIXTURE_TEXT).await,
-        RECEIVE_OFF
+    let endpoint = listener().await;
+    let (_, handler) = tokio::join!(
+        a.connect(endpoint.local_addr().unwrap(), &b),
+        serve(&b.delivery, &endpoint),
     );
+    assert!(matches!(finish(handler).await, Err(DeliveryError::Revoked)));
     assert!(b.cards().await.is_empty());
 }
 
@@ -613,6 +607,23 @@ async fn caps_established_connections_and_pending_handshakes_separately() {
     }
     assert_eq!(b.delivery.connections.available_permits(), 0);
 
+    let session = b
+        .peers
+        .start_receive(a.key.device_id().clone(), b.peers.subscribe())
+        .await
+        .unwrap();
+    for _ in 0..MAX_PEER_BUSY_REPLIES {
+        let (stream, handler) = tokio::join!(a.connect(address, &b), serve(&b.delivery, &endpoint));
+        clients.push(stream.unwrap());
+        handlers.push(handler);
+    }
+    wait_for(|| session.transfers.busy_replies.available_permits() == 0).await;
+    let (_, excess) = tokio::join!(a.connect(address, &b), serve(&b.delivery, &endpoint));
+    assert!(matches!(
+        finish(excess).await,
+        Err(DeliveryError::AtCapacity)
+    ));
+
     let item = card("global-cap", FIXTURE_TEXT);
     insert_item(&d.pool, &item).await.unwrap();
     assert_eq!(exchange(&d, &b, &item).await, SendOutcome::Busy);
@@ -766,14 +777,14 @@ async fn removal_waits_for_an_authorized_commit_to_finish() {
 #[tokio::test]
 async fn receiver_uses_capture_settings_changed_after_startup() {
     let (a, b) = pair(false).await;
-    b.capture.lock().unwrap().text = false;
+    b.settings.lock().unwrap().capture.text = false;
     assert_eq!(
         raw_request(&a, &b, TransferId::random().unwrap(), FIXTURE_TEXT).await,
         RECEIVE_OFF,
     );
     assert!(b.cards().await.is_empty());
 
-    b.capture.lock().unwrap().text = true;
+    b.settings.lock().unwrap().capture.text = true;
     assert_eq!(
         raw_request(&a, &b, TransferId::random().unwrap(), FIXTURE_TEXT).await,
         Outcome::Delivered,
@@ -856,6 +867,31 @@ async fn sender_maps_wrong_alpn_to_incompatible() {
     .await
     .unwrap();
     assert_eq!(outcome, SendOutcome::Incompatible);
+}
+
+#[tokio::test]
+async fn dispatcher_alerts_a_client_with_an_unsupported_delivery_version() {
+    let (a, b) = pair(false).await;
+    let endpoint = listener().await;
+    let addr = endpoint.local_addr().unwrap();
+    let socket = TcpStream::connect(addr).await.unwrap();
+    let connector = connector_with_alpn(&a.delivery.tls, b"plico-lan/2");
+
+    let (result, handler) = tokio::join!(
+        connector.connect(rustls::pki_types::ServerName::from(addr.ip()), socket),
+        serve(&b.delivery, &endpoint),
+    );
+    let error = DeliveryError::from(result.err().unwrap());
+    assert!(matches!(
+        error,
+        DeliveryError::Tls(rustls::Error::AlertReceived(
+            rustls::AlertDescription::NoApplicationProtocol
+        ))
+    ));
+    assert!(matches!(
+        finish(handler).await,
+        Err(DeliveryError::Tls(rustls::Error::NoApplicationProtocol))
+    ));
 }
 
 #[tokio::test]

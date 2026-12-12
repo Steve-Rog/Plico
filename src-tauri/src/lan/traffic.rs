@@ -1,16 +1,65 @@
 //! Receipt retention and admission limits for one authenticated peer.
 
 use std::collections::VecDeque;
+use std::fmt;
 use std::time::Duration;
 
+use ring::rand::{SecureRandom, SystemRandom};
+use serde::{Deserialize, Serialize};
 use tokio::time::Instant;
 
-use super::wire::{Outcome, TransferId};
+use super::hex_bytes::HexBytes;
+use super::receive::RefusalReason;
+
+/// Number of random bytes in a transfer ID.
+const ID_BYTES: usize = 16;
+
+/// A random ID shared by the initial request and its retry.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(super) struct TransferId(HexBytes<ID_BYTES>);
+
+impl TransferId {
+    /// Generates an ID with the system CSPRNG. Randomness failure prevents the send.
+    pub(super) fn random() -> Result<Self, ring::error::Unspecified> {
+        let mut bytes = [0; ID_BYTES];
+        SystemRandom::new().fill(&mut bytes)?;
+        Ok(Self(HexBytes(bytes)))
+    }
+}
+
+/// Result sent by the authenticated receiver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub(super) enum Outcome {
+    /// History accepted the text.
+    Delivered,
+    /// Receiver policy declined the transfer.
+    Refused {
+        /// Receiver policy that declined the transfer.
+        reason: RefusalReason,
+    },
+    /// A receiver resource limit was reached.
+    Busy,
+    /// The receiver encountered a persistence error.
+    Failed,
+}
+
+impl fmt::Display for Outcome {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Delivered => f.write_str("delivered"),
+            Self::Refused { reason } => write!(f, "refused_{reason}"),
+            Self::Busy => f.write_str("busy"),
+            Self::Failed => f.write_str("failed"),
+        }
+    }
+}
 
 /// Number of saved replies per peer, in completion order.
 const RECEIPT_LIMIT: usize = 256;
 /// Time a completed transfer remains eligible for retry deduplication.
-pub(in crate::lan) const RECEIPT_TTL: Duration = Duration::from_secs(10 * 60);
+pub(super) const RECEIPT_TTL: Duration = Duration::from_secs(10 * 60);
 /// Transfers a peer may start before its bucket needs to refill.
 const RATE_BURST: u32 = 30;
 /// Number of transfers restored to the bucket per minute.
@@ -31,7 +80,7 @@ struct Receipt {
 }
 
 /// The small in-memory admission and receipt state for a paired peer.
-pub(in crate::lan) struct Traffic {
+pub(super) struct Traffic {
     receipts: VecDeque<Receipt>,
     credit: Duration,
     refilled_at: Instant,
@@ -39,7 +88,7 @@ pub(in crate::lan) struct Traffic {
 
 impl Traffic {
     /// Starts with a full token bucket and no saved replies.
-    pub(in crate::lan) fn new() -> Self {
+    pub(super) fn new() -> Self {
         Self {
             receipts: VecDeque::new(),
             credit: BURST_CREDIT,
@@ -48,7 +97,7 @@ impl Traffic {
     }
 
     /// Returns the original outcome for an unexpired transfer.
-    pub(in crate::lan) fn cached(&mut self, id: TransferId) -> Option<Outcome> {
+    pub(super) fn cached(&mut self, id: TransferId) -> Option<Outcome> {
         let now = Instant::now();
         while self
             .receipts
@@ -65,7 +114,7 @@ impl Traffic {
     }
 
     /// Saves the reply before any write to the socket, keeping the newest receipts.
-    pub(in crate::lan) fn remember(&mut self, id: TransferId, outcome: Outcome) {
+    pub(super) fn remember(&mut self, id: TransferId, outcome: Outcome) {
         if self.receipts.len() == RECEIPT_LIMIT {
             self.receipts.pop_front();
         }
@@ -77,7 +126,7 @@ impl Traffic {
     }
 
     /// Reserves a token before reading a new transfer's body.
-    pub(in crate::lan) fn admit(&mut self) -> bool {
+    pub(super) fn admit(&mut self) -> bool {
         let now = Instant::now();
         self.credit = BURST_CREDIT.min(self.credit + (now - self.refilled_at));
         self.refilled_at = now;

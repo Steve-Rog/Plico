@@ -12,7 +12,7 @@ use super::text::{self, TextRejection, MAX_TEXT_BYTES};
 use super::PeerRecord;
 use crate::clipboard::ingest::build_received_text;
 use crate::clipboard::ClipboardUpdated;
-use crate::core::{AppError, Result};
+use crate::core::Result;
 use crate::db::items::{upsert_item_in_transaction, ItemMatch, UpsertResult};
 use crate::db::models::ClipboardItem;
 use crate::db::DatabaseState;
@@ -133,7 +133,7 @@ async fn receive_text_with(
         }
         Ok(None) => ReceiveOutcome::Busy,
         Err(err) => {
-            log_persist_failure(&err);
+            super::log_history_failure(format_args!("LAN receive failed"), &err);
             ReceiveOutcome::Failed
         }
     }
@@ -158,23 +158,6 @@ async fn persist(
         upsert_item_in_transaction(transaction, item, item.updated_at, ItemMatch::LanReceive)
             .await?;
     Ok(Some(saved))
-}
-
-/// Logs the operation and SQLite error code. Raw SQLite messages can contain user text,
-/// including a message raised by a trigger in an imported database.
-fn log_persist_failure(error: &AppError) {
-    let cause = match error {
-        AppError::Other(err) => err.downcast_ref::<sqlx::Error>(),
-        AppError::Clipboard(_) => None,
-    };
-    match cause {
-        Some(sqlx::Error::PoolClosed) => log::warn!("LAN receive failed: {error} (pool closed)"),
-        Some(sqlx::Error::Database(database_error)) => {
-            let code = database_error.code();
-            log::warn!("LAN receive failed: {error} (SQLite code {code:?})");
-        }
-        _ => log::warn!("LAN receive failed: {error}"),
-    }
 }
 
 #[cfg(test)]

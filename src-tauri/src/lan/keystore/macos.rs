@@ -72,6 +72,7 @@ impl KeyStore for MacKeyStore {
         }
     }
 
+    #[cfg(test)]
     fn delete(&self) -> Result<()> {
         match self.query().delete() {
             Ok(()) => Ok(()),

@@ -17,7 +17,7 @@ const ED25519_SPKI_LEN: usize = ED25519_SPKI_PREFIX.len() + 32;
 /// Lowercase SHA-256 fingerprint of a device's canonical DER public key.
 #[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String")]
-pub(super) struct DeviceId(String);
+pub(crate) struct DeviceId(String);
 
 impl DeviceId {
     /// Hashes a canonical public key to derive its device ID.
@@ -105,6 +105,13 @@ pub(super) struct DeviceIdentity {
     // The retained PKCS#8 buffer is wiped on drop. Temporary ring values are library-owned.
     pkcs8: Zeroizing<Vec<u8>>,
     spki: Spki,
+    #[cfg_attr(
+        not(test),
+        allow(
+            dead_code,
+            reason = "The local fingerprint is needed by discovery and pairing"
+        )
+    )]
     device_id: DeviceId,
 }
 
@@ -160,6 +167,13 @@ impl DeviceIdentity {
         &self.spki
     }
 
+    #[cfg_attr(
+        not(test),
+        allow(
+            dead_code,
+            reason = "The local fingerprint is needed by discovery and pairing"
+        )
+    )]
     pub(super) fn device_id(&self) -> &DeviceId {
         &self.device_id
     }

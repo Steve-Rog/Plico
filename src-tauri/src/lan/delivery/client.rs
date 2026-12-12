@@ -8,7 +8,6 @@ use std::time::Duration;
 use rustls::{AlertDescription, CertificateError, Error as TlsError};
 use tokio::net::TcpStream;
 
-use super::error::{DeliveryError, Stage};
 use super::wire::{self, Outcome, Reply, TransferId};
 use super::DeliveryEndpoint;
 use crate::clipboard::is_excluded;
@@ -17,6 +16,7 @@ use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use crate::lan::authorization::{SendAuthorizationError, Session};
 use crate::lan::identity::{DeviceId, Spki};
 use crate::lan::receive::RefusalReason;
+use crate::lan::session_error::{DeliveryError, Stage};
 use crate::lan::text::{self, TextRejection, MAX_TEXT_BYTES};
 use crate::lan::HANDSHAKE_TIMEOUT;
 use crate::settings::Filters;
@@ -101,15 +101,15 @@ enum Attempt {
     InvalidReply,
     /// Local authorization ended before any request could be written.
     CancelledBeforeWrite,
-    /// Local authorization ended after the request may have started reaching the recipient.
+    /// Local authorization ended after entering the write stage, even before its first poll.
+    /// A possibly started request is treated as unconfirmed.
     CancelledAfterWrite,
 }
 
 /// Loads the authoritative card and sends its plaintext to the selected paired device.
-/// The caller supplies the current filters and an address on an eligible local interface.
+/// The caller supplies an address on an eligible local interface.
 pub(in crate::lan) async fn send_text(
     endpoint: &DeliveryEndpoint,
-    filters: &Filters,
     item_id: &str,
     device_id: &DeviceId,
     address: SocketAddr,
@@ -123,12 +123,16 @@ pub(in crate::lan) async fn send_text(
                 log::warn!("LAN send peer={peer} card missing");
                 return SendOutcome::LocalError;
             }
-            Err(_) => {
-                log::warn!("LAN send peer={peer} History read failed");
+            Err(error) => {
+                crate::lan::log_history_failure(
+                    format_args!("LAN send peer={peer} History read failed"),
+                    &error,
+                );
                 return SendOutcome::LocalError;
             }
         };
-        let text = match eligible_text(&item, filters) {
+        let filters = (endpoint.settings)().filters;
+        let text = match eligible_text(&item, &filters) {
             Ok(text) => text,
             Err(outcome) => return outcome,
         };
@@ -159,9 +163,12 @@ async fn send_to_peer(
             return SendOutcome::LocalError;
         }
     };
-    let Ok(id) = TransferId::random() else {
-        log::warn!("LAN send peer={short_id} transfer ID generation failed");
-        return SendOutcome::LocalError;
+    let id = match TransferId::random() {
+        Ok(id) => id,
+        Err(error) => {
+            log::warn!("LAN send peer={short_id} transfer ID generation failed: {error:#}");
+            return SendOutcome::LocalError;
+        }
     };
 
     let first = send_once(endpoint, &session, address, &recipient.spki, id, text).await;

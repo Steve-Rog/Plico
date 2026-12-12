@@ -3,7 +3,10 @@
     "resources": {
       "../LICENSE": "LICENSE",
       "../NOTICE": "NOTICE",
-      "assets/tray-mac.ico": "assets/tray-mac.ico"
+      "assets/tray-mac.ico": "assets/tray-mac.ico",
+      "macos/en.lproj/InfoPlist.strings": "en.lproj/InfoPlist.strings",
+      "macos/it.lproj/InfoPlist.strings": "it.lproj/InfoPlist.strings",
+      "macos/zh-Hans.lproj/InfoPlist.strings": "zh-Hans.lproj/InfoPlist.strings"
     }
   },
   "identifier": "app.plico"

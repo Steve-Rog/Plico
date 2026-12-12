@@ -1,35 +1,15 @@
 //! The `plico-lan/1` ALPN uses bounded JSON envelopes and an unescaped UTF-8 request body.
 
-use std::fmt;
-
-use ring::rand::{SecureRandom, SystemRandom};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-use super::error::DeliveryError;
 use crate::lan::frame;
-use crate::lan::hex_bytes::HexBytes;
-use crate::lan::receive::RefusalReason;
+use crate::lan::session_error::DeliveryError;
 use crate::lan::text::MAX_TEXT_BYTES;
+pub(super) use crate::lan::traffic::{Outcome, TransferId};
 
 /// Upper bound for either JSON envelope, excluding the big-endian size prefix.
 pub(super) const MAX_FRAME_BYTES: usize = 1024;
-/// Number of random bytes in a transfer ID.
-const ID_BYTES: usize = 16;
-
-/// A random ID shared by the initial request and its retry.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub(in crate::lan) struct TransferId(HexBytes<ID_BYTES>);
-
-impl TransferId {
-    /// Generates an ID with the system CSPRNG. Randomness failure prevents the send.
-    pub(super) fn random() -> Result<Self, ring::error::Unspecified> {
-        let mut bytes = [0; ID_BYTES];
-        SystemRandom::new().fill(&mut bytes)?;
-        Ok(Self(HexBytes(bytes)))
-    }
-}
 
 /// Payload format supported by the delivery protocol.
 #[derive(Serialize, Deserialize)]
@@ -47,34 +27,6 @@ pub(super) struct Header {
     kind: Kind,
     /// Exact number of raw bytes that follow this header.
     pub(super) len: u64,
-}
-
-/// Result sent by the authenticated receiver.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-pub(in crate::lan) enum Outcome {
-    /// History accepted the text.
-    Delivered,
-    /// Receiver policy declined the transfer.
-    Refused {
-        /// Receiver policy that declined the transfer.
-        reason: RefusalReason,
-    },
-    /// A receiver resource limit was reached.
-    Busy,
-    /// The receiver encountered a persistence error.
-    Failed,
-}
-
-impl fmt::Display for Outcome {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Delivered => f.write_str("delivered"),
-            Self::Refused { reason } => write!(f, "refused_{reason}"),
-            Self::Busy => f.write_str("busy"),
-            Self::Failed => f.write_str("failed"),
-        }
-    }
 }
 
 /// The single response to one delivery request.
@@ -135,10 +87,12 @@ pub(super) async fn write_request(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lan::receive::RefusalReason;
 
     #[tokio::test]
     async fn v1_header_and_reply_match_the_wire_contract() {
-        let transfer_id = TransferId(HexBytes([0xab; ID_BYTES]));
+        let transfer_id =
+            serde_json::from_str::<TransferId>(r#""abababababababababababababababab""#).unwrap();
         let header_json =
             br#"{"transfer_id":"abababababababababababababababab","kind":"text","len":4}"#;
         let reply_json = br#"{"transfer_id":"abababababababababababababababab","outcome":{"type":"refused","reason":"receive_off"}}"#;

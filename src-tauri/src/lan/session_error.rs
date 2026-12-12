@@ -4,11 +4,11 @@ use std::future::Future;
 use std::io;
 use std::time::Duration;
 
-use super::super::frame::FrameError;
+use super::frame::FrameError;
 
 /// Identifies the operation that exceeded its delivery deadline.
 #[derive(Clone, Copy, Debug)]
-pub(in crate::lan) enum Stage {
+pub(super) enum Stage {
     Connect,
     Handshake,
     Request,
@@ -20,7 +20,7 @@ pub(in crate::lan) enum Stage {
 
 impl Stage {
     /// Distinguishes an application deadline from an error reported by the socket.
-    pub(in crate::lan) async fn run<T, E: Into<DeliveryError>>(
+    pub(super) async fn run<T, E: Into<DeliveryError>>(
         self,
         limit: Duration,
         operation: impl Future<Output = Result<T, E>>,
@@ -34,7 +34,7 @@ impl Stage {
 
 /// Failures before a delivery reply can be exchanged.
 #[derive(Debug, thiserror::Error)]
-pub(in crate::lan) enum DeliveryError {
+pub(super) enum DeliveryError {
     #[error("LAN session ended")]
     Revoked,
     #[error("LAN delivery deadline expired during {0:?}")]

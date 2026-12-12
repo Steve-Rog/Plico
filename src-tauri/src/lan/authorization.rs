@@ -3,14 +3,15 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use tokio::sync::{watch, Mutex as AsyncMutex, RwLock, Semaphore};
 
-use super::delivery::error::{DeliveryError, Stage};
-use super::delivery::traffic::Traffic;
 use super::peers::PeerStore;
+use super::session_error::{DeliveryError, Stage};
+use super::traffic::Traffic;
 use super::PeerRecord;
 
 use crate::lan::identity::DeviceId;
@@ -18,6 +19,8 @@ use crate::lan::tls::TrustedSpkis;
 
 /// Maximum number of admitted inbound transfers from any one peer.
 pub(super) const MAX_PEER_CONNECTIONS: usize = 2;
+/// Maximum number of overflow replies open for one peer.
+pub(super) const MAX_PEER_BUSY_REPLIES: usize = 2;
 
 /// Owns the installation's LAN state, peer trust and cancellation signals.
 pub(super) struct Authorization {
@@ -30,14 +33,36 @@ pub(super) struct Authorization {
 pub(super) struct Gate {
     pub(super) enabled: bool,
     transfers: Mutex<HashMap<DeviceId, Arc<PeerTransfers>>>,
+    suspension: Arc<AtomicUsize>,
 }
 
-/// State shared by both directions of delivery with one paired peer.
+/// Keeps inbound History commits suspended until the last overlapping import ends.
+pub(crate) struct ReceivePause(Arc<AtomicUsize>);
+
+impl ReceivePause {
+    /// Called while the write gate is held, or before the authorization owner is installed.
+    pub(super) fn begin(suspension: &Arc<AtomicUsize>) -> Self {
+        suspension.fetch_add(1, Ordering::Relaxed);
+        Self(suspension.clone())
+    }
+}
+
+impl Drop for ReceivePause {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// Inbound transfer state for one paired peer, including revocation shared with outbound sends.
 pub(super) struct PeerTransfers {
     /// Serializes the receipt check, database write and receipt insertion for this peer.
     pub(super) commit: AsyncMutex<()>,
+    /// Receipts and rate budget that survive socket retries.
     traffic: Mutex<Traffic>,
+    /// Inbound transfer permits held through the reply.
     pub(super) connections: Arc<Semaphore>,
+    /// Per-peer permits for the separate Busy lane.
+    pub(super) busy_replies: Arc<Semaphore>,
     cancel: watch::Sender<()>,
 }
 
@@ -51,6 +76,7 @@ pub(super) struct Session {
 }
 
 /// Why a new outbound session could not be authorized.
+#[allow(dead_code, reason = "The send command is wired with discovery")]
 pub(super) enum SendAuthorizationError {
     /// LAN is off.
     Disabled,
@@ -61,16 +87,62 @@ pub(super) enum SendAuthorizationError {
 }
 
 impl Authorization {
-    /// Opens the single authorization owner shared by pairing and delivery.
+    #[cfg(test)]
     pub(super) fn open(bootstrap_dir: &Path) -> anyhow::Result<Self> {
-        Ok(Self {
+        Ok(Self::new(PeerStore::open(bootstrap_dir)?, Arc::default()))
+    }
+
+    /// Retains an empty, resettable store when on-disk records failed validation.
+    pub(super) fn open_recoverable(
+        bootstrap_dir: &Path,
+        suspension: Arc<AtomicUsize>,
+    ) -> (Self, Option<anyhow::Error>) {
+        match PeerStore::open(bootstrap_dir) {
+            Ok(peers) => (Self::new(peers, suspension), None),
+            Err(error) => (
+                Self::new(PeerStore::unavailable(bootstrap_dir), suspension),
+                Some(error),
+            ),
+        }
+    }
+
+    fn new(peers: PeerStore, suspension: Arc<AtomicUsize>) -> Self {
+        Self {
             gate: Arc::new(RwLock::new(Gate {
                 enabled: false,
                 transfers: Mutex::new(HashMap::new()),
+                suspension,
             })),
-            peers: Arc::new(PeerStore::open(bootstrap_dir)?),
+            peers: Arc::new(peers),
             lan_cancel: watch::channel(()).0,
+        }
+    }
+
+    pub(super) fn list(&self) -> anyhow::Result<Vec<PeerRecord>> {
+        self.peers.list()
+    }
+
+    /// Waits for active commits, then refuses new History writes until import completes.
+    pub(super) async fn suspend(&self) -> ReceivePause {
+        let gate = self.gate.write().await;
+        ReceivePause::begin(&gate.suspension)
+    }
+
+    /// Removes all saved trust and revokes sessions after active commits finish.
+    pub(super) async fn reset_trust(&self) -> anyhow::Result<()> {
+        self.with_store_write(|peers, gate| {
+            peers.reset()?;
+            for (_, state) in gate
+                .transfers
+                .get_mut()
+                .unwrap_or_else(PoisonError::into_inner)
+                .drain()
+            {
+                state.cancel.send_replace(());
+            }
+            Ok(())
         })
+        .await
     }
 
     /// Returns the live trust set for both TLS roles.
@@ -89,6 +161,7 @@ impl Authorization {
     }
 
     /// Persists a mutually confirmed pairing through the same gate as delivery.
+    #[allow(dead_code, reason = "The pairing window is wired in a later slice")]
     pub(super) async fn save_peer(&self, peer: PeerRecord) -> anyhow::Result<()> {
         self.with_store_write(move |peers, _| peers.save(peer))
             .await
@@ -120,7 +193,7 @@ impl Authorization {
             if let Some(state) = gate
                 .transfers
                 .get_mut()
-                .map_err(|_| anyhow::anyhow!("LAN sessions unavailable"))?
+                .unwrap_or_else(PoisonError::into_inner)
                 .remove(&device_id)
             {
                 state.cancel.send_replace(());
@@ -147,13 +220,14 @@ impl Authorization {
         lan_cancel: watch::Receiver<()>,
     ) -> Result<Session, DeliveryError> {
         let gate = self.gate.read().await;
-        if has_changed(&lan_cancel) || self.find(&device_id).is_none() {
+        if !gate.enabled || has_changed(&lan_cancel) || self.find(&device_id).is_none() {
             return Err(DeliveryError::Revoked);
         }
         gate.session(device_id, lan_cancel)
     }
 
     /// Snapshots the recipient and subscribes to both revocation sources before any socket opens.
+    #[allow(dead_code, reason = "The send command is wired with discovery")]
     pub(super) async fn start_send(
         &self,
         device_id: &DeviceId,
@@ -172,6 +246,7 @@ impl Authorization {
     }
 
     /// Checks current LAN and peer state immediately before writing the request.
+    #[allow(dead_code, reason = "The send command is wired with discovery")]
     pub(super) async fn may_send(&self, session: &Session) -> bool {
         let gate = self.gate.read().await;
         gate.enabled && !session.cancelled() && self.find(&session.device_id).is_some()
@@ -179,6 +254,10 @@ impl Authorization {
 }
 
 impl Gate {
+    pub(super) fn suspended(&self) -> bool {
+        self.suspension.load(Ordering::Relaxed) != 0
+    }
+
     /// Obtains the peer's shared transfer state under the read side of the gate.
     fn session(
         &self,
@@ -195,6 +274,7 @@ impl Gate {
                     commit: AsyncMutex::new(()),
                     traffic: Mutex::new(Traffic::new()),
                     connections: Arc::new(Semaphore::new(MAX_PEER_CONNECTIONS)),
+                    busy_replies: Arc::new(Semaphore::new(MAX_PEER_BUSY_REPLIES)),
                     cancel: watch::channel(()).0,
                 })
             })

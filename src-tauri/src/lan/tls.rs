@@ -16,14 +16,14 @@ use rustls::{
     DistinguishedName, Error, PeerMisbehaved, ServerConfig, SignatureScheme,
 };
 use tokio::net::TcpStream;
-use tokio_rustls::{TlsAcceptor, TlsConnector, TlsStream};
+use tokio_rustls::{StartHandshake, TlsAcceptor, TlsConnector, TlsStream};
 
 use super::identity::{DeviceIdentity, Spki};
 use super::pairing::PairingPolicy;
 
 // ALPN is the sole wire version for delivery and pairing. A new version gets a
 // new ALPN identifier, offered alongside the old one by clients supporting both.
-const DELIVERY_ALPN: &[u8] = b"plico-lan/1";
+pub(super) const DELIVERY_ALPN: &[u8] = b"plico-lan/1";
 pub(super) const PAIRING_ALPN: &[u8] = b"plico-pair/1";
 
 /// An in-memory set of trusted DER SPKIs, consulted during every delivery handshake.
@@ -52,7 +52,18 @@ impl DeliveryTls {
         Ok(stream)
     }
 
+    /// Finishes a delivery handshake after selecting its ALPN from the ClientHello.
+    pub(super) async fn accept_started(
+        &self,
+        start: StartHandshake<TcpStream>,
+    ) -> io::Result<TlsStream<TcpStream>> {
+        let stream = TlsStream::from(start.into_stream(self.0.server_config()).await?);
+        self.0.check_alpn(stream.get_ref().1)?;
+        Ok(stream)
+    }
+
     /// Accepts a delivery connection from a peer in the trusted set.
+    #[cfg(test)]
     pub(super) async fn accept(&self, io: TcpStream) -> io::Result<TlsStream<TcpStream>> {
         self.0.accept(io).await
     }
@@ -116,6 +127,10 @@ impl RpkTls {
         let stream = TlsStream::from(self.client.connect(name, io).await?);
         self.check_alpn(stream.get_ref().1)?;
         Ok(stream)
+    }
+
+    fn server_config(&self) -> Arc<ServerConfig> {
+        self.server.config().clone()
     }
 
     /// Completes the server handshake and rejects a missing or unexpected ALPN.

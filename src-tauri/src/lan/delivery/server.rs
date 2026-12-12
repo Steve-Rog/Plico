@@ -7,16 +7,16 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::OwnedSemaphorePermit;
-use tokio_rustls::TlsStream;
+use tokio_rustls::{LazyConfigAcceptor, TlsStream};
 
-use super::error::{DeliveryError, Stage};
 use super::wire::{self, Header, Outcome, Reply, TransferId};
 use super::DeliveryEndpoint;
 use crate::lan::authorization::Session;
 use crate::lan::identity::DeviceId;
 use crate::lan::receive::{receive_allowed, receive_text, ReceiveOutcome, RefusalReason};
+use crate::lan::session_error::{DeliveryError, Stage};
 use crate::lan::text::MAX_TEXT_BYTES;
-use crate::lan::tls::peer_spki;
+use crate::lan::tls::{peer_spki, DELIVERY_ALPN, PAIRING_ALPN};
 use crate::lan::HANDSHAKE_TIMEOUT;
 
 /// Time to read the entire length-prefixed request header.
@@ -31,8 +31,11 @@ enum Slots {
         _global: OwnedSemaphorePermit,
         _peer: OwnedSemaphorePermit,
     },
+    // A retry can get Busy while its first attempt is still committing. Once that attempt
+    // publishes a receipt, the overflow lane can return the original result.
     Busy {
         _reply: OwnedSemaphorePermit,
+        _peer: OwnedSemaphorePermit,
     },
 }
 
@@ -48,13 +51,13 @@ enum Incoming {
 }
 
 impl DeliveryEndpoint {
-    /// Handshakes, authorizes the TLS peer, processes one request and writes one reply.
-    pub(in crate::lan) async fn handle(
+    /// Dispatches one bounded ClientHello, then serves a request only after authorization.
+    pub(in crate::lan) async fn dispatch(
         self: &Arc<Self>,
         socket: TcpStream,
     ) -> Result<(), DeliveryError> {
         let (mut stream, session) = self.accept(socket).await?;
-        let result = self.handle_request(&mut stream, &session).await;
+        let result = self.handle(&mut stream, &session).await;
         if let Err(error) = &result {
             let peer = session.device_id.short();
             log::debug!("LAN receive peer={peer} error={error:?}");
@@ -64,7 +67,7 @@ impl DeliveryEndpoint {
     }
 
     /// Holds the selected lane open through the acknowledgement.
-    async fn handle_request(
+    async fn handle(
         self: &Arc<Self>,
         stream: &mut TlsStream<TcpStream>,
         session: &Session,
@@ -92,37 +95,50 @@ impl DeliveryEndpoint {
             }
         }
 
+        let peer = session
+            .transfers
+            .busy_replies
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| DeliveryError::AtCapacity)?;
         let reply = self
             .busy_replies
             .clone()
             .try_acquire_owned()
             .map_err(|_| DeliveryError::AtCapacity)?;
-        Ok(Slots::Busy { _reply: reply })
+        Ok(Slots::Busy {
+            _reply: reply,
+            _peer: peer,
+        })
     }
 
-    /// Authenticates under the handshake cap and resolves the still-paired TLS key.
+    /// Holds the pre-auth slot and one deadline from ClientHello through authorization.
     async fn accept(
         &self,
         socket: TcpStream,
     ) -> Result<(TlsStream<TcpStream>, Session), DeliveryError> {
-        let mut lan_cancel = self.authorization.subscribe();
-        let handshake = self
+        let mut cancel = self.authorization.subscribe();
+        let _permit = self
             .handshakes
             .try_acquire()
             .map_err(|_| DeliveryError::AtCapacity)?;
-        let stream = tokio::select! {
-            biased;
-            _ = lan_cancel.changed() => return Err(DeliveryError::Revoked),
-            result = Stage::Handshake.run(HANDSHAKE_TIMEOUT, self.tls.accept(socket)) => result?,
-        };
-        drop(handshake);
+        let session_cancel = cancel.clone();
 
-        let device_id = DeviceId::from_spki(&peer_spki(stream.get_ref().1)?);
-        let session = self
-            .authorization
-            .start_receive(device_id, lan_cancel)
-            .await?;
-        Ok((stream, session))
+        tokio::select! {
+            biased;
+            _ = cancel.changed() => Err(DeliveryError::Revoked),
+            result = Stage::Handshake.run(HANDSHAKE_TIMEOUT, async {
+                let handshake = LazyConfigAcceptor::new(rustls::server::Acceptor::default(), socket).await?;
+                if !handshake.client_hello().alpn().is_some_and(use_delivery_tls) {
+                    return Err(DeliveryError::Tls(rustls::Error::NoApplicationProtocol));
+                }
+
+                let stream = self.tls.accept_started(handshake).await?;
+                let device_id = DeviceId::from_spki(&peer_spki(stream.get_ref().1)?);
+                let session = self.authorization.start_receive(device_id, session_cancel).await?;
+                Ok((stream, session))
+            }) => result,
+        }
     }
 
     /// Validates the header, reads at most its declared size, then produces a correlated reply.
@@ -252,7 +268,11 @@ impl DeliveryEndpoint {
             return Ok(outcome);
         }
 
-        let capture = (self.capture)();
+        if gate.suspended() {
+            return Ok(Outcome::Busy);
+        }
+
+        let capture = (self.settings)().capture;
         let outcome = match incoming {
             Incoming::Text(text) => {
                 receive_text(&self.db, &peer, gate.enabled, &capture, &text, &self.notify)
@@ -270,6 +290,19 @@ impl DeliveryEndpoint {
         session.traffic()?.remember(id, outcome);
         Ok(outcome)
     }
+}
+
+/// Closes pairing-only handshakes until pairing is wired. For unsupported delivery versions,
+/// rustls sends the no-application-protocol alert so the client can report incompatibility.
+fn use_delivery_tls<'a>(protocols: impl Iterator<Item = &'a [u8]>) -> bool {
+    let mut pairing = false;
+    for protocol in protocols {
+        if protocol == DELIVERY_ALPN {
+            return true;
+        }
+        pairing |= protocol == PAIRING_ALPN;
+    }
+    !pairing
 }
 
 impl From<ReceiveOutcome> for Outcome {
