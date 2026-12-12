@@ -443,8 +443,6 @@ pub struct ClipboardItemQuery {
     pub sort: ClipboardItemSort,
     /// Temporary history view ordered by creation time, with pins in place.
     pub copy_order: bool,
-    /// A LAN-triggered History refresh may decorate cards with stored previews only.
-    pub cache_only_previews: bool,
     pub limit: i64,
     pub offset: i64,
 }
@@ -522,7 +520,6 @@ impl Default for ClipboardItemQuery {
             keyword: None,
             sort: ClipboardItemSort::UpdatedAt,
             copy_order: false,
-            cache_only_previews: false,
             limit: 20,
             offset: 0,
         }

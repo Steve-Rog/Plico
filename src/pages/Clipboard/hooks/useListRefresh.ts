@@ -14,7 +14,6 @@ import type { ClipboardUpdatedPayload } from "@/types/clipboard";
 import type { TauriEventPayload } from "@/types/events";
 import type { Window as WindowSettings } from "@/types/settings";
 import { shouldRefreshCurrentGroup } from "../lib/listQuery";
-import { mergeRefreshPreviewPolicy } from "../lib/refreshPreviewPolicy";
 
 interface UseListRefreshOptions {
   clearMultiSelection: () => void;
@@ -28,8 +27,8 @@ interface UseListRefreshOptions {
   placeRingAfterOpen: () => void;
   /** Display setting that changes the list payload: a change reloads the visible range. */
   redactSecrets: boolean;
-  reload: (cacheOnlyPreviews?: boolean) => void;
-  reloadCurrentRange: (cacheOnlyPreviews?: boolean) => void;
+  reload: () => void;
+  reloadCurrentRange: () => void;
   resetModifiers: () => void;
   setSelectedId: (id: string | null) => void;
   total: number;
@@ -70,7 +69,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     windowSettings,
   } = options;
   const isAtTopRef = useRef(true);
-  const deferredReloadRef = useRef<boolean | null>(null);
+  const deferredReloadRef = useRef(false);
   // The whole history was cleared or imported while the shelf was hidden: reload from the start
   // on show, wherever the list was.
   const historyReplacedRef = useRef(false);
@@ -95,7 +94,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     setSelectedId(null);
     // Cards selected under the old filter may now be hidden: Enter must not paste them.
     clearMultiSelection();
-    deferredReloadRef.current = null;
+    deferredReloadRef.current = false;
     closePreview("filterChange");
   }, [filterSnapshot]);
 
@@ -110,30 +109,18 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     reloadCurrentRangeRef.current();
   }, [fileMaxCount, redactSecrets]);
 
-  /** A deferred refresh uses only cached previews when every pending update came from LAN. */
-  const deferReload = (cacheOnlyPreviews = false) => {
-    deferredReloadRef.current = mergeRefreshPreviewPolicy(
-      deferredReloadRef.current,
-      cacheOnlyPreviews,
-    );
-  };
-
   /**
    * Auto-refresh requests run only at the start of the list; elsewhere they stay pending until
    * the user is back there.
    */
-  const requestReloadAtTop = (cacheOnlyPreviews = false) => {
+  const requestReloadAtTop = () => {
     if (!isAtTopRef.current) {
-      deferReload(cacheOnlyPreviews);
+      deferredReloadRef.current = true;
       return;
     }
 
-    const policy = mergeRefreshPreviewPolicy(
-      deferredReloadRef.current,
-      cacheOnlyPreviews,
-    );
-    deferredReloadRef.current = null;
-    reload(policy);
+    deferredReloadRef.current = false;
+    reload();
   };
 
   /**
@@ -141,7 +128,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
    * nothing: back to the start and reload, wherever the list was.
    */
   const reloadFromStart = () => {
-    deferredReloadRef.current = null;
+    deferredReloadRef.current = false;
     virtuosoRef.current?.scrollToIndex({ behavior: "auto", index: 0 });
     reload();
   };
@@ -151,11 +138,10 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
    * back by hand.
    */
   const consumeDeferredReloadAtTop = () => {
-    const policy = deferredReloadRef.current;
-    if (!isAtTopRef.current || policy === null) return;
+    if (!isAtTopRef.current || !deferredReloadRef.current) return;
 
-    deferredReloadRef.current = null;
-    reload(policy);
+    deferredReloadRef.current = false;
+    reload();
   };
 
   /**
@@ -188,7 +174,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
         copyOrder ||
         refreshesView
       ) {
-        deferReload(payload.received);
+        deferredReloadRef.current = true;
       }
       if (payload.cleared || payload.imported) {
         historyReplacedRef.current = true;
@@ -236,14 +222,14 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
 
     if (clipboardViewState.copyOrder) {
       if (!isHistoryJumpPending()) {
-        reloadCurrentRangeRef.current(payload.received);
+        reloadCurrentRangeRef.current();
       }
       return;
     }
 
     if (!refreshesView) return;
 
-    requestReloadAtTop(payload.received);
+    requestReloadAtTop();
   };
 
   useTauriListen(TAURI_EVENT.CLIPBOARD_UPDATED, handleClipboardUpdated);

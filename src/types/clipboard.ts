@@ -245,8 +245,6 @@ export interface ClipboardItemQuery {
   keyword?: string;
   sort?: ClipboardItemSort;
   copyOrder?: boolean;
-  /** Attach stored previews without queueing network fetches. */
-  cacheOnlyPreviews?: boolean;
   limit?: number;
   offset?: number;
 }
