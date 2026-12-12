@@ -4,7 +4,7 @@
 use anyhow::Context;
 use blake3::Hasher;
 use chrono::{DateTime, Utc};
-use sqlx::{Executor, QueryBuilder, Sqlite, SqliteConnection, SqlitePool};
+use sqlx::{Executor, QueryBuilder, Sqlite, SqliteConnection, SqlitePool, Transaction};
 
 use crate::core::Result;
 use crate::db::models::{ClipboardItem, ClipboardKind};
@@ -105,17 +105,27 @@ fn kind_tag(kind: ClipboardKind) -> &'static str {
 
 /// Main insert entry: deduplicated by `item.content_hash`, in one immediate (write) transaction
 /// so two writers of the same content at the same moment (local capture, a LAN receive) never
-/// both insert. See [`upsert_item_in`].
+/// both insert.
 pub async fn upsert_item(
     pool: &SqlitePool,
     item: &ClipboardItem,
     used_at: DateTime<Utc>,
 ) -> Result<UpsertResult> {
-    let mut tx = pool
+    let tx = pool
         .begin_with("BEGIN IMMEDIATE")
         .await
         .context("failed to start clipboard item upsert")?;
-    let result = upsert_item_in(&mut tx, item, used_at, ItemMatch::LocalUse).await?;
+    upsert_item_in_transaction(tx, item, used_at, ItemMatch::LocalUse).await
+}
+
+/// Runs the upsert and commits an already acquired immediate transaction.
+pub(crate) async fn upsert_item_in_transaction(
+    mut tx: Transaction<'_, Sqlite>,
+    item: &ClipboardItem,
+    used_at: DateTime<Utc>,
+    on_match: ItemMatch,
+) -> Result<UpsertResult> {
+    let result = upsert_item_in(&mut tx, item, used_at, on_match).await?;
     tx.commit()
         .await
         .context("failed to commit clipboard item upsert")?;
@@ -125,7 +135,7 @@ pub async fn upsert_item(
 /// [`upsert_item`] on a connection the caller holds, for writes that must share its transaction.
 /// The match action controls how existing content is moved forward. The lookup and insert
 /// are only race-free inside a write transaction.
-pub(crate) async fn upsert_item_in(
+async fn upsert_item_in(
     conn: &mut SqliteConnection,
     item: &ClipboardItem,
     used_at: DateTime<Utc>,
@@ -213,12 +223,11 @@ where
         .push_bind(hash.to_owned())
         .push(" ORDER BY created_at DESC LIMIT 1");
 
-    let item = qb
+    Ok(qb
         .build_query_as::<ClipboardItem>()
         .fetch_optional(executor)
         .await
-        .context("failed to find clipboard item by content_hash")?;
-    Ok(item.map(ClipboardItem::with_valid_provenance))
+        .context("failed to find clipboard item by content_hash")?)
 }
 
 /// Inserts a clipboard record (no dedup; use [`upsert_item`] for that).
@@ -273,12 +282,11 @@ where
     let mut qb: QueryBuilder<Sqlite> = QueryBuilder::new(SELECT_ITEM);
     qb.push(" WHERE id = ").push_bind(id.to_owned());
 
-    let item = qb
+    Ok(qb
         .build_query_as::<ClipboardItem>()
         .fetch_optional(executor)
         .await
-        .context("failed to find clipboard item by id")?;
-    Ok(item.map(ClipboardItem::with_valid_provenance))
+        .context("failed to find clipboard item by id")?)
 }
 
 /// [`find_item_by_id`] for callers that need the item: a missing one (deleted meanwhile, e.g. from
@@ -305,12 +313,11 @@ pub async fn find_item_for_list_by_id(
     qb.push(" WHERE clipboard_items.id = ")
         .push_bind(id.to_owned());
 
-    let item = qb
+    Ok(qb
         .build_query_as::<ClipboardItem>()
         .fetch_optional(pool)
         .await
-        .context("failed to find clipboard item (list view) by id")?;
-    Ok(item.map(ClipboardItem::with_valid_provenance))
+        .context("failed to find clipboard item (list view) by id")?)
 }
 
 /// [`find_item_for_list_by_id`] for several ids in one query (the Paste Stack panel); the
@@ -329,15 +336,11 @@ pub async fn find_items_for_list_by_ids(
         .push_bind(ids_json)
         .push("))");
 
-    let items = qb
+    Ok(qb
         .build_query_as::<ClipboardItem>()
         .fetch_all(pool)
         .await
-        .context("failed to find clipboard items (list view) by ids")?;
-    Ok(items
-        .into_iter()
-        .map(ClipboardItem::with_valid_provenance)
-        .collect())
+        .context("failed to find clipboard items (list view) by ids")?)
 }
 
 /// Toggles `is_favorite` and returns the new state.

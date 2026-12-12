@@ -1,3 +1,4 @@
+use std::fmt;
 use std::future::Future;
 use std::io;
 
@@ -43,9 +44,9 @@ pub(in crate::lan) enum Outcome {
     TimedOut,
 }
 
-impl Outcome {
-    pub(super) fn label(&self) -> &'static str {
-        match self {
+impl fmt::Display for Outcome {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
             Self::Paired(_) => "paired",
             Self::Mismatch => "mismatch",
             Self::Rejected => "rejected",
@@ -53,9 +54,11 @@ impl Outcome {
             Self::Closed => "closed",
             Self::Interrupted => "interrupted",
             Self::TimedOut => "timed_out",
-        }
+        })
     }
+}
 
+impl Outcome {
     /// Converts failures on the socket into redacted outcomes.
     pub(super) fn from_io(error: io::Error) -> Self {
         match error.kind() {
@@ -83,6 +86,10 @@ where
         peer_spki,
         exporter,
     } = connection;
+    if peer_spki == *local_spki {
+        return Err(unexpected_frame());
+    }
+
     let mut nonce = HexBytes([0; 32]);
     SystemRandom::new()
         .fill(&mut nonce.0)

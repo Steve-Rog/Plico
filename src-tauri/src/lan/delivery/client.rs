@@ -1,5 +1,6 @@
 //! Checks outbound policy and sends one card with a revocable, bounded retry.
 
+use std::fmt;
 use std::io;
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -10,15 +11,14 @@ use tokio::net::TcpStream;
 use super::error::{DeliveryError, Stage};
 use super::wire::{self, Outcome, Reply, TransferId};
 use super::DeliveryEndpoint;
-use super::HANDSHAKE_TIMEOUT;
-use crate::clipboard::ingest::{exceeds_limit, normalized_plain_text};
 use crate::clipboard::is_excluded;
-use crate::clipboard::secrets::{contains_secret, has_credential_link};
 use crate::db::items::find_item_by_id;
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use crate::lan::authorization::{SendAuthorizationError, Session};
 use crate::lan::identity::{DeviceId, Spki};
-use crate::lan::receive::{RefusalReason, MAX_RECEIVE_TEXT_BYTES};
+use crate::lan::receive::RefusalReason;
+use crate::lan::text::{self, TextRejection, MAX_TEXT_BYTES};
+use crate::lan::HANDSHAKE_TIMEOUT;
 use crate::settings::Filters;
 
 /// Time allowed for each TCP connect.
@@ -61,6 +61,26 @@ pub(in crate::lan) enum SendOutcome {
     TooLarge,
     /// The card has no usable plaintext representation.
     NotText,
+}
+
+impl fmt::Display for SendOutcome {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Delivered => fmt::Display::fmt(&Outcome::Delivered, f),
+            Self::Refused { reason } => fmt::Display::fmt(&Outcome::Refused { reason: *reason }, f),
+            Self::Busy => fmt::Display::fmt(&Outcome::Busy, f),
+            Self::Failed => fmt::Display::fmt(&Outcome::Failed, f),
+            Self::LocalError => f.write_str("local_error"),
+            Self::Cancelled => f.write_str("cancelled"),
+            Self::Incompatible => f.write_str("incompatible"),
+            Self::Unconfirmed => f.write_str("unconfirmed"),
+            Self::Offline => f.write_str("offline"),
+            Self::NotPaired => f.write_str("not_paired"),
+            Self::Sensitive => f.write_str("sensitive"),
+            Self::TooLarge => f.write_str("too_large"),
+            Self::NotText => f.write_str("not_text"),
+        }
+    }
 }
 
 /// Result of one attempt, including the transport failures eligible for a retry.
@@ -118,7 +138,7 @@ pub(in crate::lan) async fn send_text(
     }
     .await;
 
-    log::info!("LAN send peer={peer} outcome={outcome:?} bytes={bytes}");
+    log::info!("LAN send peer={peer} outcome={outcome} bytes={bytes}");
     outcome
 }
 
@@ -176,17 +196,15 @@ fn eligible_text<'a>(item: &'a ClipboardItem, filters: &Filters) -> Result<&'a s
         Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf) => item.search_text.as_deref(),
         _ => Some(item.content.as_str()),
     };
-    let Some(text) = plain.filter(|text| normalized_plain_text(text).is_some()) else {
-        return Err(SendOutcome::NotText);
-    };
-    if exceeds_limit(text.len(), Some(MAX_RECEIVE_TEXT_BYTES)) {
-        return Err(SendOutcome::TooLarge);
+    let text = plain.ok_or(SendOutcome::NotText)?;
+    match text::check(text, MAX_TEXT_BYTES) {
+        Ok(_) => Ok(text),
+        Err(TextRejection::Empty) => Err(SendOutcome::NotText),
+        // The sender has always classified unusable plaintext before oversize content.
+        Err(TextRejection::TooLarge) if text.trim().is_empty() => Err(SendOutcome::NotText),
+        Err(TextRejection::TooLarge) => Err(SendOutcome::TooLarge),
+        Err(TextRejection::Secret) => Err(SendOutcome::Sensitive),
     }
-    if contains_secret(text) || has_credential_link(text) {
-        return Err(SendOutcome::Sensitive);
-    }
-
-    Ok(text)
 }
 
 /// Drives a single connection, preserving which stage failed for retry and reporting.

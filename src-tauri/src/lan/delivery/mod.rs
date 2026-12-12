@@ -17,9 +17,6 @@ use crate::clipboard::ClipboardUpdated;
 use crate::db::DatabaseState;
 use crate::settings::Capture;
 
-/// Deadline for each side of the mutual TLS handshake.
-const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
-
 /// Unauthenticated connections allowed to perform TLS at once.
 const MAX_HANDSHAKES: usize = 8;
 /// Authenticated connections allowed to handle a transfer at once.

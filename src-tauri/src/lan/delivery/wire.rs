@@ -1,5 +1,7 @@
 //! Delivery V1 uses bounded JSON envelopes and an unescaped UTF-8 request body.
 
+use std::fmt;
+
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -8,6 +10,7 @@ use super::error::DeliveryError;
 use crate::lan::frame;
 use crate::lan::hex_bytes::HexBytes;
 use crate::lan::receive::RefusalReason;
+use crate::lan::text::MAX_TEXT_BYTES;
 
 /// Upper bound for either JSON envelope, excluding the big-endian size prefix.
 pub(super) const MAX_FRAME_BYTES: usize = 1024;
@@ -63,6 +66,17 @@ pub(super) enum Outcome {
     Failed,
 }
 
+impl fmt::Display for Outcome {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Delivered => f.write_str("delivered"),
+            Self::Refused { reason } => write!(f, "refused_{reason}"),
+            Self::Busy => f.write_str("busy"),
+            Self::Failed => f.write_str("failed"),
+        }
+    }
+}
+
 /// The single response to one delivery request.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -85,7 +99,7 @@ pub(super) async fn read_text(
     input: &mut (impl AsyncRead + Unpin),
     len: u64,
 ) -> Result<String, DeliveryError> {
-    if len > crate::lan::receive::MAX_RECEIVE_TEXT_BYTES {
+    if len > MAX_TEXT_BYTES {
         return Err(DeliveryError::Protocol);
     }
 

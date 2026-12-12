@@ -73,6 +73,28 @@ fn unexpected_prompt(_: Comparison) -> std::future::Ready<Option<UserDecision>> 
 }
 
 #[tokio::test]
+async fn pairing_refuses_this_installations_key_before_comparison() -> Result<()> {
+    let device = Device::new("Synthetic device")?;
+    let mut initiator = device.window()?;
+    let mut responder = device.window()?;
+    let (client, server) = tcp_pair().await?;
+
+    let (sent, received) = timeout(TEST_TIMEOUT, async {
+        tokio::try_join!(
+            initiator.attempt(PairingSocket::Connect(client), unexpected_prompt, pending()),
+            responder.attempt(PairingSocket::Accept(server), unexpected_prompt, pending()),
+        )
+    })
+    .await??;
+
+    assert!(matches!(sent, Outcome::ProtocolError));
+    assert!(matches!(received, Outcome::ProtocolError));
+    assert_eq!((initiator.spent(), responder.spent()), (0, 0));
+    device.assert_empty();
+    Ok(())
+}
+
+#[tokio::test]
 async fn successful_pairing_persists_both_keys_and_enables_bidirectional_delivery() -> Result<()> {
     let a = Device::new("Alpha")?;
     let b = Device::new("Beta")?;
@@ -125,7 +147,7 @@ async fn successful_pairing_persists_both_keys_and_enables_bidirectional_deliver
 
     for (outcome, local, peer) in [(a_result, &a, &b), (b_result, &b, &a)] {
         let Outcome::Paired(record) = outcome else {
-            bail!("expected a paired outcome, got {}", outcome.label());
+            bail!("expected a paired outcome, got {outcome}");
         };
         assert_eq!(&record.device_id, peer.key.device_id());
         assert_eq!(&record.spki, peer.key.spki());

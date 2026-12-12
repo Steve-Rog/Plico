@@ -11,13 +11,13 @@ use tokio_rustls::TlsStream;
 
 use super::error::{DeliveryError, Stage};
 use super::wire::{self, Header, Outcome, Reply, TransferId};
-use super::{DeliveryEndpoint, HANDSHAKE_TIMEOUT};
+use super::DeliveryEndpoint;
 use crate::lan::authorization::Session;
 use crate::lan::identity::DeviceId;
-use crate::lan::receive::{
-    receive_allowed, receive_text, ReceiveOutcome, RefusalReason, MAX_RECEIVE_TEXT_BYTES,
-};
+use crate::lan::receive::{receive_allowed, receive_text, ReceiveOutcome, RefusalReason};
+use crate::lan::text::MAX_TEXT_BYTES;
 use crate::lan::tls::peer_spki;
+use crate::lan::HANDSHAKE_TIMEOUT;
 
 /// Time to read the entire length-prefixed request header.
 const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
@@ -135,7 +135,7 @@ impl DeliveryEndpoint {
         let header: Header = session
             .io(Stage::Header, HEADER_TIMEOUT, wire::read_frame(stream))
             .await?;
-        let early_outcome = if header.len > MAX_RECEIVE_TEXT_BYTES {
+        let early_outcome = if header.len > MAX_TEXT_BYTES {
             Some(Outcome::Refused {
                 reason: RefusalReason::TooLarge,
             })
@@ -149,10 +149,8 @@ impl DeliveryEndpoint {
             None
         };
         let outcome = if let Some(outcome) = early_outcome {
-            if header.len <= MAX_RECEIVE_TEXT_BYTES {
-                session
-                    .io(Stage::Body, BODY_TIMEOUT, drain_body(stream, header.len))
-                    .await?;
+            if header.len <= MAX_TEXT_BYTES {
+                drain(session, stream, header.len).await?;
             }
             outcome
         } else {
@@ -161,7 +159,7 @@ impl DeliveryEndpoint {
 
         let short_id = session.device_id.short();
         log::info!(
-            "LAN receive peer={short_id} outcome={outcome:?} bytes={}",
+            "LAN receive peer={short_id} outcome={outcome} bytes={}",
             header.len
         );
         Ok(Reply {
@@ -177,11 +175,7 @@ impl DeliveryEndpoint {
         id: TransferId,
     ) -> Result<Option<Outcome>, DeliveryError> {
         let _gate = self.authorization.gate.read().await;
-        let mut traffic = session
-            .transfers
-            .traffic
-            .lock()
-            .map_err(|_| DeliveryError::Unavailable)?;
+        let mut traffic = session.traffic()?;
         Ok(traffic.cached(id))
     }
 
@@ -195,11 +189,7 @@ impl DeliveryEndpoint {
     ) -> Result<Outcome, DeliveryError> {
         let admission = {
             let _gate = self.authorization.gate.read().await;
-            let mut traffic = session
-                .transfers
-                .traffic
-                .lock()
-                .map_err(|_| DeliveryError::Unavailable)?;
+            let mut traffic = session.traffic()?;
             if let Some(outcome) = traffic.cached(header.transfer_id) {
                 Admission::Cached(outcome)
             } else if traffic.admit() {
@@ -210,9 +200,7 @@ impl DeliveryEndpoint {
         };
         let incoming = match admission {
             Admission::Cached(outcome) => {
-                session
-                    .io(Stage::Body, BODY_TIMEOUT, drain_body(stream, header.len))
-                    .await?;
+                drain(session, stream, header.len).await?;
                 return Ok(outcome);
             }
             Admission::ReadText => Incoming::Text(
@@ -225,9 +213,7 @@ impl DeliveryEndpoint {
                     .await?,
             ),
             Admission::RateLimited => {
-                session
-                    .io(Stage::Body, BODY_TIMEOUT, drain_body(stream, header.len))
-                    .await?;
+                drain(session, stream, header.len).await?;
                 Incoming::RateLimited
             }
         };
@@ -262,13 +248,7 @@ impl DeliveryEndpoint {
             .authorization
             .find(&session.device_id)
             .ok_or(DeliveryError::Revoked)?;
-        if let Some(outcome) = session
-            .transfers
-            .traffic
-            .lock()
-            .map_err(|_| DeliveryError::Unavailable)?
-            .cached(id)
-        {
+        if let Some(outcome) = session.traffic()?.cached(id) {
             return Ok(outcome);
         }
 
@@ -287,12 +267,7 @@ impl DeliveryEndpoint {
             Incoming::RateLimited => Outcome::Busy,
         };
 
-        session
-            .transfers
-            .traffic
-            .lock()
-            .map_err(|_| DeliveryError::Unavailable)?
-            .remember(id, outcome);
+        session.traffic()?.remember(id, outcome);
         Ok(outcome)
     }
 }
@@ -306,6 +281,17 @@ impl From<ReceiveOutcome> for Outcome {
             ReceiveOutcome::Failed => Self::Failed,
         }
     }
+}
+
+/// Drains a bounded body under the same deadline and revocation as a normal body read.
+async fn drain(
+    session: &Session,
+    stream: &mut TlsStream<TcpStream>,
+    len: u64,
+) -> Result<(), DeliveryError> {
+    session
+        .io(Stage::Body, BODY_TIMEOUT, drain_body(stream, len))
+        .await
 }
 
 /// Discards only the checked number of bytes, using a fixed buffer in Tokio's copy.

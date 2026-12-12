@@ -13,6 +13,9 @@ use crate::lan::identity::{DeviceId, Spki};
 use crate::lan::tls::TrustedSpkis;
 use crate::lan::wire::DeviceName;
 
+use super::lan_dir;
+
+const PEERS_FILE: &str = "peers.json";
 const STORE_VERSION: u32 = 1;
 
 /// A pairing record validated against the device's canonical public key.
@@ -65,7 +68,7 @@ pub(super) struct PeerStore {
 impl PeerStore {
     /// Loads the installation's store, which lives outside movable data and backups.
     pub(super) fn open(bootstrap_dir: &Path) -> Result<Self> {
-        let path = bootstrap_dir.join("lan").join("peers.json");
+        let path = lan_dir(bootstrap_dir).join(PEERS_FILE);
         let records = Self::read(&path)?;
         let trusted = Self::validated_spkis(&records)?;
         Ok(Self {

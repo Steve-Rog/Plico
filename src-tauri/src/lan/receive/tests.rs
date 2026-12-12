@@ -168,7 +168,7 @@ async fn receiver_checks_the_byte_limit_secrets_and_receive_permissions() {
         max_text_mb: 0,
         ..Capture::default()
     };
-    let oversized = "à".repeat(MAX_RECEIVE_TEXT_BYTES as usize / 2 + 1);
+    let oversized = "à".repeat(MAX_TEXT_BYTES as usize / 2 + 1);
     let private_key_marker = ["-----BEGIN ", "PRIVATE KEY", "-----"].concat();
     for (enabled, text, reason) in [
         (true, oversized.as_str(), RefusalReason::TooLarge),

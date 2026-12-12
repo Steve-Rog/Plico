@@ -85,9 +85,9 @@ export interface ClipboardItem {
   /** Comma-separated ids of the pinboards the item belongs to (an item can be in several). */
   groupIds?: string;
   sourceAppId: string | null;
-  sourceDeviceId?: string;
+  sourceDeviceId: string | null;
   /** Display name of the LAN device when the card was received. */
-  sourceDeviceName?: string;
+  sourceDeviceName: string | null;
   content: string;
   contentHash: string;
   searchText: string | null;

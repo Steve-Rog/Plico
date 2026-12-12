@@ -1,9 +1,9 @@
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use chrono::Utc;
 use serde_json::json;
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
 use tokio::net::TcpListener;
@@ -16,12 +16,11 @@ use super::super::{MAX_CONNECTIONS, MAX_HANDSHAKES};
 use super::*;
 use crate::clipboard::ClipboardUpdated;
 use crate::db::apps::upsert_app;
-use crate::db::init::MIGRATOR;
 use crate::db::items::{find_item_by_id, insert_item, query_items};
 use crate::db::models::{
     ClipboardApp, ClipboardItem, ClipboardItemQuery, ClipboardKind, ClipboardSubKind,
 };
-use crate::db::test_support::memory_pool;
+use crate::db::test_support::{file_pool, memory_pool, remove_db_file};
 use crate::db::DatabaseState;
 use crate::lan::authorization::{Authorization, MAX_PEER_CONNECTIONS};
 use crate::lan::identity::DeviceIdentity;
@@ -42,6 +41,7 @@ struct Device {
     peers: Arc<Authorization>,
     capture: Arc<Mutex<Capture>>,
     pool: SqlitePool,
+    db_file: Option<PathBuf>,
     delivery: Arc<DeliveryEndpoint>,
     refreshes: Arc<Mutex<Vec<ClipboardUpdated>>>,
     _temp: TempDir,
@@ -50,10 +50,11 @@ struct Device {
 impl Device {
     async fn new(name: &'static str, file_db: bool) -> Self {
         let temp = tempfile::tempdir().unwrap();
-        let pool = if file_db {
-            file_pool(&temp).await
+        let (pool, db_file) = if file_db {
+            let (pool, path) = file_pool("lan-delivery").await;
+            (pool, Some(path))
         } else {
-            memory_pool().await
+            (memory_pool().await, None)
         };
         let peers = Arc::new(Authorization::open(temp.path()).unwrap());
         let key = identity().unwrap();
@@ -79,6 +80,7 @@ impl Device {
             peers,
             capture,
             pool,
+            db_file,
             delivery,
             refreshes,
             _temp: temp,
@@ -88,6 +90,11 @@ impl Device {
     async fn trust(&self, other: &Self) {
         let peer = PeerRecord::paired(*other.key.spki(), other.name.to_owned().try_into().unwrap());
         self.peers.save_peer(peer).await.unwrap();
+    }
+
+    async fn remove_file_pool(self) {
+        let path = self.db_file.expect("expected a file-backed test database");
+        remove_db_file(self.pool, &path).await;
     }
 
     async fn cards(&self) -> Vec<ClipboardItem> {
@@ -124,17 +131,6 @@ impl Device {
         )
         .await
     }
-}
-
-async fn file_pool(temp: &TempDir) -> SqlitePool {
-    let options = SqliteConnectOptions::new()
-        .filename(temp.path().join("history.sqlite"))
-        .create_if_missing(true)
-        .journal_mode(SqliteJournalMode::Wal)
-        .foreign_keys(true);
-    let pool = SqlitePool::connect_with(options).await.unwrap();
-    MIGRATOR.run(&pool).await.unwrap();
-    pool
 }
 
 async fn pair(receiver_file_db: bool) -> (Device, Device) {
@@ -285,7 +281,7 @@ async fn lost_reply_retries_same_transfer_and_bumps_existing_card_once() {
     .await
     .unwrap();
     assert_eq!(outcome, SendOutcome::Delivered);
-    b.pool.close().await;
+    b.remove_file_pool().await;
 }
 
 #[tokio::test]
@@ -335,7 +331,20 @@ async fn concurrent_equal_sends_share_one_card_in_a_file_database() {
     let rows = b.cards().await;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].use_count, 0);
-    b.pool.close().await;
+    b.remove_file_pool().await;
+}
+
+#[tokio::test]
+async fn whitespace_only_delivery_is_refused_and_the_receipt_keeps_that_outcome() {
+    let (a, b) = pair(false).await;
+    let id = TransferId::random().unwrap();
+    let refused = Outcome::Refused {
+        reason: RefusalReason::Empty,
+    };
+    assert_eq!(raw_request(&a, &b, id, " \t\n").await, refused);
+    assert_eq!(raw_request(&a, &b, id, FIXTURE_TEXT).await, refused);
+    assert!(b.cards().await.is_empty());
+    assert!(b.refreshes.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -369,7 +378,7 @@ async fn database_contention_returns_busy_before_the_reply_deadline() {
     assert_eq!(exchange(&a, &b, &item).await, SendOutcome::Busy);
     transaction.rollback().await.unwrap();
     assert!(b.cards().await.is_empty());
-    b.pool.close().await;
+    b.remove_file_pool().await;
 }
 
 #[tokio::test]
@@ -490,7 +499,7 @@ async fn rejects_unbounded_or_malformed_requests() {
         (Some(header_json(id, 1)), &[0xff][..], None),
         (Some(legacy_version), &[][..], None),
         (
-            Some(header_json(id, MAX_RECEIVE_TEXT_BYTES + 1)),
+            Some(header_json(id, MAX_TEXT_BYTES + 1)),
             &[][..],
             Some(Outcome::Refused {
                 reason: RefusalReason::TooLarge,
@@ -544,7 +553,7 @@ async fn rate_limit_returns_busy_and_keeps_a_previous_receipt() {
         .await
         .unwrap();
     {
-        let mut traffic = session.transfers.traffic.lock().unwrap();
+        let mut traffic = session.traffic().unwrap();
         while traffic.admit() {}
     }
 
@@ -665,7 +674,7 @@ async fn outbound_refusals_do_not_connect() {
     let filters = Filters {
         excluded_app_ids: vec![source.id.to_uppercase()],
     };
-    let huge_text = "é".repeat(MAX_RECEIVE_TEXT_BYTES as usize / 2 + 1);
+    let huge_text = "é".repeat(MAX_TEXT_BYTES as usize / 2 + 1);
 
     for (item, expected) in [
         (
@@ -746,7 +755,7 @@ async fn removal_waits_for_an_authorized_commit_to_finish() {
     assert_eq!(b.cards().await.len(), 1);
     assert_eq!(b.refreshes.lock().unwrap().len(), 1);
     let _ = finish(handler).await;
-    b.pool.close().await;
+    b.remove_file_pool().await;
 }
 
 #[tokio::test]

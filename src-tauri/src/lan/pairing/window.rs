@@ -9,12 +9,12 @@ use tokio::time::{sleep_until, timeout, Instant};
 use crate::lan::authorization::Authorization;
 use crate::lan::identity::{DeviceId, DeviceIdentity, Spki};
 use crate::lan::wire::DeviceName;
+use crate::lan::HANDSHAKE_TIMEOUT;
 
 use super::session::{self, Comparison, Outcome, UserDecision};
 use super::tls::PairingTls;
 
 const WINDOW_DURATION: Duration = Duration::from_secs(120);
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_ATTEMPTS: u8 = 3;
 
 /// An established TCP connection with the TLS role assigned by its caller.
@@ -131,8 +131,7 @@ impl PairingWindow {
         }
 
         log::info!(
-            "LAN pairing peer={peer} outcome={} spent={}",
-            outcome.label(),
+            "LAN pairing peer={peer} outcome={outcome} spent={}",
             self.spent
         );
         Ok(outcome)

@@ -63,12 +63,10 @@ pub struct ClipboardItem {
     /// deleting the app sets it to NULL, items are not deleted with it.
     pub source_app_id: Option<String>,
     /// Originating LAN device, independent of the current list of trusted peers.
-    #[sqlx(try_from = "ProvenanceText")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[sqlx(try_from = "SourceDeviceId")]
     pub source_device_id: Option<String>,
     /// Display name of the device at the time this card was received.
-    #[sqlx(try_from = "ProvenanceText")]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[sqlx(try_from = "SourceDeviceName")]
     pub source_device_name: Option<String>,
     pub content: String,
     /// Dedup fingerprint: `blake3(kind:content)`, computed by `db::items::content_hash` and
@@ -187,44 +185,66 @@ pub struct ClipboardItem {
     pub code_lines: Option<Vec<String>>,
 }
 
-impl ClipboardItem {
-    /// Validates historical attribution on read, including after a raw backup overwrite.
-    pub(crate) fn with_valid_provenance(mut self) -> Self {
-        crate::lan::sanitize_history_provenance(
-            &mut self.source_device_id,
-            &mut self.source_device_name,
-        );
-        self
-    }
-}
+pub(crate) struct SourceDeviceId(Option<String>);
 
-/// Reads optional attribution from a potentially malformed backup row.
-pub(crate) struct ProvenanceText(Option<String>);
-
-impl Type<Sqlite> for ProvenanceText {
+impl Type<Sqlite> for SourceDeviceId {
     fn type_info() -> SqliteTypeInfo {
         <String as Type<Sqlite>>::type_info()
     }
 
-    /// Accepts every storage class here so the decoder can discard non-text values.
+    // Let the decoder discard malformed backup values without dropping the rest of the row.
     fn compatible(_: &SqliteTypeInfo) -> bool {
         true
     }
 }
 
-impl Decode<'_, Sqlite> for ProvenanceText {
+impl Decode<'_, Sqlite> for SourceDeviceId {
     fn decode(value: SqliteValueRef<'_>) -> Result<Self, sqlx::error::BoxDynError> {
-        if value.is_null() || !<String as Type<Sqlite>>::compatible(&value.type_info()) {
-            return Ok(Self(None));
-        }
-        Ok(Self(String::decode(value).ok()))
+        Ok(Self(
+            provenance_text(value).and_then(crate::lan::history_device_id),
+        ))
     }
 }
 
-impl From<ProvenanceText> for Option<String> {
-    fn from(value: ProvenanceText) -> Self {
+impl From<SourceDeviceId> for Option<String> {
+    fn from(value: SourceDeviceId) -> Self {
         value.0
     }
+}
+
+pub(crate) struct SourceDeviceName(Option<String>);
+
+impl Type<Sqlite> for SourceDeviceName {
+    fn type_info() -> SqliteTypeInfo {
+        <String as Type<Sqlite>>::type_info()
+    }
+
+    // Let the decoder discard malformed backup values without dropping the rest of the row.
+    fn compatible(_: &SqliteTypeInfo) -> bool {
+        true
+    }
+}
+
+impl Decode<'_, Sqlite> for SourceDeviceName {
+    fn decode(value: SqliteValueRef<'_>) -> Result<Self, sqlx::error::BoxDynError> {
+        Ok(Self(
+            provenance_text(value).and_then(crate::lan::history_device_name),
+        ))
+    }
+}
+
+impl From<SourceDeviceName> for Option<String> {
+    fn from(value: SourceDeviceName) -> Self {
+        value.0
+    }
+}
+
+/// Reads text attribution from a potentially malformed backup row.
+fn provenance_text(value: SqliteValueRef<'_>) -> Option<String> {
+    if value.is_null() || !<String as Type<Sqlite>>::compatible(&value.type_info()) {
+        return None;
+    }
+    String::decode(value).ok()
 }
 
 #[cfg(test)]

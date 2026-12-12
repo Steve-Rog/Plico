@@ -1,5 +1,6 @@
 //! Receiver policy and History persistence for authenticated LAN text.
 
+use std::fmt;
 use std::time::Duration;
 
 use anyhow::Context;
@@ -7,19 +8,17 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use tokio::time::timeout;
 
+use super::text::{self, TextRejection, MAX_TEXT_BYTES};
 use super::PeerRecord;
-use crate::clipboard::ingest::{build_received_text, exceeds_limit, normalized_plain_text};
-use crate::clipboard::secrets::{contains_secret, has_credential_link};
+use crate::clipboard::ingest::build_received_text;
 use crate::clipboard::ClipboardUpdated;
 use crate::core::{AppError, Result};
-use crate::db::items::{upsert_item_in, ItemMatch, UpsertResult};
+use crate::db::items::{upsert_item_in_transaction, ItemMatch, UpsertResult};
 use crate::db::models::ClipboardItem;
 use crate::db::DatabaseState;
 use crate::settings::Capture;
 
 const DATABASE_WAIT: Duration = Duration::from_secs(2);
-/// Plaintext limit to enforce both here and when decoding delivery frames.
-pub(super) const MAX_RECEIVE_TEXT_BYTES: u64 = 256 * 1024;
 
 /// Result of applying receive policy and persisting accepted text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -43,10 +42,23 @@ pub(super) enum ReceiveOutcome {
 pub(super) enum RefusalReason {
     /// The incoming text contains a secret or credential link.
     Secret,
+    /// The incoming text has no content after trimming.
+    Empty,
     /// The incoming text exceeds the receiver's byte limit.
     TooLarge,
     /// LAN, receiving from this peer, or plaintext capture is off.
     ReceiveOff,
+}
+
+impl fmt::Display for RefusalReason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Secret => "secret",
+            Self::Empty => "empty",
+            Self::TooLarge => "too_large",
+            Self::ReceiveOff => "receive_off",
+        })
+    }
 }
 
 /// Checks whether LAN and plaintext receiving are enabled for this peer.
@@ -87,21 +99,19 @@ async fn receive_text_with(
     // Measure the incoming UTF-8 bytes before normalization or classification.
     let limit = capture
         .max_text_bytes()
-        .unwrap_or(MAX_RECEIVE_TEXT_BYTES)
-        .min(MAX_RECEIVE_TEXT_BYTES);
-    if exceeds_limit(text.len(), Some(limit)) {
-        return ReceiveOutcome::Refused {
-            reason: RefusalReason::TooLarge,
-        };
-    }
-    let Some(plain) = normalized_plain_text(text) else {
-        return ReceiveOutcome::Delivered;
+        .unwrap_or(MAX_TEXT_BYTES)
+        .min(MAX_TEXT_BYTES);
+    let plain = match text::check(text, limit) {
+        Ok(plain) => plain,
+        Err(rejection) => {
+            let reason = match rejection {
+                TextRejection::Empty => RefusalReason::Empty,
+                TextRejection::TooLarge => RefusalReason::TooLarge,
+                TextRejection::Secret => RefusalReason::Secret,
+            };
+            return ReceiveOutcome::Refused { reason };
+        }
     };
-    if contains_secret(plain) || has_credential_link(plain) {
-        return ReceiveOutcome::Refused {
-            reason: RefusalReason::Secret,
-        };
-    }
 
     let item = build_received_text(
         plain,
@@ -143,18 +153,10 @@ async fn persist(
     else {
         return Ok(None);
     };
-    let mut transaction = transaction.context("failed to start LAN receive transaction")?;
-    let saved = upsert_item_in(
-        &mut transaction,
-        item,
-        item.updated_at,
-        ItemMatch::LanReceive,
-    )
-    .await?;
-    transaction
-        .commit()
-        .await
-        .context("failed to commit LAN receive transaction")?;
+    let transaction = transaction.context("failed to start LAN receive transaction")?;
+    let saved =
+        upsert_item_in_transaction(transaction, item, item.updated_at, ItemMatch::LanReceive)
+            .await?;
     Ok(Some(saved))
 }
 

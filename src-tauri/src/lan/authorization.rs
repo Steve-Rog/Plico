@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use tokio::sync::{watch, Mutex as AsyncMutex, RwLock, Semaphore};
@@ -36,7 +36,7 @@ pub(super) struct Gate {
 pub(super) struct PeerTransfers {
     /// Serializes the receipt check, database write and receipt insertion for this peer.
     pub(super) commit: AsyncMutex<()>,
-    pub(super) traffic: Mutex<Traffic>,
+    traffic: Mutex<Traffic>,
     pub(super) connections: Arc<Semaphore>,
     cancel: watch::Sender<()>,
 }
@@ -90,13 +90,8 @@ impl Authorization {
 
     /// Persists a mutually confirmed pairing through the same gate as delivery.
     pub(in crate::lan) async fn save_peer(&self, peer: PeerRecord) -> anyhow::Result<()> {
-        let gate = self.gate.clone().write_owned().await;
-        let peers = self.peers.clone();
-        tokio::task::spawn_blocking(move || {
-            let _gate = gate;
-            peers.save(peer)
-        })
-        .await?
+        self.with_store_write(move |peers, _| peers.save(peer))
+            .await
     }
 
     /// Changes LAN state after authorized commits finish. Disabling closes open sessions.
@@ -114,20 +109,13 @@ impl Authorization {
         device_id: DeviceId,
         enabled: bool,
     ) -> anyhow::Result<bool> {
-        let gate = self.gate.clone().write_owned().await;
-        let peers = self.peers.clone();
-        tokio::task::spawn_blocking(move || {
-            let _gate = gate;
-            peers.set_receive_enabled(&device_id, enabled)
-        })
-        .await?
+        self.with_store_write(move |peers, _| peers.set_receive_enabled(&device_id, enabled))
+            .await
     }
 
     /// Revokes trust, forgets the peer's receipts and cancels open sessions after any commit drains.
     pub(in crate::lan) async fn remove_peer(&self, device_id: DeviceId) -> anyhow::Result<bool> {
-        let mut gate = self.gate.clone().write_owned().await;
-        let peers = self.peers.clone();
-        tokio::task::spawn_blocking(move || {
+        self.with_store_write(move |peers, gate| {
             let removed = peers.remove(&device_id)?;
             if let Some(state) = gate
                 .transfers
@@ -139,7 +127,17 @@ impl Authorization {
             }
             Ok(removed)
         })
-        .await?
+        .await
+    }
+
+    /// Keeps the write gate held even if the caller drops the future while the store is writing.
+    async fn with_store_write<T: Send + 'static>(
+        &self,
+        edit: impl FnOnce(&PeerStore, &mut Gate) -> anyhow::Result<T> + Send + 'static,
+    ) -> anyhow::Result<T> {
+        let mut gate = self.gate.clone().write_owned().await;
+        let peers = self.peers.clone();
+        tokio::task::spawn_blocking(move || edit(&peers, &mut gate)).await?
     }
 
     /// Authorizes an inbound TLS key and preserves cancellation from before the handshake.
@@ -211,6 +209,14 @@ impl Gate {
 }
 
 impl Session {
+    /// Locks this peer's receipt and rate-limit state.
+    pub(super) fn traffic(&self) -> Result<MutexGuard<'_, Traffic>, DeliveryError> {
+        self.transfers
+            .traffic
+            .lock()
+            .map_err(|_| DeliveryError::Unavailable)
+    }
+
     /// Gives revocation priority over the next socket operation or its deadline.
     pub(super) async fn io<T, E: Into<DeliveryError>>(
         &self,

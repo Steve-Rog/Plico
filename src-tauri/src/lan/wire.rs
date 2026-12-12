@@ -11,8 +11,8 @@ use super::{frame, hex_bytes::HexBytes};
 
 pub(super) const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BODY: usize = 4 * 1024;
-static FORBIDDEN_NAME_CHARACTERS: LazyLock<Result<Regex, regex::Error>> =
-    LazyLock::new(|| Regex::new(r"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]"));
+static FORBIDDEN_NAME_CHARACTERS: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]").expect("valid regex"));
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String")]
@@ -34,10 +34,7 @@ impl TryFrom<String> for DeviceName {
     /// Trims surrounding whitespace and validates the UTF-8 byte limit and character rules.
     fn try_from(value: String) -> Result<Self, Self::Error> {
         let trimmed = value.trim();
-        let forbidden = FORBIDDEN_NAME_CHARACTERS
-            .as_ref()
-            .map_err(|_| "pairing device name validation unavailable")?;
-        if !(1..=64).contains(&trimmed.len()) || forbidden.is_match(trimmed) {
+        if !(1..=64).contains(&trimmed.len()) || FORBIDDEN_NAME_CHARACTERS.is_match(trimmed) {
             return Err("invalid pairing device name");
         }
         Ok(Self(if trimmed.len() == value.len() {
