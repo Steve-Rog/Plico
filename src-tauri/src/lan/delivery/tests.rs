@@ -1,26 +1,32 @@
 use std::net::{Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::Mutex;
 
 use chrono::Utc;
 use serde_json::json;
-use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 use sqlx::SqlitePool;
 use tempfile::TempDir;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
+use tokio::time::timeout;
 
 use super::super::client::{send_text, SendOutcome};
 use super::super::traffic::RECEIPT_TTL;
-use super::authorization::MAX_PEER_CONNECTIONS;
+use super::super::{MAX_CONNECTIONS, MAX_HANDSHAKES};
 use super::*;
+use crate::clipboard::ClipboardUpdated;
 use crate::db::apps::upsert_app;
-use crate::db::init::MIGRATOR;
 use crate::db::items::{find_item_by_id, insert_item, query_items};
 use crate::db::models::{
     ClipboardApp, ClipboardItem, ClipboardItemQuery, ClipboardKind, ClipboardSubKind,
 };
-use crate::db::test_support::memory_pool;
+use crate::db::test_support::{file_pool, memory_pool, remove_db_file};
+use crate::db::DatabaseState;
+use crate::lan::authorization::{Authorization, MAX_PEER_CONNECTIONS};
+use crate::lan::identity::DeviceIdentity;
 use crate::lan::tls::tests::{connector_with_alpn, identity};
+use crate::lan::PeerRecord;
+use crate::settings::Capture;
 use crate::settings::Filters;
 
 const TEST_TIMEOUT: Duration = Duration::from_secs(8);
@@ -35,7 +41,8 @@ struct Device {
     peers: Arc<Authorization>,
     capture: Arc<Mutex<Capture>>,
     pool: SqlitePool,
-    server: Arc<DeliveryServer>,
+    db_file: Option<PathBuf>,
+    delivery: Arc<DeliveryEndpoint>,
     refreshes: Arc<Mutex<Vec<ClipboardUpdated>>>,
     _temp: TempDir,
 }
@@ -43,10 +50,11 @@ struct Device {
 impl Device {
     async fn new(name: &'static str, file_db: bool) -> Self {
         let temp = tempfile::tempdir().unwrap();
-        let pool = if file_db {
-            file_pool(&temp).await
+        let (pool, db_file) = if file_db {
+            let (pool, path) = file_pool("lan-delivery").await;
+            (pool, Some(path))
         } else {
-            memory_pool().await
+            (memory_pool().await, None)
         };
         let peers = Arc::new(Authorization::open(temp.path()).unwrap());
         let key = identity().unwrap();
@@ -54,8 +62,8 @@ impl Device {
         let received = refreshes.clone();
         let capture = Arc::new(Mutex::new(Capture::default()));
         let current_capture = capture.clone();
-        let server = Arc::new(
-            DeliveryServer::new(
+        let delivery = Arc::new(
+            DeliveryEndpoint::new(
                 &key,
                 peers.clone(),
                 Arc::new(DatabaseState::new(pool.clone())),
@@ -72,15 +80,21 @@ impl Device {
             peers,
             capture,
             pool,
-            server,
+            db_file,
+            delivery,
             refreshes,
             _temp: temp,
         }
     }
 
     async fn trust(&self, other: &Self) {
-        let peer = PeerRecord::paired(other.key.spki(), other.name.to_owned().try_into().unwrap());
-        self.peers.save_peer(peer.unwrap()).await.unwrap();
+        let peer = PeerRecord::paired(*other.key.spki(), other.name.to_owned().try_into().unwrap());
+        self.peers.save_peer(peer).await.unwrap();
+    }
+
+    async fn remove_file_pool(self) {
+        let path = self.db_file.expect("expected a file-backed test database");
+        remove_db_file(self.pool, &path).await;
     }
 
     async fn cards(&self) -> Vec<ClipboardItem> {
@@ -90,7 +104,7 @@ impl Device {
     }
 
     async fn connect(&self, addr: SocketAddr, other: &Self) -> io::Result<TlsStream<TcpStream>> {
-        self.server
+        self.delivery
             .tls
             .connect(TcpStream::connect(addr).await?, other.key.spki())
             .await
@@ -108,19 +122,15 @@ impl Device {
         card: &ClipboardItem,
         filters: &Filters,
     ) -> SendOutcome {
-        send_text(&self.server, filters, &card.id, other.key.device_id(), addr).await
+        send_text(
+            &self.delivery,
+            filters,
+            &card.id,
+            other.key.device_id(),
+            addr,
+        )
+        .await
     }
-}
-
-async fn file_pool(temp: &TempDir) -> SqlitePool {
-    let options = SqliteConnectOptions::new()
-        .filename(temp.path().join("history.sqlite"))
-        .create_if_missing(true)
-        .journal_mode(SqliteJournalMode::Wal)
-        .foreign_keys(true);
-    let pool = SqlitePool::connect_with(options).await.unwrap();
-    MIGRATOR.run(&pool).await.unwrap();
-    pool
 }
 
 async fn pair(receiver_file_db: bool) -> (Device, Device) {
@@ -135,17 +145,20 @@ async fn listener() -> TcpListener {
     TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap()
 }
 
-async fn serve(server: &Arc<DeliveryServer>, listener: &TcpListener) -> JoinHandle<io::Result<()>> {
-    let server = server.clone();
+async fn serve(
+    delivery: &Arc<DeliveryEndpoint>,
+    listener: &TcpListener,
+) -> JoinHandle<Result<(), DeliveryError>> {
+    let delivery = delivery.clone();
     let socket = timeout(TEST_TIMEOUT, listener.accept())
         .await
         .unwrap()
         .unwrap()
         .0;
-    tokio::spawn(async move { server.handle(socket).await })
+    tokio::spawn(async move { delivery.handle(socket).await })
 }
 
-async fn finish(task: JoinHandle<io::Result<()>>) -> io::Result<()> {
+async fn finish(task: JoinHandle<Result<(), DeliveryError>>) -> Result<(), DeliveryError> {
     timeout(TEST_TIMEOUT, task).await.unwrap().unwrap()
 }
 
@@ -163,7 +176,7 @@ async fn exchange(sender: &Device, receiver: &Device, item: &ClipboardItem) -> S
     let (outcome, handler) = timeout(TEST_TIMEOUT, async {
         tokio::join!(
             sender.send(address, receiver, item),
-            serve(&receiver.server, &listener)
+            serve(&receiver.delivery, &listener)
         )
     })
     .await
@@ -177,7 +190,7 @@ async fn raw_request(sender: &Device, receiver: &Device, id: TransferId, text: &
     let address = listener.local_addr().unwrap();
     let (stream, handler) = tokio::join!(
         sender.connect(address, receiver),
-        serve(&receiver.server, &listener),
+        serve(&receiver.delivery, &listener),
     );
     let mut stream = stream.unwrap();
     wire::write_request(&mut stream, id, text).await.unwrap();
@@ -186,7 +199,6 @@ async fn raw_request(sender: &Device, receiver: &Device, id: TransferId, text: &
         .unwrap()
         .unwrap();
     assert_eq!(reply.transfer_id, id);
-    assert_eq!(reply.v, wire::VERSION);
     finish(handler).await.unwrap();
     reply.outcome
 }
@@ -216,7 +228,7 @@ async fn paired_devices_deliver_in_both_directions_with_provenance() {
         assert_eq!(Some(received.content.as_str()), item.search_text.as_deref());
         assert_eq!(
             received.source_device_id.as_deref(),
-            Some(sender.key.device_id())
+            Some(sender.key.device_id().as_str())
         );
         assert_eq!(received.source_device_name.as_deref(), Some(sender.name));
         assert_eq!(received.use_count, 0);
@@ -239,11 +251,15 @@ async fn lost_reply_retries_same_transfer_and_bumps_existing_card_once() {
     let receiver = async {
         // Run the production receive path through commit, then drop the socket before its reply.
         let (mut stream, session) = b
-            .server
+            .delivery
             .accept(listener.accept().await.unwrap().0)
             .await
             .unwrap();
-        let first = b.server.receive(&mut stream, &session, true).await.unwrap();
+        let first = b
+            .delivery
+            .receive(&mut stream, &session, true)
+            .await
+            .unwrap();
         assert_eq!(first.outcome, Outcome::Delivered);
         let bumped = find_item_by_id(&b.pool, &existing.id)
             .await
@@ -252,7 +268,7 @@ async fn lost_reply_retries_same_transfer_and_bumps_existing_card_once() {
         assert!(bumped.updated_at > existing.updated_at);
         drop(stream);
 
-        finish(serve(&b.server, &listener).await).await.unwrap();
+        finish(serve(&b.delivery, &listener).await).await.unwrap();
         let rows = b.cards().await;
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].updated_at, bumped.updated_at);
@@ -265,7 +281,7 @@ async fn lost_reply_retries_same_transfer_and_bumps_existing_card_once() {
     .await
     .unwrap();
     assert_eq!(outcome, SendOutcome::Delivered);
-    b.pool.close().await;
+    b.remove_file_pool().await;
 }
 
 #[tokio::test]
@@ -315,7 +331,20 @@ async fn concurrent_equal_sends_share_one_card_in_a_file_database() {
     let rows = b.cards().await;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].use_count, 0);
-    b.pool.close().await;
+    b.remove_file_pool().await;
+}
+
+#[tokio::test]
+async fn whitespace_only_delivery_is_refused_and_the_receipt_keeps_that_outcome() {
+    let (a, b) = pair(false).await;
+    let id = TransferId::random().unwrap();
+    let refused = Outcome::Refused {
+        reason: RefusalReason::Empty,
+    };
+    assert_eq!(raw_request(&a, &b, id, " \t\n").await, refused);
+    assert_eq!(raw_request(&a, &b, id, FIXTURE_TEXT).await, refused);
+    assert!(b.cards().await.is_empty());
+    assert!(b.refreshes.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -349,7 +378,7 @@ async fn database_contention_returns_busy_before_the_reply_deadline() {
     assert_eq!(exchange(&a, &b, &item).await, SendOutcome::Busy);
     transaction.rollback().await.unwrap();
     assert!(b.cards().await.is_empty());
-    b.pool.close().await;
+    b.remove_file_pool().await;
 }
 
 #[tokio::test]
@@ -382,15 +411,15 @@ async fn removal_or_lan_disable_ends_a_connection_with_a_partial_body() {
         let listener = listener().await;
         let (stream, handler) = tokio::join!(
             a.connect(listener.local_addr().unwrap(), &b),
-            serve(&b.server, &listener),
+            serve(&b.delivery, &listener),
         );
         let mut stream = stream.unwrap();
-        let header = header_json(TransferId::random().unwrap(), wire::VERSION, 100);
+        let header = header_json(TransferId::random().unwrap(), 100);
         wire::write_frame(&mut stream, &header).await.unwrap();
         stream.write_all(b"partial body").await.unwrap();
         stream.flush().await.unwrap();
 
-        wait_for(|| b.server.connections.available_permits() < MAX_CONNECTIONS).await;
+        wait_for(|| b.delivery.connections.available_permits() < MAX_CONNECTIONS).await;
         if remove {
             assert!(b
                 .peers
@@ -402,10 +431,7 @@ async fn removal_or_lan_disable_ends_a_connection_with_a_partial_body() {
             b.peers.set_enabled(false).await;
         }
 
-        assert_eq!(
-            finish(handler).await.unwrap_err().kind(),
-            io::ErrorKind::ConnectionAborted
-        );
+        assert!(matches!(finish(handler).await, Err(DeliveryError::Revoked)));
         assert!(
             timeout(TEST_TIMEOUT, wire::read_frame::<Reply>(&mut stream))
                 .await
@@ -429,7 +455,7 @@ async fn unknown_sender_is_not_paired_and_wrong_alpn_is_refused() {
     let endpoint = listener().await;
     let address = endpoint.local_addr().unwrap();
     let (outcome, handler) = timeout(TEST_TIMEOUT, async {
-        tokio::join!(a.send(address, &b, &item), serve(&b.server, &endpoint))
+        tokio::join!(a.send(address, &b, &item), serve(&b.delivery, &endpoint))
     })
     .await
     .unwrap();
@@ -437,7 +463,7 @@ async fn unknown_sender_is_not_paired_and_wrong_alpn_is_refused() {
     assert!(finish(handler).await.is_err());
 
     b.trust(&a).await;
-    let pairing = connector_with_alpn(&a.server.tls, b"plico-pair/1");
+    let pairing = connector_with_alpn(&a.delivery.tls, b"plico-pair/1");
     let (outcome, handler) = tokio::join!(
         async {
             let name = rustls::pki_types::ServerName::from(Ipv4Addr::LOCALHOST);
@@ -445,49 +471,42 @@ async fn unknown_sender_is_not_paired_and_wrong_alpn_is_refused() {
                 .connect(name, TcpStream::connect(address).await.unwrap())
                 .await
         },
-        serve(&b.server, &endpoint),
+        serve(&b.delivery, &endpoint),
     );
     assert!(outcome.is_err());
     assert!(finish(handler).await.is_err());
     assert!(b.cards().await.is_empty());
 }
 
-fn header_json(id: TransferId, v: u32, len: u64) -> serde_json::Value {
-    json!({ "v": v, "transfer_id": id, "kind": "text", "len": len })
+fn header_json(id: TransferId, len: u64) -> serde_json::Value {
+    json!({ "transfer_id": id, "kind": "text", "len": len })
 }
 
 #[tokio::test]
-async fn rejects_unbounded_or_malformed_requests_and_negotiates_version() {
+async fn rejects_unbounded_or_malformed_requests() {
     let (a, b) = pair(false).await;
     let id = TransferId::random().unwrap();
     let endpoint = listener().await;
     let address = endpoint.local_addr().unwrap();
-    let unknown_version_body = vec![0xff; MAX_RECEIVE_TEXT_BYTES as usize];
-    let mut extra = header_json(id, wire::VERSION, 1);
+    let mut extra = header_json(id, 1);
     extra["extra"] = json!(true);
+    let mut legacy_version = header_json(id, 1);
+    legacy_version["v"] = json!(1);
 
     for (header, bytes, expected) in [
         (None, &[][..], None),
         (Some(extra), &[][..], None),
-        (Some(header_json(id, wire::VERSION, 1)), &[0xff][..], None),
+        (Some(header_json(id, 1)), &[0xff][..], None),
+        (Some(legacy_version), &[][..], None),
         (
-            Some(header_json(
-                id,
-                wire::VERSION + 1,
-                unknown_version_body.len() as u64,
-            )),
-            unknown_version_body.as_slice(),
-            Some(Outcome::Incompatible),
-        ),
-        (
-            Some(header_json(id, wire::VERSION, MAX_RECEIVE_TEXT_BYTES + 1)),
+            Some(header_json(id, MAX_TEXT_BYTES + 1)),
             &[][..],
             Some(Outcome::Refused {
                 reason: RefusalReason::TooLarge,
             }),
         ),
     ] {
-        let (stream, handler) = tokio::join!(a.connect(address, &b), serve(&b.server, &endpoint));
+        let (stream, handler) = tokio::join!(a.connect(address, &b), serve(&b.delivery, &endpoint));
         let mut stream = stream.unwrap();
         if let Some(header) = header {
             wire::write_frame(&mut stream, &header).await.unwrap();
@@ -500,9 +519,10 @@ async fn rejects_unbounded_or_malformed_requests_and_negotiates_version() {
         }
         stream.flush().await.unwrap();
 
-        let reply: io::Result<Reply> = timeout(TEST_TIMEOUT, wire::read_frame(&mut stream))
-            .await
-            .unwrap();
+        let reply: Result<Reply, DeliveryError> =
+            timeout(TEST_TIMEOUT, wire::read_frame(&mut stream))
+                .await
+                .unwrap();
         if let Some(outcome) = expected {
             let reply = reply.unwrap();
             assert_eq!(reply.outcome, outcome);
@@ -510,10 +530,10 @@ async fn rejects_unbounded_or_malformed_requests_and_negotiates_version() {
             finish(handler).await.unwrap();
         } else {
             assert!(reply.is_err());
-            assert_eq!(
-                finish(handler).await.unwrap_err().kind(),
-                io::ErrorKind::InvalidData
-            );
+            assert!(matches!(
+                finish(handler).await,
+                Err(DeliveryError::Protocol)
+            ));
         }
     }
     assert!(b.cards().await.is_empty());
@@ -529,11 +549,11 @@ async fn rate_limit_returns_busy_and_keeps_a_previous_receipt() {
     );
     let session = b
         .peers
-        .start_receive(a.key.device_id().into(), b.peers.subscribe())
+        .start_receive(a.key.device_id().clone(), b.peers.subscribe())
         .await
         .unwrap();
     {
-        let mut traffic = session.transfers.traffic.lock().unwrap();
+        let mut traffic = session.traffic().unwrap();
         while traffic.admit() {}
     }
 
@@ -576,13 +596,13 @@ async fn caps_established_connections_and_pending_handshakes_separately() {
     for peer in [&a, &c] {
         for _ in 0..MAX_PEER_CONNECTIONS {
             let (stream, handler) =
-                tokio::join!(peer.connect(address, &b), serve(&b.server, &endpoint));
+                tokio::join!(peer.connect(address, &b), serve(&b.delivery, &endpoint));
             clients.push(stream.unwrap());
             handlers.push(handler);
         }
         let session = b
             .peers
-            .start_receive(peer.key.device_id().into(), b.peers.subscribe())
+            .start_receive(peer.key.device_id().clone(), b.peers.subscribe())
             .await
             .unwrap();
         wait_for(|| session.transfers.connections.available_permits() == 0).await;
@@ -591,7 +611,7 @@ async fn caps_established_connections_and_pending_handshakes_separately() {
         insert_item(&peer.pool, &item).await.unwrap();
         assert_eq!(exchange(peer, &b, &item).await, SendOutcome::Busy);
     }
-    assert_eq!(b.server.connections.available_permits(), 0);
+    assert_eq!(b.delivery.connections.available_permits(), 0);
 
     let item = card("global-cap", FIXTURE_TEXT);
     insert_item(&d.pool, &item).await.unwrap();
@@ -601,22 +621,19 @@ async fn caps_established_connections_and_pending_handshakes_separately() {
     let mut pending = Vec::new();
     for _ in 0..MAX_HANDSHAKES {
         pending.push(TcpStream::connect(address).await.unwrap());
-        handlers.push(serve(&b.server, &endpoint).await);
+        handlers.push(serve(&b.delivery, &endpoint).await);
     }
-    wait_for(|| b.server.handshakes.available_permits() == 0).await;
+    wait_for(|| b.delivery.handshakes.available_permits() == 0).await;
     let _extra = TcpStream::connect(address).await.unwrap();
-    let excess = serve(&b.server, &endpoint).await;
-    assert_eq!(
-        finish(excess).await.unwrap_err().kind(),
-        io::ErrorKind::WouldBlock
-    );
+    let excess = serve(&b.delivery, &endpoint).await;
+    assert!(matches!(
+        finish(excess).await,
+        Err(DeliveryError::AtCapacity)
+    ));
 
     b.peers.set_enabled(false).await;
     for handler in handlers {
-        assert_eq!(
-            finish(handler).await.unwrap_err().kind(),
-            io::ErrorKind::ConnectionAborted
-        );
+        assert!(matches!(finish(handler).await, Err(DeliveryError::Revoked)));
     }
     drop((pending, clients));
 }
@@ -628,16 +645,16 @@ async fn stalled_handshake_hits_its_deadline() {
     let _stall = TcpStream::connect(endpoint.local_addr().unwrap())
         .await
         .unwrap();
-    let handler = serve(&b.server, &endpoint).await;
+    let handler = serve(&b.delivery, &endpoint).await;
 
     tokio::time::pause();
-    wait_for(|| b.server.handshakes.available_permits() == MAX_HANDSHAKES - 1).await;
+    wait_for(|| b.delivery.handshakes.available_permits() == MAX_HANDSHAKES - 1).await;
     tokio::time::advance(HANDSHAKE_TIMEOUT).await;
-    assert_eq!(
-        handler.await.unwrap().unwrap_err().kind(),
-        io::ErrorKind::TimedOut
-    );
-    assert_eq!(b.server.handshakes.available_permits(), MAX_HANDSHAKES);
+    assert!(matches!(
+        handler.await.unwrap(),
+        Err(DeliveryError::Timeout(Stage::Handshake))
+    ));
+    assert_eq!(b.delivery.handshakes.available_permits(), MAX_HANDSHAKES);
 }
 
 #[tokio::test]
@@ -657,7 +674,7 @@ async fn outbound_refusals_do_not_connect() {
     let filters = Filters {
         excluded_app_ids: vec![source.id.to_uppercase()],
     };
-    let huge_text = "é".repeat(MAX_RECEIVE_TEXT_BYTES as usize / 2 + 1);
+    let huge_text = "é".repeat(MAX_TEXT_BYTES as usize / 2 + 1);
 
     for (item, expected) in [
         (
@@ -719,7 +736,7 @@ async fn removal_waits_for_an_authorized_commit_to_finish() {
     let endpoint = listener().await;
     let address = endpoint.local_addr().unwrap();
 
-    let (stream, handler) = tokio::join!(a.connect(address, &b), serve(&b.server, &endpoint));
+    let (stream, handler) = tokio::join!(a.connect(address, &b), serve(&b.delivery, &endpoint));
     let mut stream = stream.unwrap();
     wire::write_request(&mut stream, TransferId::random().unwrap(), &item.content)
         .await
@@ -738,7 +755,7 @@ async fn removal_waits_for_an_authorized_commit_to_finish() {
     assert_eq!(b.cards().await.len(), 1);
     assert_eq!(b.refreshes.lock().unwrap().len(), 1);
     let _ = finish(handler).await;
-    b.pool.close().await;
+    b.remove_file_pool().await;
 }
 
 #[tokio::test]
@@ -767,7 +784,7 @@ async fn removal_cancels_a_fully_read_transfer_waiting_to_commit() {
     let endpoint = listener().await;
     let address = endpoint.local_addr().unwrap();
     let (sender, accepted) = tokio::join!(a.connect(address, &b), async {
-        b.server.accept(endpoint.accept().await.unwrap().0).await
+        b.delivery.accept(endpoint.accept().await.unwrap().0).await
     });
     let mut sender = sender.unwrap();
     let (mut stream, session) = accepted.unwrap();
@@ -780,20 +797,20 @@ async fn removal_cancels_a_fully_read_transfer_waiting_to_commit() {
     let header: Header = wire::read_frame(&mut stream).await.unwrap();
     let text = wire::read_text(&mut stream, header.len).await.unwrap();
     let commit = b
-        .server
+        .delivery
         .commit(&session, header.transfer_id, Incoming::Text(text));
     tokio::pin!(commit);
     assert!(poll_fn(|cx| Poll::Ready(commit.as_mut().poll(cx).is_pending())).await);
 
-    assert!(b.peers.remove_peer(a.key.device_id().into()).await.unwrap());
-    assert_eq!(
-        timeout(TEST_TIMEOUT, commit)
-            .await
-            .unwrap()
-            .unwrap_err()
-            .kind(),
-        io::ErrorKind::ConnectionAborted,
-    );
+    assert!(b
+        .peers
+        .remove_peer(a.key.device_id().clone())
+        .await
+        .unwrap());
+    assert!(matches!(
+        timeout(TEST_TIMEOUT, commit).await.unwrap(),
+        Err(DeliveryError::Revoked)
+    ));
     drop(serial);
     assert!(b.cards().await.is_empty());
 }
@@ -822,7 +839,7 @@ async fn sender_maps_wrong_alpn_to_incompatible() {
     let address = endpoint.local_addr().unwrap();
     let item = card("wrong-alpn", FIXTURE_TEXT);
     insert_item(&a.pool, &item).await.unwrap();
-    let acceptor = crate::lan::tls::tests::acceptor_with_alpn(&b.server.tls, b"plico-pair/1");
+    let acceptor = crate::lan::tls::tests::acceptor_with_alpn(&b.delivery.tls, b"plico-pair/1");
 
     let receive = async {
         let (io, _) = endpoint.accept().await.unwrap();
@@ -848,8 +865,12 @@ async fn two_dropped_replies_return_unconfirmed_with_one_history_write() {
         let mut ids = Vec::new();
         for _ in 0..2 {
             let (io, _) = endpoint.accept().await.unwrap();
-            let (mut stream, session) = b.server.accept(io).await.unwrap();
-            let reply = b.server.receive(&mut stream, &session, true).await.unwrap();
+            let (mut stream, session) = b.delivery.accept(io).await.unwrap();
+            let reply = b
+                .delivery
+                .receive(&mut stream, &session, true)
+                .await
+                .unwrap();
             assert_eq!(reply.outcome, Outcome::Delivered);
             ids.push(reply.transfer_id);
         }
@@ -886,8 +907,11 @@ async fn reply_timeout_returns_unconfirmed_without_retrying() {
             .await
             .unwrap()
             .unwrap();
-        let (mut stream, session) = b.server.accept(io).await.unwrap();
-        b.server.receive(&mut stream, &session, true).await.unwrap();
+        let (mut stream, session) = b.delivery.accept(io).await.unwrap();
+        b.delivery
+            .receive(&mut stream, &session, true)
+            .await
+            .unwrap();
 
         // Keep the first socket open while the deadline expires. A retry would leave the sender
         // waiting for another handshake and fail this shorter wait.
@@ -924,7 +948,11 @@ async fn outbound_revocation_after_tls_prevents_writing_the_request() {
             let writer = a.peers.gate.write().await;
             let revoke = async {
                 if remove {
-                    assert!(a.peers.remove_peer(b.key.device_id().into()).await.unwrap());
+                    assert!(a
+                        .peers
+                        .remove_peer(b.key.device_id().clone())
+                        .await
+                        .unwrap());
                 } else {
                     a.peers.set_enabled(false).await;
                 }
@@ -932,7 +960,7 @@ async fn outbound_revocation_after_tls_prevents_writing_the_request() {
             tokio::pin!(revoke);
             assert!(poll_fn(|cx| Poll::Ready(revoke.as_mut().poll(cx).is_pending())).await);
 
-            let (mut stream, _) = b.server.accept(io).await.unwrap();
+            let (mut stream, _) = b.delivery.accept(io).await.unwrap();
             drop(writer);
             revoke.await;
             assert!(wire::read_frame::<Header>(&mut stream).await.is_err());
@@ -960,16 +988,20 @@ async fn outbound_revocation_while_waiting_for_a_reply_stops_the_retry() {
 
     let receive = async {
         let (io, _) = endpoint.accept().await.unwrap();
-        let (mut stream, session) = b.server.accept(io).await.unwrap();
+        let (mut stream, session) = b.delivery.accept(io).await.unwrap();
         assert_eq!(
-            b.server
+            b.delivery
                 .receive(&mut stream, &session, true)
                 .await
                 .unwrap()
                 .outcome,
             Outcome::Delivered,
         );
-        assert!(a.peers.remove_peer(b.key.device_id().into()).await.unwrap());
+        assert!(a
+            .peers
+            .remove_peer(b.key.device_id().clone())
+            .await
+            .unwrap());
         assert!(wire::read_frame::<Header>(&mut stream).await.is_err());
         assert!(timeout(Duration::from_millis(50), endpoint.accept())
             .await

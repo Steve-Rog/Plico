@@ -26,7 +26,6 @@ pub struct ListView<'a> {
     app_icon_store: &'a AppIconStore,
     file_icon_store: &'a FileIconStore,
     previews_dir: Option<PathBuf>,
-    cache_only_previews: bool,
     file_entry_limit: usize,
     redact_sensitive: bool,
     now: DateTime<Local>,
@@ -48,17 +47,10 @@ impl<'a> ListView<'a> {
             app_icon_store,
             file_icon_store,
             previews_dir: super::link_preview::previews_dir(app).ok(),
-            cache_only_previews: false,
             file_entry_limit: settings.clipboard.display.file_entry_limit(),
             redact_sensitive: settings.clipboard.sensitive.redact_secrets,
             now: Local::now(),
         }
-    }
-
-    /// Applies the preview policy carried by an automatic History refresh.
-    pub(crate) fn with_cache_only_previews(mut self, enabled: bool) -> Self {
-        self.cache_only_previews = enabled;
-        self
     }
 
     /// Fills the display-only fields of one list item: thumbnail path, source app icon, file
@@ -69,10 +61,7 @@ impl<'a> ListView<'a> {
         attach_source_app_icon_path(self.app_icon_store, item);
         attach_file_entries(self.pool, self.file_icon_store, item, self.file_entry_limit).await?;
         attach_file_image_preview(self.image_store, item).await;
-        let fetch_preview = (!self.cache_only_previews)
-            .then_some(|item: &ClipboardItem| super::link_preview::request(self.app, item));
-        super::link_preview::attach(self.pool, self.previews_dir.as_deref(), item, fetch_preview)
-            .await;
+        super::link_preview::attach(self.app, self.pool, self.previews_dir.as_deref(), item).await;
         attach_color_preview(item);
         attach_code(item);
         attach_display_created_at(item, &self.now);

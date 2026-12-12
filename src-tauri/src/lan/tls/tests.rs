@@ -14,7 +14,7 @@ pub(in crate::lan) fn identity() -> Result<DeviceIdentity> {
 }
 
 pub(in crate::lan) fn trust(peer: &DeviceIdentity) -> TrustedSpkis {
-    Arc::new(RwLock::new(HashSet::from([peer.spki().to_vec()])))
+    Arc::new(RwLock::new(HashSet::from([*peer.spki()])))
 }
 
 /// Runs a client and server on ephemeral loopback sockets, bounding failed handshakes as well.
@@ -67,7 +67,7 @@ async fn delivery_authenticates_mutual_raw_public_keys() -> Result<()> {
 
         for (stream, peer) in [(&client_stream, server), (&server_stream, client)] {
             let state = stream.get_ref().1;
-            assert_eq!(peer_spki(state)?, peer.spki());
+            assert_eq!(peer_spki(state)?, *peer.spki());
             assert_eq!(state.alpn_protocol(), Some(DELIVERY_ALPN));
             assert_eq!(state.protocol_version(), Some(ProtocolVersion::TLSv1_3));
             assert_eq!(state.handshake_kind(), Some(HandshakeKind::Full));
@@ -107,10 +107,7 @@ async fn delivery_rejects_a_different_trusted_recipient() -> Result<()> {
     let b = identity()?;
     let c = identity()?;
     let a_trust = trust(&b);
-    a_trust
-        .write()
-        .expect("test trust lock")
-        .insert(c.spki().to_vec());
+    a_trust.write().expect("test trust lock").insert(*c.spki());
     let a_tls = DeliveryTls::new(&a, a_trust)?;
     let c_tls = DeliveryTls::new(&c, trust(&a))?;
 
@@ -144,10 +141,7 @@ async fn revoked_peer_is_refused_on_the_next_connection() -> Result<()> {
     );
 
     assert!(b_trust.write().expect("test trust lock").remove(a.spki()));
-    a_trust
-        .write()
-        .expect("test trust lock")
-        .insert(b.spki().to_vec());
+    a_trust.write().expect("test trust lock").insert(*b.spki());
     let (_, server) = loopback(|io| a_tls.connect(io, b.spki()), |io| b_tls.accept(io)).await?;
     expect_tls_error(
         server,
@@ -241,7 +235,7 @@ async fn tls_12_is_refused_in_both_roles() -> Result<()> {
         .with_no_client_auth()
         .with_cert_resolver(Arc::new(AlwaysResolvesServerRawPublicKeys::new(Arc::new(
             CertifiedKey::new(
-                vec![CertificateDer::from(b.spki().to_vec())],
+                vec![CertificateDer::from(b.spki().as_bytes().to_vec())],
                 any_eddsa_type(&b_key)?,
             ),
         ))));
@@ -270,7 +264,7 @@ async fn claiming_a_trusted_key_without_its_signer_is_refused() -> Result<()> {
     let mut wrong_server = b_tls.0.server.config().as_ref().clone();
     wrong_server.cert_resolver = Arc::new(AlwaysResolvesServerRawPublicKeys::new(Arc::new(
         CertifiedKey::new(
-            vec![CertificateDer::from(b.spki().to_vec())],
+            vec![CertificateDer::from(b.spki().as_bytes().to_vec())],
             other_signer.clone(),
         ),
     )));
@@ -286,10 +280,12 @@ async fn claiming_a_trusted_key_without_its_signer_is_refused() -> Result<()> {
     );
 
     let mut wrong_client = a_tls.0.client.config().as_ref().clone();
-    wrong_client.client_auth_cert_resolver =
-        Arc::new(AlwaysResolvesClientRawPublicKeys::new(Arc::new(
-            CertifiedKey::new(vec![CertificateDer::from(a.spki().to_vec())], other_signer),
-        )));
+    wrong_client.client_auth_cert_resolver = Arc::new(AlwaysResolvesClientRawPublicKeys::new(
+        Arc::new(CertifiedKey::new(
+            vec![CertificateDer::from(a.spki().as_bytes().to_vec())],
+            other_signer,
+        )),
+    ));
     let wrong_client = TlsConnector::from(Arc::new(wrong_client));
     let (_, server) = loopback(
         |io| wrong_client.connect(ServerName::from(std::net::Ipv4Addr::LOCALHOST), io),

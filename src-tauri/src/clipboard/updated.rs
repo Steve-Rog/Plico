@@ -60,7 +60,7 @@ impl ClipboardUpdated {
         }
     }
 
-    /// A committed LAN receive refreshes History with cached link previews only.
+    /// History changed after a LAN receive.
     pub(crate) fn received(id: &str, kind: ClipboardKind, deduplicated: bool) -> Self {
         Self {
             received: true,

@@ -2,7 +2,10 @@ use anyhow::{anyhow, Context, Result};
 use ring::digest::{digest, SHA256};
 use ring::rand::SystemRandom;
 use ring::signature::{Ed25519KeyPair, KeyPair};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use zeroize::Zeroizing;
+
+use super::hex_bytes::HexBytes;
 
 use super::keystore::KeyStore;
 
@@ -10,13 +13,98 @@ use super::keystore::KeyStore;
 const ED25519_SPKI_PREFIX: [u8; 12] = [
     0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00,
 ];
-pub(super) const ED25519_SPKI_LEN: usize = ED25519_SPKI_PREFIX.len() + 32;
+const ED25519_SPKI_LEN: usize = ED25519_SPKI_PREFIX.len() + 32;
+
+/// Lowercase SHA-256 fingerprint of a device's canonical DER public key.
+#[derive(Clone, Debug, Eq, PartialEq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String")]
+pub(super) struct DeviceId(String);
+
+impl DeviceId {
+    pub(super) fn from_spki(spki: &Spki) -> Self {
+        Self(hex::encode(digest(&SHA256, spki.as_bytes())))
+    }
+
+    /// Accepts only the canonical spelling used by peer records and History attribution.
+    pub(super) fn parse(value: String) -> Result<Self, &'static str> {
+        if value.len() != 64 || !is_lowercase_hex(&value) {
+            return Err("invalid LAN device ID");
+        }
+        Ok(Self(value))
+    }
+
+    pub(super) fn as_str(&self) -> &str {
+        &self.0
+    }
+
+    pub(super) fn into_string(self) -> String {
+        self.0
+    }
+
+    pub(super) fn short(&self) -> &str {
+        const LOG_DEVICE_ID_CHARS: usize = 12;
+        &self.0[..LOG_DEVICE_ID_CHARS]
+    }
+}
+
+impl TryFrom<String> for DeviceId {
+    type Error = &'static str;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::parse(value)
+    }
+}
+
+/// A canonical Ed25519 SubjectPublicKeyInfo.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) struct Spki([u8; ED25519_SPKI_LEN]);
+
+impl Spki {
+    /// Checks the RFC 8410 header and Ed25519 key length at the DER boundary.
+    pub(super) fn parse(bytes: &[u8]) -> Result<Self, &'static str> {
+        let bytes: [u8; ED25519_SPKI_LEN] =
+            bytes.try_into().map_err(|_| "invalid LAN peer SPKI")?;
+        if !bytes.starts_with(&ED25519_SPKI_PREFIX) {
+            return Err("invalid LAN peer SPKI");
+        }
+        Ok(Self(bytes))
+    }
+
+    pub(super) fn as_bytes(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+impl Serialize for Spki {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        HexBytes(self.0).serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for Spki {
+    /// Preserves the peer store's strict lowercase hex contract.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = <std::borrow::Cow<'_, str>>::deserialize(deserializer)?;
+        if !is_lowercase_hex(&value) {
+            return Err(serde::de::Error::custom("invalid LAN peer SPKI"));
+        }
+        let bytes =
+            HexBytes::<ED25519_SPKI_LEN>::parse(&value).map_err(serde::de::Error::custom)?;
+        Self::parse(&bytes.0).map_err(serde::de::Error::custom)
+    }
+}
+
+fn is_lowercase_hex(value: &str) -> bool {
+    value
+        .bytes()
+        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+}
 
 pub(super) struct DeviceIdentity {
     // The retained PKCS#8 buffer is wiped on drop. Temporary ring values are library-owned.
     pkcs8: Zeroizing<Vec<u8>>,
-    spki: [u8; ED25519_SPKI_LEN],
-    device_id: String,
+    spki: Spki,
+    device_id: DeviceId,
 }
 
 impl DeviceIdentity {
@@ -53,7 +141,8 @@ impl DeviceIdentity {
         spki[..ED25519_SPKI_PREFIX.len()].copy_from_slice(&ED25519_SPKI_PREFIX);
         spki[ED25519_SPKI_PREFIX.len()..].copy_from_slice(key.public_key().as_ref());
 
-        let device_id = device_id_for_spki(&spki);
+        let spki = Spki(spki);
+        let device_id = DeviceId::from_spki(&spki);
 
         Ok(Self {
             pkcs8,
@@ -66,23 +155,13 @@ impl DeviceIdentity {
         &self.pkcs8
     }
 
-    pub(super) fn spki(&self) -> &[u8] {
+    pub(super) fn spki(&self) -> &Spki {
         &self.spki
     }
 
-    pub(super) fn device_id(&self) -> &str {
+    pub(super) fn device_id(&self) -> &DeviceId {
         &self.device_id
     }
-}
-
-/// Checks the fixed RFC 8410 header and Ed25519 key length.
-pub(super) fn is_canonical_spki(spki: &[u8]) -> bool {
-    spki.len() == ED25519_SPKI_LEN && spki.starts_with(&ED25519_SPKI_PREFIX)
-}
-
-/// Derives the installation ID from the DER key.
-pub(super) fn device_id_for_spki(spki: &[u8]) -> String {
-    hex::encode(digest(&SHA256, spki))
 }
 
 #[cfg(test)]
@@ -103,15 +182,15 @@ mod tests {
         assert_eq!(loaded.device_id(), created.device_id());
         assert_eq!(loaded.spki(), created.spki());
         assert_eq!(
-            &loaded.spki()[..12],
+            &loaded.spki().as_bytes()[..12],
             b"\x30\x2a\x30\x05\x06\x03\x2b\x65\x70\x03\x21\x00"
         );
-        let expected_id: String = digest(&SHA256, loaded.spki())
+        let expected_id: String = digest(&SHA256, loaded.spki().as_bytes())
             .as_ref()
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        assert_eq!(loaded.device_id(), expected_id);
+        assert_eq!(loaded.device_id().as_str(), expected_id);
         Ok(())
     }
 

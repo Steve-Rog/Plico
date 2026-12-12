@@ -16,11 +16,13 @@ const RATE_BURST: u32 = 30;
 /// Number of transfers restored to the bucket per minute.
 const RATE_PER_MINUTE: u32 = 30;
 /// Time needed to restore one transfer.
-const TRANSFER_CREDIT: Duration =
-    Duration::from_nanos(Duration::from_secs(60).as_nanos() as u64 / RATE_PER_MINUTE as u64);
+const TRANSFER_CREDIT: Duration = Duration::from_secs(60)
+    .checked_div(RATE_PER_MINUTE)
+    .expect("nonzero refill rate");
 /// Maximum time credit a peer may hold.
-const BURST_CREDIT: Duration =
-    Duration::from_nanos(TRANSFER_CREDIT.as_nanos() as u64 * RATE_BURST as u64);
+const BURST_CREDIT: Duration = TRANSFER_CREDIT
+    .checked_mul(RATE_BURST)
+    .expect("burst credit fits in a duration");
 
 struct Receipt {
     id: TransferId,
@@ -29,7 +31,7 @@ struct Receipt {
 }
 
 /// The small in-memory admission and receipt state for a paired peer.
-pub(super) struct Traffic {
+pub(in crate::lan) struct Traffic {
     receipts: VecDeque<Receipt>,
     credit: Duration,
     refilled_at: Instant,
@@ -37,7 +39,7 @@ pub(super) struct Traffic {
 
 impl Traffic {
     /// Starts with a full token bucket and no saved replies.
-    pub(super) fn new() -> Self {
+    pub(in crate::lan) fn new() -> Self {
         Self {
             receipts: VecDeque::new(),
             credit: BURST_CREDIT,
@@ -75,7 +77,7 @@ impl Traffic {
     }
 
     /// Reserves a token before reading a new transfer's body.
-    pub(in crate::lan::delivery) fn admit(&mut self) -> bool {
+    pub(super) fn admit(&mut self) -> bool {
         let now = Instant::now();
         self.credit = BURST_CREDIT.min(self.credit + (now - self.refilled_at));
         self.refilled_at = now;

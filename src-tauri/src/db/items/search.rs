@@ -292,15 +292,11 @@ async fn fetch_items<'e>(
 
     push_order_and_page(&mut qb, q);
 
-    let items = qb
+    Ok(qb
         .build_query_as::<ClipboardItem>()
         .fetch_all(executor)
         .await
-        .context("failed to query clipboard items")?;
-    Ok(items
-        .into_iter()
-        .map(ClipboardItem::with_valid_provenance)
-        .collect())
+        .context("failed to query clipboard items")?)
 }
 
 /// The ids of the page [`query_items_page`] would return for `q`, in list order, without loading

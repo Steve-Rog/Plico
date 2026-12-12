@@ -2,7 +2,7 @@
 //! (overwrite, with the watcher paused); the frontend is notified either way.
 
 use super::*;
-use crate::db::models::ProvenanceText;
+use crate::db::models::{SourceDeviceId, SourceDeviceName};
 
 /// Merge import: adds the backup's items, pinboards, apps and icons that are not already there,
 /// copies only missing resource files, then applies the backup's settings.
@@ -360,7 +360,7 @@ pub(super) async fn merge_items(
 
     let mut imported_items = 0;
     let mut skipped_items = 0;
-    for mut row in rows {
+    for row in rows {
         // An image row names its file in `content`; anything but `<hash>.png` could point
         // outside the image folder, and an unknown kind would not decode in the list, so such a
         // row is not imported at all. Not counted as skipped: the toast calls those duplicates.
@@ -389,10 +389,6 @@ pub(super) async fn merge_items(
             continue;
         }
 
-        crate::lan::sanitize_history_provenance(
-            &mut row.source_device_id,
-            &mut row.source_device_name,
-        );
         sqlx::query(
             "INSERT OR IGNORE INTO clipboard_items \
              (id, kind, sub_kind, group_id, source_app_id, content, content_hash, search_text, \
@@ -458,9 +454,9 @@ pub(super) struct BackupItemRow {
     note: Option<String>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
-    #[sqlx(try_from = "ProvenanceText")]
+    #[sqlx(try_from = "SourceDeviceId")]
     source_device_id: Option<String>,
-    #[sqlx(try_from = "ProvenanceText")]
+    #[sqlx(try_from = "SourceDeviceName")]
     source_device_name: Option<String>,
 }
 

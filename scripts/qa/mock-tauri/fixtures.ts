@@ -91,6 +91,8 @@ const base = (
     sourceAppIconPath: APPS[app].icon,
     sourceAppId: app,
     sourceAppName: APPS[app].name,
+    sourceDeviceId: null,
+    sourceDeviceName: null,
     summary: null,
     updatedAt: at,
     useCount: 1,

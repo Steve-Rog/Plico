@@ -1,55 +1,30 @@
 //! Receives one text card per authenticated connection and acknowledges its outcome.
 
-pub(super) mod authorization;
-
 use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
-use tokio::time::timeout;
+use tokio::sync::OwnedSemaphorePermit;
 use tokio_rustls::TlsStream;
 
+use super::error::{DeliveryError, Stage};
 use super::wire::{self, Header, Outcome, Reply, TransferId};
-use super::{short_device_id, HANDSHAKE_TIMEOUT};
-use crate::clipboard::ClipboardUpdated;
-use crate::db::DatabaseState;
-use crate::lan::identity::{device_id_for_spki, DeviceIdentity};
-use crate::lan::receive::{
-    receive_allowed, receive_text, ReceiveOutcome, RefusalReason, MAX_RECEIVE_TEXT_BYTES,
-};
-use crate::lan::tls::{peer_spki, DeliveryTls};
-use crate::settings::Capture;
-use authorization::{cancelled, unavailable, Session};
-pub(in crate::lan) use authorization::{Authorization, PeerRecord};
+use super::DeliveryEndpoint;
+use crate::lan::authorization::Session;
+use crate::lan::identity::DeviceId;
+use crate::lan::receive::{receive_allowed, receive_text, ReceiveOutcome, RefusalReason};
+use crate::lan::text::MAX_TEXT_BYTES;
+use crate::lan::tls::peer_spki;
+use crate::lan::HANDSHAKE_TIMEOUT;
 
-/// Unauthenticated connections allowed to perform TLS at once.
-const MAX_HANDSHAKES: usize = 8;
-/// Authenticated connections allowed to handle a transfer at once.
-const MAX_CONNECTIONS: usize = 4;
 /// Time to read the entire length-prefixed request header.
 const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 /// Time to read the announced body once the header has been accepted.
 const BODY_TIMEOUT: Duration = Duration::from_secs(10);
 /// Time to flush the reply after processing, independent of the database wait.
 const REPLY_WRITE_TIMEOUT: Duration = Duration::from_secs(2);
-/// Bounds the separate lane draining rejected requests to send a Busy reply.
-const MAX_BUSY_REPLIES: usize = MAX_HANDSHAKES;
-
-/// Handles already accepted sockets. The owner supplies local policy and the History notifier.
-pub(in crate::lan) struct DeliveryServer {
-    pub(super) tls: DeliveryTls,
-    pub(super) authorization: Arc<Authorization>,
-    pub(super) db: Arc<DatabaseState>,
-    capture: Box<dyn Fn() -> Capture + Send + Sync>,
-    notify: Box<dyn Fn(ClipboardUpdated) + Send + Sync>,
-    handshakes: Semaphore,
-    connections: Arc<Semaphore>,
-    busy_replies: Arc<Semaphore>,
-}
-
 /// Bounds admitted and overflow connections separately until the reply finishes.
 enum Slots {
     Admitted {
@@ -72,34 +47,17 @@ enum Incoming {
     RateLimited,
 }
 
-impl DeliveryServer {
-    /// Uses the installation's shared authorization and reads capture preferences at commit.
-    pub(in crate::lan) fn new(
-        identity: &DeviceIdentity,
-        authorization: Arc<Authorization>,
-        db: Arc<DatabaseState>,
-        capture: impl Fn() -> Capture + Send + Sync + 'static,
-        notify: impl Fn(ClipboardUpdated) + Send + Sync + 'static,
-    ) -> Result<Self, rustls::Error> {
-        Ok(Self {
-            tls: DeliveryTls::new(identity, authorization.trusted_spkis())?,
-            authorization,
-            db,
-            capture: Box::new(capture),
-            notify: Box::new(notify),
-            handshakes: Semaphore::new(MAX_HANDSHAKES),
-            connections: Arc::new(Semaphore::new(MAX_CONNECTIONS)),
-            busy_replies: Arc::new(Semaphore::new(MAX_BUSY_REPLIES)),
-        })
-    }
-
+impl DeliveryEndpoint {
     /// Handshakes, authorizes the TLS peer, processes one request and writes one reply.
-    pub(in crate::lan) async fn handle(self: &Arc<Self>, socket: TcpStream) -> io::Result<()> {
+    pub(in crate::lan) async fn handle(
+        self: &Arc<Self>,
+        socket: TcpStream,
+    ) -> Result<(), DeliveryError> {
         let (mut stream, session) = self.accept(socket).await?;
         let result = self.handle_request(&mut stream, &session).await;
         if let Err(error) = &result {
-            let peer = short_device_id(&session.device_id);
-            log::debug!("LAN receive peer={peer} error_kind={:?}", error.kind());
+            let peer = session.device_id.short();
+            log::debug!("LAN receive peer={peer} error={error}");
         }
 
         result
@@ -110,17 +68,21 @@ impl DeliveryServer {
         self: &Arc<Self>,
         stream: &mut TlsStream<TcpStream>,
         session: &Session,
-    ) -> io::Result<()> {
+    ) -> Result<(), DeliveryError> {
         let slots = self.reserve_slots(session)?;
         let admitted = matches!(slots, Slots::Admitted { .. });
         let reply = self.receive(stream, session, admitted).await?;
         session
-            .io(REPLY_WRITE_TIMEOUT, write_reply(stream, &reply))
+            .io(
+                Stage::ReplyWrite,
+                REPLY_WRITE_TIMEOUT,
+                write_reply(stream, &reply),
+            )
             .await
     }
 
     /// Reserves both transfer slots or a bounded slot for a Busy reply.
-    fn reserve_slots(&self, session: &Session) -> io::Result<Slots> {
+    fn reserve_slots(&self, session: &Session) -> Result<Slots, DeliveryError> {
         if let Ok(peer) = session.transfers.connections.clone().try_acquire_owned() {
             if let Ok(global) = self.connections.clone().try_acquire_owned() {
                 return Ok(Slots::Admitted {
@@ -134,22 +96,28 @@ impl DeliveryServer {
             .busy_replies
             .clone()
             .try_acquire_owned()
-            .map_err(at_capacity)?;
+            .map_err(|_| DeliveryError::AtCapacity)?;
         Ok(Slots::Busy { _reply: reply })
     }
 
     /// Authenticates under the handshake cap and resolves the still-paired TLS key.
-    async fn accept(&self, socket: TcpStream) -> io::Result<(TlsStream<TcpStream>, Session)> {
+    async fn accept(
+        &self,
+        socket: TcpStream,
+    ) -> Result<(TlsStream<TcpStream>, Session), DeliveryError> {
         let mut lan_cancel = self.authorization.subscribe();
-        let handshake = self.handshakes.try_acquire().map_err(at_capacity)?;
+        let handshake = self
+            .handshakes
+            .try_acquire()
+            .map_err(|_| DeliveryError::AtCapacity)?;
         let stream = tokio::select! {
             biased;
-            _ = lan_cancel.changed() => return Err(cancelled()),
-            result = timeout(HANDSHAKE_TIMEOUT, self.tls.accept(socket)) => result??,
+            _ = lan_cancel.changed() => return Err(DeliveryError::Revoked),
+            result = Stage::Handshake.run(HANDSHAKE_TIMEOUT, self.tls.accept(socket)) => result?,
         };
         drop(handshake);
 
-        let device_id = device_id_for_spki(peer_spki(stream.get_ref().1)?);
+        let device_id = DeviceId::from_spki(&peer_spki(stream.get_ref().1)?);
         let session = self
             .authorization
             .start_receive(device_id, lan_cancel)
@@ -163,11 +131,11 @@ impl DeliveryServer {
         stream: &mut TlsStream<TcpStream>,
         session: &Session,
         admitted: bool,
-    ) -> io::Result<Reply> {
-        let header: Header = session.io(HEADER_TIMEOUT, wire::read_frame(stream)).await?;
-        let early_outcome = if header.v != wire::VERSION {
-            Some(Outcome::Incompatible)
-        } else if header.len > MAX_RECEIVE_TEXT_BYTES {
+    ) -> Result<Reply, DeliveryError> {
+        let header: Header = session
+            .io(Stage::Header, HEADER_TIMEOUT, wire::read_frame(stream))
+            .await?;
+        let early_outcome = if header.len > MAX_TEXT_BYTES {
             Some(Outcome::Refused {
                 reason: RefusalReason::TooLarge,
             })
@@ -181,36 +149,33 @@ impl DeliveryServer {
             None
         };
         let outcome = if let Some(outcome) = early_outcome {
-            if header.len <= MAX_RECEIVE_TEXT_BYTES {
-                session
-                    .io(BODY_TIMEOUT, drain_body(stream, header.len))
-                    .await?;
+            if header.len <= MAX_TEXT_BYTES {
+                drain(session, stream, header.len).await?;
             }
             outcome
         } else {
             self.receive_body(stream, session, &header).await?
         };
 
-        let short_id = short_device_id(&session.device_id);
+        let short_id = session.device_id.short();
         log::info!(
-            "LAN receive peer={short_id} outcome={outcome:?} bytes={}",
+            "LAN receive peer={short_id} outcome={outcome} bytes={}",
             header.len
         );
         Ok(Reply {
-            v: wire::VERSION,
             transfer_id: header.transfer_id,
             outcome,
         })
     }
 
     /// Looks up a receipt even when the connection can only send a Busy reply.
-    async fn cached(&self, session: &Session, id: TransferId) -> io::Result<Option<Outcome>> {
+    async fn cached(
+        &self,
+        session: &Session,
+        id: TransferId,
+    ) -> Result<Option<Outcome>, DeliveryError> {
         let _gate = self.authorization.gate.read().await;
-        let mut traffic = session
-            .transfers
-            .traffic
-            .lock()
-            .map_err(|_| unavailable())?;
+        let mut traffic = session.traffic()?;
         Ok(traffic.cached(id))
     }
 
@@ -221,14 +186,10 @@ impl DeliveryServer {
         stream: &mut TlsStream<TcpStream>,
         session: &Session,
         header: &Header,
-    ) -> io::Result<Outcome> {
+    ) -> Result<Outcome, DeliveryError> {
         let admission = {
             let _gate = self.authorization.gate.read().await;
-            let mut traffic = session
-                .transfers
-                .traffic
-                .lock()
-                .map_err(|_| unavailable())?;
+            let mut traffic = session.traffic()?;
             if let Some(outcome) = traffic.cached(header.transfer_id) {
                 Admission::Cached(outcome)
             } else if traffic.admit() {
@@ -239,20 +200,20 @@ impl DeliveryServer {
         };
         let incoming = match admission {
             Admission::Cached(outcome) => {
-                session
-                    .io(BODY_TIMEOUT, drain_body(stream, header.len))
-                    .await?;
+                drain(session, stream, header.len).await?;
                 return Ok(outcome);
             }
             Admission::ReadText => Incoming::Text(
                 session
-                    .io(BODY_TIMEOUT, wire::read_text(stream, header.len))
+                    .io(
+                        Stage::Body,
+                        BODY_TIMEOUT,
+                        wire::read_text(stream, header.len),
+                    )
                     .await?,
             ),
             Admission::RateLimited => {
-                session
-                    .io(BODY_TIMEOUT, drain_body(stream, header.len))
-                    .await?;
+                drain(session, stream, header.len).await?;
                 Incoming::RateLimited
             }
         };
@@ -263,7 +224,7 @@ impl DeliveryServer {
         let id = header.transfer_id;
         tokio::spawn(async move { server.commit(&session, id, incoming).await })
             .await
-            .map_err(|_| unavailable())?
+            .map_err(|_| DeliveryError::Unavailable)?
     }
 
     /// Serializes receipt lookup and persistence. Revocation can take the gate while transports
@@ -273,27 +234,21 @@ impl DeliveryServer {
         session: &Session,
         id: TransferId,
         incoming: Incoming,
-    ) -> io::Result<Outcome> {
+    ) -> Result<Outcome, DeliveryError> {
         let _serial = tokio::select! {
             biased;
-            () = session.revoked() => return Err(cancelled()),
+            () = session.revoked() => return Err(DeliveryError::Revoked),
             guard = session.transfers.commit.lock() => guard,
         };
         let gate = self.authorization.gate.read().await;
         if session.cancelled() {
-            return Err(cancelled());
+            return Err(DeliveryError::Revoked);
         }
         let peer = self
             .authorization
             .find(&session.device_id)
-            .ok_or_else(cancelled)?;
-        if let Some(outcome) = session
-            .transfers
-            .traffic
-            .lock()
-            .map_err(|_| unavailable())?
-            .cached(id)
-        {
+            .ok_or(DeliveryError::Revoked)?;
+        if let Some(outcome) = session.traffic()?.cached(id) {
             return Ok(outcome);
         }
 
@@ -312,12 +267,7 @@ impl DeliveryServer {
             Incoming::RateLimited => Outcome::Busy,
         };
 
-        session
-            .transfers
-            .traffic
-            .lock()
-            .map_err(|_| unavailable())?
-            .remember(id, outcome);
+        session.traffic()?.remember(id, outcome);
         Ok(outcome)
     }
 }
@@ -333,23 +283,33 @@ impl From<ReceiveOutcome> for Outcome {
     }
 }
 
+/// Drains a bounded body under the same deadline and revocation as a normal body read.
+async fn drain(
+    session: &Session,
+    stream: &mut TlsStream<TcpStream>,
+    len: u64,
+) -> Result<(), DeliveryError> {
+    session
+        .io(Stage::Body, BODY_TIMEOUT, drain_body(stream, len))
+        .await
+}
+
 /// Discards only the checked number of bytes, using a fixed buffer in Tokio's copy.
-async fn drain_body(stream: &mut TlsStream<TcpStream>, len: u64) -> io::Result<()> {
+async fn drain_body(stream: &mut TlsStream<TcpStream>, len: u64) -> Result<(), DeliveryError> {
     let count = tokio::io::copy(&mut stream.take(len), &mut tokio::io::sink()).await?;
     if count != len {
-        return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
+        return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
     }
     Ok(())
 }
 
 /// Flushes the reply and sends TLS close_notify.
-async fn write_reply(stream: &mut TlsStream<TcpStream>, reply: &Reply) -> io::Result<()> {
+async fn write_reply(
+    stream: &mut TlsStream<TcpStream>,
+    reply: &Reply,
+) -> Result<(), DeliveryError> {
     wire::write_frame(stream, reply).await?;
-    stream.shutdown().await
-}
-
-fn at_capacity(_: tokio::sync::TryAcquireError) -> io::Error {
-    io::Error::new(io::ErrorKind::WouldBlock, "LAN delivery at capacity")
+    Ok(stream.shutdown().await?)
 }
 
 #[cfg(test)]

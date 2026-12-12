@@ -18,14 +18,16 @@ use rustls::{
 use tokio::net::TcpStream;
 use tokio_rustls::{TlsAcceptor, TlsConnector, TlsStream};
 
-use super::identity::DeviceIdentity;
+use super::identity::{DeviceIdentity, Spki};
 use super::pairing::PairingPolicy;
 
+// ALPN is the sole wire version for delivery and pairing. A new version gets a
+// new ALPN identifier, offered alongside the old one by clients supporting both.
 const DELIVERY_ALPN: &[u8] = b"plico-lan/1";
 pub(super) const PAIRING_ALPN: &[u8] = b"plico-pair/1";
 
 /// An in-memory set of trusted DER SPKIs, consulted during every delivery handshake.
-pub(super) type TrustedSpkis = Arc<RwLock<HashSet<Vec<u8>>>>;
+pub(super) type TrustedSpkis = Arc<RwLock<HashSet<Spki>>>;
 
 pub(super) struct DeliveryTls(RpkTls);
 
@@ -39,10 +41,10 @@ impl DeliveryTls {
     pub(super) async fn connect(
         &self,
         io: TcpStream,
-        recipient_spki: &[u8],
+        recipient_spki: &Spki,
     ) -> io::Result<TlsStream<TcpStream>> {
         let stream = self.0.connect(io).await?;
-        if peer_spki(stream.get_ref().1)? != recipient_spki {
+        if peer_spki(stream.get_ref().1)? != *recipient_spki {
             return Err(invalid_data(Error::InvalidCertificate(
                 CertificateError::UnknownIssuer,
             )));
@@ -76,7 +78,7 @@ impl RpkTls {
         });
         let signing_key = any_eddsa_type(&PrivatePkcs8KeyDer::from(identity.pkcs8()))?;
         let key = Arc::new(CertifiedKey::new(
-            vec![CertificateDer::from(identity.spki().to_vec())],
+            vec![CertificateDer::from(identity.spki().as_bytes().to_vec())],
             signing_key,
         ));
 
@@ -132,9 +134,10 @@ impl RpkTls {
 }
 
 /// Extracts the single authenticated raw key after a successful handshake.
-pub(super) fn peer_spki(state: &CommonState) -> io::Result<&[u8]> {
+pub(super) fn peer_spki(state: &CommonState) -> io::Result<Spki> {
     match state.peer_certificates() {
-        Some([spki]) => Ok(spki.as_ref()),
+        Some([spki]) => Spki::parse(spki.as_ref())
+            .map_err(|_| invalid_data(Error::InvalidCertificate(CertificateError::BadEncoding))),
         _ => Err(invalid_data(Error::NoCertificatesPresented)),
     }
 }
@@ -170,9 +173,8 @@ impl RpkVerifier {
             return Err(Error::InvalidCertificate(CertificateError::BadEncoding));
         }
         let authorized = match &self.policy {
-            PeerPolicy::Trusted(trusted) => trusted
-                .read()
-                .is_ok_and(|peers| peers.contains(spki.as_ref())),
+            PeerPolicy::Trusted(trusted) => Spki::parse(spki.as_ref())
+                .is_ok_and(|spki| trusted.read().is_ok_and(|peers| peers.contains(&spki))),
             PeerPolicy::Pairing(_) => true,
         };
         if !authorized {
