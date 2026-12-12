@@ -11,10 +11,16 @@ use super::wire::{Outcome, TransferId};
 const RECEIPT_LIMIT: usize = 256;
 /// Time a completed transfer remains eligible for retry deduplication.
 pub(super) const RECEIPT_TTL: Duration = Duration::from_secs(10 * 60);
-/// Allows an initial burst of 30 transfers and then refills at 30 per minute.
-const BURST_CREDIT: Duration = Duration::from_secs(60);
-/// Time needed to regain one transfer from the per-peer token bucket.
-const TRANSFER_CREDIT: Duration = Duration::from_secs(2);
+/// Transfers a peer may start before its bucket needs to refill.
+const RATE_BURST: u32 = 30;
+/// Number of transfers restored to the bucket per minute.
+const RATE_PER_MINUTE: u32 = 30;
+/// Time needed to restore one transfer.
+const TRANSFER_CREDIT: Duration =
+    Duration::from_nanos(Duration::from_secs(60).as_nanos() as u64 / RATE_PER_MINUTE as u64);
+/// Maximum time credit a peer may hold.
+const BURST_CREDIT: Duration =
+    Duration::from_nanos(TRANSFER_CREDIT.as_nanos() as u64 * RATE_BURST as u64);
 
 struct Receipt {
     id: TransferId,
@@ -69,7 +75,7 @@ impl Traffic {
     }
 
     /// Reserves a token before reading a new transfer's body.
-    pub(super) fn admit(&mut self) -> bool {
+    pub(in crate::lan::delivery) fn admit(&mut self) -> bool {
         let now = Instant::now();
         self.credit = BURST_CREDIT.min(self.credit + (now - self.refilled_at));
         self.refilled_at = now;
@@ -79,5 +85,54 @@ impl Traffic {
         };
         self.credit = remaining;
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::time::advance;
+
+    #[tokio::test(start_paused = true)]
+    async fn bucket_refills_one_transfer_at_a_time() {
+        let mut traffic = Traffic::new();
+        for _ in 0..RATE_BURST {
+            assert!(traffic.admit());
+        }
+        assert!(!traffic.admit());
+
+        advance(TRANSFER_CREDIT - Duration::from_millis(1)).await;
+        assert!(!traffic.admit());
+        advance(Duration::from_millis(1)).await;
+        assert!(traffic.admit());
+        assert!(!traffic.admit());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn full_cache_evicts_the_oldest_receipt() {
+        let mut traffic = Traffic::new();
+        let oldest = TransferId::random().unwrap();
+        traffic.remember(oldest, Outcome::Busy);
+        for _ in 1..RECEIPT_LIMIT {
+            traffic.remember(TransferId::random().unwrap(), Outcome::Busy);
+        }
+        assert_eq!(traffic.cached(oldest), Some(Outcome::Busy));
+
+        let newest = TransferId::random().unwrap();
+        traffic.remember(newest, Outcome::Delivered);
+        assert_eq!(traffic.cached(oldest), None);
+        assert_eq!(traffic.cached(newest), Some(Outcome::Delivered));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn receipt_expires_at_the_ttl_boundary() {
+        let mut traffic = Traffic::new();
+        let id = TransferId::random().unwrap();
+        traffic.remember(id, Outcome::Failed);
+        advance(RECEIPT_TTL - Duration::from_millis(1)).await;
+        assert_eq!(traffic.cached(id), Some(Outcome::Failed));
+
+        advance(Duration::from_millis(1)).await;
+        assert_eq!(traffic.cached(id), None);
     }
 }

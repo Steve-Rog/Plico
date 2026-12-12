@@ -23,6 +23,7 @@ import {
 const PRELOAD_ROWS = 30;
 
 interface FetchRangeOptions {
+  cacheOnlyPreviews?: boolean;
   force?: boolean;
   replace?: boolean;
   token: number;
@@ -41,7 +42,6 @@ export const useClipboardItems = (
   const queryRef = useRef(query);
 
   const requestTokenRef = useRef(0);
-  const cacheOnlyPreviewsRef = useRef(false);
   const itemsRef = useRef(new Map<number, ClipboardItem>());
   const totalRef = useRef(0);
   const loadingRangesRef = useRef<ClipboardItemsRange[]>([]);
@@ -195,7 +195,7 @@ export const useClipboardItems = (
       try {
         const page = await listClipboardItems({
           ...queryRef.current,
-          cacheOnlyPreviews: cacheOnlyPreviewsRef.current || void 0,
+          cacheOnlyPreviews: options.cacheOnlyPreviews || void 0,
           limit: range.end - range.start + 1,
           offset: range.start,
         });
@@ -264,7 +264,6 @@ export const useClipboardItems = (
 
   const reload = useCallback(
     (cacheOnlyPreviews = false) => {
-      cacheOnlyPreviewsRef.current = cacheOnlyPreviews;
       const token = requestTokenRef.current + 1;
       requestTokenRef.current = token;
       resetLoadingRanges();
@@ -280,6 +279,7 @@ export const useClipboardItems = (
       };
 
       void fetchRange(0, PAGE_SIZE - 1, {
+        cacheOnlyPreviews,
         force: true,
         replace: true,
         token,
@@ -295,7 +295,6 @@ export const useClipboardItems = (
   );
 
   const resetAndReload = useCallback(() => {
-    cacheOnlyPreviewsRef.current = false;
     const token = requestTokenRef.current + 1;
     requestTokenRef.current = token;
     resetLoadingRanges();
@@ -327,13 +326,13 @@ export const useClipboardItems = (
    */
   const reloadCurrentRange = useCallback(
     (cacheOnlyPreviews = false) => {
-      cacheOnlyPreviewsRef.current = cacheOnlyPreviews;
       const token = requestTokenRef.current + 1;
       requestTokenRef.current = token;
       resetLoadingRanges();
 
       const { end, start } = viewRangeRef.current;
       void fetchRange(start - PRELOAD_ROWS, end + PRELOAD_ROWS, {
+        cacheOnlyPreviews,
         force: true,
         replace: true,
         token,

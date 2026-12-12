@@ -163,6 +163,13 @@ pub(in crate::lan) fn connector_with_alpn(tls: &DeliveryTls, alpn: &[u8]) -> Tls
     TlsConnector::from(Arc::new(config))
 }
 
+/// Builds a test acceptor with a different application protocol and the same mutual trust.
+pub(in crate::lan) fn acceptor_with_alpn(tls: &DeliveryTls, alpn: &[u8]) -> TlsAcceptor {
+    let mut config = tls.0.server.config().as_ref().clone();
+    config.alpn_protocols = vec![alpn.to_vec()];
+    TlsAcceptor::from(Arc::new(config))
+}
+
 #[tokio::test]
 async fn wrong_or_missing_alpn_is_refused() -> Result<()> {
     let a = identity()?;

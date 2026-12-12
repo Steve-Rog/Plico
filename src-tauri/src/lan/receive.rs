@@ -7,7 +7,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use tokio::time::timeout;
 
-use super::peers::PeerRecord;
+use super::delivery::server::PeerRecord;
 use crate::clipboard::ingest::{build_received_text, exceeds_limit, normalized_plain_text};
 use crate::clipboard::secrets::{contains_secret, has_credential_link};
 use crate::clipboard::ClipboardUpdated;
@@ -49,6 +49,11 @@ pub(super) enum RefusalReason {
     ReceiveOff,
 }
 
+/// Checks whether LAN and plaintext receiving are enabled for this peer.
+pub(super) fn receive_allowed(peer: &PeerRecord, lan_enabled: bool, capture: &Capture) -> bool {
+    lan_enabled && peer.receive_enabled && capture.text
+}
+
 /// Takes the locally trusted record for the authenticated sender and text from a size-bounded
 /// delivery frame. The delivery service holds its receive-authorization guard across this call,
 /// including the database commit.
@@ -74,7 +79,7 @@ async fn receive_text_with(
     database_wait: Duration,
     notify: impl FnOnce(ClipboardUpdated),
 ) -> ReceiveOutcome {
-    if !lan_enabled || !peer.receive_enabled || !capture.text {
+    if !receive_allowed(peer, lan_enabled, capture) {
         return ReceiveOutcome::Refused {
             reason: RefusalReason::ReceiveOff,
         };

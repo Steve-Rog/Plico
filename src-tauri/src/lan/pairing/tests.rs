@@ -14,8 +14,8 @@ use super::session::{Comparison, Outcome, UserDecision};
 use super::tls::PairingTls;
 use super::transcript;
 use super::window::{PairingSocket, PairingWindow};
+use crate::lan::delivery::server::Authorization;
 use crate::lan::identity::DeviceIdentity;
-use crate::lan::peers::PeerStore;
 use crate::lan::tls::tests::{identity, loopback};
 use crate::lan::tls::DeliveryTls;
 use crate::lan::wire::{self, DeviceName, Hex32, Message};
@@ -24,7 +24,7 @@ const TEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 struct Device {
     key: DeviceIdentity,
-    peers: Arc<PeerStore>,
+    peers: Arc<Authorization>,
     dir: TempDir,
     name: DeviceName,
 }
@@ -34,7 +34,7 @@ impl Device {
         let dir = tempfile::tempdir()?;
         Ok(Self {
             key: identity()?,
-            peers: Arc::new(PeerStore::open(dir.path())?),
+            peers: Arc::new(Authorization::open(dir.path())?),
             dir,
             name: device_name(name),
         })
@@ -130,7 +130,7 @@ async fn successful_pairing_persists_both_keys_and_enables_bidirectional_deliver
         assert_eq!(record.spki, hex::encode(peer.key.spki()));
         assert!(record.name == peer.name);
         assert!(record.receive_enabled);
-        let reopened = PeerStore::open(local.dir.path())?;
+        let reopened = Authorization::open(local.dir.path())?;
         assert!(reopened
             .trusted_spkis()
             .read()
@@ -153,7 +153,7 @@ async fn successful_pairing_persists_both_keys_and_enables_bidirectional_deliver
         server?;
     }
 
-    assert!(a.peers.remove(b.key.device_id())?);
+    assert!(a.peers.remove_peer(b.key.device_id().to_owned()).await?);
     let (client, _) = loopback(
         |io| a_delivery.connect(io, b.key.spki()),
         |io| b_delivery.accept(io),

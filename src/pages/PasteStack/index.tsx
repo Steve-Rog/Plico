@@ -206,7 +206,7 @@ const PasteStack: FC = () => {
   // An item of the stack may be edited or masked meanwhile.
   useTauriListen(TAURI_EVENT.CLIPBOARD_UPDATED, (event) => {
     // LAN receives only add cards or move an existing History row forward.
-    if (!event.payload.cacheOnlyPreviews) void reload();
+    if (!event.payload.received) void reload();
   });
   useTauriListen(TAURI_EVENT.CLIPBOARD_TEXT_EDITED, reload);
 

@@ -1,25 +1,29 @@
-use std::collections::HashMap;
-use std::future::Future;
+//! Receives one text card per authenticated connection and acknowledges its outcome.
+
+pub(super) mod authorization;
+
 use std::io;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::{watch, Mutex as AsyncMutex, OwnedSemaphorePermit, RwLock, Semaphore};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::timeout;
 use tokio_rustls::TlsStream;
 
-use super::traffic::Traffic;
 use super::wire::{self, Header, Outcome, Reply, TransferId};
-use super::HANDSHAKE_TIMEOUT;
+use super::{short_device_id, HANDSHAKE_TIMEOUT};
 use crate::clipboard::ClipboardUpdated;
 use crate::db::DatabaseState;
 use crate::lan::identity::{device_id_for_spki, DeviceIdentity};
-use crate::lan::peers::PeerStore;
-use crate::lan::receive::{receive_text, ReceiveOutcome, RefusalReason, MAX_RECEIVE_TEXT_BYTES};
+use crate::lan::receive::{
+    receive_allowed, receive_text, ReceiveOutcome, RefusalReason, MAX_RECEIVE_TEXT_BYTES,
+};
 use crate::lan::tls::{peer_spki, DeliveryTls};
 use crate::settings::Capture;
+use authorization::{cancelled, unavailable, Session};
+pub(in crate::lan) use authorization::{Authorization, PeerRecord};
 
 /// Unauthenticated connections allowed to perform TLS at once.
 const MAX_HANDSHAKES: usize = 8;
@@ -31,40 +35,30 @@ const HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 const BODY_TIMEOUT: Duration = Duration::from_secs(10);
 /// Time to flush the reply after processing, independent of the database wait.
 const REPLY_WRITE_TIMEOUT: Duration = Duration::from_secs(2);
-/// Number of device ID characters written to delivery logs.
-const LOG_DEVICE_ID_CHARS: usize = 12;
+/// Bounds the separate lane draining rejected requests to send a Busy reply.
+const MAX_BUSY_REPLIES: usize = MAX_HANDSHAKES;
 
 /// Handles already accepted sockets. The owner supplies local policy and the History notifier.
 pub(in crate::lan) struct DeliveryServer {
-    tls: DeliveryTls,
-    peers: Arc<PeerStore>,
-    db: Arc<DatabaseState>,
-    capture: Capture,
+    pub(super) tls: DeliveryTls,
+    pub(super) authorization: Arc<Authorization>,
+    pub(super) db: Arc<DatabaseState>,
+    capture: Box<dyn Fn() -> Capture + Send + Sync>,
     notify: Box<dyn Fn(ClipboardUpdated) + Send + Sync>,
-    gate: Arc<RwLock<Gate>>,
-    lan_cancel: watch::Sender<()>,
     handshakes: Semaphore,
     connections: Arc<Semaphore>,
+    busy_replies: Arc<Semaphore>,
 }
 
-struct Gate {
-    enabled: bool,
-    transfers: Mutex<HashMap<String, Arc<PeerTransfers>>>,
-}
-
-struct PeerTransfers {
-    /// Serializes the receipt check, database write and receipt insertion for this peer.
-    commit: AsyncMutex<()>,
-    traffic: Mutex<Traffic>,
-    cancel: watch::Sender<()>,
-}
-
-#[derive(Clone)]
-struct Session {
-    device_id: String,
-    transfers: Arc<PeerTransfers>,
-    lan_cancel: watch::Receiver<()>,
-    peer_cancel: watch::Receiver<()>,
+/// Bounds admitted and overflow connections separately until the reply finishes.
+enum Slots {
+    Admitted {
+        _global: OwnedSemaphorePermit,
+        _peer: OwnedSemaphorePermit,
+    },
+    Busy {
+        _reply: OwnedSemaphorePermit,
+    },
 }
 
 enum Admission {
@@ -79,89 +73,74 @@ enum Incoming {
 }
 
 impl DeliveryServer {
-    /// Builds both TLS trust and application authorization from the same installation store.
-    /// The caller can enable LAN after construction.
+    /// Uses the installation's shared authorization and reads capture preferences at commit.
     pub(in crate::lan) fn new(
         identity: &DeviceIdentity,
-        peers: Arc<PeerStore>,
+        authorization: Arc<Authorization>,
         db: Arc<DatabaseState>,
-        capture: Capture,
+        capture: impl Fn() -> Capture + Send + Sync + 'static,
         notify: impl Fn(ClipboardUpdated) + Send + Sync + 'static,
     ) -> Result<Self, rustls::Error> {
         Ok(Self {
-            tls: DeliveryTls::new(identity, peers.trusted_spkis())?,
-            peers,
+            tls: DeliveryTls::new(identity, authorization.trusted_spkis())?,
+            authorization,
             db,
-            capture,
+            capture: Box::new(capture),
             notify: Box::new(notify),
-            gate: Arc::new(RwLock::new(Gate {
-                enabled: false,
-                transfers: Mutex::new(HashMap::new()),
-            })),
-            lan_cancel: watch::channel(()).0,
             handshakes: Semaphore::new(MAX_HANDSHAKES),
             connections: Arc::new(Semaphore::new(MAX_CONNECTIONS)),
+            busy_replies: Arc::new(Semaphore::new(MAX_BUSY_REPLIES)),
         })
     }
 
     /// Handshakes, authorizes the TLS peer, processes one request and writes one reply.
     pub(in crate::lan) async fn handle(self: &Arc<Self>, socket: TcpStream) -> io::Result<()> {
-        let (mut stream, mut session, _connection) = self.accept(socket).await?;
-        let reply = self.receive(&mut stream, &mut session).await?;
+        let (mut stream, session) = self.accept(socket).await?;
+        let result = self.handle_request(&mut stream, &session).await;
+        if let Err(error) = &result {
+            let peer = short_device_id(&session.device_id);
+            log::debug!("LAN receive peer={peer} error_kind={:?}", error.kind());
+        }
+
+        result
+    }
+
+    /// Holds the selected lane open through the acknowledgement.
+    async fn handle_request(
+        self: &Arc<Self>,
+        stream: &mut TlsStream<TcpStream>,
+        session: &Session,
+    ) -> io::Result<()> {
+        let slots = self.reserve_slots(session)?;
+        let admitted = matches!(slots, Slots::Admitted { .. });
+        let reply = self.receive(stream, session, admitted).await?;
         session
-            .io(REPLY_WRITE_TIMEOUT, write_reply(&mut stream, &reply))
+            .io(REPLY_WRITE_TIMEOUT, write_reply(stream, &reply))
             .await
     }
 
-    /// Changes LAN state after authorized commits finish. Disabling closes open sessions.
-    pub(in crate::lan) async fn set_enabled(&self, enabled: bool) {
-        let mut gate = self.gate.write().await;
-        if gate.enabled && !enabled {
-            self.lan_cancel.send_replace(());
-        }
-        gate.enabled = enabled;
-    }
-
-    /// Persists a peer's receive preference after already authorized commits finish.
-    pub(in crate::lan) async fn set_receive_enabled(
-        &self,
-        device_id: String,
-        enabled: bool,
-    ) -> anyhow::Result<bool> {
-        let gate = self.gate.clone().write_owned().await;
-        let peers = self.peers.clone();
-        tokio::task::spawn_blocking(move || {
-            let _gate = gate;
-            peers.set_receive_enabled(&device_id, enabled)
-        })
-        .await?
-    }
-
-    /// Revokes trust, forgets the peer's receipts and cancels open sessions after any commit drains.
-    pub(in crate::lan) async fn remove_peer(&self, device_id: String) -> anyhow::Result<bool> {
-        let mut gate = self.gate.clone().write_owned().await;
-        let peers = self.peers.clone();
-        tokio::task::spawn_blocking(move || {
-            let removed = peers.remove(&device_id)?;
-            if let Some(state) = gate
-                .transfers
-                .get_mut()
-                .map_err(|_| anyhow::anyhow!("LAN sessions unavailable"))?
-                .remove(&device_id)
-            {
-                state.cancel.send_replace(());
+    /// Reserves both transfer slots or a bounded slot for a Busy reply.
+    fn reserve_slots(&self, session: &Session) -> io::Result<Slots> {
+        if let Ok(peer) = session.transfers.connections.clone().try_acquire_owned() {
+            if let Ok(global) = self.connections.clone().try_acquire_owned() {
+                return Ok(Slots::Admitted {
+                    _global: global,
+                    _peer: peer,
+                });
             }
-            Ok(removed)
-        })
-        .await?
+        }
+
+        let reply = self
+            .busy_replies
+            .clone()
+            .try_acquire_owned()
+            .map_err(at_capacity)?;
+        Ok(Slots::Busy { _reply: reply })
     }
 
-    /// Authenticates under the handshake cap, then reserves a slot for application traffic.
-    async fn accept(
-        &self,
-        socket: TcpStream,
-    ) -> io::Result<(TlsStream<TcpStream>, Session, OwnedSemaphorePermit)> {
-        let mut lan_cancel = self.lan_cancel.subscribe();
+    /// Authenticates under the handshake cap and resolves the still-paired TLS key.
+    async fn accept(&self, socket: TcpStream) -> io::Result<(TlsStream<TcpStream>, Session)> {
+        let mut lan_cancel = self.authorization.subscribe();
         let handshake = self.handshakes.try_acquire().map_err(at_capacity)?;
         let stream = tokio::select! {
             biased;
@@ -170,57 +149,49 @@ impl DeliveryServer {
         };
         drop(handshake);
 
-        let connection = self
-            .connections
-            .clone()
-            .try_acquire_owned()
-            .map_err(at_capacity)?;
         let device_id = device_id_for_spki(peer_spki(stream.get_ref().1)?);
-        let gate = self.gate.read().await;
-        if self.peers.find(&device_id).is_none() || changed(&lan_cancel) {
-            return Err(cancelled());
-        }
-        let transfers = gate
-            .transfers
-            .lock()
-            .map_err(|_| unavailable())?
-            .entry(device_id.clone())
-            .or_insert_with(|| {
-                Arc::new(PeerTransfers {
-                    commit: AsyncMutex::new(()),
-                    traffic: Mutex::new(Traffic::new()),
-                    cancel: watch::channel(()).0,
-                })
-            })
-            .clone();
-        let session = Session {
-            device_id,
-            peer_cancel: transfers.cancel.subscribe(),
-            transfers,
-            lan_cancel,
-        };
-
-        Ok((stream, session, connection))
+        let session = self
+            .authorization
+            .start_receive(device_id, lan_cancel)
+            .await?;
+        Ok((stream, session))
     }
 
     /// Validates the header, reads at most its declared size, then produces a correlated reply.
     async fn receive(
         self: &Arc<Self>,
         stream: &mut TlsStream<TcpStream>,
-        session: &mut Session,
+        session: &Session,
+        admitted: bool,
     ) -> io::Result<Reply> {
         let header: Header = session.io(HEADER_TIMEOUT, wire::read_frame(stream)).await?;
-        let outcome = if header.v != wire::VERSION {
-            Outcome::Incompatible
+        let early_outcome = if header.v != wire::VERSION {
+            Some(Outcome::Incompatible)
         } else if header.len > MAX_RECEIVE_TEXT_BYTES {
-            Outcome::Refused {
+            Some(Outcome::Refused {
                 reason: RefusalReason::TooLarge,
+            })
+        } else if !admitted {
+            Some(
+                self.cached(session, header.transfer_id)
+                    .await?
+                    .unwrap_or(Outcome::Busy),
+            )
+        } else {
+            None
+        };
+        let outcome = if let Some(outcome) = early_outcome {
+            if header.len <= MAX_RECEIVE_TEXT_BYTES {
+                session
+                    .io(BODY_TIMEOUT, drain_body(stream, header.len))
+                    .await?;
             }
+            outcome
         } else {
             self.receive_body(stream, session, &header).await?
         };
 
-        let short_id = &session.device_id[..LOG_DEVICE_ID_CHARS];
+        let short_id = short_device_id(&session.device_id);
         log::info!(
             "LAN receive peer={short_id} outcome={outcome:?} bytes={}",
             header.len
@@ -232,16 +203,27 @@ impl DeliveryServer {
         })
     }
 
+    /// Looks up a receipt even when the connection can only send a Busy reply.
+    async fn cached(&self, session: &Session, id: TransferId) -> io::Result<Option<Outcome>> {
+        let _gate = self.authorization.gate.read().await;
+        let mut traffic = session
+            .transfers
+            .traffic
+            .lock()
+            .map_err(|_| unavailable())?;
+        Ok(traffic.cached(id))
+    }
+
     /// Reserves rate budget before allocating or decoding text. Known or denied requests still
     /// drain bounded bytes so the sender can flush its request and read the reply.
     async fn receive_body(
         self: &Arc<Self>,
         stream: &mut TlsStream<TcpStream>,
-        session: &mut Session,
+        session: &Session,
         header: &Header,
     ) -> io::Result<Outcome> {
         let admission = {
-            let _gate = self.gate.read().await;
+            let _gate = self.authorization.gate.read().await;
             let mut traffic = session
                 .transfers
                 .traffic
@@ -258,7 +240,7 @@ impl DeliveryServer {
         let incoming = match admission {
             Admission::Cached(outcome) => {
                 session
-                    .io(BODY_TIMEOUT, wire::read_text(stream, header.len))
+                    .io(BODY_TIMEOUT, drain_body(stream, header.len))
                     .await?;
                 return Ok(outcome);
             }
@@ -292,12 +274,19 @@ impl DeliveryServer {
         id: TransferId,
         incoming: Incoming,
     ) -> io::Result<Outcome> {
-        let _serial = session.transfers.commit.lock().await;
-        let gate = self.gate.read().await;
+        let _serial = tokio::select! {
+            biased;
+            () = session.revoked() => return Err(cancelled()),
+            guard = session.transfers.commit.lock() => guard,
+        };
+        let gate = self.authorization.gate.read().await;
         if session.cancelled() {
             return Err(cancelled());
         }
-        let peer = self.peers.find(&session.device_id).ok_or_else(cancelled)?;
+        let peer = self
+            .authorization
+            .find(&session.device_id)
+            .ok_or_else(cancelled)?;
         if let Some(outcome) = session
             .transfers
             .traffic
@@ -308,23 +297,19 @@ impl DeliveryServer {
             return Ok(outcome);
         }
 
-        let outcome = if !gate.enabled || !peer.receive_enabled || !self.capture.text {
-            Outcome::Refused {
-                reason: RefusalReason::ReceiveOff,
+        let capture = (self.capture)();
+        let outcome = match incoming {
+            Incoming::Text(text) => {
+                receive_text(&self.db, &peer, gate.enabled, &capture, &text, &self.notify)
+                    .await
+                    .into()
             }
-        } else if let Incoming::Text(text) = incoming {
-            receive_text(
-                &self.db,
-                &peer,
-                gate.enabled,
-                &self.capture,
-                &text,
-                &self.notify,
-            )
-            .await
-            .into()
-        } else {
-            Outcome::Busy
+            Incoming::RateLimited if !receive_allowed(&peer, gate.enabled, &capture) => {
+                Outcome::Refused {
+                    reason: RefusalReason::ReceiveOff,
+                }
+            }
+            Incoming::RateLimited => Outcome::Busy,
         };
 
         session
@@ -334,27 +319,6 @@ impl DeliveryServer {
             .map_err(|_| unavailable())?
             .remember(id, outcome);
         Ok(outcome)
-    }
-}
-
-impl Session {
-    /// Watches both revocation sources while applying a single socket I/O deadline.
-    async fn io<T>(
-        &mut self,
-        limit: Duration,
-        operation: impl Future<Output = io::Result<T>>,
-    ) -> io::Result<T> {
-        tokio::select! {
-            biased;
-            _ = self.lan_cancel.changed() => Err(cancelled()),
-            _ = self.peer_cancel.changed() => Err(cancelled()),
-            result = timeout(limit, operation) => result?,
-        }
-    }
-
-    /// Checks revocation again after waiting for the commit turn.
-    fn cancelled(&self) -> bool {
-        changed(&self.lan_cancel) || changed(&self.peer_cancel)
     }
 }
 
@@ -384,20 +348,8 @@ async fn write_reply(stream: &mut TlsStream<TcpStream>, reply: &Reply) -> io::Re
     stream.shutdown().await
 }
 
-fn changed(watch: &watch::Receiver<()>) -> bool {
-    watch.has_changed().unwrap_or(true)
-}
-
 fn at_capacity(_: tokio::sync::TryAcquireError) -> io::Error {
     io::Error::new(io::ErrorKind::WouldBlock, "LAN delivery at capacity")
-}
-
-fn unavailable() -> io::Error {
-    io::Error::other("LAN delivery state unavailable")
-}
-
-fn cancelled() -> io::Error {
-    io::Error::new(io::ErrorKind::Interrupted, "LAN session ended")
 }
 
 #[cfg(test)]

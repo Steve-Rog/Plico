@@ -164,3 +164,39 @@ pub(super) async fn write_request(
 fn invalid(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, message)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn v1_header_and_reply_match_the_wire_contract() {
+        let transfer_id = TransferId([0xab; ID_BYTES]);
+        let header_json =
+            br#"{"v":1,"transfer_id":"abababababababababababababababab","kind":"text","len":4}"#;
+        let reply_json = br#"{"v":1,"transfer_id":"abababababababababababababababab","outcome":{"type":"refused","reason":"receive_off"}}"#;
+
+        let mut request = Vec::new();
+        write_request(&mut request, transfer_id, "🧪")
+            .await
+            .unwrap();
+        assert_eq!(&request[..4], &(header_json.len() as u32).to_be_bytes());
+        assert_eq!(&request[4..][..header_json.len()], header_json);
+        assert_eq!(&request[4 + header_json.len()..], "🧪".as_bytes());
+
+        let reply = Reply {
+            v: VERSION,
+            transfer_id,
+            outcome: Outcome::Refused {
+                reason: RefusalReason::ReceiveOff,
+            },
+        };
+        let mut framed = Vec::new();
+        write_frame(&mut framed, &reply).await.unwrap();
+        assert_eq!(&framed[..4], &(reply_json.len() as u32).to_be_bytes());
+        assert_eq!(&framed[4..], reply_json);
+        let decoded: Reply = read_frame(&mut framed.as_slice()).await.unwrap();
+        assert_eq!(decoded.transfer_id, transfer_id);
+        assert_eq!(decoded.outcome, reply.outcome);
+    }
+}

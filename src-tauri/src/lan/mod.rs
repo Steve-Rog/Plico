@@ -8,7 +8,6 @@ mod delivery;
 mod identity;
 mod keystore;
 mod pairing;
-mod peers;
 mod receive;
 mod tls;
 mod wire;

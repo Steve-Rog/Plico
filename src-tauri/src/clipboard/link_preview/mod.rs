@@ -88,7 +88,8 @@ fn previews_enabled(app: &AppHandle) -> bool {
 }
 
 /// Attaches an eligible link's stored preview and calls `on_missing` for a miss or old failure.
-/// Without `dir`, the card keeps its title but no image or icon.
+/// Without `dir`, the card keeps its title but no image or icon. Never fails the caller:
+/// problems are logged.
 pub async fn attach(
     pool: &SqlitePool,
     dir: Option<&Path>,

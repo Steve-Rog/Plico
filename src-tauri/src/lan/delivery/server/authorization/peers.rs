@@ -9,26 +9,31 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
-use super::identity::{device_id_for_spki, is_canonical_spki, ED25519_SPKI_LEN};
-use super::tls::TrustedSpkis;
-use super::wire::DeviceName;
+use crate::lan::identity::{device_id_for_spki, is_canonical_spki, ED25519_SPKI_LEN};
+use crate::lan::tls::TrustedSpkis;
+use crate::lan::wire::DeviceName;
 
 const STORE_VERSION: u32 = 1;
 
+/// A pairing record validated against the device's canonical public key.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct PeerRecord {
-    pub(super) device_id: String,
+pub(in crate::lan) struct PeerRecord {
+    /// Stable identifier derived from the canonical public key.
+    pub(in crate::lan) device_id: String,
     /// Lowercase hex of the canonical DER SubjectPublicKeyInfo.
-    pub(super) spki: String,
-    pub(super) name: DeviceName,
-    pub(super) paired_at: DateTime<Utc>,
-    pub(super) receive_enabled: bool,
+    pub(in crate::lan) spki: String,
+    /// Device label confirmed during pairing.
+    pub(in crate::lan) name: DeviceName,
+    /// Time of the most recent confirmed pairing.
+    pub(in crate::lan) paired_at: DateTime<Utc>,
+    /// Whether this peer may send incoming text.
+    pub(in crate::lan) receive_enabled: bool,
 }
 
 impl PeerRecord {
     /// Builds trust for the authenticated TLS key after the confirmation exchange.
-    pub(super) fn paired(spki: &[u8], name: DeviceName) -> Result<Self> {
+    pub(in crate::lan) fn paired(spki: &[u8], name: DeviceName) -> Result<Self> {
         ensure!(is_canonical_spki(spki), "invalid LAN peer SPKI");
         Ok(Self {
             device_id: device_id_for_spki(spki),
@@ -40,7 +45,7 @@ impl PeerRecord {
     }
 
     /// Rejects records whose key, canonical hex encoding or device ID is inconsistent.
-    pub(super) fn checked_spki(&self) -> Result<Vec<u8>> {
+    pub(in crate::lan) fn checked_spki(&self) -> Result<Vec<u8>> {
         let mut spki = [0; ED25519_SPKI_LEN];
         hex::decode_to_slice(&self.spki, &mut spki)
             .map_err(|_| anyhow!("invalid LAN peer SPKI"))?;
