@@ -4,15 +4,19 @@
 //! explicitly paired by the user. Discovery, device names, and addresses confer no trust.
 //! See the LAN security rules in `.claude/skills/cs-security/SKILL.md`.
 
+mod authorization;
 mod delivery;
 mod frame;
 mod hex_bytes;
 mod identity;
 mod keystore;
 mod pairing;
+mod peers;
 mod receive;
 mod tls;
 mod wire;
+
+use peers::PeerRecord;
 
 /// Validates archived attribution independently from the installation's trusted peer list.
 pub(crate) fn sanitize_history_provenance(

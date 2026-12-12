@@ -5,10 +5,10 @@ use ring::rand::{SecureRandom, SystemRandom};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_rustls::TlsStream;
 
-use crate::lan::delivery::server::PeerRecord;
 use crate::lan::hex_bytes::HexBytes;
 use crate::lan::identity::Spki;
 use crate::lan::wire::{self, DeviceName, Message};
+use crate::lan::PeerRecord;
 
 use super::tls::PairingConnection;
 use super::transcript::{self, Participant};

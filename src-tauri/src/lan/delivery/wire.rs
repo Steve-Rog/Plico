@@ -1,11 +1,10 @@
 //! Delivery V1 uses bounded JSON envelopes and an unescaped UTF-8 request body.
 
-use std::io;
-
 use ring::rand::{SecureRandom, SystemRandom};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+use super::error::DeliveryError;
 use crate::lan::frame;
 use crate::lan::hex_bytes::HexBytes;
 use crate::lan::receive::RefusalReason;
@@ -77,7 +76,7 @@ pub(super) struct Reply {
 /// Reads a JSON envelope without allocating based on an untrusted length.
 pub(super) async fn read_frame<T: DeserializeOwned>(
     input: &mut (impl AsyncRead + Unpin),
-) -> io::Result<T> {
+) -> Result<T, DeliveryError> {
     Ok(frame::read::<T, MAX_FRAME_BYTES>(input).await?)
 }
 
@@ -85,21 +84,21 @@ pub(super) async fn read_frame<T: DeserializeOwned>(
 pub(super) async fn read_text(
     input: &mut (impl AsyncRead + Unpin),
     len: u64,
-) -> io::Result<String> {
+) -> Result<String, DeliveryError> {
     if len > crate::lan::receive::MAX_RECEIVE_TEXT_BYTES {
-        return Err(invalid("invalid delivery text length"));
+        return Err(DeliveryError::Protocol);
     }
 
     let mut bytes = vec![0; len as usize];
     input.read_exact(&mut bytes).await?;
-    String::from_utf8(bytes).map_err(|_| invalid("invalid delivery text encoding"))
+    String::from_utf8(bytes).map_err(|_| DeliveryError::Protocol)
 }
 
 /// Writes one framed JSON envelope.
 pub(super) async fn write_frame(
     output: &mut (impl AsyncWrite + Unpin),
     value: &impl Serialize,
-) -> io::Result<()> {
+) -> Result<(), DeliveryError> {
     Ok(frame::write::<MAX_FRAME_BYTES>(output, value).await?)
 }
 
@@ -108,7 +107,7 @@ pub(super) async fn write_request(
     output: &mut (impl AsyncWrite + Unpin),
     transfer_id: TransferId,
     text: &str,
-) -> io::Result<()> {
+) -> Result<(), DeliveryError> {
     let header = Header {
         transfer_id,
         kind: Kind::Text,
@@ -116,11 +115,7 @@ pub(super) async fn write_request(
     };
     write_frame(output, &header).await?;
     output.write_all(text.as_bytes()).await?;
-    output.flush().await
-}
-
-fn invalid(message: &'static str) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, message)
+    Ok(output.flush().await?)
 }
 
 #[cfg(test)]

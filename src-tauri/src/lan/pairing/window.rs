@@ -6,7 +6,7 @@ use anyhow::Result;
 use tokio::net::TcpStream;
 use tokio::time::{sleep_until, timeout, Instant};
 
-use crate::lan::delivery::server::Authorization;
+use crate::lan::authorization::Authorization;
 use crate::lan::identity::{DeviceId, DeviceIdentity, Spki};
 use crate::lan::wire::DeviceName;
 

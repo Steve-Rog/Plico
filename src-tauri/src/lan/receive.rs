@@ -7,7 +7,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use tokio::time::timeout;
 
-use super::delivery::server::PeerRecord;
+use super::PeerRecord;
 use crate::clipboard::ingest::{build_received_text, exceeds_limit, normalized_plain_text};
 use crate::clipboard::secrets::{contains_secret, has_credential_link};
 use crate::clipboard::ClipboardUpdated;

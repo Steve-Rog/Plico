@@ -29,7 +29,7 @@ struct Receipt {
 }
 
 /// The small in-memory admission and receipt state for a paired peer.
-pub(super) struct Traffic {
+pub(in crate::lan) struct Traffic {
     receipts: VecDeque<Receipt>,
     credit: Duration,
     refilled_at: Instant,
@@ -37,7 +37,7 @@ pub(super) struct Traffic {
 
 impl Traffic {
     /// Starts with a full token bucket and no saved replies.
-    pub(super) fn new() -> Self {
+    pub(in crate::lan) fn new() -> Self {
         Self {
             receipts: VecDeque::new(),
             credit: BURST_CREDIT,

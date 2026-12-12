@@ -7,15 +7,16 @@ use std::time::Duration;
 use rustls::{AlertDescription, CertificateError, Error as TlsError};
 use tokio::net::TcpStream;
 
-use super::server::authorization::{SendAuthorizationError, Session};
-use super::server::DeliveryServer;
+use super::error::{DeliveryError, Stage};
 use super::wire::{self, Outcome, Reply, TransferId};
+use super::DeliveryEndpoint;
 use super::HANDSHAKE_TIMEOUT;
 use crate::clipboard::ingest::{exceeds_limit, normalized_plain_text};
 use crate::clipboard::is_excluded;
 use crate::clipboard::secrets::{contains_secret, has_credential_link};
 use crate::db::items::find_item_by_id;
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
+use crate::lan::authorization::{SendAuthorizationError, Session};
 use crate::lan::identity::{DeviceId, Spki};
 use crate::lan::receive::{RefusalReason, MAX_RECEIVE_TEXT_BYTES};
 use crate::settings::Filters;
@@ -87,7 +88,7 @@ enum Attempt {
 /// Loads the authoritative card and sends its plaintext to the selected paired device.
 /// The caller supplies the current filters and an address on an eligible local interface.
 pub(in crate::lan) async fn send_text(
-    server: &DeliveryServer,
+    endpoint: &DeliveryEndpoint,
     filters: &Filters,
     item_id: &str,
     device_id: &DeviceId,
@@ -96,7 +97,7 @@ pub(in crate::lan) async fn send_text(
     let peer = device_id.short();
     let mut bytes = 0;
     let outcome = async {
-        let item = match find_item_by_id(&server.db.pool().await, item_id).await {
+        let item = match find_item_by_id(&endpoint.db.pool().await, item_id).await {
             Ok(Some(item)) => item,
             Ok(None) => {
                 log::warn!("LAN send peer={peer} card missing");
@@ -113,7 +114,7 @@ pub(in crate::lan) async fn send_text(
         };
 
         bytes = text.len();
-        send_to_peer(server, device_id, address, text).await
+        send_to_peer(endpoint, device_id, address, text).await
     }
     .await;
 
@@ -123,13 +124,13 @@ pub(in crate::lan) async fn send_text(
 
 /// Authorizes the recipient before opening a socket and reuses the same session and ID on retry.
 async fn send_to_peer(
-    server: &DeliveryServer,
+    endpoint: &DeliveryEndpoint,
     device_id: &DeviceId,
     address: SocketAddr,
     text: &str,
 ) -> SendOutcome {
     let short_id = device_id.short();
-    let (recipient, session) = match server.authorization.start_send(device_id).await {
+    let (recipient, session) = match endpoint.authorization.start_send(device_id).await {
         Ok(authorized) => authorized,
         Err(SendAuthorizationError::Disabled) => return SendOutcome::Cancelled,
         Err(SendAuthorizationError::Unpaired) => return SendOutcome::NotPaired,
@@ -143,12 +144,12 @@ async fn send_to_peer(
         return SendOutcome::LocalError;
     };
 
-    let first = send_once(server, &session, address, &recipient.spki, id, text).await;
+    let first = send_once(endpoint, &session, address, &recipient.spki, id, text).await;
     if !matches!(first, Attempt::Offline | Attempt::ConnectionLost) {
         return first.outcome();
     }
 
-    let second = send_once(server, &session, address, &recipient.spki, id, text).await;
+    let second = send_once(endpoint, &session, address, &recipient.spki, id, text).await;
     if matches!(first, Attempt::ConnectionLost) && !matches!(second, Attempt::Reply(_)) {
         return SendOutcome::Unconfirmed;
     }
@@ -190,7 +191,7 @@ fn eligible_text<'a>(item: &'a ClipboardItem, filters: &Filters) -> Result<&'a s
 
 /// Drives a single connection, preserving which stage failed for retry and reporting.
 async fn send_once(
-    server: &DeliveryServer,
+    endpoint: &DeliveryEndpoint,
     session: &Session,
     address: SocketAddr,
     spki: &Spki,
@@ -198,42 +199,60 @@ async fn send_once(
     text: &str,
 ) -> Attempt {
     let socket = match session
-        .io(CONNECT_TIMEOUT, TcpStream::connect(address))
+        .io(Stage::Connect, CONNECT_TIMEOUT, TcpStream::connect(address))
         .await
     {
         Ok(socket) => socket,
         Err(_) => return before_write_failure(session),
     };
     let mut stream = match session
-        .io(HANDSHAKE_TIMEOUT, server.tls.connect(socket, spki))
+        .io(
+            Stage::Handshake,
+            HANDSHAKE_TIMEOUT,
+            endpoint.tls.connect(socket, spki),
+        )
         .await
     {
         Ok(stream) => stream,
         Err(error) => {
-            return tls_rejection(&error).unwrap_or_else(|| before_write_failure(session))
+            return match error {
+                DeliveryError::Tls(error) => {
+                    tls_rejection(&error).unwrap_or_else(|| before_write_failure(session))
+                }
+                _ => before_write_failure(session),
+            };
         }
     };
-    if !server.authorization.may_send(session).await {
+    if !endpoint.authorization.may_send(session).await {
         return Attempt::CancelledBeforeWrite;
     }
 
     if let Err(error) = session
-        .io(REQUEST_TIMEOUT, wire::write_request(&mut stream, id, text))
+        .io(
+            Stage::Request,
+            REQUEST_TIMEOUT,
+            wire::write_request(&mut stream, id, text),
+        )
         .await
     {
-        return after_write_failure(session, &error, Attempt::WriteTimeout);
+        return after_write_failure(session, error, Attempt::WriteTimeout);
     }
 
     match session
-        .io(REPLY_TIMEOUT, wire::read_frame::<Reply>(&mut stream))
+        .io(
+            Stage::Reply,
+            REPLY_TIMEOUT,
+            wire::read_frame::<Reply>(&mut stream),
+        )
         .await
     {
         Ok(reply) if reply.transfer_id == id => Attempt::Reply(reply.outcome),
-        Ok(_) => Attempt::InvalidReply,
-        Err(error) if error.kind() == io::ErrorKind::InvalidData => {
-            tls_rejection(&error).unwrap_or(Attempt::InvalidReply)
+        Ok(_) | Err(DeliveryError::Protocol) => Attempt::InvalidReply,
+        Err(DeliveryError::Tls(error)) => tls_rejection(&error).unwrap_or(Attempt::InvalidReply),
+        Err(DeliveryError::Io(error)) if error.kind() == io::ErrorKind::InvalidData => {
+            Attempt::InvalidReply
         }
-        Err(error) => after_write_failure(session, &error, Attempt::ReplyTimeout),
+        Err(error) => after_write_failure(session, error, Attempt::ReplyTimeout),
     }
 }
 
@@ -247,20 +266,22 @@ fn before_write_failure(session: &Session) -> Attempt {
 }
 
 /// Once writing starts, only an explicit TLS rejection proves that the request was refused.
-fn after_write_failure(session: &Session, error: &io::Error, timed_out: Attempt) -> Attempt {
+fn after_write_failure(session: &Session, error: DeliveryError, timed_out: Attempt) -> Attempt {
     if session.cancelled() {
         return Attempt::CancelledAfterWrite;
     }
-    if error.kind() == io::ErrorKind::TimedOut {
-        return timed_out;
+    match error {
+        DeliveryError::Revoked => Attempt::CancelledAfterWrite,
+        DeliveryError::Timeout(_) => timed_out,
+        DeliveryError::Tls(error) => tls_rejection(&error).unwrap_or(Attempt::ConnectionLost),
+        // Preserve the retry policy for an OS-reported transport timeout.
+        DeliveryError::Io(error) if error.kind() == io::ErrorKind::TimedOut => timed_out,
+        _ => Attempt::ConnectionLost,
     }
-
-    tls_rejection(error).unwrap_or(Attempt::ConnectionLost)
 }
 
 /// TLS 1.3 may deliver the server's client-certificate alert after connect returns.
-fn tls_rejection(err: &io::Error) -> Option<Attempt> {
-    let error = err.get_ref()?.downcast_ref::<TlsError>()?;
+fn tls_rejection(error: &TlsError) -> Option<Attempt> {
     let outcome = match error {
         TlsError::InvalidCertificate(CertificateError::UnknownIssuer)
         | TlsError::AlertReceived(

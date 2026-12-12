@@ -14,7 +14,7 @@ use super::session::{Comparison, Outcome, UserDecision};
 use super::tls::PairingTls;
 use super::transcript;
 use super::window::{PairingSocket, PairingWindow};
-use crate::lan::delivery::server::Authorization;
+use crate::lan::authorization::Authorization;
 use crate::lan::hex_bytes::HexBytes;
 use crate::lan::identity::DeviceIdentity;
 use crate::lan::tls::tests::{identity, loopback};
