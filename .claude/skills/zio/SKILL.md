@@ -71,6 +71,18 @@ needs a decision only the user can make, ask it as one concrete question with a 
 
 Load the skill with the Skill tool when the slice starts, not from memory.
 
+Generic plugin skills, when installed, add a lens on top of the `cs-*` skill of the slice; they
+never replace it (their `engineering:debug` / `engineering:code-review` lack the project rules, so
+`cs-debug` / `cs-review` stay the entry points):
+
+| Need | Add |
+|---|---|
+| A design choice with real alternatives (LAN, sync, storage format) | `engineering:architecture`: its context / options / trade-offs / consequences shape the decision in `.notes/plans/` |
+| A new feature idea before planning it | `product-management:product-brainstorming` (assumption testing): name the riskiest assumption and the cheapest check |
+| Wording of new UI text, errors, empty states | `design:ux-copy`, then `cs-i18n` for the three locales |
+| Contrast, focus order, keyboard reach in the shelf or Preferences | `design:accessibility-review` (skip its touch-target rules) |
+| Judging a screenshot against Paste | `design:design-critique` |
+
 ## 4. Close changes
 
 1. Use `cs-verify` for the affected layers. For docs or skill instructions, check the diff and

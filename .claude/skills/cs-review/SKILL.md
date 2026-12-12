@@ -25,6 +25,13 @@ gates of `cs-verify` §1 once. Stop and report if any fails. Then read the chang
 Brief each agent with: the diff range, the gate results (so it does not re-run cargo or pnpm),
 and what the change is meant to do. Check their findings before reporting them.
 
+Second pass for large diffs (a feature branch, ≳500 lines, or a cross-layer change), after the
+agents above: the built-in `/code-review medium` for correctness bugs and `/simplify` for code
+quality (reuse, dead code, simpler shapes). Run `/code-review` without `--fix` and merge its
+findings into the one report of §4; `/simplify` edits files directly, so check its diff like any
+other change and keep only what follows `AGENTS.md`. The plugin `engineering:code-review` is not
+used: it lacks the project invariants.
+
 ## 3. Review axes
 
 Approve when the change clearly improves code health and follows the conventions; don't block on
