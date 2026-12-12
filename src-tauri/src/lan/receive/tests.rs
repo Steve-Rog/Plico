@@ -11,10 +11,9 @@ const TEST_WAIT: Duration = Duration::from_secs(30);
 
 fn peer(name: &str) -> PeerRecord {
     PeerRecord::paired(
-        identity().unwrap().spki(),
+        *identity().unwrap().spki(),
         name.to_owned().try_into().unwrap(),
     )
-    .unwrap()
 }
 
 #[tokio::test]
@@ -59,7 +58,7 @@ async fn new_text_creates_a_history_card_with_provenance_and_refresh() {
         Some(ClipboardUpdated::received(&item.id, item.kind, false))
     );
     let json = serde_json::to_value(item).unwrap();
-    assert_eq!(json["sourceDeviceId"], peer.device_id);
+    assert_eq!(json["sourceDeviceId"], peer.device_id.as_str());
     assert_eq!(json["sourceDeviceName"], "Paired Mac");
 }
 

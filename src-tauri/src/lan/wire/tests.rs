@@ -9,7 +9,7 @@ async fn v1_framing_has_a_big_endian_length_and_hex_values() -> io::Result<()> {
     write(
         &mut output,
         Message::Commit {
-            commitment: Hex32([0xab; 32]),
+            commitment: HexBytes([0xab; 32]),
         },
     )
     .await?;
@@ -25,7 +25,7 @@ async fn v1_framing_has_a_big_endian_length_and_hex_values() -> io::Result<()> {
     write(
         &mut output,
         Message::Commit {
-            commitment: Hex32([0xab; 32]),
+            commitment: HexBytes([0xab; 32]),
         },
     )
     .await?;

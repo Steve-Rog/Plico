@@ -10,14 +10,16 @@ fn store_persists_replaces_and_removes_a_peer() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let peer = identity()?;
     let store = PeerStore::open(dir.path())?;
-    store.save(PeerRecord::paired(peer.spki(), test_name("First name"))?)?;
-    store.save(PeerRecord::paired(peer.spki(), test_name("Second name"))?)?;
+    store.save(PeerRecord::paired(*peer.spki(), test_name("First name")))?;
+    store.save(PeerRecord::paired(*peer.spki(), test_name("Second name")))?;
 
     let path = dir.path().join("lan").join("peers.json");
     let records = PeerStore::read(&path)?;
     assert_eq!(records.len(), 1);
-    assert_eq!(records[0].device_id, peer.device_id());
-    assert_eq!(records[0].spki, hex::encode(peer.spki()));
+    assert_eq!(&records[0].device_id, peer.device_id());
+    assert_eq!(&records[0].spki, peer.spki());
+    let json = serde_json::to_value(&records[0])?;
+    assert_eq!(json["spki"], hex::encode(peer.spki().as_bytes()));
     assert_eq!(records[0].name.as_str(), "Second name");
     assert!(records[0].receive_enabled);
     assert!(PeerStore::open(dir.path())?
@@ -25,7 +27,7 @@ fn store_persists_replaces_and_removes_a_peer() -> Result<()> {
         .read()
         .unwrap()
         .contains(peer.spki()));
-    assert!(!store.remove("missing")?);
+    assert!(!store.remove(&DeviceId::parse("ff".repeat(32)).unwrap())?);
     assert!(store.remove(peer.device_id())?);
     assert!(!store.remove(peer.device_id())?);
     assert!(store.trusted_spkis().read().unwrap().is_empty());
@@ -48,7 +50,7 @@ fn unknown_version_refuses_open_and_mutations_without_replacing_the_file() -> Re
         "unsupported LAN peer store version"
     );
     assert!(existing
-        .save(PeerRecord::paired(peer.spki(), test_name("Test peer"))?)
+        .save(PeerRecord::paired(*peer.spki(), test_name("Test peer")))
         .is_err());
     assert!(existing.remove(peer.device_id()).is_err());
     assert_eq!(fs::read(path)?, future);
@@ -61,20 +63,40 @@ fn only_canonical_ed25519_spki_is_accepted() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let store = PeerStore::open(dir.path())?;
     let peer = identity()?;
-    let mut noncanonical = peer.spki().to_vec();
+    let mut noncanonical = peer.spki().as_bytes().to_vec();
     noncanonical[0] = 0x31;
-    let mut longer = peer.spki().to_vec();
+    let mut longer = peer.spki().as_bytes().to_vec();
     longer.push(0);
 
-    for bad_spki in [&peer.spki()[..43], &noncanonical, &longer] {
-        assert!(PeerRecord::paired(bad_spki, test_name("Test peer")).is_err());
-        let mut record = PeerRecord::paired(peer.spki(), test_name("Test peer"))?;
-        record.spki = hex::encode(bad_spki);
-        record.device_id = device_id_for_spki(bad_spki);
-        assert!(store.save(record).is_err());
+    let path = &store.path;
+    fs::create_dir_all(path.parent().unwrap())?;
+    let record = PeerRecord::paired(*peer.spki(), test_name("Test peer"));
+
+    for bad_spki in [&peer.spki().as_bytes()[..43], &noncanonical, &longer] {
+        assert!(Spki::parse(bad_spki).is_err());
+        let mut invalid = serde_json::to_value(&record)?;
+        invalid["spki"] = hex::encode(bad_spki).into();
+
+        let bytes = serde_json::to_vec(&serde_json::json!({
+            "version": STORE_VERSION,
+            "peers": [invalid],
+        }))?;
+        fs::write(path, &bytes)?;
+        assert!(PeerStore::open(dir.path()).is_err());
+        assert!(store.save(record.clone()).is_err());
+        assert_eq!(fs::read(path)?, bytes);
+        assert!(store.trusted_spkis().read().unwrap().is_empty());
     }
+
+    fs::remove_file(path)?;
+    let unrelated = identity()?;
+    let mismatched = PeerRecord {
+        device_id: unrelated.device_id().clone(),
+        ..record
+    };
+    assert!(store.save(mismatched).is_err());
     assert!(store.trusted_spkis().read().unwrap().is_empty());
-    assert!(!dir.path().join("lan").join("peers.json").exists());
+    assert!(!path.exists());
     Ok(())
 }
 
@@ -84,8 +106,8 @@ fn simultaneous_writes_keep_both_records_and_trusted_keys() -> Result<()> {
     let store = PeerStore::open(dir.path())?;
     let a = identity()?;
     let b = identity()?;
-    let a_record = PeerRecord::paired(a.spki(), test_name("Test peer"))?;
-    let b_record = PeerRecord::paired(b.spki(), test_name("Test peer"))?;
+    let a_record = PeerRecord::paired(*a.spki(), test_name("Test peer"));
+    let b_record = PeerRecord::paired(*b.spki(), test_name("Test peer"));
     std::thread::scope(|scope| {
         let first = scope.spawn(|| store.save(a_record));
         let second = scope.spawn(|| store.save(b_record));
@@ -93,7 +115,7 @@ fn simultaneous_writes_keep_both_records_and_trusted_keys() -> Result<()> {
         second.join().unwrap()
     })?;
 
-    let expected = HashSet::from([a.spki().to_vec(), b.spki().to_vec()]);
+    let expected = HashSet::from([*a.spki(), *b.spki()]);
     assert_eq!(*store.trusted_spkis().read().unwrap(), expected);
     assert_eq!(
         *PeerStore::open(dir.path())?.trusted_spkis().read().unwrap(),

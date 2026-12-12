@@ -2,10 +2,12 @@
 
 use std::io;
 
-use rand::{rngs::OsRng, RngCore};
-use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize, Serializer};
+use ring::rand::{SecureRandom, SystemRandom};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+use crate::lan::frame;
+use crate::lan::hex_bytes::HexBytes;
 use crate::lan::receive::RefusalReason;
 
 /// Upper bound for either JSON envelope, excluding the big-endian size prefix.
@@ -16,36 +18,14 @@ const ID_BYTES: usize = 16;
 /// A random ID shared by the initial request and its retry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub(super) struct TransferId(#[serde(with = "transfer_hex")] [u8; ID_BYTES]);
+pub(super) struct TransferId(HexBytes<ID_BYTES>);
 
 impl TransferId {
     /// Generates an ID with the system CSPRNG. Randomness failure prevents the send.
-    pub(super) fn random() -> Result<Self, rand::Error> {
+    pub(super) fn random() -> Result<Self, ring::error::Unspecified> {
         let mut bytes = [0; ID_BYTES];
-        OsRng.try_fill_bytes(&mut bytes)?;
-        Ok(Self(bytes))
-    }
-}
-
-mod transfer_hex {
-    use super::*;
-
-    pub(super) fn serialize<S: Serializer>(
-        bytes: &[u8; ID_BYTES],
-        serializer: S,
-    ) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&hex::encode(bytes))
-    }
-
-    /// Requires exactly 16 hex-encoded bytes.
-    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<[u8; ID_BYTES], D::Error> {
-        let value = <std::borrow::Cow<'_, str>>::deserialize(deserializer)?;
-        let mut bytes = [0; ID_BYTES];
-        hex::decode_to_slice(value.as_bytes(), &mut bytes)
-            .map_err(|_| serde::de::Error::custom("invalid delivery transfer ID"))?;
-        Ok(bytes)
+        SystemRandom::new().fill(&mut bytes)?;
+        Ok(Self(HexBytes(bytes)))
     }
 }
 
@@ -98,14 +78,7 @@ pub(super) struct Reply {
 pub(super) async fn read_frame<T: DeserializeOwned>(
     input: &mut (impl AsyncRead + Unpin),
 ) -> io::Result<T> {
-    let len = input.read_u32().await? as usize;
-    if !(1..=MAX_FRAME_BYTES).contains(&len) {
-        return Err(invalid("invalid delivery envelope length"));
-    }
-
-    let mut buffer = [0; MAX_FRAME_BYTES];
-    input.read_exact(&mut buffer[..len]).await?;
-    serde_json::from_slice(&buffer[..len]).map_err(|_| invalid("invalid delivery envelope"))
+    Ok(frame::read::<T, MAX_FRAME_BYTES>(input).await?)
 }
 
 /// Reads and validates UTF-8 with a second size check at the allocation boundary.
@@ -127,13 +100,7 @@ pub(super) async fn write_frame(
     output: &mut (impl AsyncWrite + Unpin),
     value: &impl Serialize,
 ) -> io::Result<()> {
-    let bytes = serde_json::to_vec(value).map_err(|_| invalid("invalid delivery envelope"))?;
-    if bytes.len() > MAX_FRAME_BYTES {
-        return Err(invalid("invalid delivery envelope length"));
-    }
-
-    output.write_u32(bytes.len() as u32).await?;
-    output.write_all(&bytes).await
+    Ok(frame::write::<MAX_FRAME_BYTES>(output, value).await?)
 }
 
 /// Writes the header and raw UTF-8 body, then flushes the TLS stream.
@@ -162,7 +129,7 @@ mod tests {
 
     #[tokio::test]
     async fn v1_header_and_reply_match_the_wire_contract() {
-        let transfer_id = TransferId([0xab; ID_BYTES]);
+        let transfer_id = TransferId(HexBytes([0xab; ID_BYTES]));
         let header_json =
             br#"{"transfer_id":"abababababababababababababababab","kind":"text","len":4}"#;
         let reply_json = br#"{"transfer_id":"abababababababababababababababab","outcome":{"type":"refused","reason":"receive_off"}}"#;

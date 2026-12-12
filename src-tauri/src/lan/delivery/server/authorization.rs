@@ -15,6 +15,7 @@ use tokio::time::timeout;
 pub(in crate::lan) use peers::PeerRecord;
 use peers::PeerStore;
 
+use crate::lan::identity::DeviceId;
 use crate::lan::tls::TrustedSpkis;
 
 use super::super::traffic::Traffic;
@@ -32,7 +33,7 @@ pub(in crate::lan) struct Authorization {
 /// Serializes policy changes with authorized History writes.
 pub(super) struct Gate {
     pub(super) enabled: bool,
-    transfers: Mutex<HashMap<String, Arc<PeerTransfers>>>,
+    transfers: Mutex<HashMap<DeviceId, Arc<PeerTransfers>>>,
 }
 
 /// State shared by both directions of delivery with one paired peer.
@@ -47,7 +48,7 @@ pub(super) struct PeerTransfers {
 /// The revocable authorization for a single transfer or send with its retry.
 #[derive(Clone)]
 pub(in crate::lan::delivery) struct Session {
-    pub(super) device_id: String,
+    pub(super) device_id: DeviceId,
     pub(super) transfers: Arc<PeerTransfers>,
     lan_cancel: watch::Receiver<()>,
     peer_cancel: watch::Receiver<()>,
@@ -87,7 +88,7 @@ impl Authorization {
     }
 
     /// Reads the paired record. Policy decisions keep the authorization gate held.
-    pub(super) fn find(&self, device_id: &str) -> Option<PeerRecord> {
+    pub(super) fn find(&self, device_id: &DeviceId) -> Option<PeerRecord> {
         self.peers.find(device_id)
     }
 
@@ -114,7 +115,7 @@ impl Authorization {
     /// Persists a peer's receive preference after already authorized commits finish.
     pub(in crate::lan) async fn set_receive_enabled(
         &self,
-        device_id: String,
+        device_id: DeviceId,
         enabled: bool,
     ) -> anyhow::Result<bool> {
         let gate = self.gate.clone().write_owned().await;
@@ -127,7 +128,7 @@ impl Authorization {
     }
 
     /// Revokes trust, forgets the peer's receipts and cancels open sessions after any commit drains.
-    pub(in crate::lan) async fn remove_peer(&self, device_id: String) -> anyhow::Result<bool> {
+    pub(in crate::lan) async fn remove_peer(&self, device_id: DeviceId) -> anyhow::Result<bool> {
         let mut gate = self.gate.clone().write_owned().await;
         let peers = self.peers.clone();
         tokio::task::spawn_blocking(move || {
@@ -148,7 +149,7 @@ impl Authorization {
     /// Authorizes an inbound TLS key and preserves cancellation from before the handshake.
     pub(super) async fn start_receive(
         &self,
-        device_id: String,
+        device_id: DeviceId,
         lan_cancel: watch::Receiver<()>,
     ) -> io::Result<Session> {
         let gate = self.gate.read().await;
@@ -161,7 +162,7 @@ impl Authorization {
     /// Snapshots the recipient and subscribes to both revocation sources before any socket opens.
     pub(in crate::lan::delivery) async fn start_send(
         &self,
-        device_id: &str,
+        device_id: &DeviceId,
     ) -> Result<(PeerRecord, Session), SendAuthorizationError> {
         let gate = self.gate.read().await;
         if !gate.enabled {
@@ -185,7 +186,7 @@ impl Authorization {
 
 impl Gate {
     /// Obtains the peer's shared transfer state under the read side of the gate.
-    fn session(&self, device_id: String, lan_cancel: watch::Receiver<()>) -> io::Result<Session> {
+    fn session(&self, device_id: DeviceId, lan_cancel: watch::Receiver<()>) -> io::Result<Session> {
         let transfers = self
             .transfers
             .lock()

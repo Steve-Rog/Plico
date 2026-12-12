@@ -79,8 +79,8 @@ impl Device {
     }
 
     async fn trust(&self, other: &Self) {
-        let peer = PeerRecord::paired(other.key.spki(), other.name.to_owned().try_into().unwrap());
-        self.peers.save_peer(peer.unwrap()).await.unwrap();
+        let peer = PeerRecord::paired(*other.key.spki(), other.name.to_owned().try_into().unwrap());
+        self.peers.save_peer(peer).await.unwrap();
     }
 
     async fn cards(&self) -> Vec<ClipboardItem> {
@@ -215,7 +215,7 @@ async fn paired_devices_deliver_in_both_directions_with_provenance() {
         assert_eq!(Some(received.content.as_str()), item.search_text.as_deref());
         assert_eq!(
             received.source_device_id.as_deref(),
-            Some(sender.key.device_id())
+            Some(sender.key.device_id().as_str())
         );
         assert_eq!(received.source_device_name.as_deref(), Some(sender.name));
         assert_eq!(received.use_count, 0);
@@ -521,7 +521,7 @@ async fn rate_limit_returns_busy_and_keeps_a_previous_receipt() {
     );
     let session = b
         .peers
-        .start_receive(a.key.device_id().into(), b.peers.subscribe())
+        .start_receive(a.key.device_id().clone(), b.peers.subscribe())
         .await
         .unwrap();
     {
@@ -574,7 +574,7 @@ async fn caps_established_connections_and_pending_handshakes_separately() {
         }
         let session = b
             .peers
-            .start_receive(peer.key.device_id().into(), b.peers.subscribe())
+            .start_receive(peer.key.device_id().clone(), b.peers.subscribe())
             .await
             .unwrap();
         wait_for(|| session.transfers.connections.available_permits() == 0).await;
@@ -777,7 +777,11 @@ async fn removal_cancels_a_fully_read_transfer_waiting_to_commit() {
     tokio::pin!(commit);
     assert!(poll_fn(|cx| Poll::Ready(commit.as_mut().poll(cx).is_pending())).await);
 
-    assert!(b.peers.remove_peer(a.key.device_id().into()).await.unwrap());
+    assert!(b
+        .peers
+        .remove_peer(a.key.device_id().clone())
+        .await
+        .unwrap());
     assert_eq!(
         timeout(TEST_TIMEOUT, commit)
             .await
@@ -916,7 +920,11 @@ async fn outbound_revocation_after_tls_prevents_writing_the_request() {
             let writer = a.peers.gate.write().await;
             let revoke = async {
                 if remove {
-                    assert!(a.peers.remove_peer(b.key.device_id().into()).await.unwrap());
+                    assert!(a
+                        .peers
+                        .remove_peer(b.key.device_id().clone())
+                        .await
+                        .unwrap());
                 } else {
                     a.peers.set_enabled(false).await;
                 }
@@ -961,7 +969,11 @@ async fn outbound_revocation_while_waiting_for_a_reply_stops_the_retry() {
                 .outcome,
             Outcome::Delivered,
         );
-        assert!(a.peers.remove_peer(b.key.device_id().into()).await.unwrap());
+        assert!(a
+            .peers
+            .remove_peer(b.key.device_id().clone())
+            .await
+            .unwrap());
         assert!(wire::read_frame::<Header>(&mut stream).await.is_err());
         assert!(timeout(Duration::from_millis(50), endpoint.accept())
             .await

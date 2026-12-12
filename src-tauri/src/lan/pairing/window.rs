@@ -7,7 +7,7 @@ use tokio::net::TcpStream;
 use tokio::time::{sleep_until, timeout, Instant};
 
 use crate::lan::delivery::server::Authorization;
-use crate::lan::identity::{device_id_for_spki, DeviceIdentity};
+use crate::lan::identity::{DeviceId, DeviceIdentity, Spki};
 use crate::lan::wire::DeviceName;
 
 use super::session::{self, Comparison, Outcome, UserDecision};
@@ -28,7 +28,7 @@ pub(in crate::lan) enum PairingSocket {
 /// Owns the accept-any TLS policy for one explicitly opened, short-lived pairing window.
 pub(in crate::lan) struct PairingWindow {
     tls: Option<PairingTls>,
-    local_spki: Vec<u8>,
+    local_spki: Spki,
     local_name: DeviceName,
     authorization: Arc<Authorization>,
     deadline: Instant,
@@ -44,7 +44,7 @@ impl PairingWindow {
     ) -> Result<Self> {
         Ok(Self {
             tls: Some(PairingTls::new(identity)?),
-            local_spki: identity.spki().to_vec(),
+            local_spki: *identity.spki(),
             local_name: name,
             authorization,
             deadline: Instant::now() + WINDOW_DURATION,
@@ -89,7 +89,7 @@ impl PairingWindow {
             })
             .await??;
 
-            peer_id = Some(device_id_for_spki(&connection.peer_spki));
+            peer_id = Some(DeviceId::from_spki(&connection.peer_spki));
             session::run(
                 connection,
                 &self.local_spki,
@@ -114,12 +114,12 @@ impl PairingWindow {
             self.tls = Some(tls);
         }
 
-        self.save_and_log(outcome, peer_id.as_deref()).await
+        self.save_and_log(outcome, peer_id.as_ref()).await
     }
 
     /// Saves mutually confirmed trust and logs the result with a shortened device ID.
-    async fn save_and_log(&self, outcome: Outcome, peer_id: Option<&str>) -> Result<Outcome> {
-        let peer = peer_id.and_then(|id| id.get(..12)).unwrap_or("-");
+    async fn save_and_log(&self, outcome: Outcome, peer_id: Option<&DeviceId>) -> Result<Outcome> {
+        let peer = peer_id.map(DeviceId::short).unwrap_or("-");
         if let Outcome::Paired(record) = &outcome {
             if let Err(error) = self.authorization.save_peer(record.clone()).await {
                 log::warn!(

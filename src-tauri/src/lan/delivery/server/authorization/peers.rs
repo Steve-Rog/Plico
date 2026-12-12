@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
-use crate::lan::identity::{device_id_for_spki, is_canonical_spki, ED25519_SPKI_LEN};
+use crate::lan::identity::{DeviceId, Spki};
 use crate::lan::tls::TrustedSpkis;
 use crate::lan::wire::DeviceName;
 
@@ -20,9 +20,9 @@ const STORE_VERSION: u32 = 1;
 #[serde(deny_unknown_fields)]
 pub(in crate::lan) struct PeerRecord {
     /// Stable identifier derived from the canonical public key.
-    pub(in crate::lan) device_id: String,
+    pub(in crate::lan) device_id: DeviceId,
     /// Lowercase hex of the canonical DER SubjectPublicKeyInfo.
-    pub(in crate::lan) spki: String,
+    pub(in crate::lan) spki: Spki,
     /// Device label confirmed during pairing.
     pub(in crate::lan) name: DeviceName,
     /// Time of the most recent confirmed pairing.
@@ -33,31 +33,14 @@ pub(in crate::lan) struct PeerRecord {
 
 impl PeerRecord {
     /// Builds trust for the authenticated TLS key after the confirmation exchange.
-    pub(in crate::lan) fn paired(spki: &[u8], name: DeviceName) -> Result<Self> {
-        ensure!(is_canonical_spki(spki), "invalid LAN peer SPKI");
-        Ok(Self {
-            device_id: device_id_for_spki(spki),
-            spki: hex::encode(spki),
+    pub(in crate::lan) fn paired(spki: Spki, name: DeviceName) -> Self {
+        Self {
+            device_id: DeviceId::from_spki(&spki),
+            spki,
             name,
             paired_at: Utc::now(),
             receive_enabled: true,
-        })
-    }
-
-    /// Rejects records whose key, canonical hex encoding or device ID is inconsistent.
-    pub(in crate::lan) fn checked_spki(&self) -> Result<Vec<u8>> {
-        let mut spki = [0; ED25519_SPKI_LEN];
-        hex::decode_to_slice(&self.spki, &mut spki)
-            .map_err(|_| anyhow!("invalid LAN peer SPKI"))?;
-        ensure!(
-            is_canonical_spki(&spki) && hex::encode(spki) == self.spki,
-            "invalid LAN peer SPKI"
-        );
-        ensure!(
-            device_id_for_spki(&spki) == self.device_id,
-            "invalid LAN peer device ID"
-        );
-        Ok(spki.to_vec())
+        }
     }
 }
 
@@ -99,19 +82,19 @@ impl PeerStore {
     }
 
     /// Finds the current trusted record without touching disk.
-    pub(super) fn find(&self, device_id: &str) -> Option<PeerRecord> {
+    pub(super) fn find(&self, device_id: &DeviceId) -> Option<PeerRecord> {
         self.records
             .read()
             .ok()?
             .iter()
-            .find(|peer| peer.device_id == device_id)
+            .find(|peer| &peer.device_id == device_id)
             .cloned()
     }
 
     /// Persists a receive preference. Delivery callers hold the authorization write guard.
-    pub(super) fn set_receive_enabled(&self, device_id: &str, enabled: bool) -> Result<bool> {
+    pub(super) fn set_receive_enabled(&self, device_id: &DeviceId, enabled: bool) -> Result<bool> {
         self.update(|peers| {
-            let Some(peer) = peers.iter_mut().find(|peer| peer.device_id == device_id) else {
+            let Some(peer) = peers.iter_mut().find(|peer| &peer.device_id == device_id) else {
                 return false;
             };
             let changed = peer.receive_enabled != enabled;
@@ -131,10 +114,10 @@ impl PeerStore {
     }
 
     /// Removes a peer, revoking its key for subsequent delivery handshakes.
-    pub(super) fn remove(&self, device_id: &str) -> Result<bool> {
+    pub(super) fn remove(&self, device_id: &DeviceId) -> Result<bool> {
         self.update(|peers| {
             let previous = peers.len();
-            peers.retain(|record| record.device_id != device_id);
+            peers.retain(|record| &record.device_id != device_id);
             peers.len() != previous
         })
     }
@@ -207,10 +190,14 @@ impl PeerStore {
     }
 
     /// Rejects duplicate or invalid keys before any of the records can authorize delivery.
-    fn validated_spkis(peers: &[PeerRecord]) -> Result<HashSet<Vec<u8>>> {
+    fn validated_spkis(peers: &[PeerRecord]) -> Result<HashSet<Spki>> {
         let mut trusted = HashSet::with_capacity(peers.len());
         for peer in peers {
-            ensure!(trusted.insert(peer.checked_spki()?), "duplicate LAN peer");
+            ensure!(
+                DeviceId::from_spki(&peer.spki) == peer.device_id,
+                "invalid LAN peer device ID"
+            );
+            ensure!(trusted.insert(peer.spki), "duplicate LAN peer");
         }
         Ok(trusted)
     }

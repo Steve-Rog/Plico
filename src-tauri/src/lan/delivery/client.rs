@@ -10,12 +10,13 @@ use tokio::net::TcpStream;
 use super::server::authorization::{SendAuthorizationError, Session};
 use super::server::DeliveryServer;
 use super::wire::{self, Outcome, Reply, TransferId};
-use super::{short_device_id, HANDSHAKE_TIMEOUT};
+use super::HANDSHAKE_TIMEOUT;
 use crate::clipboard::ingest::{exceeds_limit, normalized_plain_text};
 use crate::clipboard::is_excluded;
 use crate::clipboard::secrets::{contains_secret, has_credential_link};
 use crate::db::items::find_item_by_id;
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
+use crate::lan::identity::{DeviceId, Spki};
 use crate::lan::receive::{RefusalReason, MAX_RECEIVE_TEXT_BYTES};
 use crate::settings::Filters;
 
@@ -89,10 +90,10 @@ pub(in crate::lan) async fn send_text(
     server: &DeliveryServer,
     filters: &Filters,
     item_id: &str,
-    device_id: &str,
+    device_id: &DeviceId,
     address: SocketAddr,
 ) -> SendOutcome {
-    let peer = short_device_id(device_id);
+    let peer = device_id.short();
     let mut bytes = 0;
     let outcome = async {
         let item = match find_item_by_id(&server.db.pool().await, item_id).await {
@@ -123,11 +124,11 @@ pub(in crate::lan) async fn send_text(
 /// Authorizes the recipient before opening a socket and reuses the same session and ID on retry.
 async fn send_to_peer(
     server: &DeliveryServer,
-    device_id: &str,
+    device_id: &DeviceId,
     address: SocketAddr,
     text: &str,
 ) -> SendOutcome {
-    let short_id = short_device_id(device_id);
+    let short_id = device_id.short();
     let (recipient, session) = match server.authorization.start_send(device_id).await {
         Ok(authorized) => authorized,
         Err(SendAuthorizationError::Disabled) => return SendOutcome::Cancelled,
@@ -137,21 +138,17 @@ async fn send_to_peer(
             return SendOutcome::LocalError;
         }
     };
-    let Ok(spki) = recipient.checked_spki() else {
-        log::warn!("LAN send peer={short_id} stored recipient key invalid");
-        return SendOutcome::LocalError;
-    };
     let Ok(id) = TransferId::random() else {
         log::warn!("LAN send peer={short_id} transfer ID generation failed");
         return SendOutcome::LocalError;
     };
 
-    let first = send_once(server, &session, address, &spki, id, text).await;
+    let first = send_once(server, &session, address, &recipient.spki, id, text).await;
     if !matches!(first, Attempt::Offline | Attempt::ConnectionLost) {
         return first.outcome();
     }
 
-    let second = send_once(server, &session, address, &spki, id, text).await;
+    let second = send_once(server, &session, address, &recipient.spki, id, text).await;
     if matches!(first, Attempt::ConnectionLost) && !matches!(second, Attempt::Reply(_)) {
         return SendOutcome::Unconfirmed;
     }
@@ -196,7 +193,7 @@ async fn send_once(
     server: &DeliveryServer,
     session: &Session,
     address: SocketAddr,
-    spki: &[u8],
+    spki: &Spki,
     id: TransferId,
     text: &str,
 ) -> Attempt {

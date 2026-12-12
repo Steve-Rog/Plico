@@ -5,6 +5,8 @@
 //! See the LAN security rules in `.claude/skills/cs-security/SKILL.md`.
 
 mod delivery;
+mod frame;
+mod hex_bytes;
 mod identity;
 mod keystore;
 mod pairing;
@@ -17,14 +19,10 @@ pub(crate) fn sanitize_history_provenance(
     device_id: &mut Option<String>,
     device_name: &mut Option<String>,
 ) {
-    if device_id.as_deref().is_some_and(|id| {
-        id.len() != 64
-            || !id
-                .bytes()
-                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-    }) {
-        *device_id = None;
-    }
+    *device_id = device_id
+        .take()
+        .and_then(|id| identity::DeviceId::parse(id).ok())
+        .map(identity::DeviceId::into_string);
     *device_name = device_name
         .take()
         .and_then(|name| wire::DeviceName::try_from(name).ok())

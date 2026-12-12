@@ -103,7 +103,12 @@ async fn receive_text_with(
         };
     }
 
-    let item = build_received_text(plain, Utc::now(), &peer.device_id, peer.name.as_str());
+    let item = build_received_text(
+        plain,
+        Utc::now(),
+        peer.device_id.as_str(),
+        peer.name.as_str(),
+    );
 
     match persist(db, &item, database_wait).await {
         Ok(Some(saved)) => {

@@ -17,8 +17,8 @@ async fn pairing_authenticates_unpaired_keys_and_exports_unique_session_material
     let (client, server) = loopback(|io| a_tls.connect(io), |io| b_tls.accept(io)).await?;
     let client = client?;
     let server = server?;
-    assert_eq!(client.peer_spki, b.spki());
-    assert_eq!(server.peer_spki, a.spki());
+    assert_eq!(client.peer_spki, *b.spki());
+    assert_eq!(server.peer_spki, *a.spki());
     assert!(*client.exporter == *server.exporter);
     for stream in [&client.stream, &server.stream] {
         let state = stream.get_ref().1;

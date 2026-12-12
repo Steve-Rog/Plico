@@ -13,10 +13,10 @@ use tokio::time::timeout;
 use tokio_rustls::TlsStream;
 
 use super::wire::{self, Header, Outcome, Reply, TransferId};
-use super::{short_device_id, HANDSHAKE_TIMEOUT};
+use super::HANDSHAKE_TIMEOUT;
 use crate::clipboard::ClipboardUpdated;
 use crate::db::DatabaseState;
-use crate::lan::identity::{device_id_for_spki, DeviceIdentity};
+use crate::lan::identity::{DeviceId, DeviceIdentity};
 use crate::lan::receive::{
     receive_allowed, receive_text, ReceiveOutcome, RefusalReason, MAX_RECEIVE_TEXT_BYTES,
 };
@@ -98,7 +98,7 @@ impl DeliveryServer {
         let (mut stream, session) = self.accept(socket).await?;
         let result = self.handle_request(&mut stream, &session).await;
         if let Err(error) = &result {
-            let peer = short_device_id(&session.device_id);
+            let peer = session.device_id.short();
             log::debug!("LAN receive peer={peer} error_kind={:?}", error.kind());
         }
 
@@ -149,7 +149,7 @@ impl DeliveryServer {
         };
         drop(handshake);
 
-        let device_id = device_id_for_spki(peer_spki(stream.get_ref().1)?);
+        let device_id = DeviceId::from_spki(&peer_spki(stream.get_ref().1)?);
         let session = self
             .authorization
             .start_receive(device_id, lan_cancel)
@@ -189,7 +189,7 @@ impl DeliveryServer {
             self.receive_body(stream, session, &header).await?
         };
 
-        let short_id = short_device_id(&session.device_id);
+        let short_id = session.device_id.short();
         log::info!(
             "LAN receive peer={short_id} outcome={outcome:?} bytes={}",
             header.len

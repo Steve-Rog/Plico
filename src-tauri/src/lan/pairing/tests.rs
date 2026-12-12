@@ -15,10 +15,11 @@ use super::tls::PairingTls;
 use super::transcript;
 use super::window::{PairingSocket, PairingWindow};
 use crate::lan::delivery::server::Authorization;
+use crate::lan::hex_bytes::HexBytes;
 use crate::lan::identity::DeviceIdentity;
 use crate::lan::tls::tests::{identity, loopback};
 use crate::lan::tls::DeliveryTls;
-use crate::lan::wire::{self, DeviceName, Hex32, Message};
+use crate::lan::wire::{self, DeviceName, Message};
 
 const TEST_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -126,8 +127,8 @@ async fn successful_pairing_persists_both_keys_and_enables_bidirectional_deliver
         let Outcome::Paired(record) = outcome else {
             bail!("expected a paired outcome, got {}", outcome.label());
         };
-        assert_eq!(record.device_id, peer.key.device_id());
-        assert_eq!(record.spki, hex::encode(peer.key.spki()));
+        assert_eq!(&record.device_id, peer.key.device_id());
+        assert_eq!(&record.spki, peer.key.spki());
         assert!(record.name == peer.name);
         assert!(record.receive_enabled);
         let reopened = Authorization::open(local.dir.path())?;
@@ -271,15 +272,15 @@ async fn invalid_reveal_charges_attempt_and_closes_window() -> Result<()> {
 
         let driver = async {
             let mut connection = tls.connect(client).await?;
-            let nonce_a = Hex32([0x42; 32]);
-            let commitment = transcript::commit(a.spki(), "Alpha", nonce_a);
+            let nonce_a = HexBytes([0x42; 32]);
+            let commitment = transcript::commit(a.spki().as_bytes(), "Alpha", nonce_a);
             wire::write(&mut connection.stream, Message::Commit { commitment }).await?;
             assert!(matches!(
                 wire::read(&mut connection.stream).await?,
                 Message::Nonce { .. }
             ));
             let (nonce_a, name) = if changed_nonce {
-                (Hex32([0x43; 32]), device_name("Alpha"))
+                (HexBytes([0x43; 32]), device_name("Alpha"))
             } else {
                 (nonce_a, device_name("Changed name"))
             };
@@ -317,7 +318,8 @@ async fn responder_spends_only_after_nonce_release_and_refuses_a_fourth_attempt(
         let driver = async {
             let mut connection = tls.connect(client).await?;
             if attempt != 0 {
-                let commitment = transcript::commit(a.spki(), "Alpha", Hex32([0x42; 32]));
+                let commitment =
+                    transcript::commit(a.spki().as_bytes(), "Alpha", HexBytes([0x42; 32]));
                 wire::write(&mut connection.stream, Message::Commit { commitment }).await?;
                 assert!(matches!(
                     wire::read(&mut connection.stream).await?,
@@ -396,7 +398,7 @@ async fn initiator_spends_only_after_reveal_release() -> Result<()> {
                 Message::Commit { .. }
             ));
             if expected != 0 {
-                let nonce_b = Hex32([0x42; 32]);
+                let nonce_b = HexBytes([0x42; 32]);
                 wire::write(
                     &mut connection.stream,
                     Message::Nonce {
@@ -440,7 +442,7 @@ async fn one_sided_trust_after_peer_drops_fails_closed_for_delivery() -> Result<
             wire::read(&mut connection.stream).await?,
             Message::Commit { .. }
         ));
-        let nonce_b = Hex32([0x42; 32]);
+        let nonce_b = HexBytes([0x42; 32]);
         wire::write(
             &mut connection.stream,
             Message::Nonce {
@@ -605,8 +607,8 @@ async fn codes_through_loopback_relay() -> Result<(String, String)> {
             wire::read(&mut left.stream).await?,
             Message::Commit { .. }
         ));
-        let nonce_a = Hex32([0x42; 32]);
-        let commitment = transcript::commit(relay.spki(), a.name.as_str(), nonce_a);
+        let nonce_a = HexBytes([0x42; 32]);
+        let commitment = transcript::commit(relay.spki().as_bytes(), a.name.as_str(), nonce_a);
         wire::write(&mut right.stream, Message::Commit { commitment }).await?;
         let responder_nonce = wire::read(&mut right.stream).await?;
         assert!(matches!(responder_nonce, Message::Nonce { .. }));
@@ -679,7 +681,7 @@ async fn window_expiry_interrupts_comparison_even_after_peer_confirmed() -> Resu
             wire::read(&mut connection.stream).await?,
             Message::Commit { .. }
         ));
-        let nonce_b = Hex32([0x42; 32]);
+        let nonce_b = HexBytes([0x42; 32]);
         wire::write(
             &mut connection.stream,
             Message::Nonce {
