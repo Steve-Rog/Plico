@@ -1,3 +1,5 @@
+use std::marker::PhantomData;
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::sqlite::{SqliteTypeInfo, SqliteValueRef};
@@ -185,9 +187,33 @@ pub struct ClipboardItem {
     pub code_lines: Option<Vec<String>>,
 }
 
-pub(crate) struct SourceDeviceId(Option<String>);
+pub(crate) type SourceDeviceId = Provenance<ValidateDeviceId>;
+pub(crate) type SourceDeviceName = Provenance<ValidateDeviceName>;
 
-impl Type<Sqlite> for SourceDeviceId {
+/// A nullable attribution column decoded using a field-specific validator.
+pub(crate) struct Provenance<V>(Option<String>, PhantomData<V>);
+
+trait ValidateProvenance {
+    fn validate(value: String) -> Option<String>;
+}
+
+pub(crate) struct ValidateDeviceId;
+
+impl ValidateProvenance for ValidateDeviceId {
+    fn validate(value: String) -> Option<String> {
+        crate::lan::history_device_id(value)
+    }
+}
+
+pub(crate) struct ValidateDeviceName;
+
+impl ValidateProvenance for ValidateDeviceName {
+    fn validate(value: String) -> Option<String> {
+        crate::lan::history_device_name(value)
+    }
+}
+
+impl<V> Type<Sqlite> for Provenance<V> {
     fn type_info() -> SqliteTypeInfo {
         <String as Type<Sqlite>>::type_info()
     }
@@ -198,43 +224,17 @@ impl Type<Sqlite> for SourceDeviceId {
     }
 }
 
-impl Decode<'_, Sqlite> for SourceDeviceId {
+impl<V: ValidateProvenance> Decode<'_, Sqlite> for Provenance<V> {
     fn decode(value: SqliteValueRef<'_>) -> Result<Self, sqlx::error::BoxDynError> {
         Ok(Self(
-            provenance_text(value).and_then(crate::lan::history_device_id),
+            provenance_text(value).and_then(V::validate),
+            PhantomData,
         ))
     }
 }
 
-impl From<SourceDeviceId> for Option<String> {
-    fn from(value: SourceDeviceId) -> Self {
-        value.0
-    }
-}
-
-pub(crate) struct SourceDeviceName(Option<String>);
-
-impl Type<Sqlite> for SourceDeviceName {
-    fn type_info() -> SqliteTypeInfo {
-        <String as Type<Sqlite>>::type_info()
-    }
-
-    // Let the decoder discard malformed backup values without dropping the rest of the row.
-    fn compatible(_: &SqliteTypeInfo) -> bool {
-        true
-    }
-}
-
-impl Decode<'_, Sqlite> for SourceDeviceName {
-    fn decode(value: SqliteValueRef<'_>) -> Result<Self, sqlx::error::BoxDynError> {
-        Ok(Self(
-            provenance_text(value).and_then(crate::lan::history_device_name),
-        ))
-    }
-}
-
-impl From<SourceDeviceName> for Option<String> {
-    fn from(value: SourceDeviceName) -> Self {
+impl<V> From<Provenance<V>> for Option<String> {
+    fn from(value: Provenance<V>) -> Self {
         value.0
     }
 }

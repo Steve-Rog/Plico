@@ -1,10 +1,12 @@
+//! Typed delivery failures and deadlines for individual transfer stages.
+
 use std::future::Future;
 use std::io;
 use std::time::Duration;
 
 use super::super::frame::FrameError;
 
-/// Stage governed by a delivery deadline.
+/// Identifies the operation that exceeded its delivery deadline.
 #[derive(Clone, Copy, Debug)]
 pub(in crate::lan) enum Stage {
     Connect,

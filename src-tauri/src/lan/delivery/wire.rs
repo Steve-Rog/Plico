@@ -1,4 +1,4 @@
-//! Delivery V1 uses bounded JSON envelopes and an unescaped UTF-8 request body.
+//! The `plico-lan/1` ALPN uses bounded JSON envelopes and an unescaped UTF-8 request body.
 
 use std::fmt;
 
@@ -20,7 +20,7 @@ const ID_BYTES: usize = 16;
 /// A random ID shared by the initial request and its retry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
-pub(super) struct TransferId(HexBytes<ID_BYTES>);
+pub(in crate::lan) struct TransferId(HexBytes<ID_BYTES>);
 
 impl TransferId {
     /// Generates an ID with the system CSPRNG. Randomness failure prevents the send.
@@ -52,7 +52,7 @@ pub(super) struct Header {
 /// Result sent by the authenticated receiver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
-pub(super) enum Outcome {
+pub(in crate::lan) enum Outcome {
     /// History accepted the text.
     Delivered,
     /// Receiver policy declined the transfer.

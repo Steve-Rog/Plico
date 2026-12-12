@@ -26,9 +26,9 @@ const MAX_BUSY_REPLIES: usize = MAX_HANDSHAKES;
 
 /// Shared transport, authorization and History state for outgoing and incoming delivery.
 pub(in crate::lan) struct DeliveryEndpoint {
-    pub(super) tls: DeliveryTls,
-    pub(super) authorization: Arc<Authorization>,
-    pub(super) db: Arc<DatabaseState>,
+    tls: DeliveryTls,
+    authorization: Arc<Authorization>,
+    db: Arc<DatabaseState>,
     capture: Box<dyn Fn() -> Capture + Send + Sync>,
     notify: Box<dyn Fn(ClipboardUpdated) + Send + Sync>,
     handshakes: Semaphore,

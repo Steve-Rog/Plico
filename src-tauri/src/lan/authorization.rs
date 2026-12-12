@@ -20,7 +20,7 @@ use crate::lan::tls::TrustedSpkis;
 pub(super) const MAX_PEER_CONNECTIONS: usize = 2;
 
 /// Owns the installation's LAN state, peer trust and cancellation signals.
-pub(in crate::lan) struct Authorization {
+pub(super) struct Authorization {
     pub(super) gate: Arc<RwLock<Gate>>,
     peers: Arc<PeerStore>,
     lan_cancel: watch::Sender<()>,
@@ -62,7 +62,7 @@ pub(super) enum SendAuthorizationError {
 
 impl Authorization {
     /// Opens the single authorization owner shared by pairing and delivery.
-    pub(in crate::lan) fn open(bootstrap_dir: &Path) -> anyhow::Result<Self> {
+    pub(super) fn open(bootstrap_dir: &Path) -> anyhow::Result<Self> {
         Ok(Self {
             gate: Arc::new(RwLock::new(Gate {
                 enabled: false,
@@ -74,7 +74,7 @@ impl Authorization {
     }
 
     /// Returns the live trust set for both TLS roles.
-    pub(in crate::lan) fn trusted_spkis(&self) -> TrustedSpkis {
+    pub(super) fn trusted_spkis(&self) -> TrustedSpkis {
         self.peers.trusted_spkis()
     }
 
@@ -89,13 +89,13 @@ impl Authorization {
     }
 
     /// Persists a mutually confirmed pairing through the same gate as delivery.
-    pub(in crate::lan) async fn save_peer(&self, peer: PeerRecord) -> anyhow::Result<()> {
+    pub(super) async fn save_peer(&self, peer: PeerRecord) -> anyhow::Result<()> {
         self.with_store_write(move |peers, _| peers.save(peer))
             .await
     }
 
     /// Changes LAN state after authorized commits finish. Disabling closes open sessions.
-    pub(in crate::lan) async fn set_enabled(&self, enabled: bool) {
+    pub(super) async fn set_enabled(&self, enabled: bool) {
         let mut gate = self.gate.write().await;
         if gate.enabled && !enabled {
             self.lan_cancel.send_replace(());
@@ -104,7 +104,7 @@ impl Authorization {
     }
 
     /// Persists a peer's receive preference after already authorized commits finish.
-    pub(in crate::lan) async fn set_receive_enabled(
+    pub(super) async fn set_receive_enabled(
         &self,
         device_id: DeviceId,
         enabled: bool,
@@ -114,7 +114,7 @@ impl Authorization {
     }
 
     /// Revokes trust, forgets the peer's receipts and cancels open sessions after any commit drains.
-    pub(in crate::lan) async fn remove_peer(&self, device_id: DeviceId) -> anyhow::Result<bool> {
+    pub(super) async fn remove_peer(&self, device_id: DeviceId) -> anyhow::Result<bool> {
         self.with_store_write(move |peers, gate| {
             let removed = peers.remove(&device_id)?;
             if let Some(state) = gate

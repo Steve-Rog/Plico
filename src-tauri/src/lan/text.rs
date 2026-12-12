@@ -1,9 +1,12 @@
+//! Shared text validation for outbound and received LAN cards.
+
 use crate::clipboard::ingest::{exceeds_limit, normalized_plain_text};
 use crate::clipboard::secrets::{contains_secret, has_credential_link};
 
 /// Maximum UTF-8 bytes allowed in a LAN text payload.
 pub(super) const MAX_TEXT_BYTES: u64 = 256 * 1024;
 
+/// Policy reasons to refuse a LAN text payload.
 pub(super) enum TextRejection {
     Empty,
     TooLarge,

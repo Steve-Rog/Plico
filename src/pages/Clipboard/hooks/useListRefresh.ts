@@ -138,10 +138,9 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
    * back by hand.
    */
   const consumeDeferredReloadAtTop = () => {
-    if (!isAtTopRef.current || !deferredReloadRef.current) return;
+    if (!deferredReloadRef.current) return;
 
-    deferredReloadRef.current = false;
-    reload();
+    requestReloadAtTop();
   };
 
   /**
@@ -221,9 +220,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     }
 
     if (clipboardViewState.copyOrder) {
-      if (!isHistoryJumpPending()) {
-        reloadCurrentRangeRef.current();
-      }
+      if (!isHistoryJumpPending()) reloadCurrentRangeRef.current();
       return;
     }
 

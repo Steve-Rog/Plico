@@ -17,10 +17,10 @@ mod text;
 mod tls;
 mod wire;
 
-use peers::PeerRecord;
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+
+use self::peers::PeerRecord;
 
 /// Deadline for each side of the mutual TLS handshake.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);

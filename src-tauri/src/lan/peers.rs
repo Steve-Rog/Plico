@@ -21,22 +21,22 @@ const STORE_VERSION: u32 = 1;
 /// A pairing record validated against the device's canonical public key.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::lan) struct PeerRecord {
+pub(super) struct PeerRecord {
     /// Stable identifier derived from the canonical public key.
-    pub(in crate::lan) device_id: DeviceId,
+    pub(super) device_id: DeviceId,
     /// Lowercase hex of the canonical DER SubjectPublicKeyInfo.
-    pub(in crate::lan) spki: Spki,
+    pub(super) spki: Spki,
     /// Device label confirmed during pairing.
-    pub(in crate::lan) name: DeviceName,
+    pub(super) name: DeviceName,
     /// Time of the most recent confirmed pairing.
-    pub(in crate::lan) paired_at: DateTime<Utc>,
+    pub(super) paired_at: DateTime<Utc>,
     /// Whether this peer may send incoming text.
-    pub(in crate::lan) receive_enabled: bool,
+    pub(super) receive_enabled: bool,
 }
 
 impl PeerRecord {
     /// Builds trust for the authenticated TLS key after the confirmation exchange.
-    pub(in crate::lan) fn paired(spki: Spki, name: DeviceName) -> Self {
+    pub(super) fn paired(spki: Spki, name: DeviceName) -> Self {
         Self {
             device_id: DeviceId::from_spki(&spki),
             spki,

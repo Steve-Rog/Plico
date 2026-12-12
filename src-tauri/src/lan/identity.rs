@@ -6,7 +6,6 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use zeroize::Zeroizing;
 
 use super::hex_bytes::HexBytes;
-
 use super::keystore::KeyStore;
 
 // RFC 8410 SubjectPublicKeyInfo header: Ed25519 OID with absent parameters and a 32-byte key.
@@ -21,6 +20,7 @@ const ED25519_SPKI_LEN: usize = ED25519_SPKI_PREFIX.len() + 32;
 pub(super) struct DeviceId(String);
 
 impl DeviceId {
+    /// Hashes a canonical public key to derive its device ID.
     pub(super) fn from_spki(spki: &Spki) -> Self {
         Self(hex::encode(digest(&SHA256, spki.as_bytes())))
     }
@@ -41,6 +41,7 @@ impl DeviceId {
         self.0
     }
 
+    /// Returns a fixed-length prefix for diagnostic logs.
     pub(super) fn short(&self) -> &str {
         const LOG_DEVICE_ID_CHARS: usize = 12;
         &self.0[..LOG_DEVICE_ID_CHARS]
@@ -172,6 +173,27 @@ mod tests {
 
     use super::*;
     use crate::lan::keystore::memory::MemoryKeyStore;
+
+    #[test]
+    fn device_id_requires_exactly_64_lowercase_hex_digits() {
+        assert!(DeviceId::parse("A".repeat(64)).is_err());
+        assert!(DeviceId::parse("a".repeat(63)).is_err());
+        assert!(DeviceId::parse("a".repeat(65)).is_err());
+    }
+
+    #[test]
+    fn spki_json_requires_canonical_lowercase_hex() -> Result<()> {
+        let identity = DeviceIdentity::load_or_create(&MemoryKeyStore::default())?;
+        let key = hex::encode(identity.spki().as_bytes());
+
+        assert!(serde_json::from_value::<Spki>(key.to_ascii_uppercase().into()).is_err());
+        assert!(serde_json::from_value::<Spki>(key[..key.len() - 1].into()).is_err());
+
+        let decoded = serde_json::from_value::<Spki>(key.clone().into())?;
+        assert_eq!(&decoded, identity.spki());
+        assert_eq!(serde_json::to_value(decoded)?, key);
+        Ok(())
+    }
 
     #[test]
     fn reloading_keeps_the_device_identity() -> Result<()> {

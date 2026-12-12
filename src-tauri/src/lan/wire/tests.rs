@@ -4,7 +4,7 @@ use tokio::time::{sleep, Instant};
 use super::*;
 
 #[tokio::test]
-async fn v1_framing_has_a_big_endian_length_and_hex_values() -> io::Result<()> {
+async fn framing_has_a_big_endian_length_and_hex_values() -> io::Result<()> {
     let (mut output, mut input) = duplex(512);
     write(
         &mut output,
@@ -18,9 +18,10 @@ async fn v1_framing_has_a_big_endian_length_and_hex_values() -> io::Result<()> {
     let mut payload = vec![0; length];
     input.read_exact(&mut payload).await?;
     let json: serde_json::Value = serde_json::from_slice(&payload)?;
-    assert!(json.get("v").is_none());
-    assert_eq!(json["message"]["type"], "commit");
-    assert_eq!(json["message"]["commitment"], "ab".repeat(32));
+    assert_eq!(
+        json,
+        serde_json::json!({ "type": "commit", "commitment": "ab".repeat(32) })
+    );
 
     write(
         &mut output,
@@ -38,7 +39,7 @@ async fn v1_framing_has_a_big_endian_length_and_hex_values() -> io::Result<()> {
 #[tokio::test]
 async fn frame_exactly_at_the_body_limit_is_accepted() -> io::Result<()> {
     let (mut output, mut input) = duplex(MAX_BODY + 4);
-    let mut body = br#"{"message":{"type":"confirm"}}"#.to_vec();
+    let mut body = br#"{"type":"confirm"}"#.to_vec();
     body.resize(MAX_BODY, b' ');
     output.write_u32(MAX_BODY as u32).await?;
     output.write_all(&body).await?;
@@ -65,15 +66,15 @@ async fn out_of_range_lengths_are_refused_without_reading_a_body() -> io::Result
 #[tokio::test]
 async fn malformed_frames_are_rejected() -> io::Result<()> {
     let frames = [
-        r#"{"message":{"type":"confirm"},"extra":false}"#,
-        r#"{"message":{"type":"confirm","extra":false}}"#,
-        r#"{"message":{"type":"reject","extra":false}}"#,
-        r#"{"message":{"type":"commit","commitment":"00"}}"#,
-        r#"{"v":2,"message":{"type":"confirm"}}"#,
+        r#"{"message":{"type":"confirm"}}"#,
+        r#"{"type":"confirm","extra":false}"#,
+        r#"{"type":"reject","extra":false}"#,
+        r#"{"type":"commit","commitment":"00"}"#,
+        r#"{"v":2,"type":"confirm"}"#,
         r#"{}"#,
-        r#"{"message":{"type":"confirm"},"message":{"type":"confirm"}}"#,
-        r#"{"message":{"type":"pair"}}"#,
-        r#"{"message":{"type":"confirm"}"#,
+        r#"{"type":"confirm","type":"reject"}"#,
+        r#"{"type":"pair"}"#,
+        r#"{"type":"confirm""#,
     ];
 
     for frame in frames {

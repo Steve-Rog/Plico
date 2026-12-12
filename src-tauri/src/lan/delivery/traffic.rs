@@ -10,7 +10,7 @@ use super::wire::{Outcome, TransferId};
 /// Number of saved replies per peer, in completion order.
 const RECEIPT_LIMIT: usize = 256;
 /// Time a completed transfer remains eligible for retry deduplication.
-pub(super) const RECEIPT_TTL: Duration = Duration::from_secs(10 * 60);
+pub(in crate::lan) const RECEIPT_TTL: Duration = Duration::from_secs(10 * 60);
 /// Transfers a peer may start before its bucket needs to refill.
 const RATE_BURST: u32 = 30;
 /// Number of transfers restored to the bucket per minute.
@@ -48,7 +48,7 @@ impl Traffic {
     }
 
     /// Returns the original outcome for an unexpired transfer.
-    pub(super) fn cached(&mut self, id: TransferId) -> Option<Outcome> {
+    pub(in crate::lan) fn cached(&mut self, id: TransferId) -> Option<Outcome> {
         let now = Instant::now();
         while self
             .receipts
@@ -65,7 +65,7 @@ impl Traffic {
     }
 
     /// Saves the reply before any write to the socket, keeping the newest receipts.
-    pub(super) fn remember(&mut self, id: TransferId, outcome: Outcome) {
+    pub(in crate::lan) fn remember(&mut self, id: TransferId, outcome: Outcome) {
         if self.receipts.len() == RECEIPT_LIMIT {
             self.receipts.pop_front();
         }
@@ -77,7 +77,7 @@ impl Traffic {
     }
 
     /// Reserves a token before reading a new transfer's body.
-    pub(super) fn admit(&mut self) -> bool {
+    pub(in crate::lan) fn admit(&mut self) -> bool {
         let now = Instant::now();
         self.credit = BURST_CREDIT.min(self.credit + (now - self.refilled_at));
         self.refilled_at = now;

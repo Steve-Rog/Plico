@@ -46,12 +46,6 @@ impl TryFrom<String> for DeviceName {
 }
 
 #[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Frame {
-    message: Message,
-}
-
-#[derive(Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Message {
     Commit {
@@ -71,11 +65,9 @@ pub(super) enum Message {
 
 /// Reads the complete frame within one deadline covering both the header and body.
 pub(super) async fn read(input: &mut (impl AsyncRead + Unpin)) -> io::Result<Message> {
-    timeout(READ_TIMEOUT, async {
-        let frame: Frame = frame::read::<_, MAX_BODY>(input).await?;
-        Ok(frame.message)
-    })
-    .await?
+    timeout(READ_TIMEOUT, frame::read::<_, MAX_BODY>(input))
+        .await?
+        .map_err(io::Error::from)
 }
 
 /// While users compare the code, wait for the first byte under the window's deadline.
@@ -85,19 +77,18 @@ pub(super) async fn read_when_ready(input: &mut (impl AsyncRead + Unpin)) -> io:
     timeout(READ_TIMEOUT, async {
         let mut header = [first, 0, 0, 0];
         input.read_exact(&mut header[1..]).await?;
-        let frame: Frame =
-            frame::read_body::<_, MAX_BODY>(input, u32::from_be_bytes(header)).await?;
-        Ok(frame.message)
+        frame::read_body::<_, MAX_BODY>(input, u32::from_be_bytes(header)).await
     })
     .await?
+    .map_err(io::Error::from)
 }
 
-/// Writes and flushes one V1 frame under the pairing window deadline.
+/// Writes and flushes one pairing message under the pairing window deadline.
 pub(super) async fn write(
     output: &mut (impl AsyncWrite + Unpin),
     message: Message,
 ) -> io::Result<()> {
-    frame::write::<MAX_BODY>(output, &Frame { message }).await?;
+    frame::write::<MAX_BODY>(output, &message).await?;
     output.flush().await
 }
 

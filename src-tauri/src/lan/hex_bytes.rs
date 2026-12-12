@@ -1,3 +1,5 @@
+//! Fixed-width byte arrays encoded as hexadecimal for LAN messages and records.
+
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// Fixed-width bytes with lowercase hex serialization.

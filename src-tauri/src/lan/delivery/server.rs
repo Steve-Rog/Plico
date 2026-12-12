@@ -57,7 +57,7 @@ impl DeliveryEndpoint {
         let result = self.handle_request(&mut stream, &session).await;
         if let Err(error) = &result {
             let peer = session.device_id.short();
-            log::debug!("LAN receive peer={peer} error={error}");
+            log::debug!("LAN receive peer={peer} error={error:?}");
         }
 
         result

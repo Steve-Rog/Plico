@@ -675,6 +675,7 @@ async fn outbound_refusals_do_not_connect() {
         excluded_app_ids: vec![source.id.to_uppercase()],
     };
     let huge_text = "é".repeat(MAX_TEXT_BYTES as usize / 2 + 1);
+    let huge_whitespace = " ".repeat(MAX_TEXT_BYTES as usize + 1);
 
     for (item, expected) in [
         (
@@ -693,6 +694,10 @@ async fn outbound_refusals_do_not_connect() {
             SendOutcome::Sensitive,
         ),
         (card("oversize", &huge_text), SendOutcome::TooLarge),
+        (
+            card("oversize-whitespace", &huge_whitespace),
+            SendOutcome::TooLarge,
+        ),
         (
             ClipboardItem {
                 kind: ClipboardKind::Image,

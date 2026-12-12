@@ -200,8 +200,6 @@ fn eligible_text<'a>(item: &'a ClipboardItem, filters: &Filters) -> Result<&'a s
     match text::check(text, MAX_TEXT_BYTES) {
         Ok(_) => Ok(text),
         Err(TextRejection::Empty) => Err(SendOutcome::NotText),
-        // The sender has always classified unusable plaintext before oversize content.
-        Err(TextRejection::TooLarge) if text.trim().is_empty() => Err(SendOutcome::NotText),
         Err(TextRejection::TooLarge) => Err(SendOutcome::TooLarge),
         Err(TextRejection::Secret) => Err(SendOutcome::Sensitive),
     }
