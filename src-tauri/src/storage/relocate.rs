@@ -50,6 +50,10 @@ pub async fn change_location(
     let _pause_guard = app
         .try_state::<crate::clipboard::WatcherPause>()
         .map(|watcher| watcher.pause_for_data_change());
+    let _lan_pause = match app.try_state::<crate::lan::LanService>() {
+        Some(service) => Some(service.suspend_receive().await),
+        None => None,
+    };
     let target_before = TargetSnapshot::take(&target);
     let switch_error = Arc::new(Mutex::new(None::<String>));
     let switch_error_for_task = switch_error.clone();
@@ -189,8 +193,8 @@ fn path_present(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
 }
 
-/// The default folder keeps its `storage.json` (the pointer to the custom folder); a custom
-/// folder goes entirely.
+/// The bootstrap directory retains the storage manifest and installation LAN state.
+/// A custom data folder is removed entirely.
 fn remove_old_storage_data(old: &Path, default: &Path) -> Result<()> {
     if old == default {
         return remove_bootstrap_storage_payload(old);
@@ -234,7 +238,8 @@ fn remove_bootstrap_storage_payload(dir: &Path) -> Result<()> {
         fs::read_dir(dir).with_context(|| format!("failed to read old data dir {dir:?}"))?
     {
         let entry = entry.with_context(|| format!("failed to read entry under {dir:?}"))?;
-        if entry.file_name() == "storage.json" {
+        let name = entry.file_name();
+        if name == "storage.json" || name == crate::lan::LAN_DIR_NAME {
             continue;
         }
 
@@ -296,7 +301,7 @@ mod tests {
     use tempfile::tempdir;
 
     #[test]
-    fn bootstrap_storage_cleanup_keeps_only_manifest() {
+    fn bootstrap_storage_cleanup_keeps_manifest_and_lan_trust() {
         let temp = tempdir().unwrap();
         fs::write(temp.path().join("storage.json"), "{}").unwrap();
         fs::write(temp.path().join(".ecopaste-storage.json"), "{}").unwrap();
@@ -305,8 +310,16 @@ mod tests {
         fs::create_dir_all(temp.path().join("resources")).unwrap();
         fs::write(temp.path().join("resources").join("image.png"), b"image").unwrap();
 
+        let lan = temp.path().join(crate::lan::LAN_DIR_NAME);
+        fs::create_dir(&lan).unwrap();
+        fs::write(lan.join("state.json"), br#"{"version":1,"enabled":true}"#).unwrap();
+
         remove_bootstrap_storage_payload(temp.path()).unwrap();
 
+        assert_eq!(
+            fs::read(lan.join("state.json")).unwrap(),
+            br#"{"version":1,"enabled":true}"#
+        );
         assert!(temp.path().join("storage.json").exists());
         assert!(!temp.path().join(".ecopaste-storage.json").exists());
         assert!(!temp.path().join("db").exists());
@@ -358,6 +371,7 @@ mod tests {
         let dst = temp.path().join("dst");
         fs::create_dir_all(src.join("db")).unwrap();
         fs::write(src.join("db/clipboard.db"), b"db").unwrap();
+        fs::create_dir_all(src.join(crate::lan::LAN_DIR_NAME)).unwrap();
         fs::create_dir_all(src.join("logs")).unwrap();
         fs::write(src.join("logs/app.log"), b"log").unwrap();
         fs::create_dir_all(dst.join("resources")).unwrap();
@@ -366,6 +380,7 @@ mod tests {
         copy_storage_data(&src, &dst).unwrap();
 
         assert_eq!(fs::read(dst.join("db/clipboard.db")).unwrap(), b"db");
+        assert!(!dst.join(crate::lan::LAN_DIR_NAME).exists());
         assert!(!dst.join("logs").exists());
         assert!(!dst.join("resources").exists());
     }

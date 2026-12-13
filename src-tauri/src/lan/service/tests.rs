@@ -1,0 +1,420 @@
+use super::*;
+use crate::db::test_support::memory_pool;
+use crate::lan::keystore::memory::MemoryKeyStore;
+
+fn load(
+    bootstrap: &Path,
+    service: &LanService,
+    db: DatabaseState,
+    key: &MemoryKeyStore,
+) -> Lifecycle {
+    Lifecycle::load(
+        bootstrap,
+        || DeviceIdentity::load_or_create(key),
+        service.0.suspension.clone(),
+        db,
+        Clipboard::default,
+        |_| {},
+    )
+}
+
+#[tokio::test]
+async fn corrupt_peers_are_reported_and_reset_recovers_without_replacing_the_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = LanService::new(is_local);
+    let pool = DatabaseState::new(memory_pool().await);
+    let key = MemoryKeyStore::default();
+    let own = DeviceIdentity::load_or_create(&key).unwrap();
+    let lan = lan_dir(dir.path());
+    std::fs::create_dir(&lan).unwrap();
+    let peers = lan.join("peers.json");
+    std::fs::write(&peers, b"synthetic invalid peer file").unwrap();
+    service
+        .finish_initialization(load(dir.path(), &service, pool, &key), |_| {})
+        .await;
+
+    let status = service.status().await;
+    assert!(!status.available);
+    assert!(!status.listening);
+    assert!(matches!(status.problem, Some(Problem::PeerStoreUnreadable)));
+    assert!(peers.exists());
+
+    service
+        .0
+        .lifecycle
+        .lock()
+        .await
+        .apply(&LanChange::Reset, is_local)
+        .await
+        .1
+        .unwrap();
+    let status = service.status().await;
+    assert!(status.available);
+    assert!(status.problem.is_none());
+    assert!(service.peers().await.unwrap().is_empty());
+    assert!(!peers.exists());
+    assert_eq!(
+        DeviceIdentity::load_or_create(&key).unwrap().device_id(),
+        own.device_id()
+    );
+}
+
+#[test]
+fn peer_edits_publish_only_real_changes() {
+    let (publish, result) = Publish::peers_if(Ok(false));
+    assert!(!publish.peers && !publish.status && result.is_ok());
+    let (publish, _) = Publish::peers_if(Ok(true));
+    assert!(publish.peers && !publish.status);
+    let (publish, result) = Publish::peers_if(Err(AppError::user(Key::LanServiceUnavailable)));
+    assert!(!publish.peers && result.is_err());
+}
+
+#[test]
+fn problems_reach_the_frontend_as_lan_errors_with_their_code() {
+    let error = AppError::from(Problem::StateUnreadable);
+    let value = serde_json::to_value(&error).unwrap();
+    assert_eq!(value["kind"], "Lan");
+    assert_eq!(value["code"], "stateUnreadable");
+    assert!(!value["message"].as_str().unwrap().is_empty());
+    assert_eq!(
+        serde_json::to_value(Problem::PeerStoreUnreadable).unwrap(),
+        "peerStoreUnreadable"
+    );
+}
+
+#[cfg(target_os = "windows")]
+#[tokio::test]
+async fn windows_refuses_enable_before_binding_or_persisting() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = LanService::new(is_local);
+    let pool = DatabaseState::new(memory_pool().await);
+    let key = MemoryKeyStore::default();
+    service
+        .finish_initialization(load(dir.path(), &service, pool, &key), |_| {})
+        .await;
+    let err = service
+        .0
+        .lifecycle
+        .lock()
+        .await
+        .apply(&LanChange::Enabled(true), is_local)
+        .await
+        .1
+        .unwrap_err();
+    assert!(matches!(
+        err,
+        AppError::Lan {
+            code: "firewallRuleMissing",
+            ..
+        }
+    ));
+
+    let status = service.status().await;
+    assert!(!status.enabled);
+    assert!(!status.listening);
+    assert!(matches!(status.problem, Some(Problem::FirewallRuleMissing)));
+    assert!(!lan_dir(dir.path()).join("state.json").exists());
+}
+
+#[cfg(target_os = "macos")]
+mod macos {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+    use std::sync::Mutex as SyncMutex;
+
+    use tokio::io::AsyncReadExt;
+    use tokio::net::TcpStream;
+    use tokio::time::timeout;
+
+    use super::*;
+    use crate::db::items::{find_item_by_id, insert_item, query_items};
+    use crate::db::models::{ClipboardItem, ClipboardItemQuery};
+    use crate::lan::delivery::client::{send_text, SendOutcome};
+    use crate::lan::tls::tests::connector_with_alpn;
+    use crate::lan::tls::{DeliveryTls, PAIRING_ALPN};
+
+    const TEST_WAIT: Duration = Duration::from_secs(8);
+
+    fn loopback_only(ip: IpAddr, _interfaces: &[getifaddrs::Interface]) -> bool {
+        ip.is_loopback()
+    }
+
+    async fn port(service: &LanService) -> u16 {
+        service
+            .0
+            .lifecycle
+            .lock()
+            .await
+            .listener
+            .as_ref()
+            .unwrap()
+            .port()
+    }
+
+    async fn change(service: &LanService, change: LanChange) -> Result<()> {
+        service
+            .0
+            .lifecycle
+            .lock()
+            .await
+            .apply(&change, loopback_only)
+            .await
+            .1
+    }
+
+    #[tokio::test]
+    async fn opt_in_survives_exit_and_disable_persists_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = DatabaseState::new(memory_pool().await);
+        let key = MemoryKeyStore::default();
+        let service = LanService::new(loopback_only);
+        service
+            .finish_initialization(load(dir.path(), &service, db.clone(), &key), |_| {})
+            .await;
+        assert!(!service.status().await.enabled);
+
+        change(&service, LanChange::Enabled(true)).await.unwrap();
+        let addr = (Ipv4Addr::LOCALHOST, port(&service).await);
+        change(&service, LanChange::Enabled(true)).await.unwrap();
+        assert_eq!(addr.1, port(&service).await);
+        let mut pending = TcpStream::connect(addr).await.unwrap();
+        let ipv6 = TcpStream::connect((Ipv6Addr::LOCALHOST, addr.1))
+            .await
+            .unwrap();
+        drop(ipv6);
+
+        service.shutdown().await;
+        let mut byte = [0];
+        let closed = timeout(TEST_WAIT, pending.read(&mut byte)).await.unwrap();
+        assert!(matches!(closed, Ok(0) | Err(_)));
+        assert_eq!(
+            TcpStream::connect(addr).await.unwrap_err().kind(),
+            std::io::ErrorKind::ConnectionRefused
+        );
+
+        let restarted = LanService::new(loopback_only);
+        restarted
+            .finish_initialization(load(dir.path(), &restarted, db, &key), |_| {})
+            .await;
+        assert!(restarted.status().await.listening);
+        let addr = (Ipv4Addr::LOCALHOST, port(&restarted).await);
+        change(&restarted, LanChange::Enabled(false)).await.unwrap();
+        assert!(!restarted.status().await.enabled);
+        assert!(TcpStream::connect(addr).await.is_err());
+        assert!(!state::read(&lan_dir(dir.path()).join("state.json")).unwrap());
+    }
+
+    #[tokio::test]
+    async fn unsupported_state_version_stays_intact() {
+        let dir = tempfile::tempdir().unwrap();
+        let state_dir = lan_dir(dir.path());
+        std::fs::create_dir(&state_dir).unwrap();
+        let path = state_dir.join("state.json");
+        let bytes = br#"{"version":2,"enabled":true,"future":20}"#;
+        std::fs::write(&path, bytes).unwrap();
+
+        let key = MemoryKeyStore::default();
+        let db = DatabaseState::new(memory_pool().await);
+        let service = LanService::new(loopback_only);
+        service
+            .finish_initialization(load(dir.path(), &service, db, &key), |_| {})
+            .await;
+        let status = service.status().await;
+        assert!(!status.enabled);
+        assert!(!status.available);
+        assert!(matches!(
+            status.problem,
+            Some(Problem::StateVersionUnsupported)
+        ));
+        assert!(change(&service, LanChange::Enabled(true)).await.is_err());
+        change(&service, LanChange::Reset).await.unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), bytes);
+    }
+
+    #[tokio::test]
+    async fn listener_delivers_to_the_replaced_managed_pool_and_pauses_for_backup() {
+        let receiver_dir = tempfile::tempdir().unwrap();
+        let managed = DatabaseState::new(memory_pool().await);
+        let receiver_keys = MemoryKeyStore::default();
+        let receiver_key = DeviceIdentity::load_or_create(&receiver_keys).unwrap();
+        let receiver = LanService::new(loopback_only);
+        // An import can start while key loading is still in progress.
+        let startup_pause = receiver.suspend_receive().await;
+        let notifications = Arc::new(SyncMutex::new(Vec::new()));
+        let received = notifications.clone();
+        let loaded = Lifecycle::load(
+            receiver_dir.path(),
+            || DeviceIdentity::load_or_create(&receiver_keys),
+            receiver.0.suspension.clone(),
+            managed.clone(),
+            Clipboard::default,
+            move |update| received.lock().unwrap().push(update),
+        );
+
+        let sender_dir = tempfile::tempdir().unwrap();
+        let sender_pool = memory_pool().await;
+        let sender_key = DeviceIdentity::load_or_create(&MemoryKeyStore::default()).unwrap();
+        let sender_auth = Arc::new(Authorization::open(sender_dir.path()).unwrap());
+        sender_auth.save_peer(peer(&receiver_key)).await.unwrap();
+        sender_auth.set_enabled(true).await;
+
+        let receiver_auth = loaded.authorization.clone().unwrap();
+        receiver_auth.save_peer(peer(&sender_key)).await.unwrap();
+        receiver.finish_initialization(loaded, |_| {}).await;
+        change(&receiver, LanChange::Enabled(true)).await.unwrap();
+
+        let sender = DeliveryEndpoint::new(
+            &sender_key,
+            sender_auth.clone(),
+            DatabaseState::new(sender_pool.clone()),
+            Clipboard::default,
+            |_| {},
+        )
+        .unwrap();
+        let tls = DeliveryTls::new(&sender_key, sender_auth.trusted_spkis()).unwrap();
+        let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port(&receiver).await));
+        let sample = ClipboardItem::fixture("synthetic-lan-w1");
+        insert_item(&sender_pool, &sample).await.unwrap();
+
+        let pause = receiver.suspend_receive().await;
+        drop(startup_pause);
+        let send = || send_text(&sender, &sample.id, receiver_key.device_id(), addr);
+        assert_eq!(timeout(TEST_WAIT, send()).await.unwrap(), SendOutcome::Busy);
+        assert!(notifications.lock().unwrap().is_empty());
+
+        let replacement = memory_pool().await;
+        let old_pool = managed.pool().await;
+        managed
+            .close_and_replace(|| async { Ok(replacement.clone()) })
+            .await
+            .unwrap();
+        assert!(old_pool.is_closed());
+        drop(pause);
+        assert_eq!(
+            timeout(TEST_WAIT, send()).await.unwrap(),
+            SendOutcome::Delivered
+        );
+        let cards = query_items(&replacement, &ClipboardItemQuery::default())
+            .await
+            .unwrap();
+        assert_eq!(cards.len(), 1);
+        let saved = find_item_by_id(&replacement, &cards[0].id)
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(saved.content, sample.content);
+        assert_eq!(
+            cards[0].source_device_id.as_deref(),
+            Some(sender_key.device_id().as_str())
+        );
+        assert_eq!(notifications.lock().unwrap().len(), 1);
+
+        let pairing = connector_with_alpn(&tls, PAIRING_ALPN);
+        let socket = TcpStream::connect(addr).await.unwrap();
+        let name = rustls::pki_types::ServerName::from(addr.ip());
+        assert!(timeout(TEST_WAIT, pairing.connect(name, socket))
+            .await
+            .unwrap()
+            .is_err());
+
+        let mut active = tls
+            .connect(TcpStream::connect(addr).await.unwrap(), receiver_key.spki())
+            .await
+            .unwrap();
+        let session = receiver_auth
+            .start_receive(sender_key.device_id().clone(), receiver_auth.subscribe())
+            .await
+            .unwrap();
+        change(&receiver, LanChange::Reset).await.unwrap();
+        assert!(session.cancelled());
+        assert!(receiver.peers().await.unwrap().is_empty());
+        let status = receiver.status().await;
+        assert!(status.enabled);
+        assert!(status.listening);
+        assert_eq!(port(&receiver).await, addr.port());
+        assert!(state::read(&lan_dir(receiver_dir.path()).join("state.json")).unwrap());
+        let mut byte = [0];
+        let closed = timeout(TEST_WAIT, active.read(&mut byte)).await.unwrap();
+        assert!(matches!(closed, Ok(0) | Err(_)));
+        assert_eq!(
+            DeviceIdentity::load_or_create(&receiver_keys)
+                .unwrap()
+                .device_id(),
+            receiver_key.device_id()
+        );
+    }
+
+    #[tokio::test]
+    async fn saved_opt_in_survives_reset_and_resumes_after_bad_peers() {
+        let dir = tempfile::tempdir().unwrap();
+        let lan = lan_dir(dir.path());
+        std::fs::create_dir(&lan).unwrap();
+        state::write(&lan.join("state.json"), true).unwrap();
+        std::fs::write(lan.join("peers.json"), b"synthetic invalid peer file").unwrap();
+        let db = DatabaseState::new(memory_pool().await);
+        let key = MemoryKeyStore::default();
+        let service = LanService::new(loopback_only);
+        service
+            .finish_initialization(load(dir.path(), &service, db, &key), |_| {})
+            .await;
+
+        let status = service.status().await;
+        assert!(status.enabled);
+        assert!(!status.listening);
+        assert_eq!(status.problem, Some(Problem::PeerStoreUnreadable));
+
+        change(&service, LanChange::Reset).await.unwrap();
+        let status = service.status().await;
+        assert!(status.enabled);
+        assert!(status.listening);
+        assert!(status.problem.is_none());
+        assert!(state::read(&lan.join("state.json")).unwrap());
+    }
+
+    #[tokio::test]
+    async fn disable_ends_open_sessions() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = DatabaseState::new(memory_pool().await);
+        let key = MemoryKeyStore::default();
+        let service = LanService::new(loopback_only);
+        let loaded = load(dir.path(), &service, db, &key);
+        let authorization = loaded.authorization.clone().unwrap();
+        let peer_key = DeviceIdentity::load_or_create(&MemoryKeyStore::default()).unwrap();
+        authorization.save_peer(peer(&peer_key)).await.unwrap();
+        service.finish_initialization(loaded, |_| {}).await;
+        change(&service, LanChange::Enabled(true)).await.unwrap();
+
+        let session = authorization
+            .start_receive(peer_key.device_id().clone(), authorization.subscribe())
+            .await
+            .unwrap();
+        change(&service, LanChange::Enabled(false)).await.unwrap();
+        assert!(session.cancelled());
+        assert!(!service.status().await.listening);
+        assert_eq!(service.peers().await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn failed_persist_leaves_the_opt_in_unsaved() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = DatabaseState::new(memory_pool().await);
+        let key = MemoryKeyStore::default();
+        let service = LanService::new(loopback_only);
+        service
+            .finish_initialization(load(dir.path(), &service, db, &key), |_| {})
+            .await;
+        // A directory in place of the state file makes the atomic write fail after binding.
+        std::fs::create_dir_all(lan_dir(dir.path()).join("state.json")).unwrap();
+
+        assert!(change(&service, LanChange::Enabled(true)).await.is_err());
+        let status = service.status().await;
+        assert!(!status.enabled);
+        assert!(!status.listening);
+    }
+
+    fn peer(key: &DeviceIdentity) -> PeerRecord {
+        PeerRecord::paired(
+            *key.spki(),
+            DeviceName::try_from("Synthetic test device".to_owned()).unwrap(),
+        )
+    }
+}

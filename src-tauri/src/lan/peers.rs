@@ -9,14 +9,16 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use tempfile::NamedTempFile;
 
+use crate::core::sync::{LockExt, RwLockExt};
 use crate::lan::identity::{DeviceId, Spki};
 use crate::lan::tls::TrustedSpkis;
 use crate::lan::wire::DeviceName;
 
-use super::lan_dir;
+use super::{lan_dir, read_lan_file};
 
 const PEERS_FILE: &str = "peers.json";
 const STORE_VERSION: u32 = 1;
+const MAX_PEER_FILE_BYTES: u64 = 16 * 1024 * 1024;
 
 /// A pairing record validated against the device's canonical public key.
 #[derive(Clone, Serialize, Deserialize)]
@@ -48,7 +50,7 @@ impl PeerRecord {
 }
 
 /// V1 validates every record before editing. A bad record prevents removal.
-/// A future "reset LAN trust" action will recover by deleting peers.json.
+/// An explicit reset can recover by deleting peers.json.
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PeerFile {
@@ -71,12 +73,46 @@ impl PeerStore {
         let path = lan_dir(bootstrap_dir).join(PEERS_FILE);
         let records = Self::read(&path)?;
         let trusted = Self::validated_spkis(&records)?;
-        Ok(Self {
+        Ok(Self::with_records(path, records, trusted))
+    }
+
+    /// Provides empty trust when the file is unreadable, keeping the path for explicit reset.
+    pub(super) fn unavailable(bootstrap_dir: &Path) -> Self {
+        Self::with_records(
+            lan_dir(bootstrap_dir).join(PEERS_FILE),
+            Vec::new(),
+            HashSet::new(),
+        )
+    }
+
+    fn with_records(path: PathBuf, records: Vec<PeerRecord>, trusted: HashSet<Spki>) -> Self {
+        Self {
             path,
             writes: Mutex::new(()),
             trusted: Arc::new(RwLock::new(trusted)),
             records: RwLock::new(records),
-        })
+        }
+    }
+
+    /// Lists current peers without exposing private state from the store.
+    pub(super) fn list(&self) -> Result<Vec<PeerRecord>> {
+        Ok(self.records.read_or_recover().clone())
+    }
+
+    /// Deletes persisted trust, including a file that failed validation at startup.
+    pub(super) fn reset(&self) -> Result<()> {
+        let _writer = self.writes.lock_or_recover();
+        let mut trusted = self.trusted.write_or_recover();
+        let mut records = self.records.write_or_recover();
+        match fs::remove_file(&self.path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error).context("failed to remove LAN peer store"),
+        }
+
+        trusted.clear();
+        records.clear();
+        Ok(())
     }
 
     /// Returns the live trust set used by delivery TLS.
@@ -87,8 +123,7 @@ impl PeerStore {
     /// Finds the current trusted record without touching disk.
     pub(super) fn find(&self, device_id: &DeviceId) -> Option<PeerRecord> {
         self.records
-            .read()
-            .ok()?
+            .read_or_recover()
             .iter()
             .find(|peer| &peer.device_id == device_id)
             .cloned()
@@ -132,10 +167,10 @@ impl PeerStore {
             version: u32,
         }
 
-        let bytes = match fs::read(path) {
-            Ok(bytes) => bytes,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(error) => return Err(error).context("failed to read LAN peer store"),
+        let Some(bytes) =
+            read_lan_file(path, MAX_PEER_FILE_BYTES).context("failed to read LAN peer store")?
+        else {
+            return Ok(Vec::new());
         };
         let header: Header =
             serde_json::from_slice(&bytes).map_err(|_| anyhow!("invalid LAN peer store"))?;
@@ -150,10 +185,7 @@ impl PeerStore {
 
     /// Revalidates the on-disk contract before editing, then publishes trust after an atomic save.
     fn update(&self, edit: impl FnOnce(&mut Vec<PeerRecord>) -> bool) -> Result<bool> {
-        let _writer = self
-            .writes
-            .lock()
-            .map_err(|_| anyhow!("LAN peer store unavailable"))?;
+        let _writer = self.writes.lock_or_recover();
         let mut peers = Self::read(&self.path)?;
         Self::validated_spkis(&peers)?;
         if !edit(&mut peers) {
@@ -172,18 +204,16 @@ impl PeerStore {
             peers,
         };
         serde_json::to_writer(&mut staged, &file).context("failed to write LAN peer store")?;
-        staged
-            .as_file()
+        let staged_file = staged.as_file();
+        ensure!(
+            staged_file.metadata()?.len() <= MAX_PEER_FILE_BYTES,
+            "LAN peer store is too large"
+        );
+        staged_file
             .sync_all()
             .context("failed to sync LAN peer store")?;
-        let mut trusted = self
-            .trusted
-            .write()
-            .map_err(|_| anyhow!("LAN peer trust unavailable"))?;
-        let mut records = self
-            .records
-            .write()
-            .map_err(|_| anyhow!("LAN peer records unavailable"))?;
+        let mut trusted = self.trusted.write_or_recover();
+        let mut records = self.records.write_or_recover();
         staged
             .persist(&self.path)
             .context("failed to replace LAN peer store")?;

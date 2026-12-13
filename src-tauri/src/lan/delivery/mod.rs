@@ -1,10 +1,11 @@
 //! One text card per mutually authenticated delivery connection.
 
+#[allow(dead_code, reason = "The send command is wired with discovery")]
 pub(super) mod client;
-pub(super) mod error;
-pub(super) mod server;
-pub(super) mod traffic;
+mod server;
 mod wire;
+
+pub(super) use self::wire::{Outcome, TransferId};
 
 use std::sync::Arc;
 
@@ -15,7 +16,7 @@ use super::identity::DeviceIdentity;
 use super::tls::DeliveryTls;
 use crate::clipboard::ClipboardUpdated;
 use crate::db::DatabaseState;
-use crate::settings::Capture;
+use crate::settings::Clipboard;
 
 /// Unauthenticated connections allowed to perform TLS at once.
 const MAX_HANDSHAKES: usize = 8;
@@ -23,13 +24,15 @@ const MAX_HANDSHAKES: usize = 8;
 const MAX_CONNECTIONS: usize = 4;
 /// Bounds the separate lane draining rejected requests to send a Busy reply.
 const MAX_BUSY_REPLIES: usize = MAX_HANDSHAKES;
+/// Maximum number of socket tasks across all three admission lanes.
+pub(super) const MAX_SOCKET_TASKS: usize = MAX_HANDSHAKES + MAX_CONNECTIONS + MAX_BUSY_REPLIES;
 
 /// Shared transport, authorization and History state for outgoing and incoming delivery.
 pub(in crate::lan) struct DeliveryEndpoint {
     tls: DeliveryTls,
     authorization: Arc<Authorization>,
-    db: Arc<DatabaseState>,
-    capture: Box<dyn Fn() -> Capture + Send + Sync>,
+    db: DatabaseState,
+    settings: Box<dyn Fn() -> Clipboard + Send + Sync>,
     notify: Box<dyn Fn(ClipboardUpdated) + Send + Sync>,
     handshakes: Semaphore,
     connections: Arc<Semaphore>,
@@ -41,15 +44,15 @@ impl DeliveryEndpoint {
     pub(in crate::lan) fn new(
         identity: &DeviceIdentity,
         authorization: Arc<Authorization>,
-        db: Arc<DatabaseState>,
-        capture: impl Fn() -> Capture + Send + Sync + 'static,
+        db: DatabaseState,
+        settings: impl Fn() -> Clipboard + Send + Sync + 'static,
         notify: impl Fn(ClipboardUpdated) + Send + Sync + 'static,
     ) -> Result<Self, rustls::Error> {
         Ok(Self {
             tls: DeliveryTls::new(identity, authorization.trusted_spkis())?,
             authorization,
             db,
-            capture: Box::new(capture),
+            settings: Box::new(settings),
             notify: Box::new(notify),
             handshakes: Semaphore::new(MAX_HANDSHAKES),
             connections: Arc::new(Semaphore::new(MAX_CONNECTIONS)),

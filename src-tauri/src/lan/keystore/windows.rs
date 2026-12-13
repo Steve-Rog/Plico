@@ -82,6 +82,7 @@ impl KeyStore for WindowsKeyStore {
         }
     }
 
+    #[cfg(test)]
     fn delete(&self) -> Result<()> {
         match fs::remove_file(self.path()) {
             Ok(()) => Ok(()),

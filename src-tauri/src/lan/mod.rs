@@ -10,23 +10,72 @@ mod frame;
 mod hex_bytes;
 mod identity;
 mod keystore;
+mod listener;
+#[allow(dead_code, reason = "The pairing window is wired in a later slice")]
 mod pairing;
 mod peers;
 mod receive;
+mod service;
+mod session;
+mod session_error;
+mod state;
 mod text;
 mod tls;
 mod wire;
 
+use std::fs::File;
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+pub(crate) use self::authorization::ReceivePause;
+pub(crate) use self::identity::DeviceId;
 use self::peers::PeerRecord;
+pub(crate) use self::service::{init, stop, LanChange, LanService, LanStatus, PairedDevice};
+use crate::core::AppError;
 
 /// Deadline for each side of the mutual TLS handshake.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
+pub(crate) const LAN_DIR_NAME: &str = "lan";
+
 fn lan_dir(bootstrap: &Path) -> PathBuf {
-    bootstrap.join("lan")
+    bootstrap.join(LAN_DIR_NAME)
+}
+
+/// Treats absent files as empty and caps startup reads even if a file grows while open.
+fn read_lan_file(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let mut bytes = Vec::new();
+    file.take(limit + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > limit {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "LAN file exceeds its size limit",
+        ));
+    }
+    Ok(Some(bytes))
+}
+
+/// Logs context and safe SQLx categories. Imported data can appear in raw database errors.
+fn log_history_failure(action: std::fmt::Arguments<'_>, error: &AppError) {
+    let cause = match error {
+        AppError::Other(err) => err.downcast_ref::<sqlx::Error>(),
+        AppError::Clipboard(_) | AppError::Lan { .. } => None,
+    };
+    match cause {
+        Some(sqlx::Error::PoolClosed) => log::warn!("{action}: {error} (pool closed)"),
+        Some(sqlx::Error::ColumnDecode { .. }) => log::warn!("{action}: {error} (column decode)"),
+        Some(sqlx::Error::Database(database_error)) => {
+            let code = database_error.code();
+            log::warn!("{action}: {error} (SQLite code {code:?})");
+        }
+        _ => log::warn!("{action}: {error}"),
+    }
 }
 
 /// Validates archived attribution independently from the installation's trusted peer list.

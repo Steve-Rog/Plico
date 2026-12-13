@@ -73,5 +73,15 @@ pub fn label(key: Key) -> &'static str {
         Key::CopyFoundLink => "The data folder contains a link or a special file: the move was cancelled and the data stays where it is",
         Key::AdminTasksRemoveCancelled => "The administrator launch tasks are still there",
         Key::AdminTasksRemoveFailed => "The administrator launch tasks could not be removed",
+        Key::LanShuttingDown => "Local network sharing is shutting down",
+        Key::LanAuthorizationUnavailable => "Paired devices are unavailable",
+        Key::LanServiceUnavailable => "Local network sharing is unavailable",
+        Key::LanBindFailed => "Cannot open a port on the local network",
+        Key::LanKeyStoreUnavailable => "This device's key is unavailable",
+        Key::LanPeerStoreUnreadable => "The paired device list cannot be read",
+        Key::LanStateVersionUnsupported => "The local network settings come from a newer version of Plico",
+        Key::LanStateUnreadable => "The local network settings cannot be read",
+        Key::LanFirewallRuleMissing => "The Windows Firewall rule for Plico is missing",
+        Key::LanElevatedUnsupported => "Local network sharing is unavailable while Plico runs as administrator",
     }
 }

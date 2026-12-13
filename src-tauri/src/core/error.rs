@@ -6,6 +6,10 @@ pub enum AppError {
     #[error("{0}")]
     Clipboard(String),
 
+    /// A LAN problem the frontend maps by its stable `code`; `message` is already localized.
+    #[error("{message}")]
+    Lan { code: &'static str, message: String },
+
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -24,6 +28,7 @@ impl AppError {
     fn kind(&self) -> &'static str {
         match self {
             AppError::Clipboard(_) => "Clipboard",
+            AppError::Lan { .. } => "Lan",
             AppError::Other(_) => "Other",
         }
     }
@@ -34,9 +39,16 @@ impl Serialize for AppError {
     where
         S: Serializer,
     {
-        let mut s = serializer.serialize_struct("AppError", 2)?;
+        let code = match self {
+            AppError::Lan { code, .. } => Some(*code),
+            _ => None,
+        };
+        let mut s = serializer.serialize_struct("AppError", 2 + usize::from(code.is_some()))?;
         s.serialize_field("kind", self.kind())?;
         s.serialize_field("message", &self.to_string())?;
+        if let Some(code) = code {
+            s.serialize_field("code", code)?;
+        }
         s.end()
     }
 }

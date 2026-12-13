@@ -12,5 +12,11 @@
 	</array>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>it</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Plico uses the local network to send and receive text cards with your paired devices.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_plico._tcp</string>
+	</array>
 </dict>
 </plist>

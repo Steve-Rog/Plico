@@ -15,6 +15,7 @@ pub(super) trait KeyStore {
     /// Atomically inserts the key. Returns false if an entry already exists.
     fn store(&self, pkcs8: &[u8]) -> Result<bool>;
 
-    /// Removes the installation key if present.
+    /// Removes an isolated test installation key.
+    #[cfg(test)]
     fn delete(&self) -> Result<()>;
 }

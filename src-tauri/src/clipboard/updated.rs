@@ -60,7 +60,7 @@ impl ClipboardUpdated {
         }
     }
 
-    /// History changed after a LAN receive.
+    /// Marks a History update as a LAN receive so local-capture consumers can skip it.
     pub(crate) fn received(id: &str, kind: ClipboardKind, deduplicated: bool) -> Self {
         Self {
             received: true,

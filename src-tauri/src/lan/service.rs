@@ -1,0 +1,623 @@
+//! Owns LAN initialization, persistent opt-in and the listener's lifetime.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicUsize;
+use std::sync::Arc;
+use std::time::Duration;
+
+use chrono::{DateTime, Utc};
+use serde::{Serialize, Serializer};
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::{watch, Mutex};
+
+use super::authorization::{Authorization, ReceivePause};
+use super::delivery::DeliveryEndpoint;
+use super::identity::{DeviceId, DeviceIdentity};
+use super::listener::{is_local, Listener, LocalPeer};
+use super::state::StateError;
+use super::wire::DeviceName;
+use super::{lan_dir, state, PeerRecord};
+use crate::clipboard::{emit_updated, ClipboardUpdated};
+use crate::core::{AppError, Result};
+use crate::db::DatabaseState;
+use crate::i18n::commands::Key;
+use crate::settings::{Clipboard, SettingsStore};
+
+const LAN_STATUS_EVENT: &str = "lan://status";
+const LAN_PEERS_EVENT: &str = "lan://peers";
+const EXIT_WAIT: Duration = Duration::from_secs(3);
+
+/// A condition that keeps LAN from starting. Reported in `LanStatus` and, when an edit fails,
+/// as an `AppError::Lan` carrying the same code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Problem {
+    KeyStoreUnavailable,
+    PeerStoreUnreadable,
+    StateVersionUnsupported,
+    StateUnreadable,
+    #[cfg(target_os = "windows")]
+    FirewallRuleMissing,
+    #[cfg(target_os = "windows")]
+    ElevatedUnsupported,
+}
+
+impl Problem {
+    /// The stable code mirrored by the frontend's `LanProblem`.
+    fn code(self) -> &'static str {
+        match self {
+            Self::KeyStoreUnavailable => "keyStoreUnavailable",
+            Self::PeerStoreUnreadable => "peerStoreUnreadable",
+            Self::StateVersionUnsupported => "stateVersionUnsupported",
+            Self::StateUnreadable => "stateUnreadable",
+            #[cfg(target_os = "windows")]
+            Self::FirewallRuleMissing => "firewallRuleMissing",
+            #[cfg(target_os = "windows")]
+            Self::ElevatedUnsupported => "elevatedUnsupported",
+        }
+    }
+
+    fn text(self) -> Key {
+        match self {
+            Self::KeyStoreUnavailable => Key::LanKeyStoreUnavailable,
+            Self::PeerStoreUnreadable => Key::LanPeerStoreUnreadable,
+            Self::StateVersionUnsupported => Key::LanStateVersionUnsupported,
+            Self::StateUnreadable => Key::LanStateUnreadable,
+            #[cfg(target_os = "windows")]
+            Self::FirewallRuleMissing => Key::LanFirewallRuleMissing,
+            #[cfg(target_os = "windows")]
+            Self::ElevatedUnsupported => Key::LanElevatedUnsupported,
+        }
+    }
+}
+
+impl Serialize for Problem {
+    fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        serializer.serialize_str(self.code())
+    }
+}
+
+impl From<Problem> for AppError {
+    fn from(problem: Problem) -> Self {
+        AppError::Lan {
+            code: problem.code(),
+            message: crate::i18n::text(problem.text()).to_owned(),
+        }
+    }
+}
+
+/// What the Devices page shows. `enabled` is the saved opt-in; `listening` is the live socket,
+/// so an opt-in whose listener could not start reads as enabled but not listening.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LanStatus {
+    enabled: bool,
+    available: bool,
+    device_name: String,
+    device_kind: &'static str,
+    listening: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    problem: Option<Problem>,
+}
+
+/// A saved pairing as the frontend sees it, without key material.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PairedDevice {
+    device_id: DeviceId,
+    name: DeviceName,
+    paired_at: DateTime<Utc>,
+    receive_enabled: bool,
+}
+
+impl From<PeerRecord> for PairedDevice {
+    fn from(peer: PeerRecord) -> Self {
+        Self {
+            device_id: peer.device_id,
+            name: peer.name,
+            paired_at: peer.paired_at,
+            receive_enabled: peer.receive_enabled,
+        }
+    }
+}
+
+/// One user edit, applied in order with startup and shutdown.
+pub(crate) enum LanChange {
+    /// Turns LAN on (bind, then save) or off (end sessions, close, then save).
+    Enabled(bool),
+    /// Turns receiving from one paired device on or off.
+    Receive(DeviceId, bool),
+    /// Forgets one paired device and ends its sessions.
+    Remove(DeviceId),
+    /// Forgets every paired device. LAN keeps its on/off state.
+    Reset,
+}
+
+/// Events an edit publishes, decided even when the edit fails part way.
+#[derive(Clone, Copy)]
+struct Publish {
+    status: bool,
+    peers: bool,
+}
+
+impl Publish {
+    const STATUS: Self = Self {
+        status: true,
+        peers: false,
+    };
+    const ALL: Self = Self {
+        status: true,
+        peers: true,
+    };
+
+    /// Publishes the peer list only when a saved record actually changed.
+    fn peers_if(changed: Result<bool>) -> (Self, Result<()>) {
+        let peers = matches!(changed, Ok(true));
+        (
+            Self {
+                status: false,
+                peers,
+            },
+            changed.map(drop),
+        )
+    }
+}
+
+struct SavedState {
+    path: PathBuf,
+    enabled: bool,
+}
+
+/// Everything the service owns, guarded by one mutex so edits, startup and shutdown serialize.
+struct Lifecycle {
+    name: String,
+    authorization: Option<Arc<Authorization>>,
+    endpoint: Option<Arc<DeliveryEndpoint>>,
+    saved: Option<SavedState>,
+    /// Why `state.json` could not be used.
+    state_problem: Option<Problem>,
+    invalid_peers: bool,
+    /// Why the identity or the whole LAN core is missing.
+    unavailable: Option<Problem>,
+    #[cfg(target_os = "windows")]
+    firewall_missing: bool,
+    listener: Option<Listener>,
+    closing: bool,
+}
+
+struct Inner {
+    lifecycle: Mutex<Lifecycle>,
+    suspension: Arc<AtomicUsize>,
+    local_peer: LocalPeer,
+    initialized: watch::Sender<bool>,
+}
+
+/// The managed LAN owner. All lifecycle edits serialize with startup and shutdown.
+#[derive(Clone)]
+pub(crate) struct LanService(Arc<Inner>);
+
+impl LanService {
+    fn new(local_peer: LocalPeer) -> Self {
+        Self(Arc::new(Inner {
+            lifecycle: Mutex::new(Lifecycle::new()),
+            suspension: Arc::default(),
+            local_peer,
+            initialized: watch::channel(false).0,
+        }))
+    }
+
+    /// The current status, after any edit already in progress.
+    pub(crate) async fn status(&self) -> LanStatus {
+        self.0.lifecycle.lock().await.status()
+    }
+
+    /// The saved pairings; empty until trust has loaded.
+    pub(crate) async fn peers(&self) -> Result<Vec<PairedDevice>> {
+        self.0.lifecycle.lock().await.peers()
+    }
+
+    /// Lets overlap with startup or another import without opening a window for History writes.
+    pub(crate) async fn suspend_receive(&self) -> ReceivePause {
+        let lifecycle = self.0.lifecycle.lock().await;
+        match &lifecycle.authorization {
+            Some(authorization) => authorization.suspend().await,
+            None => ReceivePause::begin(&self.0.suspension),
+        }
+    }
+
+    /// Owns the edit to completion even if the invoke awaiting it is dropped.
+    pub(crate) async fn change(&self, change: LanChange, app: AppHandle) -> Result<()> {
+        let service = self.clone();
+        tokio::spawn(async move {
+            let _ = service
+                .0
+                .initialized
+                .subscribe()
+                .wait_for(|ready| *ready)
+                .await;
+            let mut lifecycle = service.0.lifecycle.lock().await;
+            if lifecycle.closing {
+                return Err(AppError::user(Key::LanShuttingDown));
+            }
+            let (publish, result) = lifecycle.apply(&change, service.0.local_peer).await;
+            if publish.status {
+                lifecycle.emit_status(&app);
+            }
+            if publish.peers {
+                lifecycle.emit_peers(&app);
+            }
+            result
+        })
+        .await
+        .map_err(anyhow::Error::from)?
+    }
+
+    /// Installs the loaded state, resumes the listener if opted in, and publishes before edits.
+    async fn finish_initialization(&self, mut loaded: Lifecycle, publish: impl FnOnce(&Lifecycle)) {
+        let mut lifecycle = self.0.lifecycle.lock().await;
+        if lifecycle.closing {
+            return;
+        }
+
+        if loaded.saved.as_ref().is_some_and(|saved| saved.enabled) {
+            if let Err(error) = loaded.enable(self.0.local_peer, false).await {
+                log::warn!("LAN startup could not resume listening: {error:#}");
+            }
+        }
+
+        *lifecycle = loaded;
+        self.0.initialized.send_replace(true);
+        publish(&lifecycle);
+    }
+
+    /// Refuses further edits, ends every session and joins the listener. The opt-in stays saved.
+    async fn shutdown(&self) {
+        let mut lifecycle = self.0.lifecycle.lock().await;
+        lifecycle.closing = true;
+        self.0.initialized.send_replace(true);
+        lifecycle.stop().await;
+        lifecycle.endpoint = None;
+    }
+}
+
+impl Lifecycle {
+    fn new() -> Self {
+        Self {
+            name: FALLBACK_NAME.to_owned(),
+            authorization: None,
+            endpoint: None,
+            saved: None,
+            state_problem: None,
+            invalid_peers: false,
+            unavailable: None,
+            #[cfg(target_os = "windows")]
+            firewall_missing: false,
+            listener: None,
+            closing: false,
+        }
+    }
+
+    /// A lifecycle with nothing loaded, reporting why.
+    fn unavailable(problem: Problem) -> Self {
+        Self {
+            unavailable: Some(problem),
+            ..Self::new()
+        }
+    }
+
+    /// Loads validated paths and trust on a blocking worker, keeping reset available on bad peers.
+    fn load(
+        bootstrap: &Path,
+        load_key: impl FnOnce() -> anyhow::Result<DeviceIdentity>,
+        suspension: Arc<AtomicUsize>,
+        db: DatabaseState,
+        settings: impl Fn() -> Clipboard + Send + Sync + 'static,
+        notify: impl Fn(ClipboardUpdated) + Send + Sync + 'static,
+    ) -> Self {
+        let mut lifecycle = Self::new();
+        let path = lan_dir(bootstrap).join("state.json");
+        match state::read(&path) {
+            Ok(enabled) => lifecycle.saved = Some(SavedState { path, enabled }),
+            Err(error) => {
+                log::warn!("LAN state unavailable: {error:#}");
+                lifecycle.state_problem = Some(match error {
+                    StateError::Version => Problem::StateVersionUnsupported,
+                    StateError::Unreadable(_) => Problem::StateUnreadable,
+                });
+            }
+        }
+
+        let (authorization, peer_error) = Authorization::open_recoverable(bootstrap, suspension);
+        if let Some(error) = peer_error {
+            log::warn!("LAN peer store unavailable: {error:#}");
+            lifecycle.invalid_peers = true;
+        }
+        let authorization = Arc::new(authorization);
+        let endpoint = load_key().and_then(|identity| {
+            Ok(DeliveryEndpoint::new(
+                &identity,
+                authorization.clone(),
+                db,
+                settings,
+                notify,
+            )?)
+        });
+        lifecycle.authorization = Some(authorization);
+        match endpoint {
+            Ok(endpoint) => lifecycle.endpoint = Some(Arc::new(endpoint)),
+            Err(error) => {
+                log::warn!("LAN identity unavailable: {error:#}");
+                lifecycle.unavailable = Some(Problem::KeyStoreUnavailable);
+            }
+        }
+        lifecycle
+    }
+
+    fn problem(&self) -> Option<Problem> {
+        #[cfg(target_os = "windows")]
+        if self.firewall_missing {
+            return Some(Problem::FirewallRuleMissing);
+        }
+        if let Some(problem) = self.state_problem {
+            return Some(problem);
+        }
+        if self.invalid_peers {
+            return Some(Problem::PeerStoreUnreadable);
+        }
+        self.unavailable
+    }
+
+    fn listening(&self) -> bool {
+        self.listener.as_ref().is_some_and(Listener::is_running)
+    }
+
+    fn status(&self) -> LanStatus {
+        LanStatus {
+            enabled: self.saved.as_ref().is_some_and(|saved| saved.enabled),
+            available: self.endpoint.is_some() && self.saved.is_some() && !self.invalid_peers,
+            device_name: self.name.clone(),
+            device_kind: DEVICE_KIND,
+            listening: self.listening(),
+            problem: self.problem(),
+        }
+    }
+
+    fn peers(&self) -> Result<Vec<PairedDevice>> {
+        let Some(authorization) = &self.authorization else {
+            return Ok(Vec::new());
+        };
+        Ok(authorization.list()?.into_iter().map(Into::into).collect())
+    }
+
+    fn emit_status(&self, app: &AppHandle) {
+        if let Err(error) = app.emit(LAN_STATUS_EVENT, self.status()) {
+            log::warn!("LAN status notification failed: {error}");
+        }
+    }
+
+    fn emit_peers(&self, app: &AppHandle) {
+        match self.peers() {
+            Ok(peers) => {
+                if let Err(error) = app.emit(LAN_PEERS_EVENT, peers) {
+                    log::warn!("LAN peer notification failed: {error}");
+                }
+            }
+            Err(error) => log::warn!("LAN peers unavailable: {error}"),
+        }
+    }
+
+    /// Updates the saved preference only after the atomic write is complete.
+    async fn persist(&mut self, enabled: bool) -> Result<()> {
+        let Some(saved) = &mut self.saved else {
+            return Ok(());
+        };
+        if saved.enabled != enabled {
+            let path = saved.path.clone();
+            tokio::task::spawn_blocking(move || state::write(&path, enabled))
+                .await
+                .map_err(anyhow::Error::from)??;
+            saved.enabled = enabled;
+        }
+        Ok(())
+    }
+
+    fn authorization(&self) -> Result<&Authorization> {
+        self.authorization
+            .as_deref()
+            .ok_or_else(|| AppError::user(Key::LanAuthorizationUnavailable))
+    }
+
+    /// Binds first. A failed bind or persistence error cannot publish an enabled listener.
+    async fn enable(&mut self, local_peer: LocalPeer, save: bool) -> Result<()> {
+        #[cfg(target_os = "windows")]
+        {
+            let rule = check_firewall_rule();
+            self.firewall_missing = rule.is_err();
+            rule?;
+        }
+
+        if let Some(problem) = self.problem() {
+            return Err(problem.into());
+        }
+        if self.listening() {
+            return Ok(());
+        }
+
+        let endpoint = self
+            .endpoint
+            .clone()
+            .ok_or_else(|| AppError::user(Key::LanServiceUnavailable))?;
+        let (socket, port) = Listener::bind().map_err(|error| {
+            log::warn!("LAN listener could not bind: {:?}", error.kind());
+            AppError::user(Key::LanBindFailed)
+        })?;
+        if save {
+            self.persist(true).await?;
+        }
+        self.authorization()?.set_enabled(true).await;
+        self.listener = Some(Listener::start(socket, port, endpoint, local_peer));
+        Ok(())
+    }
+
+    /// Revokes all sessions before closing the listening socket and joining transports.
+    async fn stop(&mut self) {
+        let listener = self.listener.take();
+        if let Some(authorization) = &self.authorization {
+            authorization.set_enabled(false).await;
+        }
+        if let Some(listener) = listener {
+            listener.stop().await;
+        }
+    }
+
+    /// Applies one edit and says which events to publish, including after a failure.
+    async fn apply(&mut self, change: &LanChange, local_peer: LocalPeer) -> (Publish, Result<()>) {
+        match change {
+            LanChange::Enabled(true) => (Publish::STATUS, self.enable(local_peer, true).await),
+            LanChange::Enabled(false) => {
+                self.stop().await;
+                (Publish::STATUS, self.persist(false).await)
+            }
+            LanChange::Receive(device_id, enabled) => {
+                let changed = match self.authorization() {
+                    Ok(authorization) => authorization
+                        .set_receive_enabled(device_id.clone(), *enabled)
+                        .await
+                        .map_err(AppError::from),
+                    Err(error) => Err(error),
+                };
+                Publish::peers_if(changed)
+            }
+            LanChange::Remove(device_id) => {
+                let changed = match self.authorization() {
+                    Ok(authorization) => authorization
+                        .remove_peer(device_id.clone())
+                        .await
+                        .map_err(AppError::from),
+                    Err(error) => Err(error),
+                };
+                Publish::peers_if(changed)
+            }
+            LanChange::Reset => (Publish::ALL, self.reset(local_peer).await),
+        }
+    }
+
+    /// Forgets all trust and ends every session through `reset_trust`. The opt-in and a running
+    /// listener stay; a saved opt-in that bad peers kept from starting resumes now.
+    async fn reset(&mut self, local_peer: LocalPeer) -> Result<()> {
+        self.authorization()?.reset_trust().await?;
+        self.invalid_peers = false;
+        if self.saved.as_ref().is_some_and(|saved| saved.enabled) && !self.listening() {
+            if let Err(error) = self.enable(local_peer, false).await {
+                log::warn!("LAN could not resume listening after reset: {error}");
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(target_os = "macos")]
+const DEVICE_KIND: &str = "mac";
+#[cfg(target_os = "macos")]
+const FALLBACK_NAME: &str = "Mac";
+#[cfg(target_os = "windows")]
+const DEVICE_KIND: &str = "pc";
+#[cfg(target_os = "windows")]
+const FALLBACK_NAME: &str = "PC";
+
+/// Normalizes the operating system's device label with the same rules as pairing.
+fn device_name() -> String {
+    whoami::devicename()
+        .ok()
+        .and_then(|name| DeviceName::try_from(name).ok())
+        .map(DeviceName::into_string)
+        .unwrap_or_else(|| FALLBACK_NAME.to_owned())
+}
+
+#[cfg(target_os = "windows")]
+fn check_firewall_rule() -> std::result::Result<(), Problem> {
+    // TODO: Check for Plico's inbound Private/LocalSubnet rule before allowing a bind.
+    Err(Problem::FirewallRuleMissing)
+}
+
+#[cfg(target_os = "macos")]
+fn load_platform_key(bootstrap: &Path) -> anyhow::Result<DeviceIdentity> {
+    DeviceIdentity::load_or_create(&super::keystore::macos::MacKeyStore::new(bootstrap)?)
+}
+
+#[cfg(target_os = "windows")]
+fn load_platform_key(bootstrap: &Path) -> anyhow::Result<DeviceIdentity> {
+    DeviceIdentity::load_or_create(&super::keystore::windows::WindowsKeyStore::new(bootstrap))
+}
+
+/// Starts LAN initialization after DatabaseState is registered, off the app startup path.
+pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
+    let service = LanService::new(is_local);
+    app.manage(service.clone());
+
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let worker_app = app.clone();
+        let suspension = service.0.suspension.clone();
+        let loaded = tokio::task::spawn_blocking(move || {
+            let mut lifecycle = load_for_app(worker_app, suspension, db);
+            lifecycle.name = device_name();
+            lifecycle
+        })
+        .await
+        .unwrap_or_else(|error| {
+            log::warn!("LAN initialization worker failed: {error}");
+            Lifecycle::unavailable(Problem::KeyStoreUnavailable)
+        });
+        service
+            .finish_initialization(loaded, |lifecycle| {
+                lifecycle.emit_status(&app);
+                lifecycle.emit_peers(&app);
+            })
+            .await;
+    });
+}
+
+fn load_for_app(app: AppHandle, suspension: Arc<AtomicUsize>, db: DatabaseState) -> Lifecycle {
+    #[cfg(target_os = "windows")]
+    if !matches!(crate::admin::process_elevation(), Ok(false)) {
+        // TODO: Confine LAN file I/O against reparse-point races before using it when elevated.
+        return Lifecycle::unavailable(Problem::ElevatedUnsupported);
+    }
+
+    let bootstrap = match crate::core::paths::bootstrap_dir(&app) {
+        Ok(path) => path,
+        Err(error) => {
+            log::warn!("LAN bootstrap directory unavailable: {error}");
+            return Lifecycle::unavailable(Problem::KeyStoreUnavailable);
+        }
+    };
+    let settings = app.clone();
+    Lifecycle::load(
+        &bootstrap,
+        || load_platform_key(&bootstrap),
+        suspension,
+        db,
+        move || {
+            settings
+                .try_state::<SettingsStore>()
+                .map(|store| store.snapshot().clipboard)
+                .unwrap_or_default()
+        },
+        move |payload| emit_updated(&app, payload),
+    )
+}
+
+/// Stops live LAN work on app exit while retaining the last saved preference.
+pub(crate) async fn stop(app: &AppHandle) {
+    if let Some(service) = app.try_state::<LanService>() {
+        if tokio::time::timeout(EXIT_WAIT, service.shutdown())
+            .await
+            .is_err()
+        {
+            log::warn!("LAN shutdown exceeded its deadline");
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

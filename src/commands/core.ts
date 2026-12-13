@@ -9,11 +9,12 @@ import { log } from "@/utils/log";
 
 /**
  * Shape of the serialized Rust `AppError`: `kind` to branch on the variant, `message` for the
- * user.
+ * user, and `code` for a `Lan` problem (a `LanProblem` value).
  */
 export interface AppError {
   kind: string;
   message: string;
+  code?: string;
 }
 
 /**

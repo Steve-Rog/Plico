@@ -1,23 +1,20 @@
 //! Shared authorization for pairing and for both directions of delivery.
 
 use std::collections::HashMap;
-use std::future::Future;
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::Duration;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
-use tokio::sync::{watch, Mutex as AsyncMutex, RwLock, Semaphore};
+use tokio::sync::{watch, RwLock};
 
-use super::delivery::error::{DeliveryError, Stage};
-use super::delivery::traffic::Traffic;
 use super::peers::PeerStore;
+use super::session::{has_changed, PeerTransfers, Session};
+use super::session_error::DeliveryError;
 use super::PeerRecord;
 
+use crate::core::sync::LockExt;
 use crate::lan::identity::DeviceId;
 use crate::lan::tls::TrustedSpkis;
-
-/// Maximum number of admitted inbound transfers from any one peer.
-pub(super) const MAX_PEER_CONNECTIONS: usize = 2;
 
 /// Owns the installation's LAN state, peer trust and cancellation signals.
 pub(super) struct Authorization {
@@ -30,47 +27,87 @@ pub(super) struct Authorization {
 pub(super) struct Gate {
     pub(super) enabled: bool,
     transfers: Mutex<HashMap<DeviceId, Arc<PeerTransfers>>>,
+    suspension: Arc<AtomicUsize>,
 }
 
-/// State shared by both directions of delivery with one paired peer.
-pub(super) struct PeerTransfers {
-    /// Serializes the receipt check, database write and receipt insertion for this peer.
-    pub(super) commit: AsyncMutex<()>,
-    traffic: Mutex<Traffic>,
-    pub(super) connections: Arc<Semaphore>,
-    cancel: watch::Sender<()>,
+/// Keeps inbound History commits suspended until the last overlapping import ends.
+pub(crate) struct ReceivePause(Arc<AtomicUsize>);
+
+impl ReceivePause {
+    /// Called while the write gate is held, or before the authorization owner is installed.
+    pub(super) fn begin(suspension: &Arc<AtomicUsize>) -> Self {
+        suspension.fetch_add(1, Ordering::Relaxed);
+        Self(suspension.clone())
+    }
 }
 
-/// The revocable authorization for a single transfer or send with its retry.
-#[derive(Clone)]
-pub(super) struct Session {
-    pub(super) device_id: DeviceId,
-    pub(super) transfers: Arc<PeerTransfers>,
-    lan_cancel: watch::Receiver<()>,
-    peer_cancel: watch::Receiver<()>,
+impl Drop for ReceivePause {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 /// Why a new outbound session could not be authorized.
+#[allow(dead_code, reason = "The send command is wired with discovery")]
 pub(super) enum SendAuthorizationError {
     /// LAN is off.
     Disabled,
     /// The selected pairing no longer exists.
     Unpaired,
-    /// Local authorization state is unavailable.
-    Unavailable,
 }
 
 impl Authorization {
-    /// Opens the single authorization owner shared by pairing and delivery.
+    #[cfg(test)]
     pub(super) fn open(bootstrap_dir: &Path) -> anyhow::Result<Self> {
-        Ok(Self {
+        Ok(Self::new(PeerStore::open(bootstrap_dir)?, Arc::default()))
+    }
+
+    /// Retains an empty, resettable store when on-disk records failed validation.
+    pub(super) fn open_recoverable(
+        bootstrap_dir: &Path,
+        suspension: Arc<AtomicUsize>,
+    ) -> (Self, Option<anyhow::Error>) {
+        match PeerStore::open(bootstrap_dir) {
+            Ok(peers) => (Self::new(peers, suspension), None),
+            Err(error) => (
+                Self::new(PeerStore::unavailable(bootstrap_dir), suspension),
+                Some(error),
+            ),
+        }
+    }
+
+    fn new(peers: PeerStore, suspension: Arc<AtomicUsize>) -> Self {
+        Self {
             gate: Arc::new(RwLock::new(Gate {
                 enabled: false,
                 transfers: Mutex::new(HashMap::new()),
+                suspension,
             })),
-            peers: Arc::new(PeerStore::open(bootstrap_dir)?),
+            peers: Arc::new(peers),
             lan_cancel: watch::channel(()).0,
+        }
+    }
+
+    pub(super) fn list(&self) -> anyhow::Result<Vec<PeerRecord>> {
+        self.peers.list()
+    }
+
+    /// Waits for active commits, then refuses new History writes until import completes.
+    pub(super) async fn suspend(&self) -> ReceivePause {
+        let gate = self.gate.write().await;
+        ReceivePause::begin(&gate.suspension)
+    }
+
+    /// Removes all saved trust and revokes sessions after active commits finish.
+    pub(super) async fn reset_trust(&self) -> anyhow::Result<()> {
+        self.with_store_write(|peers, gate| {
+            peers.reset()?;
+            for (_, state) in gate.transfers.lock_or_recover().drain() {
+                state.revoke();
+            }
+            Ok(())
         })
+        .await
     }
 
     /// Returns the live trust set for both TLS roles.
@@ -89,6 +126,7 @@ impl Authorization {
     }
 
     /// Persists a mutually confirmed pairing through the same gate as delivery.
+    #[allow(dead_code, reason = "The pairing window is wired in a later slice")]
     pub(super) async fn save_peer(&self, peer: PeerRecord) -> anyhow::Result<()> {
         self.with_store_write(move |peers, _| peers.save(peer))
             .await
@@ -117,13 +155,8 @@ impl Authorization {
     pub(super) async fn remove_peer(&self, device_id: DeviceId) -> anyhow::Result<bool> {
         self.with_store_write(move |peers, gate| {
             let removed = peers.remove(&device_id)?;
-            if let Some(state) = gate
-                .transfers
-                .get_mut()
-                .map_err(|_| anyhow::anyhow!("LAN sessions unavailable"))?
-                .remove(&device_id)
-            {
-                state.cancel.send_replace(());
+            if let Some(state) = gate.transfers.lock_or_recover().remove(&device_id) {
+                state.revoke();
             }
             Ok(removed)
         })
@@ -147,13 +180,14 @@ impl Authorization {
         lan_cancel: watch::Receiver<()>,
     ) -> Result<Session, DeliveryError> {
         let gate = self.gate.read().await;
-        if has_changed(&lan_cancel) || self.find(&device_id).is_none() {
+        if !gate.enabled || has_changed(&lan_cancel) || self.find(&device_id).is_none() {
             return Err(DeliveryError::Revoked);
         }
-        gate.session(device_id, lan_cancel)
+        Ok(gate.session(device_id, lan_cancel))
     }
 
     /// Snapshots the recipient and subscribes to both revocation sources before any socket opens.
+    #[allow(dead_code, reason = "The send command is wired with discovery")]
     pub(super) async fn start_send(
         &self,
         device_id: &DeviceId,
@@ -165,13 +199,11 @@ impl Authorization {
         let peer = self
             .find(device_id)
             .ok_or(SendAuthorizationError::Unpaired)?;
-        let session = gate
-            .session(device_id.to_owned(), self.subscribe())
-            .map_err(|_| SendAuthorizationError::Unavailable)?;
-        Ok((peer, session))
+        Ok((peer, gate.session(device_id.to_owned(), self.subscribe())))
     }
 
     /// Checks current LAN and peer state immediately before writing the request.
+    #[allow(dead_code, reason = "The send command is wired with discovery")]
     pub(super) async fn may_send(&self, session: &Session) -> bool {
         let gate = self.gate.read().await;
         gate.enabled && !session.cancelled() && self.find(&session.device_id).is_some()
@@ -179,75 +211,18 @@ impl Authorization {
 }
 
 impl Gate {
+    pub(super) fn suspended(&self) -> bool {
+        self.suspension.load(Ordering::Relaxed) != 0
+    }
+
     /// Obtains the peer's shared transfer state under the read side of the gate.
-    fn session(
-        &self,
-        device_id: DeviceId,
-        lan_cancel: watch::Receiver<()>,
-    ) -> Result<Session, DeliveryError> {
+    fn session(&self, device_id: DeviceId, lan_cancel: watch::Receiver<()>) -> Session {
         let transfers = self
             .transfers
-            .lock()
-            .map_err(|_| DeliveryError::Unavailable)?
+            .lock_or_recover()
             .entry(device_id.clone())
-            .or_insert_with(|| {
-                Arc::new(PeerTransfers {
-                    commit: AsyncMutex::new(()),
-                    traffic: Mutex::new(Traffic::new()),
-                    connections: Arc::new(Semaphore::new(MAX_PEER_CONNECTIONS)),
-                    cancel: watch::channel(()).0,
-                })
-            })
+            .or_insert_with(|| Arc::new(PeerTransfers::new()))
             .clone();
-        Ok(Session {
-            device_id,
-            peer_cancel: transfers.cancel.subscribe(),
-            transfers,
-            lan_cancel,
-        })
+        Session::new(device_id, transfers, lan_cancel)
     }
-}
-
-impl Session {
-    /// Locks this peer's receipt and rate-limit state.
-    pub(super) fn traffic(&self) -> Result<MutexGuard<'_, Traffic>, DeliveryError> {
-        self.transfers
-            .traffic
-            .lock()
-            .map_err(|_| DeliveryError::Unavailable)
-    }
-
-    /// Gives revocation priority over the next socket operation or its deadline.
-    pub(super) async fn io<T, E: Into<DeliveryError>>(
-        &self,
-        stage: Stage,
-        limit: Duration,
-        operation: impl Future<Output = Result<T, E>>,
-    ) -> Result<T, DeliveryError> {
-        tokio::select! {
-            biased;
-            () = self.revoked() => Err(DeliveryError::Revoked),
-            result = stage.run(limit, operation) => result,
-        }
-    }
-
-    /// Waits for either revocation without consuming it for later stages or the retry.
-    pub(super) async fn revoked(&self) {
-        let mut lan = self.lan_cancel.clone();
-        let mut peer = self.peer_cancel.clone();
-        tokio::select! {
-            _ = lan.changed() => {}
-            _ = peer.changed() => {}
-        }
-    }
-
-    /// Checks whether either revocation source has changed since session creation.
-    pub(super) fn cancelled(&self) -> bool {
-        has_changed(&self.lan_cancel) || has_changed(&self.peer_cancel)
-    }
-}
-
-/// A dropped authorization owner invalidates the session as well.
-fn has_changed(signal: &watch::Receiver<()>) -> bool {
-    signal.has_changed().unwrap_or(true)
 }

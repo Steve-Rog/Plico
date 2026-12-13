@@ -249,6 +249,11 @@ pub async fn import_history_backup(
                 BackupImportStrategy::Merge => watcher.pause_filing(),
                 BackupImportStrategy::Overwrite => watcher.pause_for_data_change(),
             });
+    let lan_pause: Option<crate::lan::ReceivePause> =
+        match app.try_state::<crate::lan::LanService>() {
+            Some(service) => Some(service.suspend_receive().await),
+            None => None,
+        };
     let imported = match options.strategy {
         BackupImportStrategy::Merge => {
             let pool = db.pool().await;
@@ -256,6 +261,7 @@ pub async fn import_history_backup(
         }
         BackupImportStrategy::Overwrite => overwrite_import(app, db, temp.path(), &options).await,
     };
+    drop(lan_pause);
     drop(pause_guard);
 
     // Deleting up to 32 GiB of extracted files blocks too; a failure is logged and leaves them

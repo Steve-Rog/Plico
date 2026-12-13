@@ -6,14 +6,15 @@ use ring::rand::{SecureRandom, SystemRandom};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-use super::error::DeliveryError;
 use crate::lan::frame;
 use crate::lan::hex_bytes::HexBytes;
 use crate::lan::receive::RefusalReason;
+use crate::lan::session_error::DeliveryError;
 use crate::lan::text::MAX_TEXT_BYTES;
 
 /// Upper bound for either JSON envelope, excluding the big-endian size prefix.
 pub(super) const MAX_FRAME_BYTES: usize = 1024;
+
 /// Number of random bytes in a transfer ID.
 const ID_BYTES: usize = 16;
 
@@ -24,29 +25,11 @@ pub(in crate::lan) struct TransferId(HexBytes<ID_BYTES>);
 
 impl TransferId {
     /// Generates an ID with the system CSPRNG. Randomness failure prevents the send.
-    pub(super) fn random() -> Result<Self, ring::error::Unspecified> {
+    pub(in crate::lan) fn random() -> Result<Self, ring::error::Unspecified> {
         let mut bytes = [0; ID_BYTES];
         SystemRandom::new().fill(&mut bytes)?;
         Ok(Self(HexBytes(bytes)))
     }
-}
-
-/// Payload format supported by the delivery protocol.
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Kind {
-    Text,
-}
-
-/// Metadata that must be validated before the receiver reads the text.
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Header {
-    /// ID to echo in the reply and use for retry deduplication.
-    pub(super) transfer_id: TransferId,
-    kind: Kind,
-    /// Exact number of raw bytes that follow this header.
-    pub(super) len: u64,
 }
 
 /// Result sent by the authenticated receiver.
@@ -75,6 +58,24 @@ impl fmt::Display for Outcome {
             Self::Failed => f.write_str("failed"),
         }
     }
+}
+
+/// Payload format supported by the delivery protocol.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Kind {
+    Text,
+}
+
+/// Metadata that must be validated before the receiver reads the text.
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Header {
+    /// ID to echo in the reply and use for retry deduplication.
+    pub(super) transfer_id: TransferId,
+    kind: Kind,
+    /// Exact number of raw bytes that follow this header.
+    pub(super) len: u64,
 }
 
 /// The single response to one delivery request.
@@ -138,7 +139,8 @@ mod tests {
 
     #[tokio::test]
     async fn v1_header_and_reply_match_the_wire_contract() {
-        let transfer_id = TransferId(HexBytes([0xab; ID_BYTES]));
+        let transfer_id =
+            serde_json::from_str::<TransferId>(r#""abababababababababababababababab""#).unwrap();
         let header_json =
             br#"{"transfer_id":"abababababababababababababababab","kind":"text","len":4}"#;
         let reply_json = br#"{"transfer_id":"abababababababababababababababab","outcome":{"type":"refused","reason":"receive_off"}}"#;

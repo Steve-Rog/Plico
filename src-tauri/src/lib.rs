@@ -10,10 +10,6 @@ mod i18n;
 #[cfg(target_os = "windows")]
 mod keyboard;
 mod keystroke;
-#[cfg_attr(
-    not(test),
-    allow(dead_code, reason = "LAN core is wired to the app in the delivery PRs")
-)]
 mod lan;
 mod menu;
 #[cfg(target_os = "windows")]
@@ -110,6 +106,12 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(core::prevent_default::init())
         .invoke_handler(tauri::generate_handler![
+            commands::lan_status,
+            commands::lan_set_enabled,
+            commands::lan_list_peers,
+            commands::lan_set_receive,
+            commands::lan_remove_peer,
+            commands::lan_reset_trust,
             commands::get_run_as_admin_status,
             commands::set_run_as_admin,
             commands::restart_as_admin,
@@ -273,7 +275,9 @@ pub fn run() {
             let handle_db = handle.clone();
             tauri::async_runtime::block_on(async move {
                 seed_default_pinboard(&handle_db, &pool).await;
-                handle_db.manage(db::DatabaseState::new(pool));
+                let database = db::DatabaseState::new(pool);
+                handle_db.manage(database.clone());
+                lan::init(&handle_db, database);
                 clipboard::image_edit::init(&handle_db);
                 clipboard::init(&handle_db)?;
                 core::paths::allow_asset_scope(&handle_db)?;
@@ -444,6 +448,7 @@ pub fn run() {
             if let tauri::RunEvent::Exit = event {
                 log::info!("exiting: committing pending deletions");
                 tauri::async_runtime::block_on(async {
+                    lan::stop(app_handle).await;
                     clipboard::image_edit::stop(app_handle).await;
                     clipboard::finalize_pending(app_handle).await;
                 });
