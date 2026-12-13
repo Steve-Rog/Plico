@@ -36,6 +36,8 @@ const MAX_ADDRESSES: usize = 4;
 const MAX_PROBES: usize = 4;
 const MAX_COOLDOWNS: usize = MAX_ENDPOINTS * 2;
 const PROBE_INTERVAL: Duration = Duration::from_secs(30);
+// Allow one full probe interval of scheduling slack before dropping a confirmation.
+const RECOGNITION_TTL: Duration = Duration::from_secs(PROBE_INTERVAL.as_secs() * 2);
 const REFRESH: Duration = Duration::from_millis(500);
 const WITHDRAW_WAIT: Duration = Duration::from_secs(2);
 const INITIAL_BACKOFF: Duration = Duration::from_secs(5);
@@ -80,9 +82,9 @@ pub(super) trait Discovery: Send {
     async fn withdraw(&mut self);
     /// Stops browse and resolve work and releases backend resources.
     fn shutdown(&mut self);
-    /// Whether a new interface snapshot requires replacing this registration.
-    fn rebind(&self, _snapshot: &Snapshot) -> bool {
-        false
+    /// Refreshes discovery scope and reports whether the registration needs replacing.
+    fn interfaces_changed(&mut self, _snapshot: &Snapshot) -> anyhow::Result<bool> {
+        Ok(false)
     }
 }
 
@@ -259,8 +261,10 @@ impl Driver<'_> {
                     if changed.is_err() {
                         return Ok(());
                     }
-                    if self.interfaces.borrow_and_update().as_ref().is_some_and(|snapshot| backend.rebind(snapshot)) {
-                        return Ok(());
+                    if let Some(snapshot) = self.interfaces.borrow_and_update().as_ref() {
+                        if backend.interfaces_changed(snapshot)? {
+                            return Ok(());
+                        }
                     }
                 }
                 result = backend.browse() => {
@@ -327,7 +331,7 @@ impl Run {
                     } else {
                         table.retain(now, |_| true);
                     }
-                    self.publish(probes.online(&table, &self.authorization));
+                    self.publish(probes.online(&table, &self.authorization, now));
                     self.update_mutual(&table, &probes);
                 }
                 result = probes.running.join_next_with_id(), if !probes.running.is_empty() => {
@@ -344,9 +348,10 @@ impl Run {
                     if let Some(current) = self.interfaces.borrow().clone() {
                         last_scope = current;
                     }
-                    table.apply_protected(event, Instant::now(),
+                    let now = Instant::now();
+                    table.apply_protected(event, now,
                         |address| last_scope.allows_probe(address, self.local),
-                        |address| probes.is_mutual(address, &self.authorization));
+                        |address| probes.mutual_device(address, &self.authorization, now).is_some());
                     self.update_mutual(&table, &probes);
                 }
             }
@@ -354,9 +359,13 @@ impl Run {
     }
 
     fn update_mutual(&self, table: &Table, probes: &Probes) {
+        let now = Instant::now();
         self.mutual.send_if_modified(|previous| {
-            let current =
-                table.protected_names(|address| probes.is_mutual(address, &self.authorization));
+            let current = table.protected_names(|address| {
+                probes
+                    .mutual_device(address, &self.authorization, now)
+                    .is_some()
+            });
             if *previous == current {
                 return false;
             }
@@ -382,7 +391,7 @@ impl Run {
 #[derive(Default)]
 struct Probes {
     attempts: HashMap<SocketAddr, Instant>,
-    identified: HashMap<SocketAddr, Recognition>,
+    identified: HashMap<SocketAddr, (Recognition, Instant)>,
     running: JoinSet<Option<Recognition>>,
     pending: HashMap<Id, SocketAddr>,
 }
@@ -397,8 +406,10 @@ impl Probes {
         endpoint: &Arc<DeliveryEndpoint>,
     ) {
         self.attempts.retain(|_, deadline| *deadline > now);
-        self.identified.retain(|address, result| {
-            table.contains(*address) && authorization.find(device(result)).is_some()
+        self.identified.retain(|address, (result, expires)| {
+            *expires > now
+                && table.contains(*address)
+                && authorization.find(device(result)).is_some()
         });
         if authorization.trusted_spkis().read_or_recover().is_empty() {
             return;
@@ -410,7 +421,6 @@ impl Probes {
             }
             if self.attempts.contains_key(&address)
                 || self.pending.values().any(|pending| *pending == address)
-                || self.is_mutual(address, authorization)
             {
                 continue;
             }
@@ -430,7 +440,8 @@ impl Probes {
             Ok((id, result)) => {
                 if let Some(address) = self.pending.remove(&id) {
                     if let Some(result) = result {
-                        self.identified.insert(address, result);
+                        self.identified
+                            .insert(address, (result, Instant::now() + RECOGNITION_TTL));
                     } else {
                         self.identified.remove(&address);
                     }
@@ -443,21 +454,36 @@ impl Probes {
         }
     }
 
-    fn is_mutual(&self, address: SocketAddr, authorization: &Authorization) -> bool {
-        matches!(self.identified.get(&address), Some(Recognition::Mutual(device))
-            if authorization.find(device).is_some())
+    /// Returns mutual recognition only while its TLS confirmation is fresh and locally trusted.
+    fn mutual_device(
+        &self,
+        address: SocketAddr,
+        authorization: &Authorization,
+        now: Instant,
+    ) -> Option<&DeviceId> {
+        match self.identified.get(&address) {
+            Some((Recognition::Mutual(device), expires))
+                if *expires > now && authorization.find(device).is_some() =>
+            {
+                Some(device)
+            }
+            _ => None,
+        }
     }
 
-    fn online(&self, table: &Table, authorization: &Authorization) -> HashSet<DeviceId> {
+    fn online(
+        &self,
+        table: &Table,
+        authorization: &Authorization,
+        now: Instant,
+    ) -> HashSet<DeviceId> {
         self.identified
-            .iter()
-            .filter_map(|(address, result)| match result {
-                Recognition::Mutual(device)
-                    if table.contains(*address) && authorization.find(device).is_some() =>
-                {
-                    Some(device.clone())
+            .keys()
+            .filter_map(|address| {
+                if !table.contains(*address) {
+                    return None;
                 }
-                _ => None,
+                self.mutual_device(*address, authorization, now).cloned()
             })
             .collect()
     }
@@ -583,17 +609,29 @@ mod tests {
             .pending
             .values()
             .any(|address| *address == replacement));
-        probes
-            .identified
-            .insert(replacement, Recognition::OneSided(peer.device_id().clone()));
-        assert!(probes.online(&table, &auth).is_empty());
-        probes
-            .identified
-            .insert(replacement, Recognition::Mutual(peer.device_id().clone()));
+        probes.identified.insert(
+            replacement,
+            (
+                Recognition::OneSided(peer.device_id().clone()),
+                start + RECOGNITION_TTL,
+            ),
+        );
+        assert!(probes.online(&table, &auth, start).is_empty());
+        probes.identified.insert(
+            replacement,
+            (
+                Recognition::Mutual(peer.device_id().clone()),
+                start + RECOGNITION_TTL,
+            ),
+        );
         assert_eq!(
-            probes.online(&table, &auth),
+            probes.online(&table, &auth, start),
             HashSet::from([peer.device_id().clone()])
         );
+
+        assert!(probes
+            .online(&table, &auth, start + RECOGNITION_TTL)
+            .is_empty());
 
         probes.running.shutdown().await;
         backend.withdraw().await;

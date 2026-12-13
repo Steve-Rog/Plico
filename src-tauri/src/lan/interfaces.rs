@@ -150,8 +150,10 @@ pub(super) fn is_local(remote: SocketAddr, interfaces: &[Interface]) -> bool {
         .iter()
         .filter(|interface| eligible(interface))
         .any(|interface| match (ip, &interface.addr) {
-            (IpAddr::V4(ip), IfAddr::V4(addr)) if !addr.netmask.is_unspecified() => {
-                let mask = u32::from(addr.netmask);
+            (IpAddr::V4(ip), IfAddr::V4(addr)) if (1..=32).contains(&addr.prefixlen) => {
+                // On Windows if-addrs gets the mask from the adapter prefix list and the
+                // length from the specific unicast address. Use the latter consistently.
+                let mask = u32::MAX << (32 - addr.prefixlen);
                 let ip = u32::from(ip);
                 let network = u32::from(addr.ip) & mask;
                 (addr.prefixlen >= 31 || (ip != network && ip != network | !mask))
@@ -162,8 +164,8 @@ pub(super) fn is_local(remote: SocketAddr, interfaces: &[Interface]) -> bool {
                     && matches!(remote, SocketAddr::V6(remote)
                     if remote.scope_id() != 0 && interface.index == Some(remote.scope_id()))
             }
-            (IpAddr::V6(ip), IfAddr::V6(addr)) if !addr.netmask.is_unspecified() => {
-                let mask = u128::from(addr.netmask);
+            (IpAddr::V6(ip), IfAddr::V6(addr)) if (1..=128).contains(&addr.prefixlen) => {
+                let mask = u128::MAX << (128 - addr.prefixlen);
                 u128::from(ip) & mask == u128::from(addr.ip) & mask
             }
             _ => false,

@@ -770,11 +770,12 @@ impl Discovery for DnsSd {
         }
     }
 
-    fn rebind(&self, snapshot: &Snapshot) -> bool {
-        self.registration
+    fn interfaces_changed(&mut self, snapshot: &Snapshot) -> anyhow::Result<bool> {
+        Ok(self
+            .registration
             .as_ref()
             .map(|registration| registration.announcement)
-            != snapshot.announce
+            != snapshot.announce)
     }
 
     fn shutdown(&mut self) {

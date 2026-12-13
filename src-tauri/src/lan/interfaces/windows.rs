@@ -70,7 +70,7 @@ pub(super) fn configure(snapshot: &mut Snapshot) -> io::Result<()> {
     Ok(())
 }
 
-/// Selects the multicast route or the eligible default gateway with the lowest metric.
+/// Prefers the multicast route, then a gateway adapter, then an eligible isolated link.
 fn choose(
     interfaces: &[Interface],
     adapters: &HashMap<String, Adapter>,
@@ -88,11 +88,15 @@ fn choose(
     let (primary, index, adapter) = indexed()
         .find(|(interface, _, _)| Some(interface.ip()) == source)
         .or_else(|| {
-            indexed()
-                .filter(|(_, _, adapter)| !adapter.gateways.is_empty())
-                .min_by_key(|(interface, index, adapter)| {
-                    (adapter.metric, interface.ip().is_ipv6(), *index)
-                })
+            indexed().min_by_key(|(interface, index, adapter)| {
+                (
+                    adapter.gateways.is_empty(),
+                    adapter.metric,
+                    interface.ip().is_ipv6(),
+                    *index,
+                    &interface.adapter_name,
+                )
+            })
         })?;
 
     let ips = || {
@@ -308,6 +312,29 @@ mod tests {
         assert!(!allowed(6, "ordinary", "vEthernet (WSL)"));
         assert!(!allowed(6, "VMware Virtual Ethernet Adapter", "Ethernet"));
         assert!(allowed(6, "Realtek controller", "Ethernet"));
+    }
+
+    #[test]
+    fn isolated_ipv6_link_can_announce_without_a_gateway() {
+        let interfaces = [
+            interface("excluded", 2, "fe80::2"),
+            interface("wired", 4, "fe80::4"),
+        ];
+        let adapters = HashMap::from([
+            ("excluded".to_owned(), Adapter::default()),
+            (
+                "wired".to_owned(),
+                Adapter {
+                    allowed: true,
+                    ..Adapter::default()
+                },
+            ),
+        ]);
+
+        let announcement = choose(&interfaces, &adapters, None).unwrap();
+        assert_eq!(announcement.index, 4);
+        assert_eq!(announcement.v4, None);
+        assert_eq!(announcement.v6, Some("fe80::4".parse().unwrap()));
     }
 
     #[test]

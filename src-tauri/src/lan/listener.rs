@@ -218,11 +218,11 @@ mod tests {
         }))
     }
 
-    fn v6(address: &str, netmask: &str) -> Interface {
+    fn v6(address: &str, netmask: &str, prefixlen: u8) -> Interface {
         interface(IfAddr::V6(Ifv6Addr {
             ip: address.parse().unwrap(),
             netmask: netmask.parse().unwrap(),
-            prefixlen: 64,
+            prefixlen,
             broadcast: None,
         }))
     }
@@ -262,7 +262,7 @@ mod tests {
 
     #[test]
     fn ipv6_link_local_requires_a_matching_eligible_scope() {
-        let mut interface = v6("fe80::1", "ffff:ffff:ffff:ffff::");
+        let mut interface = v6("fe80::1", "ffff:ffff:ffff:ffff::", 64);
         let scoped =
             |id| SocketAddr::V6(SocketAddrV6::new("fe80::123".parse().unwrap(), 1234, 0, id));
         assert!(is_local(scoped(1), std::slice::from_ref(&interface)));
@@ -281,16 +281,34 @@ mod tests {
 
     #[test]
     fn ipv6_prefix_matches_only_its_subnet() {
-        let interfaces = [v6("2001:db8::1", "ffff:ffff:ffff:ffff::")];
+        let interfaces = [v6("2001:db8::1", "ffff:ffff:ffff:ffff::", 64)];
         assert!(is_local(remote("2001:db8::abcd"), &interfaces));
         assert!(!is_local(remote("2001:db8:0:1::abcd"), &interfaces));
     }
 
     #[test]
-    fn zero_netmask_is_never_a_route_to_everything() {
-        let interfaces = [v4([192, 0, 2, 1], [0, 0, 0, 0], 0), v6("2001:db8::1", "::")];
-        assert!(!is_local(remote("192.0.2.230"), &interfaces));
-        assert!(!is_local(remote("2001:db8::abcd"), &interfaces));
+    fn scope_uses_the_unicast_prefix_when_the_adapter_mask_differs() {
+        let interfaces = [
+            v4([192, 0, 2, 1], [255, 255, 255, 255], 24),
+            v6("2001:db8::1", "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff", 64),
+        ];
+
+        assert!(is_local(remote("192.0.2.230"), &interfaces));
+        assert!(is_local(remote("2001:db8::abcd"), &interfaces));
+        assert!(!is_local(remote("192.0.2.255"), &interfaces));
+        assert!(!is_local(remote("2001:db8:0:1::abcd"), &interfaces));
+    }
+
+    #[test]
+    fn zero_or_invalid_prefix_does_not_authorize_unicast() {
+        for prefix in [0, 255] {
+            let interfaces = [
+                v4([192, 0, 2, 1], [255, 255, 255, 0], prefix),
+                v6("2001:db8::1", "ffff:ffff:ffff:ffff::", prefix),
+            ];
+            assert!(!is_local(remote("192.0.2.230"), &interfaces));
+            assert!(!is_local(remote("2001:db8::abcd"), &interfaces));
+        }
     }
 
     #[test]

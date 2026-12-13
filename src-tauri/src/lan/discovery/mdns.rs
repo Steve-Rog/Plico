@@ -1,8 +1,10 @@
 //! macOS DNS-SD backed by the mDNS service daemon.
 
+use std::collections::HashSet;
 use std::net::{SocketAddr, SocketAddrV6};
 use std::time::Duration;
 
+use if_addrs::Interface;
 use mdns_sd::{IfKind, IfPredicate, ScopedIp, ServiceDaemon, ServiceEvent, ServiceInfo};
 
 use super::{instance_key, Discovery, Event, MAX_ENDPOINTS, SERVICE, VERSION};
@@ -14,6 +16,7 @@ pub(super) struct Mdns {
     daemon: ServiceDaemon,
     events: Option<mdns_sd::Receiver<ServiceEvent>>,
     registration: Option<String>,
+    interfaces: HashSet<Interface>,
     closed: bool,
 }
 
@@ -24,6 +27,7 @@ impl Mdns {
             daemon,
             events: None,
             registration: None,
+            interfaces: HashSet::new(),
             closed: false,
         };
         backend
@@ -77,7 +81,7 @@ impl Discovery for Mdns {
         &mut self,
         instance: &str,
         port: u16,
-        _snapshot: &Snapshot,
+        snapshot: &Snapshot,
     ) -> anyhow::Result<()> {
         let info = ServiceInfo::new(
             SERVICE,
@@ -92,6 +96,7 @@ impl Discovery for Mdns {
         self.daemon.register(info)?;
         self.registration = Some(fullname);
         self.events = Some(self.daemon.browse(SERVICE)?);
+        self.interfaces = snapshot.interfaces.iter().cloned().collect();
         Ok(())
     }
 
@@ -112,6 +117,17 @@ impl Discovery for Mdns {
             }
         }
         anyhow::bail!("mDNS browse event stream closed");
+    }
+
+    fn interfaces_changed(&mut self, snapshot: &Snapshot) -> anyhow::Result<bool> {
+        let interfaces: HashSet<_> = snapshot.interfaces.iter().cloned().collect();
+        if self.interfaces != interfaces {
+            // A fresh subscription replays resolved services from the daemon cache.
+            // A TTL-only refresh need not emit a second resolution on the old stream.
+            self.events = Some(self.daemon.browse(SERVICE)?);
+            self.interfaces = interfaces;
+        }
+        Ok(false)
     }
 
     async fn withdraw(&mut self) {

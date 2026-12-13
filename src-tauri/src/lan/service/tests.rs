@@ -565,6 +565,38 @@ mod macos {
             .await
             .is_err());
         assert!(local.peers().await.unwrap()[0].online);
+
+        change(&remote, LanChange::Remove(local_key.device_id().clone()))
+            .await
+            .unwrap();
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(30)).await;
+        tokio::time::resume();
+        timeout(TEST_WAIT, changes.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!local.peers().await.unwrap()[0].online);
+        assert!(remote.status().await.listening);
+
+        let remote_trust = remote
+            .0
+            .lifecycle
+            .lock()
+            .await
+            .authorization()
+            .unwrap()
+            .clone();
+        remote_trust.save_peer(peer(&local_key)).await.unwrap();
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(30)).await;
+        tokio::time::resume();
+        timeout(TEST_WAIT, changes.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(local.peers().await.unwrap()[0].online);
+
         memory.goodbye("remote-alias");
         timeout(TEST_WAIT, changes.changed())
             .await
