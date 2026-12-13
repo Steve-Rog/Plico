@@ -91,8 +91,8 @@ never replace it (their `engineering:debug` / `engineering:code-review` lack the
    affects them. Run gates once per code state and reuse the results.
 2. `cs-review`, which sizes the review to the change (inline for small diffs, the matching
    `cs-rust-reviewer` / `cs-react-reviewer` / `cs-security-auditor` in parallel for bigger or
-   sensitive ones, briefed with the gate results so they do not re-run them). Fix what they find,
-   or say why not.
+   sensitive ones, briefed with the gate results so they do not re-run them). Follow-up rounds on
+   the same PR review only the fix delta, inline. Fix what they find, or say why not.
 3. For work that needs a future handover, record the change, verification and open items in
    `.notes/log/<date>-<topic>.md` and update `.notes/HANDOVER.md`. Keep the handover to the
    current state (≲60 lines) and link to diaries for details.
