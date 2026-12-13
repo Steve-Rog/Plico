@@ -24,23 +24,33 @@ const EXCLUDED_PREFIXES: &[&str] = &[
     "wintun",
     "awdl",
     "llw",
+    "bridge",
+    "vmnet",
+    "vmenet",
+    "feth",
 ];
 
 /// Decides whether a remote socket may use the delivery transport.
 pub(super) type LocalPeer = fn(SocketAddr, &[Interface]) -> bool;
 
-#[derive(Default)]
+/// Scope and registration inputs from a single interface refresh.
+#[derive(Default, PartialEq, Eq)]
 pub(super) struct Snapshot {
+    /// Eligible link addresses and subnet information.
     pub(super) interfaces: Vec<Interface>,
+    /// All local addresses, including excluded links.
     pub(super) own: HashSet<IpAddr>,
+    /// Known router addresses excluded from outbound probes.
     pub(super) gateways: HashSet<IpAddr>,
     #[cfg(target_os = "windows")]
+    /// Chosen interface and addresses for native DNS-SD registration.
     pub(super) announce: Option<Announcement>,
 }
 
 pub(super) type SnapshotReader = fn() -> std::io::Result<Snapshot>;
 pub(super) type Snapshots = watch::Receiver<Option<Arc<Snapshot>>>;
 
+/// Windows registration inputs, compared when the interface snapshot changes.
 #[cfg(target_os = "windows")]
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) struct Announcement {
@@ -56,9 +66,9 @@ pub(super) struct Monitor {
 }
 
 impl Monitor {
+    /// Refreshes scope off the async runtime, publishing only changes in value.
     pub(super) fn start(read: SnapshotReader) -> Self {
-        // The empty initial snapshot allows no production sockets until the first refresh.
-        let (tx, snapshots) = watch::channel(Some(Arc::new(Snapshot::default())));
+        let (tx, snapshots) = watch::channel(None);
         let task = tokio::spawn(async move {
             let mut tick = interval(REFRESH);
             tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -69,24 +79,32 @@ impl Monitor {
                     .await
                     .map_err(anyhow::Error::from)
                     .and_then(|result| result.map_err(anyhow::Error::from));
-                match snapshot {
+                let next = match snapshot {
                     Ok(snapshot) => {
                         failed = false;
-                        tx.send_replace(Some(Arc::new(snapshot)));
+                        Some(Arc::new(snapshot))
                     }
                     Err(error) => {
                         if !failed {
                             log::warn!("LAN interface refresh failed: {error}");
                             failed = true;
                         }
-                        tx.send_replace(None);
+                        None
                     }
-                }
+                };
+                tx.send_if_modified(|previous| {
+                    if *previous == next {
+                        return false;
+                    }
+                    *previous = next;
+                    true
+                });
             }
         });
         Self { snapshots, task }
     }
 
+    /// Subscribes to the same fail-closed scope used by the listener and discovery.
     pub(super) fn subscribe(&self) -> Snapshots {
         self.snapshots.clone()
     }
@@ -113,7 +131,10 @@ pub(super) fn read_snapshot() -> std::io::Result<Snapshot> {
     #[cfg(target_os = "windows")]
     windows::configure(&mut snapshot)?;
     #[cfg(target_os = "macos")]
-    snapshot.interfaces.retain(eligible);
+    {
+        snapshot.interfaces.retain(eligible);
+        // TODO: Read the macOS routing table to exclude default gateways from probes.
+    }
     Ok(snapshot)
 }
 

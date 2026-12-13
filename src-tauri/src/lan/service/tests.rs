@@ -497,21 +497,18 @@ mod macos {
         assert!(service.status().await.listening);
         assert!(TcpStream::connect(address).await.is_ok());
 
+        tokio::time::pause();
         let first = wait_for(|| memory.announcement()).await;
         assert_eq!(memory.starts(), 2);
         memory.overflow();
         wait_for(|| memory.announcement().is_none().then_some(())).await;
+        tokio::time::resume();
         assert!(TcpStream::connect(address).await.is_ok());
-        let second = timeout(Duration::from_secs(15), async {
-            loop {
-                if let Some(announcement) = memory.announcement() {
-                    break announcement;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        })
-        .await
-        .unwrap();
+
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(10)).await;
+        let second = wait_for(|| memory.announcement()).await;
+        tokio::time::resume();
         assert_eq!(memory.starts(), 3);
         assert_eq!(first, second);
         assert_eq!(port(&service).await, address.1);
@@ -559,6 +556,24 @@ mod macos {
         let peers = local.peers().await.unwrap();
         assert_eq!(peers[0].device_id, *remote_key.device_id());
         assert!(peers[0].online);
+        tokio::time::pause();
+        let interrupted = tokio::time::Instant::now();
+        memory.overflow();
+        timeout(Duration::from_secs(1), changes.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!local.peers().await.unwrap()[0].online);
+        wait_for(|| memory.announcement()).await;
+        assert!(tokio::time::Instant::now() - interrupted < Duration::from_secs(6));
+        tokio::time::resume();
+        memory.resolve("remote", address);
+        timeout(Duration::from_secs(2), changes.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(local.peers().await.unwrap()[0].online);
+
         memory.resolve("remote-alias", address);
         memory.goodbye("remote");
         assert!(timeout(Duration::from_millis(650), changes.changed())

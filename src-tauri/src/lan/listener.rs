@@ -314,7 +314,7 @@ mod tests {
     #[test]
     fn outbound_scope_excludes_own_and_gateway_addresses() {
         let interface = v4([192, 0, 2, 1], [255, 255, 255, 0], 24);
-        for name in ["awdl0", "LLW1"] {
+        for name in ["awdl0", "LLW1", "bridge0", "vmnet1", "vmenet0", "feth3"] {
             let mut apple = interface.clone();
             apple.name = name.to_owned();
             assert!(!is_local(remote("192.0.2.230"), &[apple]));
@@ -329,6 +329,45 @@ mod tests {
         assert!(!snapshot.allows_probe(remote("192.0.2.1"), is_local));
         assert!(!snapshot.allows_probe(remote("192.0.2.2"), is_local));
         assert!(snapshot.allows_probe(remote("192.0.2.3"), is_local));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[tokio::test]
+    async fn failed_interface_monitor_refuses_new_sockets_before_tls() {
+        use tokio::io::AsyncReadExt;
+        use tokio::net::TcpStream;
+        use tokio::time::timeout;
+
+        use crate::db::{test_support::memory_pool, DatabaseState};
+        use crate::lan::authorization::Authorization;
+        use crate::lan::interfaces::Monitor;
+        use crate::lan::tls::tests::identity;
+        use crate::settings::Clipboard;
+
+        let temporary = tempfile::tempdir().unwrap();
+        let endpoint = Arc::new(
+            DeliveryEndpoint::new(
+                &identity().unwrap(),
+                Arc::new(Authorization::open(temporary.path()).unwrap()),
+                DatabaseState::new(memory_pool().await),
+                Clipboard::default,
+                |_| {},
+            )
+            .unwrap(),
+        );
+        let monitor = Monitor::start(|| Err(io::Error::other("synthetic read failure")));
+        let (socket, port) = Listener::bind(None).unwrap();
+        let listener = Listener::start(socket, port, endpoint, |_, _| true, monitor.subscribe());
+
+        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
+            .await
+            .unwrap();
+        let mut byte = [0];
+        let closed = timeout(Duration::from_secs(1), stream.read(&mut byte))
+            .await
+            .unwrap();
+        assert!(matches!(closed, Ok(0) | Err(_)));
+        listener.stop().await;
     }
 
     #[test]

@@ -5,14 +5,17 @@ use std::net::SocketAddr;
 
 use tokio::time::Instant;
 
-use super::{Event, MAX_ADDRESSES, MAX_ENDPOINTS};
+use super::{Event, MutualEndpoints, MAX_ADDRESSES, MAX_ENDPOINTS};
 
+/// One instance and its bounded set of resolved sockets.
 struct Entry {
     addresses: HashSet<SocketAddr>,
+    /// None delegates expiry to the backend's goodbye or cache removal.
     expires: Option<Instant>,
     learned: Instant,
 }
 
+/// Bounds untrusted discovery hints and protects mutually authenticated endpoints.
 pub(super) struct Table {
     own: String,
     entries: HashMap<String, Entry>,
@@ -64,6 +67,13 @@ impl Table {
         let mut usable: Vec<_> = addresses
             .into_iter()
             .map(canonical)
+            .chain(old.iter().flat_map(|entry| {
+                entry
+                    .addresses
+                    .iter()
+                    .copied()
+                    .filter(|address| mutual(*address))
+            }))
             .filter(|address| address.port() != 0 && local(*address))
             .collect();
         usable.sort_unstable();
@@ -129,12 +139,19 @@ impl Table {
         self.entries.clear();
     }
 
-    /// Names with an address confirmed by mutual delivery TLS.
-    pub(super) fn protected_names(&self, mutual: impl Fn(SocketAddr) -> bool) -> HashSet<String> {
+    /// Maps each protected instance to its addresses confirmed by mutual delivery TLS.
+    pub(super) fn mutual_endpoints(&self, mutual: impl Fn(SocketAddr) -> bool) -> MutualEndpoints {
         self.entries
             .iter()
-            .filter(|(_, entry)| entry.addresses.iter().copied().any(&mutual))
-            .map(|(name, _)| name.clone())
+            .filter_map(|(name, entry)| {
+                let addresses: HashSet<_> = entry
+                    .addresses
+                    .iter()
+                    .copied()
+                    .filter(|address| mutual(*address))
+                    .collect();
+                (!addresses.is_empty()).then(|| (name.clone(), addresses))
+            })
             .collect()
     }
 
@@ -170,7 +187,7 @@ pub(super) fn oldest_unprotected<'a>(
 }
 
 /// IPv4-mapped IPv6 and IPv4 must share the same socket slot and probe cooldown.
-fn canonical(address: SocketAddr) -> SocketAddr {
+pub(super) fn canonical(address: SocketAddr) -> SocketAddr {
     if let SocketAddr::V6(v6) = address {
         if let Some(ip) = v6.ip().to_ipv4_mapped() {
             return SocketAddr::from((ip, v6.port()));
@@ -247,6 +264,29 @@ mod tests {
         assert_eq!(table.entries["new"].addresses.len(), MAX_ADDRESSES);
         assert!(table.contains(protected));
         assert!(!table.contains(SocketAddr::from(([192, 0, 2, 1], 2))));
+    }
+
+    #[test]
+    fn replayed_name_keeps_mutual_addresses_when_hints_replace_its_sockets() {
+        let start = Instant::now();
+        let mut table = Table::new("own");
+        let protected = SocketAddr::from(([192, 0, 2, 1], 1));
+        table.apply(resolved("peer", protected.port(), 120), start, |_| true);
+        let broadcast = |port| SocketAddr::from(([192, 0, 2, 1], port));
+        table.apply_protected(
+            Event::Resolved {
+                instance: "peer".to_owned(),
+                version_ok: true,
+                addresses: (10..20).map(broadcast).collect(),
+                ttl: None,
+            },
+            start + Duration::from_secs(1),
+            |_| true,
+            |address| address == protected,
+        );
+        assert_eq!(table.addresses().count(), MAX_ADDRESSES);
+        assert!(table.contains(protected));
+        assert!(table.contains(broadcast(10)));
     }
 
     #[test]

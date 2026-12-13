@@ -12,6 +12,7 @@ use crate::lan::interfaces::{eligible, Snapshot};
 
 const WITHDRAW_TIMEOUT: Duration = Duration::from_millis(700);
 
+/// Maintains a macOS announcement and replays cached hints after scope changes.
 pub(super) struct Mdns {
     daemon: ServiceDaemon,
     events: Option<mdns_sd::Receiver<ServiceEvent>>,
@@ -38,6 +39,15 @@ impl Mdns {
         Ok(backend)
     }
 
+    /// Replaces the subscription and replays its cached hints.
+    fn rebrowse(&mut self) -> anyhow::Result<()> {
+        // mdns-sd replaces the existing listener and clears its retransmissions
+        // on Browse. StopBrowse would also purge the cache we need to replay.
+        self.events = Some(self.daemon.browse(SERVICE)?);
+        Ok(())
+    }
+
+    /// Converts the daemon's resolved hint into scoped sockets for TLS identification.
     fn resolved(service: &mdns_sd::ResolvedService) -> Option<Event> {
         let instance = instance_key(service.get_fullname())?;
         // DNS-SD TXT keys are case insensitive (RFC 6763 §6.4). The library's TXT
@@ -95,7 +105,7 @@ impl Discovery for Mdns {
         let fullname = info.get_fullname().to_owned();
         self.daemon.register(info)?;
         self.registration = Some(fullname);
-        self.events = Some(self.daemon.browse(SERVICE)?);
+        self.rebrowse()?;
         self.interfaces = snapshot.interfaces.iter().cloned().collect();
         Ok(())
     }
@@ -122,9 +132,7 @@ impl Discovery for Mdns {
     fn interfaces_changed(&mut self, snapshot: &Snapshot) -> anyhow::Result<bool> {
         let interfaces: HashSet<_> = snapshot.interfaces.iter().cloned().collect();
         if self.interfaces != interfaces {
-            // A fresh subscription replays resolved services from the daemon cache.
-            // A TTL-only refresh need not emit a second resolution on the old stream.
-            self.events = Some(self.daemon.browse(SERVICE)?);
+            self.rebrowse()?;
             self.interfaces = interfaces;
         }
         Ok(false)
@@ -186,6 +194,43 @@ mod tests {
                 broadcast: None,
             }),
         })
+    }
+
+    #[test]
+    fn scope_change_replaces_the_browse_subscription_without_reannouncing() {
+        let mut backend = Mdns::new().unwrap();
+        backend.daemon.disable_interface(IfKind::All).unwrap();
+        backend.rebrowse().unwrap();
+        let original = backend.events.as_ref().unwrap().clone();
+        let snapshot = Snapshot {
+            interfaces: vec![Interface {
+                name: "test".into(),
+                index: Some(7),
+                oper_status: IfOperStatus::Up,
+                is_p2p: false,
+                addr: IfAddr::V6(Ifv6Addr {
+                    ip: "fe80::a".parse().unwrap(),
+                    netmask: Ipv6Addr::UNSPECIFIED,
+                    prefixlen: 64,
+                    broadcast: None,
+                }),
+            }],
+            ..Snapshot::default()
+        };
+        assert!(!backend.interfaces_changed(&snapshot).unwrap());
+        let next = backend.events.as_ref().unwrap().clone();
+        assert!(matches!(
+            next.recv_timeout(Duration::from_secs(2)),
+            Ok(ServiceEvent::SearchStarted(_))
+        ));
+        assert!(matches!(
+            original.recv_timeout(Duration::from_secs(2)),
+            Ok(ServiceEvent::SearchStarted(_))
+        ));
+        while original.recv_timeout(Duration::from_secs(2)).is_ok() {}
+        assert!(original.is_disconnected());
+        assert!(!backend.interfaces_changed(&snapshot).unwrap());
+        assert!(backend.events.as_ref().unwrap().same_channel(&next));
     }
 
     #[test]

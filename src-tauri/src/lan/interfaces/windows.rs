@@ -10,9 +10,10 @@ use std::ptr;
 use if_addrs::Interface;
 use windows_sys::Win32::Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_NO_DATA};
 use windows_sys::Win32::NetworkManagement::IpHelper::{
-    GetAdaptersAddresses, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST,
+    GetAdaptersAddresses, GetIfEntry2, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST,
     GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IF_TYPE_PPP, IF_TYPE_PPPMULTILINKBUNDLE,
     IF_TYPE_PROP_VIRTUAL, IF_TYPE_SOFTWARE_LOOPBACK, IF_TYPE_TUNNEL, IP_ADAPTER_ADDRESSES_LH,
+    MIB_IF_ROW2,
 };
 use windows_sys::Win32::Networking::WinSock::{
     IpDadStatePreferred, IpSuffixOriginRandom, AF_INET, AF_INET6, AF_UNSPEC, SOCKADDR_IN,
@@ -22,6 +23,10 @@ use windows_sys::Win32::Networking::WinSock::{
 use super::{eligible, Announcement, Snapshot};
 
 const EXCLUDED_DESCRIPTION: &[&str] = &[
+    "wi-fi direct",
+    "zerotier",
+    "anyconnect",
+    "personal area network",
     "wintun",
     "wireguard",
     "tailscale",
@@ -38,14 +43,19 @@ const EXCLUDED_DESCRIPTION: &[&str] = &[
     "vpn",
 ];
 
+// The first bit of MIB_IF_ROW2.InterfaceAndOperStatusFlags is HardwareInterface.
+const HARDWARE_INTERFACE: u8 = 1;
+
 #[derive(Default)]
 struct Adapter {
     allowed: bool,
     gateways: Vec<IpAddr>,
-    metric: u32,
+    ipv4_metric: u32,
+    ipv6_metric: u32,
     preferred_v6: HashMap<Ipv6Addr, bool>,
 }
 
+/// Applies IP Helper scope policy and picks the Windows registration addresses.
 pub(super) fn configure(snapshot: &mut Snapshot) -> io::Result<()> {
     let adapters = adapters()?;
     snapshot.interfaces.retain(|interface| {
@@ -91,7 +101,11 @@ fn choose(
             indexed().min_by_key(|(interface, index, adapter)| {
                 (
                     adapter.gateways.is_empty(),
-                    adapter.metric,
+                    if interface.ip().is_ipv6() {
+                        adapter.ipv6_metric
+                    } else {
+                        adapter.ipv4_metric
+                    },
                     interface.ip().is_ipv6(),
                     *index,
                     &interface.adapter_name,
@@ -118,8 +132,8 @@ fn choose(
         })
         .min_by_key(|ip| {
             (
-                ip.is_unicast_link_local(),
                 !adapter.preferred_v6.get(ip).copied().unwrap_or(false),
+                !ip.is_unicast_link_local(),
                 *ip,
             )
         });
@@ -161,15 +175,18 @@ fn adapters() -> io::Result<HashMap<String, Adapter>> {
     Err(io::Error::from_raw_os_error(ERROR_BUFFER_OVERFLOW as i32))
 }
 
-fn allowed(kind: u32, description: &str, name: &str) -> bool {
-    if matches!(
-        kind,
-        IF_TYPE_PPP
-            | IF_TYPE_PPPMULTILINKBUNDLE
-            | IF_TYPE_PROP_VIRTUAL
-            | IF_TYPE_SOFTWARE_LOOPBACK
-            | IF_TYPE_TUNNEL
-    ) {
+/// Accepts physical links and excludes known virtual or tunnel drivers in a second pass.
+fn allowed(hardware: bool, kind: u32, description: &str, name: &str) -> bool {
+    if !hardware
+        || matches!(
+            kind,
+            IF_TYPE_PPP
+                | IF_TYPE_PPPMULTILINKBUNDLE
+                | IF_TYPE_PROP_VIRTUAL
+                | IF_TYPE_SOFTWARE_LOOPBACK
+                | IF_TYPE_TUNNEL
+        )
+    {
         return false;
     }
     let names = [description.to_ascii_lowercase(), name.to_ascii_lowercase()];
@@ -199,9 +216,17 @@ unsafe fn copy_adapters(mut entry: *const IP_ADAPTER_ADDRESSES_LH) -> HashMap<St
                 wide(record.FriendlyName),
             )
         };
+        let mut row = MIB_IF_ROW2 {
+            InterfaceLuid: record.Luid,
+            ..Default::default()
+        };
+        // SAFETY: The writable row has the adapter LUID from GetAdaptersAddresses.
+        let hardware = unsafe { GetIfEntry2(&mut row) } == 0
+            && row.InterfaceAndOperStatusFlags._bitfield & HARDWARE_INTERFACE != 0;
         let mut adapter = Adapter {
-            allowed: allowed(record.IfType, &description, &name),
-            metric: record.Ipv4Metric.min(record.Ipv6Metric),
+            allowed: allowed(hardware, record.IfType, &description, &name),
+            ipv4_metric: record.Ipv4Metric,
+            ipv6_metric: record.Ipv6Metric,
             ..Adapter::default()
         };
         let mut gateway = record.FirstGatewayAddress;
@@ -216,9 +241,9 @@ unsafe fn copy_adapters(mut entry: *const IP_ADAPTER_ADDRESSES_LH) -> HashMap<St
         // SAFETY: These child nodes and the socket addresses belong to the same native buffer.
         while let Some(current) = unsafe { unicast.as_ref() } {
             if let Some(IpAddr::V6(ip)) = unsafe { socket_ip(&current.Address) } {
-                let stable = current.SuffixOrigin != IpSuffixOriginRandom
+                let temporary = current.SuffixOrigin == IpSuffixOriginRandom
                     && current.DadState == IpDadStatePreferred;
-                adapter.preferred_v6.insert(ip, stable);
+                adapter.preferred_v6.insert(ip, temporary);
             }
             unicast = current.Next;
         }
@@ -305,13 +330,61 @@ mod tests {
 
     #[test]
     fn windows_virtual_adapters_are_rejected_by_type_or_description() {
-        assert!(!allowed(IF_TYPE_PROP_VIRTUAL, "ordinary", "Ethernet"));
-        assert!(!allowed(6, "Wintun Userspace Tunnel", "Ethernet"));
-        assert!(!allowed(6, "TAP-Windows Adapter V9", "Ethernet"));
-        assert!(!allowed(6, "Hyper-V Virtual Ethernet Adapter", "Ethernet"));
-        assert!(!allowed(6, "ordinary", "vEthernet (WSL)"));
-        assert!(!allowed(6, "VMware Virtual Ethernet Adapter", "Ethernet"));
-        assert!(allowed(6, "Realtek controller", "Ethernet"));
+        assert!(!allowed(true, IF_TYPE_PROP_VIRTUAL, "ordinary", "Ethernet"));
+        assert!(!allowed(true, 6, "Wintun Userspace Tunnel", "Ethernet"));
+        assert!(!allowed(true, 6, "TAP-Windows Adapter V9", "Ethernet"));
+        assert!(!allowed(
+            true,
+            6,
+            "Hyper-V Virtual Ethernet Adapter",
+            "Ethernet"
+        ));
+        assert!(!allowed(true, 6, "ordinary", "vEthernet (WSL)"));
+        assert!(!allowed(
+            true,
+            6,
+            "VMware Virtual Ethernet Adapter",
+            "Ethernet"
+        ));
+        assert!(!allowed(
+            true,
+            71,
+            "Microsoft Wi-Fi Direct Virtual Adapter",
+            "Wi-Fi"
+        ));
+        assert!(!allowed(false, 6, "ordinary", "Ethernet"));
+        assert!(allowed(true, 6, "Realtek controller", "Ethernet"));
+    }
+
+    #[test]
+    fn fallback_ignores_metrics_for_address_families_that_are_absent() {
+        let interfaces = [
+            interface("slower", 2, "192.0.2.2"),
+            interface("faster", 3, "192.0.2.3"),
+        ];
+        let adapters = HashMap::from([
+            (
+                "slower".to_owned(),
+                Adapter {
+                    allowed: true,
+                    gateways: vec!["192.0.2.1".parse().unwrap()],
+                    ipv4_metric: 50,
+                    ipv6_metric: 0,
+                    ..Adapter::default()
+                },
+            ),
+            (
+                "faster".to_owned(),
+                Adapter {
+                    allowed: true,
+                    gateways: vec!["192.0.2.1".parse().unwrap()],
+                    ipv4_metric: 10,
+                    ipv6_metric: 10,
+                    ..Adapter::default()
+                },
+            ),
+        ]);
+        assert_eq!(choose(&interfaces, &adapters, None).unwrap().index, 3);
     }
 
     #[test]
@@ -338,7 +411,7 @@ mod tests {
     }
 
     #[test]
-    fn route_wins_then_eligible_gateway_and_stable_ipv6() {
+    fn route_wins_then_eligible_gateway_and_temporary_ipv6() {
         let interfaces = [
             interface("virtual", 1, "172.20.0.1"),
             interface("wired", 2, "192.0.2.10"),
@@ -354,7 +427,7 @@ mod tests {
                 Adapter {
                     allowed: true,
                     gateways: vec!["192.0.2.1".parse().unwrap()],
-                    metric: 10,
+                    ipv4_metric: 10,
                     ..Adapter::default()
                 },
             ),

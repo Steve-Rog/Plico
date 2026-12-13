@@ -156,7 +156,6 @@ impl Publish {
         peers: true,
         presence: false,
     };
-
     const DISABLED: Self = Self {
         presence: true,
         ..Self::STATUS

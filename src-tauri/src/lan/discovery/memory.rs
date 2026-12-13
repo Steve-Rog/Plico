@@ -19,6 +19,7 @@ struct State {
     events: Option<mpsc::Sender<Event>>,
     announcement: Option<(String, u16)>,
     fail_announce: bool,
+    rebind: bool,
     starts: usize,
 }
 
@@ -41,21 +42,22 @@ impl Memory {
         self.0.lock_or_recover().announcement.clone()
     }
 
-    #[cfg(target_os = "macos")]
     pub(in crate::lan) fn fail_next_announce(&self) {
         self.0.lock_or_recover().fail_announce = true;
     }
 
-    #[cfg(target_os = "macos")]
     pub(in crate::lan) fn starts(&self) -> usize {
         self.0.lock_or_recover().starts
     }
 
-    #[cfg(target_os = "macos")]
     pub(in crate::lan) fn overflow(&self) {
         for _ in 0..=CAPACITY {
             self.goodbye("overflow");
         }
+    }
+
+    pub(super) fn rebind_on_change(&self) {
+        self.0.lock_or_recover().rebind = true;
     }
 
     pub(in crate::lan) fn resolve(&self, instance: &str, address: SocketAddr) {
@@ -109,6 +111,10 @@ impl Discovery for Backend {
 
     async fn browse(&mut self) -> anyhow::Result<Option<Event>> {
         Ok(self.receive.recv().await)
+    }
+
+    fn interfaces_changed(&mut self, _: &Snapshot) -> anyhow::Result<bool> {
+        Ok(std::mem::take(&mut self.memory.0.lock_or_recover().rebind))
     }
 
     async fn withdraw(&mut self) {

@@ -38,7 +38,7 @@ pub(super) struct DeliveryTls {
 }
 
 /// Endpoint identification confirmed by the server's signed TLS handshake.
-/// W4 uses OneSided to distinguish a known device that rejected our client key.
+/// OneSided distinguishes a known device that rejected our client key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Recognition {
     Mutual(DeviceId),
@@ -76,7 +76,7 @@ impl DeliveryTls {
         let proved = Arc::new(OnceLock::new());
         let result = async {
             let mut stream = self.connect_pinned(io, None, Some(proved.clone())).await?;
-            // A Windows reset can race the certificate alert. Verify that path on a PC in W3.
+            // Unverified on Windows: a reset can race the certificate alert.
             stream.shutdown().await?;
             stream.read(&mut [0]).await
         }
