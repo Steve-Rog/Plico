@@ -31,8 +31,14 @@ pub(super) const PAIRING_ALPN: &[u8] = b"plico-pair/1";
 /// An in-memory set of trusted DER SPKIs, consulted during every delivery handshake.
 pub(super) type TrustedSpkis = Arc<RwLock<HashSet<Spki>>>;
 
-pub(super) struct DeliveryTls(RpkTls, TrustedSpkis);
+pub(super) struct DeliveryTls {
+    tls: RpkTls,
+    trusted: TrustedSpkis,
+    algorithms: WebPkiSupportedAlgorithms,
+}
 
+/// Endpoint identification confirmed by the server's signed TLS handshake.
+/// W4 uses OneSided to distinguish a known device that rejected our client key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Recognition {
     Mutual(DeviceId),
@@ -42,7 +48,15 @@ pub(super) enum Recognition {
 impl DeliveryTls {
     /// Pins both TLS roles to the live trusted set.
     pub(super) fn new(identity: &DeviceIdentity, trusted: TrustedSpkis) -> Result<Self, Error> {
-        RpkTls::new(identity, PeerPolicy::Trusted(trusted.clone())).map(|tls| Self(tls, trusted))
+        RpkTls::new(identity, PeerPolicy::Trusted(trusted.clone())).map(|tls| Self {
+            algorithms: tls
+                .client
+                .config()
+                .crypto_provider()
+                .signature_verification_algorithms,
+            tls,
+            trusted,
+        })
     }
 
     /// Authenticates the peer and binds the connection to the selected recipient's key.
@@ -56,16 +70,20 @@ impl DeliveryTls {
 
     /// Sends only close_notify and waits for the peer's authenticated close or certificate alert.
     pub(super) async fn identify(&self, io: TcpStream) -> Option<Recognition> {
-        if self.1.read_or_recover().is_empty() {
+        if self.trusted.read_or_recover().is_empty() {
             return None;
         }
         let proved = Arc::new(OnceLock::new());
         let result = async {
             let mut stream = self.connect_pinned(io, None, Some(proved.clone())).await?;
+            // A Windows reset can race the certificate alert. Verify that path on a PC in W3.
             stream.shutdown().await?;
             stream.read(&mut [0]).await
         }
         .await;
+        if let Err(error) = &result {
+            log::debug!("LAN identification TLS ended: {:?}", error.kind());
+        }
         let key = proved.get()?;
         let device = DeviceId::from_spki(key);
         match result {
@@ -82,19 +100,19 @@ impl DeliveryTls {
         expected: Option<Spki>,
         proved: Option<Arc<OnceLock<Spki>>>,
     ) -> io::Result<TlsStream<TcpStream>> {
-        let mut config = self.0.client.config().as_ref().clone();
+        let mut config = self.tls.client.config().as_ref().clone();
         config
             .dangerous()
             .set_certificate_verifier(Arc::new(RpkVerifier {
-                policy: PeerPolicy::Trusted(self.1.clone()),
-                algorithms: default_provider().signature_verification_algorithms,
+                policy: PeerPolicy::Trusted(self.trusted.clone()),
+                algorithms: self.algorithms,
                 expected,
                 proved,
             }));
         let name = ServerName::from(io.peer_addr()?.ip());
         let client = TlsConnector::from(Arc::new(config));
         let stream = TlsStream::from(client.connect(name, io).await?);
-        self.0.check_alpn(stream.get_ref().1)?;
+        self.tls.check_alpn(stream.get_ref().1)?;
         Ok(stream)
     }
 
@@ -103,15 +121,15 @@ impl DeliveryTls {
         &self,
         start: StartHandshake<TcpStream>,
     ) -> io::Result<TlsStream<TcpStream>> {
-        let stream = TlsStream::from(start.into_stream(self.0.server_config()).await?);
-        self.0.check_alpn(stream.get_ref().1)?;
+        let stream = TlsStream::from(start.into_stream(self.tls.server_config()).await?);
+        self.tls.check_alpn(stream.get_ref().1)?;
         Ok(stream)
     }
 
     /// Accepts a delivery connection from a peer in the trusted set.
     #[cfg(test)]
     pub(super) async fn accept(&self, io: TcpStream) -> io::Result<TlsStream<TcpStream>> {
-        self.0.accept(io).await
+        self.tls.accept(io).await
     }
 }
 
@@ -309,7 +327,6 @@ impl ServerCertVerifier for RpkVerifier {
         )?;
         if let Some(proved) = &self.proved {
             // A certificate field alone is untrusted. Record only after proof of possession.
-            self.verify_spki(spki, &[])?;
             let key = Spki::parse(spki.as_ref())
                 .map_err(|_| Error::InvalidCertificate(CertificateError::BadEncoding))?;
             let _ = proved.set(key);

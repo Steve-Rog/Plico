@@ -10,6 +10,7 @@ mod discovery;
 mod frame;
 mod hex_bytes;
 mod identity;
+mod interfaces;
 mod keystore;
 mod listener;
 #[allow(dead_code, reason = "The pairing window is wired in a later slice")]

@@ -154,14 +154,14 @@ async fn revoked_peer_is_refused_on_the_next_connection() -> Result<()> {
 
 /// Builds a test connector with a different application protocol and the same mutual trust.
 pub(in crate::lan) fn connector_with_alpn(tls: &DeliveryTls, alpn: &[u8]) -> TlsConnector {
-    let mut config = tls.0.client.config().as_ref().clone();
+    let mut config = tls.tls.client.config().as_ref().clone();
     config.alpn_protocols = vec![alpn.to_vec()];
     TlsConnector::from(Arc::new(config))
 }
 
 /// Builds a test acceptor with a different application protocol and the same mutual trust.
 pub(in crate::lan) fn acceptor_with_alpn(tls: &DeliveryTls, alpn: &[u8]) -> TlsAcceptor {
-    let mut config = tls.0.server.config().as_ref().clone();
+    let mut config = tls.tls.server.config().as_ref().clone();
     config.alpn_protocols = vec![alpn.to_vec()];
     TlsAcceptor::from(Arc::new(config))
 }
@@ -185,7 +185,7 @@ async fn wrong_or_missing_alpn_is_refused() -> Result<()> {
     );
     expect_tls_error(server, Error::NoApplicationProtocol);
 
-    let mut no_alpn_client = a_tls.0.client.config().as_ref().clone();
+    let mut no_alpn_client = a_tls.tls.client.config().as_ref().clone();
     no_alpn_client.alpn_protocols.clear();
     let no_alpn_client = TlsConnector::from(Arc::new(no_alpn_client));
     let (_, server) = loopback(
@@ -195,7 +195,7 @@ async fn wrong_or_missing_alpn_is_refused() -> Result<()> {
     .await?;
     expect_tls_error(server, Error::NoApplicationProtocol);
 
-    let mut no_alpn_server = b_tls.0.server.config().as_ref().clone();
+    let mut no_alpn_server = b_tls.tls.server.config().as_ref().clone();
     no_alpn_server.alpn_protocols.clear();
     let no_alpn_server = TlsAcceptor::from(Arc::new(no_alpn_server));
     let (client, _) = loopback(
@@ -263,7 +263,7 @@ async fn claiming_a_trusted_key_without_its_signer_is_refused() -> Result<()> {
     let b_tls = DeliveryTls::new(&b, trust(&a))?;
     let other_signer = any_eddsa_type(&PrivatePkcs8KeyDer::from(other.pkcs8()))?;
 
-    let mut wrong_server = b_tls.0.server.config().as_ref().clone();
+    let mut wrong_server = b_tls.tls.server.config().as_ref().clone();
     wrong_server.cert_resolver = Arc::new(AlwaysResolvesServerRawPublicKeys::new(Arc::new(
         CertifiedKey::new(
             vec![CertificateDer::from(b.spki().as_bytes().to_vec())],
@@ -281,7 +281,7 @@ async fn claiming_a_trusted_key_without_its_signer_is_refused() -> Result<()> {
         Error::InvalidCertificate(CertificateError::BadSignature),
     );
 
-    let mut wrong_client = a_tls.0.client.config().as_ref().clone();
+    let mut wrong_client = a_tls.tls.client.config().as_ref().clone();
     wrong_client.client_auth_cert_resolver = Arc::new(AlwaysResolvesClientRawPublicKeys::new(
         Arc::new(CertifiedKey::new(
             vec![CertificateDer::from(a.spki().as_bytes().to_vec())],

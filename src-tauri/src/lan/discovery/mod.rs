@@ -9,34 +9,41 @@ pub(super) mod memory;
 mod table;
 
 use std::collections::{HashMap, HashSet};
-use std::future::Future;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use ring::rand::{SecureRandom, SystemRandom};
-use tokio::sync::watch;
-use tokio::task::{JoinHandle, JoinSet};
-use tokio::time::{interval, timeout, Instant, MissedTickBehavior};
+use tokio::sync::{mpsc, watch};
+use tokio::task::{Id, JoinError, JoinHandle, JoinSet};
+use tokio::time::{interval, sleep, timeout, Instant, MissedTickBehavior};
 
 use self::table::Table;
 use super::authorization::Authorization;
 use super::delivery::DeliveryEndpoint;
 use super::identity::DeviceId;
-use super::listener::{read_interfaces, LocalPeer};
+use super::interfaces::{LocalPeer, Snapshot, Snapshots};
 use super::tls::Recognition;
 use crate::core::sync::RwLockExt;
 
+const SERVICE_NAME: &str = "_plico._tcp.local";
+#[cfg(target_os = "macos")]
 const SERVICE: &str = "_plico._tcp.local.";
 const VERSION: &str = "1";
+const MAX_DNS_NAME: usize = 255;
 const MAX_ENDPOINTS: usize = 32;
+const MAX_ADDRESSES: usize = 4;
 const MAX_PROBES: usize = 4;
 const MAX_COOLDOWNS: usize = MAX_ENDPOINTS * 2;
 const PROBE_INTERVAL: Duration = Duration::from_secs(30);
 const REFRESH: Duration = Duration::from_millis(500);
 const WITHDRAW_WAIT: Duration = Duration::from_secs(2);
+const INITIAL_BACKOFF: Duration = Duration::from_secs(5);
+const MAX_BACKOFF: Duration = Duration::from_secs(60);
+const EVENT_CAPACITY: usize = 256;
 
-enum Event {
+/// A versioned endpoint hint or removal reported by a DNS-SD backend.
+pub(super) enum Event {
     Resolved {
         instance: String,
         version_ok: bool,
@@ -49,29 +56,50 @@ enum Event {
 
 /// Only accepts names under the local Plico service and bounds the table's key size.
 fn instance_key(fullname: &str) -> Option<String> {
-    let name = fullname.trim_end_matches('.');
-    if name.len() > 255 {
+    if fullname.len() > MAX_DNS_NAME {
         return None;
     }
-    let lower = name.to_ascii_lowercase();
-    let instance = lower
-        .strip_suffix(SERVICE.trim_end_matches('.'))?
-        .strip_suffix('.')?;
+    let lower = fullname.trim_end_matches('.').to_ascii_lowercase();
+    let instance = lower.strip_suffix(SERVICE_NAME)?.strip_suffix('.')?;
     (!instance.is_empty()).then_some(instance.to_owned())
 }
 
-/// The worker owns a backend from announcement through withdrawal and query cancellation.
-trait Discovery: Send {
-    fn announce(
+/// The driver owns one backend from announcement through withdrawal and query cancellation.
+#[async_trait::async_trait]
+pub(super) trait Discovery: Send {
+    /// Starts advertising and opens the browse stream for the bound listener.
+    async fn announce(
         &mut self,
         instance: &str,
         port: u16,
-    ) -> impl Future<Output = anyhow::Result<()>> + Send;
-    fn browse(&mut self) -> impl Future<Output = anyhow::Result<Option<Event>>> + Send;
-    fn withdraw(&mut self) -> impl Future<Output = ()> + Send;
+        snapshot: &Snapshot,
+    ) -> anyhow::Result<()>;
+    /// Reads the next hint. This operation must be cancellation-safe.
+    async fn browse(&mut self) -> anyhow::Result<Option<Event>>;
+    /// Requests a goodbye and allows time for the backend to confirm it.
+    async fn withdraw(&mut self);
+    /// Stops browse and resolve work and releases backend resources.
     fn shutdown(&mut self);
+    /// Whether a new interface snapshot requires replacing this registration.
+    fn rebind(&self, _snapshot: &Snapshot) -> bool {
+        false
+    }
 }
 
+type MutualNames = watch::Receiver<HashSet<String>>;
+pub(super) type Factory =
+    Arc<dyn Fn(MutualNames) -> anyhow::Result<Box<dyn Discovery>> + Send + Sync>;
+
+/// Uses the native backend for the current desktop platform.
+pub(super) fn native_factory() -> Factory {
+    #[cfg(target_os = "macos")]
+    let factory: Factory = Arc::new(|_| Ok(Box::new(mdns::Mdns::new()?)));
+    #[cfg(target_os = "windows")]
+    let factory: Factory = Arc::new(|mutual| Ok(Box::new(dnssd::DnsSd::new(mutual))));
+    factory
+}
+
+/// Running discovery and the last coalesced set of mutually authenticated peers.
 pub(super) struct DiscoveryRun {
     stop: watch::Sender<bool>,
     online: watch::Receiver<HashSet<DeviceId>>,
@@ -79,49 +107,49 @@ pub(super) struct DiscoveryRun {
 }
 
 impl DiscoveryRun {
-    /// Starts discovery after the delivery socket is listening. Native errors stay in the worker.
+    /// Starts discovery after the delivery socket is listening.
     pub(super) fn start(
         port: u16,
         local: LocalPeer,
         endpoint: Arc<DeliveryEndpoint>,
         authorization: Arc<Authorization>,
-        changed: Option<watch::Sender<()>>,
-        #[cfg(test)] memory: Option<memory::Memory>,
+        changed: watch::Sender<()>,
+        factory: Factory,
+        interfaces: Snapshots,
     ) -> Self {
         let (stop, signal) = watch::channel(false);
         let (presence, online) = watch::channel(HashSet::new());
         let task = tokio::spawn(async move {
-            let result: anyhow::Result<()> = async {
-                let mut random = [0; 8];
-                SystemRandom::new()
-                    .fill(&mut random)
-                    .map_err(|_| anyhow::anyhow!("could not generate a discovery name"))?;
-                let instance = format!("p{}", hex::encode(random));
-                let run = Run {
-                    instance: &instance,
-                    port,
-                    local,
-                    endpoint,
-                    authorization,
-                    changed,
-                    presence,
-                    signal,
-                };
-
-                #[cfg(test)]
-                if let Some(memory) = memory {
-                    return run.serve(memory.backend()).await;
-                }
-                #[cfg(target_os = "macos")]
-                let backend = mdns::Mdns::new()?;
-                #[cfg(target_os = "windows")]
-                let backend = dnssd::DnsSd::new();
-                run.serve(backend).await
+            let mut random = [0; 8];
+            if SystemRandom::new().fill(&mut random).is_err() {
+                log::warn!("LAN discovery could not generate an instance name");
+                return;
             }
-            .await;
-            if let Err(error) = result {
-                log::warn!("LAN discovery stopped: {error:#}");
-            }
+            let instance = format!("p{}", hex::encode(random));
+            let (events, incoming) = mpsc::channel(EVENT_CAPACITY);
+            let (generation, current) = watch::channel(0_u64);
+            let (mutual, recognized) = watch::channel(HashSet::new());
+            let mut driver = Driver {
+                instance: &instance,
+                port,
+                factory,
+                signal: signal.clone(),
+                interfaces: interfaces.clone(),
+                events,
+                generation,
+                recognized,
+            };
+            let run = Run {
+                local,
+                endpoint,
+                authorization,
+                changed,
+                presence,
+                signal,
+                interfaces,
+                mutual,
+            };
+            tokio::join!(driver.restart(), run.process(&instance, incoming, current));
         });
         Self { stop, online, task }
     }
@@ -145,109 +173,218 @@ impl Drop for DiscoveryRun {
     }
 }
 
-struct Run<'a> {
+/// Drains native events independently from interface enumeration, expiry and TLS probing.
+struct Driver<'a> {
     instance: &'a str,
     port: u16,
-    local: LocalPeer,
-    endpoint: Arc<DeliveryEndpoint>,
-    authorization: Arc<Authorization>,
-    changed: Option<watch::Sender<()>>,
-    presence: watch::Sender<HashSet<DeviceId>>,
+    factory: Factory,
     signal: watch::Receiver<bool>,
+    interfaces: Snapshots,
+    events: mpsc::Sender<(u64, Event)>,
+    generation: watch::Sender<u64>,
+    recognized: MutualNames,
 }
 
-impl Run<'_> {
-    /// A failed backend is torn down without affecting the listener.
-    async fn serve(mut self, mut backend: impl Discovery) -> anyhow::Result<()> {
-        let result = tokio::select! {
+impl Driver<'_> {
+    /// Recreates failed backends with bounded backoff. Network changes can rebind immediately.
+    async fn restart(&mut self) {
+        // Wait for the shared monitor's first refresh, without delaying listener startup.
+        tokio::select! {
             biased;
-            _ = self.signal.changed() => Ok(()),
-            result = backend.announce(self.instance, self.port) => result,
-        };
-        let result = match result {
-            Ok(()) if !*self.signal.borrow() => self.browse(&mut backend).await,
-            result => result,
-        };
-
-        backend.withdraw().await;
-        backend.shutdown();
-        self.publish(HashSet::new());
-        result
+            _ = self.signal.changed() => return,
+            result = self.interfaces.changed() => {
+                if result.is_err() { return; }
+            }
+        }
+        let mut backoff = INITIAL_BACKOFF;
+        while !*self.signal.borrow() {
+            let mut active_since = None;
+            let result = match (self.factory)(self.recognized.clone()) {
+                Ok(mut backend) => {
+                    let result = self.drain(backend.as_mut(), &mut active_since).await;
+                    self.generation
+                        .send_modify(|current| *current = current.wrapping_add(1));
+                    backend.withdraw().await;
+                    backend.shutdown();
+                    result
+                }
+                Err(error) => Err(error),
+            };
+            if *self.signal.borrow() {
+                return;
+            }
+            let Err(error) = result else {
+                backoff = INITIAL_BACKOFF;
+                continue;
+            };
+            if active_since.is_some_and(|started: Instant| started.elapsed() >= INITIAL_BACKOFF) {
+                backoff = INITIAL_BACKOFF;
+            }
+            log::warn!(
+                "LAN discovery restarting in {}s: {error:#}",
+                backoff.as_secs()
+            );
+            tokio::select! {
+                biased;
+                _ = self.signal.changed() => return,
+                () = sleep(backoff) => {}
+            }
+            backoff = (backoff * 2).min(MAX_BACKOFF);
+        }
     }
 
-    /// Runs DNS events, probe completions and coalesced presence publication on one worker.
-    async fn browse(&mut self, backend: &mut impl Discovery) -> anyhow::Result<()> {
-        let mut table = Table::new(self.instance);
-        let mut probes = Probes::default();
-        let mut tick = interval(REFRESH);
-        tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
-        let mut interfaces = Vec::new();
-        let mut interfaces_failing = false;
-
+    /// Forwards published records without waiting on the consumer or probing a socket.
+    async fn drain(
+        &mut self,
+        backend: &mut dyn Discovery,
+        active_since: &mut Option<Instant>,
+    ) -> anyhow::Result<()> {
+        let snapshot = self
+            .interfaces
+            .borrow_and_update()
+            .clone()
+            .unwrap_or_default();
+        tokio::select! {
+            biased;
+            _ = self.signal.changed() => return Ok(()),
+            result = backend.announce(self.instance, self.port, &snapshot) => result?,
+        }
+        *active_since = Some(Instant::now());
+        let generation = *self.generation.borrow();
         loop {
             tokio::select! {
                 biased;
                 _ = self.signal.changed() => return Ok(()),
+                changed = self.interfaces.changed() => {
+                    if changed.is_err() {
+                        return Ok(());
+                    }
+                    if self.interfaces.borrow_and_update().as_ref().is_some_and(|snapshot| backend.rebind(snapshot)) {
+                        return Ok(());
+                    }
+                }
+                result = backend.browse() => {
+                    let event = result?.ok_or_else(|| anyhow::anyhow!("browse event stream closed"))?;
+                    self.events.try_send((generation, event))
+                        .map_err(|error| anyhow::anyhow!("could not forward browse event: {}", if matches!(error, mpsc::error::TrySendError::Full(_)) { "queue full" } else { "consumer stopped" }))?;
+                    // The mDNS receiver can stay ready through a burst. Give the
+                    // processor a poll before it reaches the handoff limit.
+                    if self.events.capacity() <= EVENT_CAPACITY / 2 {
+                        tokio::task::yield_now().await;
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Applies scoped records and maintains probe and presence state across backend restarts.
+struct Run {
+    local: LocalPeer,
+    endpoint: Arc<DeliveryEndpoint>,
+    authorization: Arc<Authorization>,
+    changed: watch::Sender<()>,
+    presence: watch::Sender<HashSet<DeviceId>>,
+    signal: watch::Receiver<bool>,
+    interfaces: Snapshots,
+    mutual: watch::Sender<HashSet<String>>,
+}
+
+impl Run {
+    /// Polls probe completions, current scope and expiry without slowing the backend.
+    async fn process(
+        mut self,
+        instance: &str,
+        mut events: mpsc::Receiver<(u64, Event)>,
+        mut generation: watch::Receiver<u64>,
+    ) {
+        let mut table = Table::new(instance);
+        let mut probes = Probes::default();
+        let mut tick = interval(REFRESH);
+        tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
+        let mut last_scope = self.interfaces.borrow().clone().unwrap_or_default();
+
+        loop {
+            tokio::select! {
+                biased;
+                _ = self.signal.changed() => return,
+                result = generation.changed() => {
+                    if result.is_err() { return; }
+                    table.clear();
+                    probes.identified.clear();
+                    probes.running.abort_all();
+                    probes.pending.clear();
+                    self.mutual.send_replace(HashSet::new());
+                    self.publish(HashSet::new());
+                }
                 _ = tick.tick() => {
-                    let current = tokio::select! {
-                        biased;
-                        _ = self.signal.changed() => return Ok(()),
-                        result = read_interfaces() => result,
-                    };
                     let now = Instant::now();
-                    match current {
-                        Ok(current) => {
-                            interfaces_failing = false;
-                            interfaces = current;
-                            let local = self.local;
-                            table.retain(now, |address| local(address, &interfaces));
-                            probes.advance(&table, now, &self.authorization, &self.endpoint);
-                        }
-                        Err(error) => {
-                            if !interfaces_failing {
-                                log::warn!("LAN discovery cannot refresh network interfaces: {error}");
-                            }
-                            interfaces_failing = true;
-                            // Expire old DNS records, but keep the last scope-qualified snapshot.
-                            // No new TLS probe starts until we can confirm the current interfaces.
-                            table.retain(now, |_| true);
-                        }
+                    let current = self.interfaces.borrow().clone();
+                    if let Some(snapshot) = current {
+                        last_scope = snapshot;
+                        table.retain(now, |address| last_scope.allows_probe(address, self.local));
+                        probes.advance(&table, now, &self.authorization, &self.endpoint);
+                    } else {
+                        table.retain(now, |_| true);
                     }
                     self.publish(probes.online(&table, &self.authorization));
+                    self.update_mutual(&table, &probes);
                 }
-                result = probes.running.join_next(), if !probes.running.is_empty() => {
-                    if let Some(Ok((address, result))) = result {
-                        probes.finish(address, result);
+                result = probes.running.join_next_with_id(), if !probes.running.is_empty() => {
+                    if let Some(result) = result {
+                        probes.finish(result);
+                        self.update_mutual(&table, &probes);
                     }
                 }
-                event = backend.browse() => match event? {
-                    Some(event) => table.apply(event, Instant::now(), |address| (self.local)(address, &interfaces)),
-                    None => return Ok(()),
-                },
+                event = events.recv() => {
+                    let Some((source, event)) = event else { return };
+                    if source != *generation.borrow() {
+                        continue;
+                    }
+                    if let Some(current) = self.interfaces.borrow().clone() {
+                        last_scope = current;
+                    }
+                    table.apply_protected(event, Instant::now(),
+                        |address| last_scope.allows_probe(address, self.local),
+                        |address| probes.is_mutual(address, &self.authorization));
+                    self.update_mutual(&table, &probes);
+                }
             }
         }
     }
 
+    fn update_mutual(&self, table: &Table, probes: &Probes) {
+        self.mutual.send_if_modified(|previous| {
+            let current =
+                table.protected_names(|address| probes.is_mutual(address, &self.authorization));
+            if *previous == current {
+                return false;
+            }
+            *previous = current;
+            true
+        });
+    }
+
     fn publish(&self, online: HashSet<DeviceId>) {
-        let changed = self.presence.send_if_modified(|previous| {
+        if self.presence.send_if_modified(|previous| {
             if *previous == online {
                 return false;
             }
             *previous = online;
             true
-        });
-        if let Some(notify) = self.changed.as_ref().filter(|_| changed) {
-            notify.send_replace(());
+        }) {
+            self.changed.send_replace(());
         }
     }
 }
 
+/// Bounded endpoint probes and their authenticated, in-memory recognition hints.
 #[derive(Default)]
 struct Probes {
     attempts: HashMap<SocketAddr, Instant>,
     identified: HashMap<SocketAddr, Recognition>,
-    running: JoinSet<(SocketAddr, Option<Recognition>)>,
-    pending: HashSet<SocketAddr>,
+    running: JoinSet<Option<Recognition>>,
+    pending: HashMap<Id, SocketAddr>,
 }
 
 impl Probes {
@@ -272,36 +409,56 @@ impl Probes {
                 break;
             }
             if self.attempts.contains_key(&address)
-                || self.pending.contains(&address)
-                || matches!(self.identified.get(&address), Some(Recognition::Mutual(_)))
+                || self.pending.values().any(|pending| *pending == address)
+                || self.is_mutual(address, authorization)
             {
                 continue;
             }
 
             self.attempts.insert(address, now + PROBE_INTERVAL);
-            self.pending.insert(address);
             let endpoint = endpoint.clone();
-            self.running
-                .spawn(async move { (address, endpoint.identify(address).await) });
+            let task = self
+                .running
+                .spawn(async move { endpoint.identify(address).await });
+            self.pending.insert(task.id(), address);
         }
     }
 
-    fn finish(&mut self, address: SocketAddr, result: Option<Recognition>) {
-        self.pending.remove(&address);
-        if let Some(result) = result {
-            self.identified.insert(address, result);
-        } else {
-            self.identified.remove(&address);
+    /// Takes the task out of pending even when it did not return a result.
+    fn finish(&mut self, joined: Result<(Id, Option<Recognition>), JoinError>) {
+        match joined {
+            Ok((id, result)) => {
+                if let Some(address) = self.pending.remove(&id) {
+                    if let Some(result) = result {
+                        self.identified.insert(address, result);
+                    } else {
+                        self.identified.remove(&address);
+                    }
+                }
+            }
+            Err(error) => {
+                let address = self.pending.remove(&error.id());
+                log::debug!("LAN identification task ended at {address:?}: {error}");
+            }
         }
+    }
+
+    fn is_mutual(&self, address: SocketAddr, authorization: &Authorization) -> bool {
+        matches!(self.identified.get(&address), Some(Recognition::Mutual(device))
+            if authorization.find(device).is_some())
     }
 
     fn online(&self, table: &Table, authorization: &Authorization) -> HashSet<DeviceId> {
         self.identified
             .iter()
-            .filter(|(address, _)| table.contains(**address))
-            .map(|(_, result)| device(result))
-            .filter(|device| authorization.find(device).is_some())
-            .cloned()
+            .filter_map(|(address, result)| match result {
+                Recognition::Mutual(device)
+                    if table.contains(*address) && authorization.find(device).is_some() =>
+                {
+                    Some(device.clone())
+                }
+                _ => None,
+            })
             .collect()
     }
 }
@@ -321,6 +478,43 @@ mod tests {
     use crate::lan::wire::DeviceName;
     use crate::lan::{identity::DeviceIdentity, PeerRecord};
     use crate::settings::Clipboard;
+
+    #[test]
+    fn instance_key_checks_case_suffix_and_length() {
+        assert_eq!(
+            instance_key("PEER._PLICo._TCP.LOCAL.").as_deref(),
+            Some("peer")
+        );
+        assert_eq!(
+            instance_key("peer._plico._tcp.local").as_deref(),
+            Some("peer")
+        );
+        for invalid in [
+            "",
+            "._plico._tcp.local.",
+            "_plico._tcp.local.",
+            "peer._other._tcp.local.",
+            "peer._plico._tcp.local.example",
+            "peer-plico._tcp.local.",
+        ] {
+            assert!(instance_key(invalid).is_none());
+        }
+        let oversized = format!("{}.{SERVICE_NAME}", "a".repeat(MAX_DNS_NAME));
+        assert!(instance_key(&oversized).is_none());
+    }
+
+    #[tokio::test]
+    async fn aborted_probe_releases_pending_address() {
+        let mut probes = Probes::default();
+        let task = probes.running.spawn(std::future::pending());
+        let address = "192.0.2.1:1234".parse().unwrap();
+        probes.pending.insert(task.id(), address);
+        task.abort();
+        let result = probes.running.join_next_with_id().await.unwrap();
+        assert!(result.is_err());
+        probes.finish(result);
+        assert!(probes.pending.is_empty());
+    }
 
     #[tokio::test]
     async fn probe_budget_and_cooldown_survive_repeated_names_and_goodbyes() {
@@ -350,7 +544,10 @@ mod tests {
 
         let memory = memory::Memory::default();
         let mut backend = memory.backend();
-        backend.announce("own", 4321).await.unwrap();
+        backend
+            .announce("own", 4321, &Snapshot::default())
+            .await
+            .unwrap();
         assert_eq!(memory.announcement(), Some(("own".to_owned(), 4321)));
         let start = Instant::now();
         let mut table = Table::new("own");
@@ -378,6 +575,25 @@ mod tests {
         assert!(probes.running.is_empty());
         probes.advance(&table, start + PROBE_INTERVAL, &auth, &endpoint);
         assert_eq!(probes.running.len(), 1);
+        let replacement = SocketAddr::new("127.0.0.2".parse().unwrap(), address.port() + 10);
+        memory.resolve("alias", replacement);
+        table.apply(backend.browse().await.unwrap().unwrap(), start, |_| true);
+        probes.advance(&table, start + PROBE_INTERVAL, &auth, &endpoint);
+        assert!(probes
+            .pending
+            .values()
+            .any(|address| *address == replacement));
+        probes
+            .identified
+            .insert(replacement, Recognition::OneSided(peer.device_id().clone()));
+        assert!(probes.online(&table, &auth).is_empty());
+        probes
+            .identified
+            .insert(replacement, Recognition::Mutual(peer.device_id().clone()));
+        assert_eq!(
+            probes.online(&table, &auth),
+            HashSet::from([peer.device_id().clone()])
+        );
 
         probes.running.shutdown().await;
         backend.withdraw().await;

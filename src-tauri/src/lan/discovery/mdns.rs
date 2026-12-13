@@ -1,10 +1,14 @@
+//! macOS DNS-SD backed by the mDNS service daemon.
+
 use std::net::{SocketAddr, SocketAddrV6};
 use std::time::Duration;
 
 use mdns_sd::{IfKind, IfPredicate, ScopedIp, ServiceDaemon, ServiceEvent, ServiceInfo};
 
 use super::{instance_key, Discovery, Event, MAX_ENDPOINTS, SERVICE, VERSION};
-use crate::lan::listener::eligible;
+use crate::lan::interfaces::{eligible, Snapshot};
+
+const WITHDRAW_TIMEOUT: Duration = Duration::from_millis(700);
 
 pub(super) struct Mdns {
     daemon: ServiceDaemon,
@@ -32,7 +36,9 @@ impl Mdns {
 
     fn resolved(service: &mdns_sd::ResolvedService) -> Option<Event> {
         let instance = instance_key(service.get_fullname())?;
-        let version_ok = service.get_property_val_str("v") == Some(VERSION);
+        // DNS-SD TXT keys are case insensitive (RFC 6763 §6.4). The library's TXT
+        // lookup implements this, and the version value itself must match exactly.
+        let version_ok = service.get_property_val("v").flatten() == Some(VERSION.as_bytes());
         let port = service.get_port();
         let addresses = service
             .get_addresses()
@@ -65,8 +71,14 @@ impl Mdns {
     }
 }
 
+#[async_trait::async_trait]
 impl Discovery for Mdns {
-    async fn announce(&mut self, instance: &str, port: u16) -> anyhow::Result<()> {
+    async fn announce(
+        &mut self,
+        instance: &str,
+        port: u16,
+        _snapshot: &Snapshot,
+    ) -> anyhow::Result<()> {
         let info = ServiceInfo::new(
             SERVICE,
             instance,
@@ -107,7 +119,7 @@ impl Discovery for Mdns {
             match self.daemon.unregister(&fullname) {
                 Ok(result) => {
                     if !matches!(
-                        tokio::time::timeout(Duration::from_millis(700), result.recv_async()).await,
+                        tokio::time::timeout(WITHDRAW_TIMEOUT, result.recv_async()).await,
                         Ok(Ok(mdns_sd::UnregisterStatus::OK))
                     ) {
                         log::debug!("LAN mDNS withdrawal was not confirmed");
@@ -136,5 +148,60 @@ impl Drop for Mdns {
             let _ = self.daemon.unregister(&fullname);
         }
         self.shutdown();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use if_addrs::{IfAddr, IfOperStatus, Ifv6Addr, Interface};
+    use std::net::{Ipv6Addr, SocketAddrV6};
+
+    fn scoped(address: &str) -> ScopedIp {
+        ScopedIp::from(&Interface {
+            name: "test".into(),
+            index: Some(7),
+            oper_status: IfOperStatus::Up,
+            is_p2p: false,
+            addr: IfAddr::V6(Ifv6Addr {
+                ip: address.parse().unwrap(),
+                netmask: Ipv6Addr::UNSPECIFIED,
+                prefixlen: 64,
+                broadcast: None,
+            }),
+        })
+    }
+
+    #[test]
+    fn resolution_applies_scope_only_to_link_local_and_checks_txt_version() {
+        for (version, valid) in [("1", true), ("2", false)] {
+            let mut service = ServiceInfo::new(
+                SERVICE,
+                "test",
+                "test.local.",
+                "",
+                4321,
+                &[("V", version)][..],
+            )
+            .unwrap()
+            .as_resolved_service();
+            service.addresses = [scoped("fe80::a"), scoped("2001:db8::a")].into();
+            let Some(Event::Resolved {
+                version_ok,
+                mut addresses,
+                ..
+            }) = Mdns::resolved(&service)
+            else {
+                panic!("expected a resolved service");
+            };
+            assert_eq!(version_ok, valid);
+            addresses.sort_unstable();
+            let mut expected = [
+                SocketAddrV6::new("fe80::a".parse().unwrap(), 4321, 0, 7).into(),
+                SocketAddrV6::new("2001:db8::a".parse().unwrap(), 4321, 0, 0).into(),
+            ];
+            expected.sort_unstable();
+            assert_eq!(addresses, expected);
+        }
     }
 }

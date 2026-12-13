@@ -1,9 +1,15 @@
+//! Injected discovery backend with synthetic DNS events and lifecycle faults.
+
+use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::mpsc;
 
-use super::{Discovery, Event};
+use super::{Discovery, Event, Factory};
 use crate::core::sync::LockExt;
+use crate::lan::interfaces::Snapshot;
+
+const CAPACITY: usize = 64;
 
 #[derive(Clone, Default)]
 pub(in crate::lan) struct Memory(Arc<Mutex<State>>);
@@ -12,20 +18,47 @@ pub(in crate::lan) struct Memory(Arc<Mutex<State>>);
 struct State {
     events: Option<mpsc::Sender<Event>>,
     announcement: Option<(String, u16)>,
+    fail_announce: bool,
+    starts: usize,
 }
 
 impl Memory {
+    pub(in crate::lan) fn factory(&self) -> Factory {
+        let memory = self.clone();
+        Arc::new(move |_| Ok(Box::new(memory.backend())))
+    }
+
     pub(super) fn backend(&self) -> impl Discovery {
-        let (send, receive) = mpsc::channel(64);
+        let (send, receive) = mpsc::channel(CAPACITY);
         self.0.lock_or_recover().events = Some(send);
-        Backend(self.clone(), receive)
+        Backend {
+            memory: self.clone(),
+            receive,
+        }
     }
 
     pub(in crate::lan) fn announcement(&self) -> Option<(String, u16)> {
         self.0.lock_or_recover().announcement.clone()
     }
 
-    pub(in crate::lan) fn resolve(&self, instance: &str, address: std::net::SocketAddr) {
+    #[cfg(target_os = "macos")]
+    pub(in crate::lan) fn fail_next_announce(&self) {
+        self.0.lock_or_recover().fail_announce = true;
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(in crate::lan) fn starts(&self) -> usize {
+        self.0.lock_or_recover().starts
+    }
+
+    #[cfg(target_os = "macos")]
+    pub(in crate::lan) fn overflow(&self) {
+        for _ in 0..=CAPACITY {
+            self.goodbye("overflow");
+        }
+    }
+
+    pub(in crate::lan) fn resolve(&self, instance: &str, address: SocketAddr) {
         self.send(Event::Resolved {
             instance: instance.into(),
             version_ok: true,
@@ -39,33 +72,50 @@ impl Memory {
     }
 
     fn send(&self, event: Event) {
-        self.0
-            .lock_or_recover()
+        let mut state = self.0.lock_or_recover();
+        if state
             .events
             .as_ref()
-            .unwrap()
-            .try_send(event)
-            .unwrap();
+            .is_some_and(|send| send.try_send(event).is_err())
+        {
+            // Model mdns-sd dropping its overflowing subscription.
+            state.events = None;
+        }
     }
 }
 
-struct Backend(Memory, mpsc::Receiver<Event>);
+struct Backend {
+    memory: Memory,
+    receive: mpsc::Receiver<Event>,
+}
 
+#[async_trait::async_trait]
 impl Discovery for Backend {
-    async fn announce(&mut self, instance: &str, port: u16) -> anyhow::Result<()> {
-        self.0 .0.lock_or_recover().announcement = Some((instance.into(), port));
+    async fn announce(
+        &mut self,
+        instance: &str,
+        port: u16,
+        _snapshot: &Snapshot,
+    ) -> anyhow::Result<()> {
+        let mut state = self.memory.0.lock_or_recover();
+        state.starts += 1;
+        anyhow::ensure!(
+            !std::mem::take(&mut state.fail_announce),
+            "synthetic announcement failure"
+        );
+        state.announcement = Some((instance.into(), port));
         Ok(())
     }
 
     async fn browse(&mut self) -> anyhow::Result<Option<Event>> {
-        Ok(self.1.recv().await)
+        Ok(self.receive.recv().await)
     }
 
     async fn withdraw(&mut self) {
-        self.0 .0.lock_or_recover().announcement = None;
+        self.memory.0.lock_or_recover().announcement = None;
     }
 
     fn shutdown(&mut self) {
-        self.0 .0.lock_or_recover().events = None;
+        self.memory.0.lock_or_recover().events = None;
     }
 }

@@ -22,6 +22,8 @@ use crate::clipboard::ClipboardUpdated;
 use crate::db::DatabaseState;
 use crate::settings::Clipboard;
 
+const IDENTIFY_TIMEOUT: Duration = Duration::from_secs(3);
+
 /// Unauthenticated connections allowed to perform TLS at once.
 const MAX_HANDSHAKES: usize = 8;
 /// Authenticated connections allowed to handle a transfer at once.
@@ -47,13 +49,32 @@ impl DeliveryEndpoint {
     /// Identifies a scoped endpoint without opening a delivery session or sending a request.
     pub(super) async fn identify(&self, address: SocketAddr) -> Option<Recognition> {
         let mut revoke = self.authorization.subscribe();
-        tokio::select! {
+        let result = tokio::select! {
             biased;
-            _ = revoke.changed() => None,
-            result = timeout(Duration::from_secs(3), async {
-                let stream = TcpStream::connect(address).await.ok()?;
-                self.tls.identify(stream).await
-            }) => result.ok().flatten(),
+            _ = revoke.changed() => return None,
+            result = timeout(IDENTIFY_TIMEOUT, async {
+                let stream = TcpStream::connect(address).await?;
+                Ok::<_, std::io::Error>(self.tls.identify(stream).await)
+            }) => result,
+        };
+        match result {
+            Ok(Ok(recognition)) => {
+                if recognition.is_none() {
+                    log::debug!("LAN identification found no trusted peer at {address}");
+                }
+                recognition
+            }
+            Ok(Err(error)) => {
+                log::debug!(
+                    "LAN identification connect failed at {address}: {:?}",
+                    error.kind()
+                );
+                None
+            }
+            Err(_) => {
+                log::debug!("LAN identification timed out at {address}");
+                None
+            }
         }
     }
 

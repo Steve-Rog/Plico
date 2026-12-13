@@ -6,24 +6,19 @@ use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use if_addrs::{IfAddr, Interface};
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::{JoinHandle, JoinSet};
-use tokio::time::Instant;
 
 use super::delivery::{DeliveryEndpoint, MAX_SOCKET_TASKS};
+use super::interfaces::{LocalPeer, Snapshots};
 use crate::core::sync::LockExt;
 
-const INTERFACE_TTL: Duration = Duration::from_secs(1);
 const ACCEPT_RETRY: Duration = Duration::from_millis(100);
 const BACKLOG: i32 = 32;
 /// Open sockets one source address may hold, so a single host cannot take every TLS slot.
 const MAX_SOURCE_SOCKETS: usize = 2;
-
-/// Decides whether a canonical remote address may reach delivery TLS.
-pub(super) type LocalPeer = fn(SocketAddr, &[Interface]) -> bool;
 
 /// The running accept loop and its socket tasks.
 pub(super) struct Listener {
@@ -60,9 +55,10 @@ impl Listener {
         port: u16,
         endpoint: Arc<DeliveryEndpoint>,
         local: LocalPeer,
+        interfaces: Snapshots,
     ) -> Self {
         let (stop, signal) = watch::channel(false);
-        let task = tokio::spawn(serve(socket, endpoint, local, signal));
+        let task = tokio::spawn(serve(socket, endpoint, local, interfaces, signal));
         Self { stop, task, port }
     }
 
@@ -129,29 +125,28 @@ async fn serve(
     socket: TcpListener,
     endpoint: Arc<DeliveryEndpoint>,
     local: LocalPeer,
+    interfaces: Snapshots,
     mut stop: watch::Receiver<bool>,
 ) {
     let mut sockets = JoinSet::new();
     tokio::select! {
         biased;
         _ = stop.changed() => {}
-        () = accept(&socket, endpoint, local, &mut sockets) => {}
+        () = accept(&socket, endpoint, local, interfaces, &mut sockets) => {}
     }
     drop(socket);
     sockets.shutdown().await;
 }
 
-/// Refreshes live interface data at most once per second, even under a connection flood.
+/// Admits sockets against the latest shared interface snapshot.
 async fn accept(
     socket: &TcpListener,
     endpoint: Arc<DeliveryEndpoint>,
     local: LocalPeer,
+    interfaces: Snapshots,
     sockets: &mut JoinSet<()>,
 ) {
     let sources = SourceSockets::default();
-    let mut interfaces = Vec::new();
-    let mut expires = Instant::now();
-    let mut interfaces_failing = false;
     loop {
         let (stream, remote) = tokio::select! {
             biased;
@@ -169,24 +164,12 @@ async fn accept(
         if sockets.len() >= MAX_SOCKET_TASKS {
             continue;
         }
-        if Instant::now() >= expires {
-            interfaces = match read_interfaces().await {
-                Ok(current) => {
-                    interfaces_failing = false;
-                    current
-                }
-                Err(error) => {
-                    if !interfaces_failing {
-                        log::warn!("LAN cannot read network interfaces: {error}");
-                    }
-                    interfaces_failing = true;
-                    Vec::new()
-                }
-            };
-            expires = Instant::now() + INTERFACE_TTL;
-        }
         let ip = remote.ip().to_canonical();
-        if !local(remote, &interfaces) {
+        if !interfaces
+            .borrow()
+            .as_ref()
+            .is_some_and(|snapshot| local(remote, &snapshot.interfaces))
+        {
             log::debug!("LAN dropped a connection outside eligible local subnets");
             continue;
         }
@@ -205,58 +188,12 @@ async fn accept(
     }
 }
 
-/// Reads the interface list on a blocking worker, failing closed when unavailable.
-pub(super) async fn read_interfaces() -> anyhow::Result<Vec<Interface>> {
-    Ok(tokio::task::spawn_blocking(if_addrs::get_if_addrs).await??)
-}
-
-/// An operational LAN interface, excluding point-to-point links and known tunnel names.
-pub(super) fn eligible(interface: &Interface) -> bool {
-    let name = interface.name.to_ascii_lowercase();
-    interface.is_oper_up()
-        && !interface.is_p2p()
-        && !interface.is_loopback()
-        && !interface.ip().is_unspecified()
-        && !["utun", "ppp", "ipsec", "tun", "tap", "wireguard", "wintun"]
-            .iter()
-            .any(|prefix| name.starts_with(prefix))
-}
-
-/// Checks unicast against eligible subnets and requires the actual IPv6 link-local zone.
-pub(super) fn is_local(remote: SocketAddr, interfaces: &[Interface]) -> bool {
-    let ip = remote.ip().to_canonical();
-    if ip.is_loopback() || ip.is_multicast() || ip.is_unspecified() {
-        return false;
-    }
-
-    interfaces
-        .iter()
-        .filter(|interface| eligible(interface))
-        .any(|interface| match (ip, &interface.addr) {
-            (IpAddr::V4(ip), IfAddr::V4(addr)) if !addr.netmask.is_unspecified() => {
-                let mask = u32::from(addr.netmask);
-                let broadcast = u32::from(addr.ip) | !mask;
-                (addr.prefixlen >= 31 || u32::from(ip) != broadcast)
-                    && u32::from(ip) & mask == u32::from(addr.ip) & mask
-            }
-            (IpAddr::V6(ip), IfAddr::V6(addr)) if ip.is_unicast_link_local() => {
-                addr.ip.is_unicast_link_local()
-                    && matches!(remote, SocketAddr::V6(remote)
-                        if remote.scope_id() != 0 && interface.index == Some(remote.scope_id()))
-            }
-            (IpAddr::V6(ip), IfAddr::V6(addr)) if !addr.netmask.is_unspecified() => {
-                let mask = u128::from(addr.netmask);
-                u128::from(ip) & mask == u128::from(addr.ip) & mask
-            }
-            _ => false,
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use std::net::{Ipv4Addr, SocketAddrV6};
 
-    use if_addrs::{IfOperStatus, Ifv4Addr, Ifv6Addr};
+    use crate::lan::interfaces::{is_local, Snapshot};
+    use if_addrs::{IfAddr, IfOperStatus, Ifv4Addr, Ifv6Addr, Interface};
 
     use super::*;
 
@@ -306,6 +243,7 @@ mod tests {
         for address in [
             "198.51.100.1",
             "192.0.2.255",
+            "192.0.2.0",
             "127.0.0.1",
             "::ffff:127.0.0.1",
         ] {
@@ -353,6 +291,26 @@ mod tests {
         let interfaces = [v4([192, 0, 2, 1], [0, 0, 0, 0], 0), v6("2001:db8::1", "::")];
         assert!(!is_local(remote("192.0.2.230"), &interfaces));
         assert!(!is_local(remote("2001:db8::abcd"), &interfaces));
+    }
+
+    #[test]
+    fn outbound_scope_excludes_own_and_gateway_addresses() {
+        let interface = v4([192, 0, 2, 1], [255, 255, 255, 0], 24);
+        for name in ["awdl0", "LLW1"] {
+            let mut apple = interface.clone();
+            apple.name = name.to_owned();
+            assert!(!is_local(remote("192.0.2.230"), &[apple]));
+        }
+        let snapshot = Snapshot {
+            interfaces: vec![interface],
+            own: [ip("192.0.2.1")].into(),
+            gateways: [ip("192.0.2.2")].into(),
+            #[cfg(target_os = "windows")]
+            announce: None,
+        };
+        assert!(!snapshot.allows_probe(remote("192.0.2.1"), is_local));
+        assert!(!snapshot.allows_probe(remote("192.0.2.2"), is_local));
+        assert!(snapshot.allows_probe(remote("192.0.2.3"), is_local));
     }
 
     #[test]

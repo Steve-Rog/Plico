@@ -5,11 +5,12 @@ use std::net::SocketAddr;
 
 use tokio::time::Instant;
 
-use super::{Event, MAX_ENDPOINTS};
+use super::{Event, MAX_ADDRESSES, MAX_ENDPOINTS};
 
 struct Entry {
     addresses: HashSet<SocketAddr>,
     expires: Option<Instant>,
+    learned: Instant,
 }
 
 pub(super) struct Table {
@@ -27,8 +28,19 @@ impl Table {
         }
     }
 
-    /// Replaces a resolved instance atomically and refreshes identical records in place.
+    #[cfg(test)]
     pub(super) fn apply(&mut self, event: Event, now: Instant, local: impl Fn(SocketAddr) -> bool) {
+        self.apply_protected(event, now, local, |_| false);
+    }
+
+    /// Updates a hint, evicting the oldest non-mutual entries when new addresses need space.
+    pub(super) fn apply_protected(
+        &mut self,
+        event: Event,
+        now: Instant,
+        local: impl Fn(SocketAddr) -> bool,
+        mutual: impl Fn(SocketAddr) -> bool,
+    ) {
         let (instance, version_ok, addresses, ttl) = match event {
             Event::Goodbye(instance) => {
                 self.entries.remove(&instance);
@@ -49,12 +61,6 @@ impl Table {
             return;
         }
 
-        let available = MAX_ENDPOINTS
-            - self
-                .entries
-                .values()
-                .map(|entry| entry.addresses.len())
-                .sum::<usize>();
         let mut usable: Vec<_> = addresses
             .into_iter()
             .map(canonical)
@@ -62,18 +68,44 @@ impl Table {
             .collect();
         usable.sort_unstable();
         usable.dedup();
+        usable.sort_by_key(|address| {
+            (
+                !mutual(*address),
+                old.as_ref()
+                    .is_none_or(|old| !old.addresses.contains(address)),
+            )
+        });
+        usable.truncate(MAX_ADDRESSES);
+        if usable.is_empty() {
+            return;
+        }
 
-        if usable.len() > available {
+        let used = self
+            .entries
+            .values()
+            .map(|entry| entry.addresses.len())
+            .sum::<usize>();
+        let mut available = MAX_ENDPOINTS - used;
+        while available < usable.len() {
             if !self.full_logged {
                 log::debug!("LAN discovery endpoint table reached capacity");
                 self.full_logged = true;
             }
-            // Keep an existing endpoint ahead of new addresses when the table is full.
-            if let Some(old) = &old {
-                usable.sort_by_key(|address| !old.addresses.contains(address));
+            // Refreshes use their previous slots. Only new addresses can displace an old entry.
+            let Some(victim) = oldest_unprotected(self.entries.iter().map(|(name, entry)| {
+                (
+                    name,
+                    entry.learned,
+                    entry.addresses.iter().copied().any(&mutual),
+                )
+            })) else {
+                break;
+            };
+            if let Some(removed) = self.entries.remove(&victim) {
+                available += removed.addresses.len();
             }
-            usable.truncate(available);
         }
+        usable.truncate(available);
         if usable.is_empty() {
             return;
         }
@@ -82,13 +114,28 @@ impl Table {
         if old.as_ref().is_none_or(|old| old.addresses != addresses) {
             log::debug!("LAN discovery updated {instance:?}: {addresses:?}");
         }
+        let learned = old.map_or(now, |entry| entry.learned);
         self.entries.insert(
             instance,
             Entry {
                 addresses,
                 expires: ttl.map(|ttl| now + ttl),
+                learned,
             },
         );
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
+    /// Names with an address confirmed by mutual delivery TLS.
+    pub(super) fn protected_names(&self, mutual: impl Fn(SocketAddr) -> bool) -> HashSet<String> {
+        self.entries
+            .iter()
+            .filter(|(_, entry)| entry.addresses.iter().copied().any(&mutual))
+            .map(|(name, _)| name.clone())
+            .collect()
     }
 
     /// Deletes stale hints and addresses whose interface disappeared or changed scope.
@@ -110,6 +157,16 @@ impl Table {
             .values()
             .any(|entry| entry.addresses.contains(&address))
     }
+}
+
+/// Selects the oldest entry without a mutually authenticated address.
+pub(super) fn oldest_unprotected<'a>(
+    entries: impl Iterator<Item = (&'a String, Instant, bool)>,
+) -> Option<String> {
+    entries
+        .filter(|(_, _, mutual)| !mutual)
+        .min_by_key(|(name, date, _)| (*date, *name))
+        .map(|(name, _, _)| name.clone())
 }
 
 /// IPv4-mapped IPv6 and IPv4 must share the same socket slot and probe cooldown.
@@ -142,18 +199,54 @@ mod tests {
         let start = Instant::now();
         let mut table = Table::new("own");
         for port in 1..=MAX_ENDPOINTS as u16 + 1 {
-            table.apply(resolved(&port.to_string(), port, 10), start, |_| true);
+            table.apply(
+                resolved(&port.to_string(), port, 10),
+                start + Duration::from_millis(port.into()),
+                |_| true,
+            );
         }
         assert_eq!(table.addresses().count(), MAX_ENDPOINTS);
-        assert!(table.contains(SocketAddr::from(([192, 0, 2, 1], 1))));
-        assert!(!table.contains(SocketAddr::from(([192, 0, 2, 1], MAX_ENDPOINTS as u16 + 1))));
+        assert!(!table.contains(SocketAddr::from(([192, 0, 2, 1], 1))));
+        assert!(table.contains(SocketAddr::from(([192, 0, 2, 1], MAX_ENDPOINTS as u16 + 1))));
 
         let refreshed = start + Duration::from_secs(8);
-        table.apply(resolved("1", 1, 10), refreshed, |_| true);
-        table.retain(start + Duration::from_secs(10), |_| true);
+        table.apply(resolved("2", 2, 10), refreshed, |_| true);
+        table.retain(start + Duration::from_secs(11), |_| true);
         assert_eq!(table.addresses().count(), 1);
         table.retain(refreshed + Duration::from_secs(10), |_| true);
         assert_eq!(table.addresses().count(), 0);
+    }
+
+    #[test]
+    fn protects_mutual_entries_and_caps_each_instance() {
+        let start = Instant::now();
+        let mut table = Table::new("own");
+        let protected = SocketAddr::from(([192, 0, 2, 1], 1));
+        for port in 1..=MAX_ENDPOINTS as u16 {
+            table.apply(
+                resolved(&port.to_string(), port, 30),
+                start + Duration::from_millis(port.into()),
+                |_| true,
+            );
+        }
+        let addresses = (100..110)
+            .map(|port| SocketAddr::from(([192, 0, 2, 1], port)))
+            .collect();
+        table.apply_protected(
+            Event::Resolved {
+                instance: "new".into(),
+                version_ok: true,
+                addresses,
+                ttl: None,
+            },
+            start + Duration::from_secs(1),
+            |_| true,
+            |address| address == protected,
+        );
+        assert_eq!(table.addresses().count(), MAX_ENDPOINTS);
+        assert_eq!(table.entries["new"].addresses.len(), MAX_ADDRESSES);
+        assert!(table.contains(protected));
+        assert!(!table.contains(SocketAddr::from(([192, 0, 2, 1], 2))));
     }
 
     #[test]

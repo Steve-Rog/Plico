@@ -1,6 +1,13 @@
 use super::*;
 use crate::db::test_support::memory_pool;
+use crate::lan::discovery::memory::Memory;
 use crate::lan::keystore::memory::MemoryKeyStore;
+
+fn test_service(local: LocalPeer, factory: Factory) -> LanService {
+    LanService::new(local, factory, || {
+        Ok(crate::lan::interfaces::Snapshot::default())
+    })
+}
 
 fn load(
     bootstrap: &Path,
@@ -21,7 +28,7 @@ fn load(
 #[tokio::test]
 async fn corrupt_peers_are_reported_and_reset_recovers_without_replacing_the_key() {
     let dir = tempfile::tempdir().unwrap();
-    let service = LanService::new(is_local);
+    let service = test_service(is_local, Memory::default().factory());
     let pool = DatabaseState::new(memory_pool().await);
     let key = MemoryKeyStore::default();
     let own = DeviceIdentity::load_or_create(&key).unwrap();
@@ -44,7 +51,7 @@ async fn corrupt_peers_are_reported_and_reset_recovers_without_replacing_the_key
         .lifecycle
         .lock()
         .await
-        .apply(&LanChange::Reset, is_local)
+        .apply(&LanChange::Reset, &service.0.discovery)
         .await
         .1
         .unwrap();
@@ -86,7 +93,7 @@ fn problems_reach_the_frontend_as_lan_errors_with_their_code() {
 #[tokio::test]
 async fn windows_refuses_enable_before_binding_or_persisting() {
     let dir = tempfile::tempdir().unwrap();
-    let service = LanService::new(is_local);
+    let service = test_service(is_local, Memory::default().factory());
     let pool = DatabaseState::new(memory_pool().await);
     let key = MemoryKeyStore::default();
     service
@@ -97,7 +104,7 @@ async fn windows_refuses_enable_before_binding_or_persisting() {
         .lifecycle
         .lock()
         .await
-        .apply(&LanChange::Enabled(true), is_local)
+        .apply(&LanChange::Enabled(true), &service.0.discovery)
         .await
         .1
         .unwrap_err();
@@ -156,7 +163,7 @@ mod macos {
             .lifecycle
             .lock()
             .await
-            .apply(&change, loopback_only)
+            .apply(&change, &service.0.discovery)
             .await
             .1
     }
@@ -166,7 +173,7 @@ mod macos {
         let dir = tempfile::tempdir().unwrap();
         let db = DatabaseState::new(memory_pool().await);
         let key = MemoryKeyStore::default();
-        let service = LanService::new(loopback_only);
+        let service = test_service(loopback_only, Memory::default().factory());
         service
             .finish_initialization(load(dir.path(), &service, db.clone(), &key), |_| {})
             .await;
@@ -191,7 +198,7 @@ mod macos {
             std::io::ErrorKind::ConnectionRefused
         );
 
-        let restarted = LanService::new(loopback_only);
+        let restarted = test_service(loopback_only, Memory::default().factory());
         restarted
             .finish_initialization(load(dir.path(), &restarted, db, &key), |_| {})
             .await;
@@ -214,7 +221,7 @@ mod macos {
 
         let key = MemoryKeyStore::default();
         let db = DatabaseState::new(memory_pool().await);
-        let service = LanService::new(loopback_only);
+        let service = test_service(loopback_only, Memory::default().factory());
         service
             .finish_initialization(load(dir.path(), &service, db, &key), |_| {})
             .await;
@@ -236,7 +243,7 @@ mod macos {
         let managed = DatabaseState::new(memory_pool().await);
         let receiver_keys = MemoryKeyStore::default();
         let receiver_key = DeviceIdentity::load_or_create(&receiver_keys).unwrap();
-        let receiver = LanService::new(loopback_only);
+        let receiver = test_service(loopback_only, Memory::default().factory());
         // An import can start while key loading is still in progress.
         let startup_pause = receiver.suspend_receive().await;
         let notifications = Arc::new(SyncMutex::new(Vec::new()));
@@ -352,7 +359,7 @@ mod macos {
         std::fs::write(lan.join("peers.json"), b"synthetic invalid peer file").unwrap();
         let db = DatabaseState::new(memory_pool().await);
         let key = MemoryKeyStore::default();
-        let service = LanService::new(loopback_only);
+        let service = test_service(loopback_only, Memory::default().factory());
         service
             .finish_initialization(load(dir.path(), &service, db, &key), |_| {})
             .await;
@@ -375,7 +382,7 @@ mod macos {
         let dir = tempfile::tempdir().unwrap();
         let db = DatabaseState::new(memory_pool().await);
         let key = MemoryKeyStore::default();
-        let service = LanService::new(loopback_only);
+        let service = test_service(loopback_only, Memory::default().factory());
         let loaded = load(dir.path(), &service, db, &key);
         let authorization = loaded.authorization.clone().unwrap();
         let peer_key = DeviceIdentity::load_or_create(&MemoryKeyStore::default()).unwrap();
@@ -398,7 +405,7 @@ mod macos {
         let dir = tempfile::tempdir().unwrap();
         let db = DatabaseState::new(memory_pool().await);
         let key = MemoryKeyStore::default();
-        let service = LanService::new(loopback_only);
+        let service = test_service(loopback_only, Memory::default().factory());
         service
             .finish_initialization(load(dir.path(), &service, db, &key), |_| {})
             .await;
@@ -434,14 +441,14 @@ mod macos {
     #[tokio::test]
     async fn discovery_announces_the_bound_port_and_withdraws_on_disable_and_exit() {
         let dir = tempfile::tempdir().unwrap();
-        let service = LanService::new(loopback_only);
+        let memory = Memory::default();
+        let service = test_service(loopback_only, memory.factory());
         let loaded = load(
             dir.path(),
             &service,
             DatabaseState::new(memory_pool().await),
             &MemoryKeyStore::default(),
         );
-        let memory = loaded.discovery_memory.clone();
         service.finish_initialization(loaded, |_| {}).await;
 
         change(&service, LanChange::Enabled(true)).await.unwrap();
@@ -473,6 +480,45 @@ mod macos {
     }
 
     #[tokio::test]
+    async fn failed_announce_and_overflow_restart_without_rebinding_the_listener() {
+        let dir = tempfile::tempdir().unwrap();
+        let memory = Memory::default();
+        memory.fail_next_announce();
+        let service = test_service(loopback_only, memory.factory());
+        let db = DatabaseState::new(memory_pool().await);
+        let keys = MemoryKeyStore::default();
+        service
+            .finish_initialization(load(dir.path(), &service, db, &keys), |_| {})
+            .await;
+        change(&service, LanChange::Enabled(true)).await.unwrap();
+        let address = (Ipv4Addr::LOCALHOST, port(&service).await);
+        wait_for(|| (memory.starts() == 1).then_some(())).await;
+        assert!(memory.announcement().is_none());
+        assert!(service.status().await.listening);
+        assert!(TcpStream::connect(address).await.is_ok());
+
+        let first = wait_for(|| memory.announcement()).await;
+        assert_eq!(memory.starts(), 2);
+        memory.overflow();
+        wait_for(|| memory.announcement().is_none().then_some(())).await;
+        assert!(TcpStream::connect(address).await.is_ok());
+        let second = timeout(Duration::from_secs(15), async {
+            loop {
+                if let Some(announcement) = memory.announcement() {
+                    break announcement;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(memory.starts(), 3);
+        assert_eq!(first, second);
+        assert_eq!(port(&service).await, address.1);
+        service.shutdown().await;
+    }
+
+    #[tokio::test]
     async fn discovery_marks_only_identified_peers_online_and_coalesces_updates() {
         let dir = tempfile::tempdir().unwrap();
         let remote_dir = tempfile::tempdir().unwrap();
@@ -480,13 +526,12 @@ mod macos {
         let local_key = DeviceIdentity::load_or_create(&local_keys).unwrap();
         let remote_keys = MemoryKeyStore::default();
         let remote_key = DeviceIdentity::load_or_create(&remote_keys).unwrap();
-        let local = LanService::new(loopback_only);
-        let remote = LanService::new(loopback_only);
+        let memory = Memory::default();
+        let local = test_service(loopback_only, memory.factory());
+        let remote = test_service(loopback_only, Memory::default().factory());
         let db = DatabaseState::new(memory_pool().await);
-        let (notify, mut changes) = watch::channel(());
-        let mut local_state = load(dir.path(), &local, db.clone(), &local_keys);
-        local_state.discovery_changed = Some(notify);
-        let memory = local_state.discovery_memory.clone();
+        let mut changes = local.0.discovery.changed.subscribe();
+        let local_state = load(dir.path(), &local, db.clone(), &local_keys);
         let local_trust = local_state.authorization().unwrap();
         local_trust.save_peer(peer(&remote_key)).await.unwrap();
         let remote_state = load(remote_dir.path(), &remote, db.clone(), &remote_keys);
