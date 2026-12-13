@@ -20,16 +20,25 @@ gates of `cs-verify` §1 once. Stop and report if any fails. Then read the chang
 | Docs, config, small single-layer diff (≲150 lines) without capture / storage / network | inline, this skill only |
 | Larger change in `src-tauri/` or `src/` | the matching agent: `cs-rust-reviewer` / `cs-react-reviewer` |
 | Cross-layer change | both, in parallel |
-| Capture, storage, backup, rendering, CSP, updater, file paths, network, new deps | add `cs-security-auditor` |
+| Capture, storage, backup, rendering, CSP, updater, file paths, network, new deps | add `cs-security-auditor`, scoped to the files in those areas |
+| Follow-up round on the same PR (fixes for an earlier review) | inline, this skill only, on the fix delta |
 
-Brief each agent with: the diff range, the gate results (so it does not re-run cargo or pnpm),
-and what the change is meant to do. Check their findings before reporting them.
+The agents run on Sonnet (their frontmatter); this skill, on the main model, checks every finding
+against the code before reporting it, and drops what does not hold.
 
-Second pass for large diffs (a feature branch, ≳500 lines, or a cross-layer change), after the
-agents above: the built-in `/code-review medium` for correctness bugs and `/simplify` for code
-quality (reuse, dead code, simpler shapes). Run `/code-review` without `--fix` and merge its
-findings into the one report of §4; `/simplify` edits files directly, so check its diff like any
-other change and keep only what follows `AGENTS.md`. The plugin `engineering:code-review` is not
+Brief each agent with: the diff range, the list of files it owns, the gate results (so it does not
+re-run cargo or pnpm), what the change is meant to do, and the quality axis of §3 (long functions,
+overloaded names, missing doc comments, `AGENTS.md` style), so one round covers everything.
+
+**Follow-up rounds**: review only what changed since the last reviewed commit
+(`git diff <reviewed-sha>..HEAD`) and check that each earlier finding is fixed; note the reviewed
+sha in the report so the next round knows where to start. Bring agents back only if the delta
+adds a new area (new module, new network or storage path) or exceeds ~300 lines.
+
+`/code-review` and `/simplify` are not part of the default review: they duplicate the agents. Run
+them only when the user asks, or once on a whole feature branch before its final merge;
+`/code-review` without `--fix`, merged into the report of §4; `/simplify` edits files directly, so
+check its diff and keep only what follows `AGENTS.md`. The plugin `engineering:code-review` is not
 used: it lacks the project invariants.
 
 ## 3. Review axes
