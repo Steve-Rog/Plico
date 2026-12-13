@@ -111,11 +111,13 @@ async fn delivery_rejects_a_different_trusted_recipient() -> Result<()> {
     let a_tls = DeliveryTls::new(&a, a_trust)?;
     let c_tls = DeliveryTls::new(&c, trust(&a))?;
 
-    let (client, _) = loopback(|io| a_tls.connect(io, b.spki()), |io| c_tls.accept(io)).await?;
+    let (client, server) =
+        loopback(|io| a_tls.connect(io, b.spki()), |io| c_tls.accept(io)).await?;
     expect_tls_error(
         client,
         Error::InvalidCertificate(CertificateError::UnknownIssuer),
     );
+    expect_tls_error(server, Error::AlertReceived(AlertDescription::UnknownCA));
     Ok(())
 }
 
@@ -296,5 +298,35 @@ async fn claiming_a_trusted_key_without_its_signer_is_refused() -> Result<()> {
         server,
         Error::InvalidCertificate(CertificateError::BadSignature),
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn identification_ignores_unknown_keys_and_records_a_proved_one_sided_peer() -> Result<()> {
+    let a = identity()?;
+    let b = identity()?;
+    let stranger = identity()?;
+    let a_tls = DeliveryTls::new(&a, trust(&b))?;
+    let b_tls = DeliveryTls::new(&b, trust(&stranger))?;
+    let stranger_tls = DeliveryTls::new(&stranger, trust(&a))?;
+
+    let (result, server) = loopback(
+        |io| async { Ok(a_tls.identify(io).await) },
+        |io| b_tls.accept(io),
+    )
+    .await?;
+    assert_eq!(result?, Some(Recognition::OneSided(b.device_id().clone())));
+    expect_tls_error(
+        server,
+        Error::InvalidCertificate(CertificateError::UnknownIssuer),
+    );
+
+    let (result, server) = loopback(
+        |io| async { Ok(a_tls.identify(io).await) },
+        |io| stranger_tls.accept(io),
+    )
+    .await?;
+    assert!(result?.is_none());
+    expect_tls_error(server, Error::AlertReceived(AlertDescription::UnknownCA));
     Ok(())
 }

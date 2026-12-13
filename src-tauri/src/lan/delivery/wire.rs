@@ -95,6 +95,20 @@ pub(super) async fn read_frame<T: DeserializeOwned>(
     Ok(frame::read::<T, MAX_FRAME_BYTES>(input).await?)
 }
 
+/// Reads a request header, allowing TLS close_notify before the first byte for identification.
+pub(super) async fn read_header(
+    input: &mut (impl AsyncRead + Unpin),
+) -> Result<Option<Header>, DeliveryError> {
+    let mut prefix = [0; 4];
+    if input.read(&mut prefix[..1]).await? == 0 {
+        return Ok(None);
+    }
+    input.read_exact(&mut prefix[1..]).await?;
+    Ok(Some(
+        frame::read_body::<Header, MAX_FRAME_BYTES>(input, u32::from_be_bytes(prefix)).await?,
+    ))
+}
+
 /// Reads and validates UTF-8 with a second size check at the allocation boundary.
 pub(super) async fn read_text(
     input: &mut (impl AsyncRead + Unpin),

@@ -247,9 +247,10 @@ async fn lost_reply_retries_same_transfer_and_bumps_existing_card_once() {
             .accept(listener.accept().await.unwrap().0)
             .await
             .unwrap();
+        let header = wire::read_header(&mut stream).await.unwrap().unwrap();
         let first = b
             .delivery
-            .receive(&mut stream, &session, true)
+            .receive(&mut stream, &session, header, true)
             .await
             .unwrap();
         assert_eq!(first.outcome, Outcome::Delivered);
@@ -950,9 +951,10 @@ async fn two_dropped_replies_return_unconfirmed_with_one_history_write() {
         for _ in 0..2 {
             let (io, _) = endpoint.accept().await.unwrap();
             let (mut stream, session) = b.delivery.accept(io).await.unwrap();
+            let header = wire::read_header(&mut stream).await.unwrap().unwrap();
             let reply = b
                 .delivery
-                .receive(&mut stream, &session, true)
+                .receive(&mut stream, &session, header, true)
                 .await
                 .unwrap();
             assert_eq!(reply.outcome, Outcome::Delivered);
@@ -992,8 +994,9 @@ async fn reply_timeout_returns_unconfirmed_without_retrying() {
             .unwrap()
             .unwrap();
         let (mut stream, session) = b.delivery.accept(io).await.unwrap();
+        let header = wire::read_header(&mut stream).await.unwrap().unwrap();
         b.delivery
-            .receive(&mut stream, &session, true)
+            .receive(&mut stream, &session, header, true)
             .await
             .unwrap();
 
@@ -1073,9 +1076,10 @@ async fn outbound_revocation_while_waiting_for_a_reply_stops_the_retry() {
     let receive = async {
         let (io, _) = endpoint.accept().await.unwrap();
         let (mut stream, session) = b.delivery.accept(io).await.unwrap();
+        let header = wire::read_header(&mut stream).await.unwrap().unwrap();
         assert_eq!(
             b.delivery
-                .receive(&mut stream, &session, true)
+                .receive(&mut stream, &session, header, true)
                 .await
                 .unwrap()
                 .outcome,

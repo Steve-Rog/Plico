@@ -1,5 +1,6 @@
 //! Owns LAN initialization, persistent opt-in and the listener's lifetime.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
@@ -12,6 +13,7 @@ use tokio::sync::{watch, Mutex};
 
 use super::authorization::{Authorization, ReceivePause};
 use super::delivery::DeliveryEndpoint;
+use super::discovery::DiscoveryRun;
 use super::identity::{DeviceId, DeviceIdentity};
 use super::listener::{is_local, Listener, LocalPeer};
 use super::state::StateError;
@@ -107,6 +109,7 @@ pub(crate) struct PairedDevice {
     name: DeviceName,
     paired_at: DateTime<Utc>,
     receive_enabled: bool,
+    online: bool,
 }
 
 impl From<PeerRecord> for PairedDevice {
@@ -116,6 +119,7 @@ impl From<PeerRecord> for PairedDevice {
             name: peer.name,
             paired_at: peer.paired_at,
             receive_enabled: peer.receive_enabled,
+            online: false,
         }
     }
 }
@@ -181,6 +185,12 @@ struct Lifecycle {
     #[cfg(target_os = "windows")]
     firewall_missing: bool,
     listener: Option<Listener>,
+    last_port: Option<u16>,
+    discovery: Option<DiscoveryRun>,
+    discovery_changed: Option<watch::Sender<()>>,
+    published_online: HashSet<DeviceId>,
+    #[cfg(test)]
+    discovery_memory: super::discovery::memory::Memory,
     closing: bool,
 }
 
@@ -243,7 +253,10 @@ impl LanService {
                 lifecycle.emit_status(&app);
             }
             if publish.peers {
-                lifecycle.emit_peers(&app);
+                lifecycle.emit_peers(&app, false);
+            }
+            if !publish.peers && matches!(change, LanChange::Enabled(false)) {
+                lifecycle.emit_peers(&app, true);
             }
             result
         })
@@ -252,7 +265,11 @@ impl LanService {
     }
 
     /// Installs the loaded state, resumes the listener if opted in, and publishes before edits.
-    async fn finish_initialization(&self, mut loaded: Lifecycle, publish: impl FnOnce(&Lifecycle)) {
+    async fn finish_initialization(
+        &self,
+        mut loaded: Lifecycle,
+        publish: impl FnOnce(&mut Lifecycle),
+    ) {
         let mut lifecycle = self.0.lifecycle.lock().await;
         if lifecycle.closing {
             return;
@@ -266,7 +283,7 @@ impl LanService {
 
         *lifecycle = loaded;
         self.0.initialized.send_replace(true);
-        publish(&lifecycle);
+        publish(&mut lifecycle);
     }
 
     /// Refuses further edits, ends every session and joins the listener. The opt-in stays saved.
@@ -292,6 +309,12 @@ impl Lifecycle {
             #[cfg(target_os = "windows")]
             firewall_missing: false,
             listener: None,
+            last_port: None,
+            discovery: None,
+            discovery_changed: None,
+            published_online: HashSet::new(),
+            #[cfg(test)]
+            discovery_memory: super::discovery::memory::Memory::default(),
             closing: false,
         }
     }
@@ -385,7 +408,20 @@ impl Lifecycle {
         let Some(authorization) = &self.authorization else {
             return Ok(Vec::new());
         };
-        Ok(authorization.list()?.into_iter().map(Into::into).collect())
+        let online = self
+            .discovery
+            .as_ref()
+            .map(DiscoveryRun::online)
+            .unwrap_or_default();
+        Ok(authorization
+            .list()?
+            .into_iter()
+            .map(|record| {
+                let mut peer = PairedDevice::from(record);
+                peer.online = online.contains(&peer.device_id);
+                peer
+            })
+            .collect())
     }
 
     fn emit_status(&self, app: &AppHandle) {
@@ -394,9 +430,19 @@ impl Lifecycle {
         }
     }
 
-    fn emit_peers(&self, app: &AppHandle) {
+    /// Existing edits publish the changed saved list. Discovery publishes only a presence change.
+    fn emit_peers(&mut self, app: &AppHandle, presence_only: bool) {
         match self.peers() {
             Ok(peers) => {
+                let online = peers
+                    .iter()
+                    .filter(|peer| peer.online)
+                    .map(|peer| peer.device_id.clone())
+                    .collect();
+                if presence_only && online == self.published_online {
+                    return;
+                }
+                self.published_online = online;
                 if let Err(error) = app.emit(LAN_PEERS_EVENT, peers) {
                     log::warn!("LAN peer notification failed: {error}");
                 }
@@ -446,24 +492,49 @@ impl Lifecycle {
             .endpoint
             .clone()
             .ok_or_else(|| AppError::user(Key::LanServiceUnavailable))?;
-        let (socket, port) = Listener::bind().map_err(|error| {
+        let (socket, port) = Listener::bind(self.last_port).map_err(|error| {
             log::warn!("LAN listener could not bind: {:?}", error.kind());
             AppError::user(Key::LanBindFailed)
         })?;
         if save {
             self.persist(true).await?;
         }
-        self.authorization()?.set_enabled(true).await;
-        self.listener = Some(Listener::start(socket, port, endpoint, local_peer));
+        let authorization = self
+            .authorization
+            .clone()
+            .ok_or_else(|| AppError::user(Key::LanAuthorizationUnavailable))?;
+        authorization.set_enabled(true).await;
+        let listener = Listener::start(socket, port, endpoint.clone(), local_peer);
+        self.discovery = Some(DiscoveryRun::start(
+            listener.port(),
+            local_peer,
+            endpoint,
+            authorization,
+            self.discovery_changed.clone(),
+            #[cfg(test)]
+            Some(self.discovery_memory.clone()),
+        ));
+        self.listener = Some(listener);
+        self.last_port = Some(port);
         Ok(())
     }
 
     /// Revokes all sessions before closing the listening socket and joining transports.
     async fn stop(&mut self) {
         let listener = self.listener.take();
-        if let Some(authorization) = &self.authorization {
-            authorization.set_enabled(false).await;
-        }
+        let discovery = self.discovery.take();
+        tokio::join!(
+            async {
+                if let Some(authorization) = &self.authorization {
+                    authorization.set_enabled(false).await;
+                }
+            },
+            async {
+                if let Some(discovery) = discovery {
+                    discovery.stop().await;
+                }
+            },
+        );
         if let Some(listener) = listener {
             listener.stop().await;
         }
@@ -554,6 +625,21 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
     let service = LanService::new(is_local);
     app.manage(service.clone());
 
+    let (discovery_changed, mut presence) = watch::channel(());
+    let presence_service = Arc::downgrade(&service.0);
+    let presence_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        while presence.changed().await.is_ok() {
+            let Some(service) = presence_service.upgrade() else {
+                break;
+            };
+            let mut lifecycle = service.lifecycle.lock().await;
+            if !lifecycle.closing {
+                lifecycle.emit_peers(&presence_app, true);
+            }
+        }
+    });
+
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let worker_app = app.clone();
@@ -561,6 +647,7 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
         let loaded = tokio::task::spawn_blocking(move || {
             let mut lifecycle = load_for_app(worker_app, suspension, db);
             lifecycle.name = device_name();
+            lifecycle.discovery_changed = Some(discovery_changed);
             lifecycle
         })
         .await
@@ -571,7 +658,7 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
         service
             .finish_initialization(loaded, |lifecycle| {
                 lifecycle.emit_status(&app);
-                lifecycle.emit_peers(&app);
+                lifecycle.emit_peers(&app, false);
             })
             .await;
     });

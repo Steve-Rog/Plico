@@ -7,13 +7,17 @@ mod wire;
 
 pub(super) use self::wire::{Outcome, TransferId};
 
+use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
+use tokio::net::TcpStream;
 use tokio::sync::Semaphore;
+use tokio::time::timeout;
 
 use super::authorization::Authorization;
 use super::identity::DeviceIdentity;
-use super::tls::DeliveryTls;
+use super::tls::{DeliveryTls, Recognition};
 use crate::clipboard::ClipboardUpdated;
 use crate::db::DatabaseState;
 use crate::settings::Clipboard;
@@ -40,6 +44,19 @@ pub(in crate::lan) struct DeliveryEndpoint {
 }
 
 impl DeliveryEndpoint {
+    /// Identifies a scoped endpoint without opening a delivery session or sending a request.
+    pub(super) async fn identify(&self, address: SocketAddr) -> Option<Recognition> {
+        let mut revoke = self.authorization.subscribe();
+        tokio::select! {
+            biased;
+            _ = revoke.changed() => None,
+            result = timeout(Duration::from_secs(3), async {
+                let stream = TcpStream::connect(address).await.ok()?;
+                self.tls.identify(stream).await
+            }) => result.ok().flatten(),
+        }
+    }
+
     /// Uses the installation's shared authorization and reads capture preferences at commit.
     pub(in crate::lan) fn new(
         identity: &DeviceIdentity,

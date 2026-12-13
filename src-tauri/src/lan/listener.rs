@@ -6,7 +6,7 @@ use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use getifaddrs::{Interface, InterfaceFlags};
+use if_addrs::{IfAddr, Interface};
 use socket2::{Domain, Protocol, Socket, Type};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -23,7 +23,7 @@ const BACKLOG: i32 = 32;
 const MAX_SOURCE_SOCKETS: usize = 2;
 
 /// Decides whether a canonical remote address may reach delivery TLS.
-pub(super) type LocalPeer = fn(IpAddr, &[Interface]) -> bool;
+pub(super) type LocalPeer = fn(SocketAddr, &[Interface]) -> bool;
 
 /// The running accept loop and its socket tasks.
 pub(super) struct Listener {
@@ -34,7 +34,16 @@ pub(super) struct Listener {
 
 impl Listener {
     /// Binds one ephemeral TCP port on IPv4 and IPv6 with the same socket.
-    pub(super) fn bind() -> io::Result<(TcpListener, u16)> {
+    pub(super) fn bind(previous: Option<u16>) -> io::Result<(TcpListener, u16)> {
+        let (socket, port) = Self::bind_ephemeral()?;
+        if Some(port) == previous {
+            // Keep the first socket bound until the OS chooses a different port.
+            return Self::bind_ephemeral();
+        }
+        Ok((socket, port))
+    }
+
+    fn bind_ephemeral() -> io::Result<(TcpListener, u16)> {
         let socket = Socket::new(Domain::IPV6, Type::STREAM, Some(Protocol::TCP))?;
         socket.set_only_v6(false)?;
         socket.set_nonblocking(true)?;
@@ -68,7 +77,6 @@ impl Listener {
         !self.task.is_finished()
     }
 
-    #[allow(dead_code, reason = "Discovery advertises the port in a later slice")]
     pub(super) fn port(&self) -> u16 {
         self.port
     }
@@ -178,7 +186,7 @@ async fn accept(
             expires = Instant::now() + INTERFACE_TTL;
         }
         let ip = remote.ip().to_canonical();
-        if !local(ip, &interfaces) {
+        if !local(remote, &interfaces) {
             log::debug!("LAN dropped a connection outside eligible local subnets");
             continue;
         }
@@ -197,89 +205,88 @@ async fn accept(
     }
 }
 
-/// Reads the interface list on a blocking worker. A failure leaves only link-local peers.
-async fn read_interfaces() -> anyhow::Result<Vec<Interface>> {
-    let interfaces = tokio::task::spawn_blocking(|| {
-        getifaddrs::getifaddrs().map(|interfaces| interfaces.collect())
-    })
-    .await??;
-    Ok(interfaces)
+/// Reads the interface list on a blocking worker, failing closed when unavailable.
+pub(super) async fn read_interfaces() -> anyhow::Result<Vec<Interface>> {
+    Ok(tokio::task::spawn_blocking(if_addrs::get_if_addrs).await??)
 }
 
-/// Permits only link-local and unicast addresses on an operational non-loopback subnet.
-/// A zero netmask is treated as unknown, never as a route to the whole Internet.
-pub(super) fn is_local(ip: IpAddr, interfaces: &[Interface]) -> bool {
-    let ip = ip.to_canonical();
+/// An operational LAN interface, excluding point-to-point links and known tunnel names.
+pub(super) fn eligible(interface: &Interface) -> bool {
+    let name = interface.name.to_ascii_lowercase();
+    interface.is_oper_up()
+        && !interface.is_p2p()
+        && !interface.is_loopback()
+        && !interface.ip().is_unspecified()
+        && !["utun", "ppp", "ipsec", "tun", "tap", "wireguard", "wintun"]
+            .iter()
+            .any(|prefix| name.starts_with(prefix))
+}
+
+/// Checks unicast against eligible subnets and requires the actual IPv6 link-local zone.
+pub(super) fn is_local(remote: SocketAddr, interfaces: &[Interface]) -> bool {
+    let ip = remote.ip().to_canonical();
     if ip.is_loopback() || ip.is_multicast() || ip.is_unspecified() {
         return false;
     }
-    match ip {
-        IpAddr::V4(ip) if ip.is_link_local() => return true,
-        IpAddr::V6(ip) if ip.is_unicast_link_local() => return true,
-        _ => {}
-    }
 
-    interfaces.iter().any(|interface| {
-        let eligible = interface
-            .flags
-            .contains(InterfaceFlags::UP | InterfaceFlags::RUNNING)
-            && !interface.flags.contains(InterfaceFlags::LOOPBACK);
-        let Some(address) = interface.address.ip_addr() else {
-            return false;
-        };
-        if !eligible || address.is_loopback() || address.is_unspecified() {
-            return false;
-        }
-        match (ip, address, interface.address.netmask()) {
-            (IpAddr::V4(ip), IpAddr::V4(address), Some(IpAddr::V4(mask)))
-                if !mask.is_unspecified() =>
-            {
-                let mask = u32::from(mask);
-                u32::from(ip) & mask == u32::from(address) & mask
+    interfaces
+        .iter()
+        .filter(|interface| eligible(interface))
+        .any(|interface| match (ip, &interface.addr) {
+            (IpAddr::V4(ip), IfAddr::V4(addr)) if !addr.netmask.is_unspecified() => {
+                let mask = u32::from(addr.netmask);
+                let broadcast = u32::from(addr.ip) | !mask;
+                (addr.prefixlen >= 31 || u32::from(ip) != broadcast)
+                    && u32::from(ip) & mask == u32::from(addr.ip) & mask
             }
-            (IpAddr::V6(ip), IpAddr::V6(address), Some(IpAddr::V6(mask)))
-                if !mask.is_unspecified() =>
-            {
-                let mask = u128::from(mask);
-                u128::from(ip) & mask == u128::from(address) & mask
+            (IpAddr::V6(ip), IfAddr::V6(addr)) if ip.is_unicast_link_local() => {
+                addr.ip.is_unicast_link_local()
+                    && matches!(remote, SocketAddr::V6(remote)
+                        if remote.scope_id() != 0 && interface.index == Some(remote.scope_id()))
+            }
+            (IpAddr::V6(ip), IfAddr::V6(addr)) if !addr.netmask.is_unspecified() => {
+                let mask = u128::from(addr.netmask);
+                u128::from(ip) & mask == u128::from(addr.ip) & mask
             }
             _ => false,
-        }
-    })
+        })
 }
 
 #[cfg(test)]
 mod tests {
-    use std::net::Ipv4Addr;
+    use std::net::{Ipv4Addr, SocketAddrV6};
 
-    use getifaddrs::{Address, NetworkAddress};
+    use if_addrs::{IfOperStatus, Ifv4Addr, Ifv6Addr};
 
     use super::*;
 
-    fn interface(address: Address) -> Interface {
+    fn interface(addr: IfAddr) -> Interface {
         Interface {
             name: "test".into(),
             #[cfg(target_os = "windows")]
-            description: "Synthetic interface".into(),
+            adapter_name: "Synthetic interface".into(),
             index: Some(1),
-            flags: InterfaceFlags::UP | InterfaceFlags::RUNNING,
-            address,
+            oper_status: IfOperStatus::Up,
+            is_p2p: false,
+            addr,
         }
     }
 
-    fn v4(address: [u8; 4], netmask: [u8; 4]) -> Interface {
-        interface(Address::V4(NetworkAddress {
-            address: Ipv4Addr::from(address),
-            netmask: Some(Ipv4Addr::from(netmask)),
-            associated_address: None,
+    fn v4(address: [u8; 4], netmask: [u8; 4], prefixlen: u8) -> Interface {
+        interface(IfAddr::V4(Ifv4Addr {
+            ip: Ipv4Addr::from(address),
+            netmask: Ipv4Addr::from(netmask),
+            prefixlen,
+            broadcast: None,
         }))
     }
 
     fn v6(address: &str, netmask: &str) -> Interface {
-        interface(Address::V6(NetworkAddress {
-            address: address.parse().unwrap(),
-            netmask: Some(netmask.parse().unwrap()),
-            associated_address: None,
+        interface(IfAddr::V6(Ifv6Addr {
+            ip: address.parse().unwrap(),
+            netmask: netmask.parse().unwrap(),
+            prefixlen: 64,
+            broadcast: None,
         }))
     }
 
@@ -287,46 +294,65 @@ mod tests {
         value.parse().unwrap()
     }
 
-    #[test]
-    fn only_link_local_or_operational_non_loopback_subnets_pass() {
-        let mut interface = v4([192, 0, 2, 1], [255, 255, 255, 0]);
-        let local = ip("192.0.2.230");
-        assert!(is_local(local, std::slice::from_ref(&interface)));
-        assert!(!is_local(
-            ip("198.51.100.1"),
-            std::slice::from_ref(&interface)
-        ));
+    fn remote(value: &str) -> SocketAddr {
+        SocketAddr::new(ip(value), 1234)
+    }
 
-        interface.flags = InterfaceFlags::RUNNING;
+    #[test]
+    fn only_eligible_unicast_subnets_pass() {
+        let mut interface = v4([192, 0, 2, 1], [255, 255, 255, 0], 24);
+        let local = remote("192.0.2.230");
+        assert!(is_local(local, std::slice::from_ref(&interface)));
+        for address in [
+            "198.51.100.1",
+            "192.0.2.255",
+            "127.0.0.1",
+            "::ffff:127.0.0.1",
+        ] {
+            assert!(!is_local(remote(address), std::slice::from_ref(&interface)));
+        }
+
+        interface.oper_status = IfOperStatus::Down;
         assert!(!is_local(local, std::slice::from_ref(&interface)));
-        interface.flags = InterfaceFlags::UP | InterfaceFlags::RUNNING | InterfaceFlags::LOOPBACK;
+        interface.oper_status = IfOperStatus::Up;
+        interface.is_p2p = true;
+        assert!(!is_local(local, std::slice::from_ref(&interface)));
+        interface.is_p2p = false;
+        interface.name = "utun3".into();
         assert!(!is_local(local, &[interface]));
-        assert!(!is_local(ip("127.0.0.1"), &[]));
-        assert!(!is_local(ip("::ffff:127.0.0.1"), &[]));
-        assert!(is_local(ip("169.254.1.2"), &[]));
-        assert!(is_local(ip("fe80::123"), &[]));
+    }
+
+    #[test]
+    fn ipv6_link_local_requires_a_matching_eligible_scope() {
+        let mut interface = v6("fe80::1", "ffff:ffff:ffff:ffff::");
+        let scoped =
+            |id| SocketAddr::V6(SocketAddrV6::new("fe80::123".parse().unwrap(), 1234, 0, id));
+        assert!(is_local(scoped(1), std::slice::from_ref(&interface)));
+        assert!(!is_local(scoped(2), std::slice::from_ref(&interface)));
+        assert!(!is_local(scoped(0), std::slice::from_ref(&interface)));
+        interface.is_p2p = true;
+        assert!(!is_local(scoped(1), &[interface]));
     }
 
     #[test]
     fn mapped_ipv4_is_checked_as_ipv4() {
-        let interfaces = [v4([192, 0, 2, 1], [255, 255, 255, 0])];
-        assert!(is_local(ip("::ffff:192.0.2.230"), &interfaces));
-        assert!(!is_local(ip("::ffff:198.51.100.1"), &interfaces));
+        let interfaces = [v4([192, 0, 2, 1], [255, 255, 255, 0], 24)];
+        assert!(is_local(remote("::ffff:192.0.2.230"), &interfaces));
+        assert!(!is_local(remote("::ffff:198.51.100.1"), &interfaces));
     }
 
     #[test]
     fn ipv6_prefix_matches_only_its_subnet() {
         let interfaces = [v6("2001:db8::1", "ffff:ffff:ffff:ffff::")];
-        assert!(is_local(ip("2001:db8::abcd"), &interfaces));
-        assert!(!is_local(ip("2001:db8:0:1::abcd"), &interfaces));
+        assert!(is_local(remote("2001:db8::abcd"), &interfaces));
+        assert!(!is_local(remote("2001:db8:0:1::abcd"), &interfaces));
     }
 
     #[test]
     fn zero_netmask_is_never_a_route_to_everything() {
-        let interfaces = [v4([192, 0, 2, 1], [0, 0, 0, 0]), v6("2001:db8::1", "::")];
-        assert!(!is_local(ip("192.0.2.230"), &interfaces));
-        assert!(!is_local(ip("198.51.100.1"), &interfaces));
-        assert!(!is_local(ip("2001:db8::abcd"), &interfaces));
+        let interfaces = [v4([192, 0, 2, 1], [0, 0, 0, 0], 0), v6("2001:db8::1", "::")];
+        assert!(!is_local(remote("192.0.2.230"), &interfaces));
+        assert!(!is_local(remote("2001:db8::abcd"), &interfaces));
     }
 
     #[test]

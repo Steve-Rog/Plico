@@ -118,7 +118,7 @@ async fn windows_refuses_enable_before_binding_or_persisting() {
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+    use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
     use std::sync::Mutex as SyncMutex;
 
     use tokio::io::AsyncReadExt;
@@ -134,8 +134,8 @@ mod macos {
 
     const TEST_WAIT: Duration = Duration::from_secs(8);
 
-    fn loopback_only(ip: IpAddr, _interfaces: &[getifaddrs::Interface]) -> bool {
-        ip.is_loopback()
+    fn loopback_only(remote: SocketAddr, _interfaces: &[if_addrs::Interface]) -> bool {
+        remote.ip().to_canonical().is_loopback()
     }
 
     async fn port(service: &LanService) -> u16 {
@@ -416,5 +416,123 @@ mod macos {
             *key.spki(),
             DeviceName::try_from("Synthetic test device".to_owned()).unwrap(),
         )
+    }
+    /// Waits for the discovery worker without requiring real multicast or checking wall-clock order.
+    async fn wait_for<T>(mut value: impl FnMut() -> Option<T>) -> T {
+        timeout(TEST_WAIT, async {
+            loop {
+                if let Some(value) = value() {
+                    return value;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn discovery_announces_the_bound_port_and_withdraws_on_disable_and_exit() {
+        let dir = tempfile::tempdir().unwrap();
+        let service = LanService::new(loopback_only);
+        let loaded = load(
+            dir.path(),
+            &service,
+            DatabaseState::new(memory_pool().await),
+            &MemoryKeyStore::default(),
+        );
+        let memory = loaded.discovery_memory.clone();
+        service.finish_initialization(loaded, |_| {}).await;
+
+        change(&service, LanChange::Enabled(true)).await.unwrap();
+        let first = wait_for(|| memory.announcement()).await;
+        assert_eq!(first.0.len(), 17);
+        assert_eq!(first.1, port(&service).await);
+        assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, first.1))
+            .await
+            .is_ok());
+
+        change(&service, LanChange::Reset).await.unwrap();
+        assert_eq!(memory.announcement().as_ref(), Some(&first));
+        change(&service, LanChange::Enabled(false)).await.unwrap();
+        assert!(memory.announcement().is_none());
+        assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, first.1))
+            .await
+            .is_err());
+
+        change(&service, LanChange::Enabled(true)).await.unwrap();
+        let second = wait_for(|| memory.announcement()).await;
+        assert_ne!(second.0, first.0);
+        assert_ne!(second.1, first.1);
+        assert_eq!(second.1, port(&service).await);
+        service.shutdown().await;
+        assert!(memory.announcement().is_none());
+        assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, second.1))
+            .await
+            .is_err());
+    }
+
+    #[tokio::test]
+    async fn discovery_marks_only_identified_peers_online_and_coalesces_updates() {
+        let dir = tempfile::tempdir().unwrap();
+        let remote_dir = tempfile::tempdir().unwrap();
+        let local_keys = MemoryKeyStore::default();
+        let local_key = DeviceIdentity::load_or_create(&local_keys).unwrap();
+        let remote_keys = MemoryKeyStore::default();
+        let remote_key = DeviceIdentity::load_or_create(&remote_keys).unwrap();
+        let local = LanService::new(loopback_only);
+        let remote = LanService::new(loopback_only);
+        let db = DatabaseState::new(memory_pool().await);
+        let (notify, mut changes) = watch::channel(());
+        let mut local_state = load(dir.path(), &local, db.clone(), &local_keys);
+        local_state.discovery_changed = Some(notify);
+        let memory = local_state.discovery_memory.clone();
+        let local_trust = local_state.authorization().unwrap();
+        local_trust.save_peer(peer(&remote_key)).await.unwrap();
+        let remote_state = load(remote_dir.path(), &remote, db.clone(), &remote_keys);
+        remote_state
+            .authorization()
+            .unwrap()
+            .save_peer(peer(&local_key))
+            .await
+            .unwrap();
+        local.finish_initialization(local_state, |_| {}).await;
+        remote.finish_initialization(remote_state, |_| {}).await;
+        change(&local, LanChange::Enabled(true)).await.unwrap();
+        change(&remote, LanChange::Enabled(true)).await.unwrap();
+        wait_for(|| memory.announcement()).await;
+        assert!(!local.peers().await.unwrap()[0].online);
+
+        let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port(&remote).await));
+        for _ in 0..4 {
+            memory.resolve("remote", address);
+        }
+        timeout(TEST_WAIT, changes.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        let peers = local.peers().await.unwrap();
+        assert_eq!(peers[0].device_id, *remote_key.device_id());
+        assert!(peers[0].online);
+        memory.resolve("remote-alias", address);
+        memory.goodbye("remote");
+        assert!(timeout(Duration::from_millis(650), changes.changed())
+            .await
+            .is_err());
+        assert!(local.peers().await.unwrap()[0].online);
+        memory.goodbye("remote-alias");
+        timeout(TEST_WAIT, changes.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(!local.peers().await.unwrap()[0].online);
+
+        let pool = db.pool().await;
+        assert!(query_items(&pool, &ClipboardItemQuery::default())
+            .await
+            .unwrap()
+            .is_empty());
+        local.shutdown().await;
+        remote.shutdown().await;
     }
 }
