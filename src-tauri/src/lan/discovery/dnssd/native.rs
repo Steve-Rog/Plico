@@ -25,6 +25,7 @@ const MAX_TXT_PROPERTIES: u32 = 32;
 const MAX_TXT_KEY: usize = 63;
 const MAX_VERSION_VALUE: usize = 1;
 
+/// Browse health shared with the native callback: shed hints and the first browse error.
 #[derive(Default)]
 pub(super) struct BrowseStatus {
     pub(super) dropped: AtomicUsize,
@@ -45,6 +46,7 @@ pub(super) enum NativeEvent {
     Status(u32),
 }
 
+/// The TXT version check and the socket addresses copied from one resolved instance.
 #[derive(Debug)]
 pub(super) struct Resolved {
     pub(super) version_ok: bool,
@@ -122,7 +124,9 @@ pub(super) fn wide(text: &str) -> Vec<u16> {
 
 /// Reads a DNS string with a limit on the UTF-16 code units copied.
 ///
-/// Safety: the pointer is null or a NUL-terminated native DNS string.
+/// # Safety
+///
+/// The pointer is null or a NUL-terminated native DNS string.
 unsafe fn read_wide(value: *const u16, max: usize) -> Option<String> {
     if value.is_null() {
         return None;
@@ -137,6 +141,7 @@ unsafe fn read_wide(value: *const u16, max: usize) -> Option<String> {
     None
 }
 
+/// Register and deregister completion: forwards the status to the operation's ticket.
 pub(super) unsafe extern "system" fn on_status(
     status: u32,
     context: *const c_void,
@@ -152,6 +157,7 @@ pub(super) unsafe extern "system" fn on_status(
     }
 }
 
+/// Browse results: copies bounded PTRs, or records the browse error for the driver.
 unsafe extern "system" fn on_browse(
     status: u32,
     context: *const c_void,
@@ -177,7 +183,9 @@ unsafe extern "system" fn on_browse(
 
 /// Copies only bounded, relevant PTRs before releasing the native record list.
 ///
-/// Safety: records is null or a pointer to a valid DNS Client result list.
+/// # Safety
+///
+/// Records is null or a pointer to a valid DNS Client result list.
 unsafe fn queue_ptrs(mut records: *const DNS_RECORDW, callback: &Callback) {
     for _ in 0..MAX_RECORDS {
         // SAFETY: Every non-null pointer is a node in the native list.
@@ -200,6 +208,7 @@ unsafe fn queue_ptrs(mut records: *const DNS_RECORDW, callback: &Callback) {
     }
 }
 
+/// Resolve completion: marks the one-shot ticket, then forwards the parsed instance.
 unsafe extern "system" fn on_resolve(
     status: u32,
     context: *const c_void,
@@ -227,7 +236,9 @@ unsafe extern "system" fn on_resolve(
 
 /// Copies the supported TXT version and at most one socket address per address family.
 ///
-/// Safety: instance and its non-null fields are a valid DNS Client result.
+/// # Safety
+///
+/// Instance and its non-null fields are a valid DNS Client result.
 unsafe fn parse_instance(instance: &DNS_SERVICE_INSTANCE) -> Resolved {
     let mut version_ok = false;
     if !instance.keys.is_null() && !instance.values.is_null() {

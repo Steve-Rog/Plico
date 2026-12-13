@@ -98,6 +98,7 @@ pub(in crate::lan::discovery) struct DnsSd {
 }
 
 impl DnsSd {
+    /// Creates an idle backend; `announce` registers and starts browsing.
     pub(in crate::lan::discovery) fn new(mutual: MutualNames) -> Self {
         let (tx, rx) = mpsc::channel(CALLBACK_CAPACITY);
         let mut tick = interval(RESOLVE_TICK);
@@ -152,6 +153,8 @@ impl DnsSd {
 
     /// Removes expired addresses without discarding other endpoints for the same name.
     fn expire(&mut self, now: Instant) {
+        // No Goodbye is needed: `Candidate::event` caps the reported ttl at `expires`, so the
+        // shared table drops the same name on its own.
         self.names.retain(|_, candidate| candidate.expires > now);
         for (instance, candidate) in &mut self.names {
             let count = candidate.addresses.len();

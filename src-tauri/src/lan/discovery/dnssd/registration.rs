@@ -15,9 +15,12 @@ use super::super::{SERVICE_NAME, VERSION};
 use super::native::{on_status, wide, NativeEvent, Operation, Ticket, PENDING};
 use crate::lan::interfaces::Announcement;
 
-// The DNS Client took 800 ms in the feasibility run. Startup is independently cancellable.
+// Registration can take most of a second on a busy DNS Client. Startup is independently
+// cancellable.
 const REGISTER_WAIT: Duration = Duration::from_secs(5);
 const DEREGISTER_WAIT: Duration = Duration::from_millis(1_250);
+/// `ERROR_SUCCESS`, kept local: the direct windows-sys dependency has no Foundation feature.
+const SUCCESS: u32 = 0;
 
 /// Keeps the published instance and both requests alive through deregistration.
 pub(super) struct Registration {
@@ -131,6 +134,8 @@ impl Registration {
         })
     }
 
+    /// Starts the native registration. A non-pending status means the API did not take
+    /// ownership of the instance, so it can be freed.
     fn register(&mut self, cancel: &mut DNS_SERVICE_CANCEL) -> u32 {
         let Some(requests) = &self.requests else {
             return 0;
@@ -141,6 +146,8 @@ impl Registration {
         status
     }
 
+    /// Requests the goodbye. Only a synchronous success releases the instance here: an error
+    /// can follow a register that was cancelled without confirmation, which may still own it.
     fn deregister(&mut self, context: *mut c_void) -> u32 {
         let Some(requests) = &mut self.requests else {
             return 0;
@@ -148,7 +155,7 @@ impl Registration {
         requests.stop.pQueryContext = context;
         // SAFETY: Both request records and their instance remain live until confirmation.
         let status = unsafe { DnsServiceDeRegister(&requests.stop, ptr::null_mut()) };
-        self.free_instance = status != PENDING;
+        self.free_instance = status == SUCCESS;
         status
     }
 }

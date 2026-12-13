@@ -197,7 +197,9 @@ fn allowed(hardware: bool, kind: u32, description: &str, name: &str) -> bool {
 
 /// Copies text and linked address lists from a successful GetAdaptersAddresses call.
 ///
-/// Safety: the linked list and all child pointers belong to the live native buffer.
+/// # Safety
+///
+/// The linked list and all child pointers belong to the live native buffer.
 unsafe fn copy_adapters(mut entry: *const IP_ADAPTER_ADDRESSES_LH) -> HashMap<String, Adapter> {
     let mut adapters = HashMap::new();
     // SAFETY: The caller guarantees the linked list is valid.
@@ -232,14 +234,15 @@ unsafe fn copy_adapters(mut entry: *const IP_ADAPTER_ADDRESSES_LH) -> HashMap<St
         let mut gateway = record.FirstGatewayAddress;
         // SAFETY: These child nodes and the socket addresses belong to the same native buffer.
         while let Some(current) = unsafe { gateway.as_ref() } {
-            adapter
-                .gateways
-                .extend(unsafe { socket_ip(&current.Address) });
+            // SAFETY: The gateway node's socket address lives in the same native buffer.
+            let ip = unsafe { socket_ip(&current.Address) };
+            adapter.gateways.extend(ip);
             gateway = current.Next;
         }
         let mut unicast = record.FirstUnicastAddress;
         // SAFETY: These child nodes and the socket addresses belong to the same native buffer.
         while let Some(current) = unsafe { unicast.as_ref() } {
+            // SAFETY: The unicast node's socket address lives in the same native buffer.
             if let Some(IpAddr::V6(ip)) = unsafe { socket_ip(&current.Address) } {
                 let temporary = current.SuffixOrigin == IpSuffixOriginRandom
                     && current.DadState == IpDadStatePreferred;
@@ -252,7 +255,9 @@ unsafe fn copy_adapters(mut entry: *const IP_ADAPTER_ADDRESSES_LH) -> HashMap<St
     adapters
 }
 
-/// Safety: value is null or an IP Helper NUL-terminated UTF-16 string.
+/// # Safety
+///
+/// Value is null or an IP Helper NUL-terminated UTF-16 string.
 unsafe fn wide(value: *const u16) -> String {
     if value.is_null() {
         return String::new();
@@ -266,7 +271,9 @@ unsafe fn wide(value: *const u16) -> String {
     String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(value, len) })
 }
 
-/// Safety: the non-null socket pointer is valid for its native length.
+/// # Safety
+///
+/// The non-null socket pointer is valid for its native length.
 unsafe fn socket_ip(address: &SOCKET_ADDRESS) -> Option<IpAddr> {
     if address.lpSockaddr.is_null() || address.iSockaddrLength < size_of::<u16>() as i32 {
         return None;
