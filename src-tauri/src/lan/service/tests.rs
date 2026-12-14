@@ -439,6 +439,33 @@ mod macos {
     }
 
     #[tokio::test]
+    async fn restart_bind_failure_keeps_opt_in_and_allows_retry() {
+        let dir = tempfile::tempdir().unwrap();
+        let memory = Memory::default();
+        let mut service = test_service(loopback_only, memory.factory());
+        let loaded = load(
+            dir.path(),
+            &service,
+            DatabaseState::new(memory_pool().await),
+            &MemoryKeyStore::default(),
+        );
+        service.finish_initialization(loaded, |_| {}).await;
+        change(&service, LanChange::Enabled(true)).await.unwrap();
+        wait_for(|| memory.announcement()).await;
+        Arc::get_mut(&mut service.0).unwrap().discovery.bind =
+            |_| Err(std::io::ErrorKind::AddrInUse.into());
+        assert!(change(&service, LanChange::Restart).await.is_err());
+        let status = service.status().await;
+        assert!(status.enabled);
+        assert!(!status.listening);
+        assert!(memory.announcement().is_none());
+        Arc::get_mut(&mut service.0).unwrap().discovery.bind = Listener::bind;
+        change(&service, LanChange::Restart).await.unwrap();
+        assert!(service.status().await.listening);
+        service.shutdown().await;
+    }
+
+    #[tokio::test]
     async fn discovery_announces_the_bound_port_and_withdraws_on_disable_and_exit() {
         let dir = tempfile::tempdir().unwrap();
         let memory = Memory::default();
@@ -483,14 +510,20 @@ mod macos {
             .routes
             .network
             .clone();
-        network.observe(Some(std::io::ErrorKind::HostUnreachable));
+        network.connect_error(std::io::ErrorKind::HostUnreachable);
+        network.connect_error(std::io::ErrorKind::HostUnreachable);
+        assert!(!network.denied());
+        network.connect_error(std::io::ErrorKind::HostUnreachable);
         assert_eq!(
             service.status().await.problem,
             Some(Problem::LocalNetworkDenied)
         );
-        network.observe(None);
+        network.authenticated();
         assert_eq!(service.status().await.problem, None);
-        network.observe(Some(std::io::ErrorKind::HostUnreachable));
+        network.connect_error(std::io::ErrorKind::HostUnreachable);
+        network.connect_error(std::io::ErrorKind::HostUnreachable);
+        assert!(!network.denied());
+        network.connect_error(std::io::ErrorKind::HostUnreachable);
         change(&service, LanChange::Restart).await.unwrap();
         let third = wait_for(|| memory.announcement()).await;
         assert_ne!(third.0, second.0);

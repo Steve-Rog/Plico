@@ -79,7 +79,7 @@ pub fn label(key: Key) -> &'static str {
         Key::LanPeerStoreUnreadable => "无法读取已配对设备列表",
         Key::LanStateVersionUnsupported => "局域网设置来自更新版本的 Plico",
         Key::LanStateUnreadable => "无法读取局域网设置",
-        Key::LanLocalNetworkDenied => "本地网络访问被拒绝",
+        Key::LanLocalNetworkDenied => "本地网络访问被拒绝。请在“系统设置”>“隐私与安全性”>“本地网络”中允许 Plico 访问，然后重新启动共享。",
         Key::LanFirewallRuleMissing => "缺少 Plico 的 Windows 防火墙规则",
         Key::LanElevatedUnsupported => "以管理员身份运行 Plico 时无法使用局域网共享",
     }

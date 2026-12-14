@@ -1,6 +1,5 @@
 //! Checks outbound policy and sends one card with a revocable, bounded retry.
 
-use crate::lan::discovery::Routes;
 use std::fmt;
 use std::io;
 use std::net::SocketAddr;
@@ -15,6 +14,7 @@ use crate::clipboard::is_excluded;
 use crate::db::items::find_item_by_id;
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use crate::lan::authorization::SendAuthorizationError;
+use crate::lan::discovery::{Candidate, Routes};
 use crate::lan::identity::{DeviceId, Spki};
 use crate::lan::receive::RefusalReason;
 use crate::lan::session::{Session, Stage};
@@ -23,6 +23,8 @@ use crate::lan::text::{self, TextRejection, MAX_TEXT_BYTES};
 use crate::lan::HANDSHAKE_TIMEOUT;
 use crate::settings::Filters;
 
+/// Shared budget for the History read, all candidates, retry and reply.
+const SEND_TIMEOUT: Duration = Duration::from_secs(20);
 /// Time allowed for each TCP connect.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// Time allowed to write the entire framed request.
@@ -86,7 +88,9 @@ impl fmt::Display for SendOutcome {
 
 /// Result of one attempt, including the transport failures eligible for a retry.
 enum Attempt {
+    /// The server presented a different key.
     WrongHost,
+    /// Protocol negotiation failed before the request was written.
     IncompatibleHandshake,
     /// A correlated reply from the authenticated recipient.
     Reply(Outcome),
@@ -109,8 +113,7 @@ enum Attempt {
     CancelledAfterWrite,
 }
 
-/// Loads the authoritative card and sends its plaintext to the selected paired device.
-/// The caller supplies an address on an eligible local interface.
+/// Test helper for a single known loopback address.
 #[cfg(test)]
 pub(in crate::lan) async fn send_text(
     endpoint: &DeliveryEndpoint,
@@ -118,20 +121,39 @@ pub(in crate::lan) async fn send_text(
     device_id: &DeviceId,
     address: SocketAddr,
 ) -> SendOutcome {
-    send_candidates(endpoint, item_id, device_id, vec![address], None).await
+    send_candidates(
+        endpoint,
+        item_id,
+        device_id,
+        vec![Candidate {
+            address,
+            known: true,
+        }],
+        None,
+    )
+    .await
 }
 
-/// Checks the card once for all addresses in a manual send.
+struct Progress<'a> {
+    routes: Option<&'a Routes>,
+    writing: bool,
+}
+
+/// Sends a card to the first reachable candidate that proves the selected key.
 pub(in crate::lan) async fn send_candidates(
     endpoint: &DeliveryEndpoint,
     item_id: &str,
     device_id: &DeviceId,
-    addresses: Vec<SocketAddr>,
+    addresses: Vec<Candidate>,
     routes: Option<&Routes>,
 ) -> SendOutcome {
     let peer = device_id.short();
     let mut bytes = 0;
-    let outcome = async {
+    let mut progress = Progress {
+        routes,
+        writing: false,
+    };
+    let send = async {
         let item = match find_item_by_id(&endpoint.db.pool().await, item_id).await {
             Ok(Some(item)) => item,
             Ok(None) => {
@@ -153,9 +175,13 @@ pub(in crate::lan) async fn send_candidates(
         };
 
         bytes = text.len();
-        send_to_peer(endpoint, device_id, addresses, routes, text).await
-    }
-    .await;
+        send_to_peer(endpoint, device_id, addresses, &mut progress, text).await
+    };
+    let outcome = match tokio::time::timeout(SEND_TIMEOUT, send).await {
+        Ok(outcome) => outcome,
+        Err(_) if progress.writing => SendOutcome::Unconfirmed,
+        Err(_) => SendOutcome::Offline,
+    };
 
     log::info!("LAN send peer={peer} outcome={outcome} bytes={bytes}");
     outcome
@@ -165,8 +191,8 @@ pub(in crate::lan) async fn send_candidates(
 async fn send_to_peer(
     endpoint: &DeliveryEndpoint,
     device_id: &DeviceId,
-    addresses: Vec<SocketAddr>,
-    routes: Option<&Routes>,
+    addresses: Vec<Candidate>,
+    progress: &mut Progress<'_>,
     text: &str,
 ) -> SendOutcome {
     let short_id = device_id.short();
@@ -184,8 +210,8 @@ async fn send_to_peer(
     };
 
     let mut fallback = SendOutcome::Offline;
-    for address in addresses {
-        let attempt = || {
+    for Candidate { address, known } in addresses {
+        let mut attempt = async || {
             send_once(
                 endpoint,
                 &session,
@@ -193,29 +219,27 @@ async fn send_to_peer(
                 &recipient.spki,
                 id,
                 text,
-                routes,
+                progress,
             )
+            .await
         };
         let first = attempt().await;
-        let result = if matches!(first, Attempt::Offline | Attempt::ConnectionLost) {
-            let second = attempt().await;
-            if matches!(first, Attempt::ConnectionLost) && !matches!(second, Attempt::Reply(_)) {
-                return SendOutcome::Unconfirmed;
-            }
-
-            second
+        let result = if known {
+            retry_known(first, attempt()).await
         } else {
             first
         };
         match result {
             Attempt::Offline | Attempt::WrongHost => continue,
-            // A protocol alert before server authentication may come from an unrelated host.
+            // Negotiation can fail before or after authentication. Only attribute it to a known address.
             Attempt::IncompatibleHandshake => {
-                fallback = SendOutcome::Incompatible;
+                if known {
+                    fallback = SendOutcome::Incompatible;
+                }
                 continue;
             }
             Attempt::Reply(_) => {
-                if let Some(routes) = routes {
+                if let Some(routes) = progress.routes {
                     routes.confirm(address, device_id);
                 }
             }
@@ -224,6 +248,19 @@ async fn send_to_peer(
         return result.outcome();
     }
     fallback
+}
+
+/// Polls the retry only for transport failures. Once a write might have succeeded,
+/// revocation or another failed attempt cannot disprove the first delivery.
+async fn retry_known(first: Attempt, retry: impl std::future::Future<Output = Attempt>) -> Attempt {
+    if !matches!(first, Attempt::Offline | Attempt::ConnectionLost) {
+        return first;
+    }
+    let second = retry.await;
+    if matches!(first, Attempt::ConnectionLost) && !matches!(second, Attempt::Reply(_)) {
+        return Attempt::ConnectionLost;
+    }
+    second
 }
 
 /// Reuses capture's source matching and secret detectors on the authoritative History record.
@@ -262,8 +299,9 @@ async fn send_once(
     spki: &Spki,
     id: TransferId,
     text: &str,
-    routes: Option<&Routes>,
+    progress: &mut Progress<'_>,
 ) -> Attempt {
+    let routes = progress.routes;
     if routes.is_some_and(|r| !r.allows(address)) {
         return before_write_failure(session);
     }
@@ -272,15 +310,10 @@ async fn send_once(
         .io(Stage::Connect, CONNECT_TIMEOUT, TcpStream::connect(address))
         .await
     {
-        Ok(socket) => {
-            if let Some(routes) = routes {
-                routes.network.observe(None);
-            }
-            socket
-        }
+        Ok(socket) => socket,
         Err(DeliveryError::Io(error)) => {
             if let Some(routes) = routes {
-                routes.network.observe(Some(error.kind()));
+                routes.network.connect_error(error.kind());
             }
             return before_write_failure(session);
         }
@@ -316,6 +349,7 @@ async fn send_once(
         return Attempt::CancelledBeforeWrite;
     }
 
+    progress.writing = true;
     if let Err(error) = session
         .io(
             Stage::Request,
@@ -408,5 +442,19 @@ impl Attempt {
             | Self::InvalidReply
             | Self::CancelledAfterWrite => SendOutcome::Unconfirmed,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn revoked_between_lost_write_and_retry_is_unconfirmed() {
+        let result = retry_known(Attempt::ConnectionLost, async {
+            Attempt::CancelledBeforeWrite
+        })
+        .await;
+        assert_eq!(result.outcome(), SendOutcome::Unconfirmed);
     }
 }

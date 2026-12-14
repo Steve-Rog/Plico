@@ -57,8 +57,8 @@ impl DeliveryEndpoint {
             _ = revoke.changed() => return None,
             result = timeout(IDENTIFY_TIMEOUT, async {
                 let result = TcpStream::connect(address).await;
-                if let Some(network) = network {
-                    network.observe(result.as_ref().err().map(std::io::Error::kind));
+                if let (Some(network), Err(error)) = (network, &result) {
+                    network.connect_error(error.kind());
                 }
                 let stream = result?;
                 Ok::<_, std::io::Error>(self.tls.identify(stream).await)
@@ -66,7 +66,11 @@ impl DeliveryEndpoint {
         };
         match result {
             Ok(Ok(recognition)) => {
-                if recognition.is_none() {
+                if matches!(recognition, Some(Recognition::Mutual(_))) {
+                    if let Some(network) = network {
+                        network.authenticated();
+                    }
+                } else if recognition.is_none() {
                     log::debug!("LAN identification found no trusted peer at {address}");
                 }
                 recognition

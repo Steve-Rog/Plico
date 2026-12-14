@@ -22,6 +22,7 @@ use crate::db::models::{
 use crate::db::test_support::{file_pool, memory_pool, remove_db_file};
 use crate::db::DatabaseState;
 use crate::lan::authorization::Authorization;
+use crate::lan::discovery::Candidate;
 use crate::lan::identity::DeviceIdentity;
 use crate::lan::session::{MAX_PEER_BUSY_REPLIES, MAX_PEER_CONNECTIONS, RECEIPT_TTL};
 use crate::lan::tls::tests::{connector_with_alpn, identity};
@@ -1125,7 +1126,13 @@ async fn wrong_pinned_host_skips_to_the_next_candidate_without_delivering() {
             &a.delivery,
             &item.id,
             b.key.device_id(),
-            addresses,
+            addresses
+                .into_iter()
+                .map(|address| Candidate {
+                    address,
+                    known: false
+                })
+                .collect(),
             None
         ),
         async {
@@ -1158,4 +1165,89 @@ async fn pre_handshake_drop_is_retryable_and_offline() {
     .await
     .unwrap();
     assert_eq!(result, SendOutcome::Offline);
+}
+
+#[tokio::test]
+async fn unknown_incompatible_host_then_offline_does_not_blame_the_peer() {
+    let (a, b) = pair(false).await;
+    let item = card("unknown-alert", FIXTURE_TEXT);
+    insert_item(&a.pool, &item).await.unwrap();
+    let incompatible = listener().await;
+    let dropped = listener().await;
+    let acceptor = crate::lan::tls::tests::acceptor_with_alpn(&b.delivery.tls, b"plico-pair/1");
+    let candidates = [&incompatible, &dropped]
+        .map(|socket| Candidate {
+            address: socket.local_addr().unwrap(),
+            known: false,
+        })
+        .to_vec();
+    let (outcome, ()) = timeout(TEST_TIMEOUT, async {
+        tokio::join!(
+            super::super::client::send_candidates(
+                &a.delivery,
+                &item.id,
+                b.key.device_id(),
+                candidates,
+                None
+            ),
+            async {
+                let (io, _) = incompatible.accept().await.unwrap();
+                assert!(acceptor.accept(io).await.is_err());
+                drop(dropped.accept().await.unwrap());
+            }
+        )
+    })
+    .await
+    .unwrap();
+    assert_eq!(outcome, SendOutcome::Offline);
+}
+
+#[tokio::test]
+async fn send_deadline_spans_candidates_and_preserves_a_possible_delivery() {
+    let (a, b) = pair(false).await;
+    let item = card("overall-timeout", FIXTURE_TEXT);
+    insert_item(&a.pool, &item).await.unwrap();
+    let stale = listener().await;
+    let live = listener().await;
+    let candidates = [&stale, &live]
+        .map(|socket| Candidate {
+            address: socket.local_addr().unwrap(),
+            known: false,
+        })
+        .to_vec();
+    let (done, finished) = tokio::sync::oneshot::channel();
+    let send = async {
+        let result = super::super::client::send_candidates(
+            &a.delivery,
+            &item.id,
+            b.key.device_id(),
+            candidates,
+            None,
+        )
+        .await;
+        done.send(()).unwrap();
+        result
+    };
+    let receive = async {
+        let (mut socket, _) = stale.accept().await.unwrap();
+        socket.read_exact(&mut [0]).await.unwrap();
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(8)).await;
+        tokio::time::resume();
+        drop(socket);
+
+        let (io, _) = timeout(TEST_TIMEOUT, live.accept()).await.unwrap().unwrap();
+        let (mut stream, _session) = b.delivery.accept(io).await.unwrap();
+        wire::read_header(&mut stream).await.unwrap().unwrap();
+        // The overall budget expires before the 15-second reply timeout.
+        tokio::time::pause();
+        tokio::time::advance(Duration::from_secs(13)).await;
+        timeout(Duration::from_secs(1), finished)
+            .await
+            .unwrap()
+            .unwrap();
+        tokio::time::resume();
+    };
+    let (result, ()) = tokio::join!(send, receive);
+    assert_eq!(result, SendOutcome::Unconfirmed);
 }

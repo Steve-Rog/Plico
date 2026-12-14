@@ -131,6 +131,7 @@ impl From<PeerRecord> for PairedDevice {
 
 /// One user edit, applied in order with startup and shutdown.
 pub(crate) enum LanChange {
+    /// Recreates discovery and the listener while preserving the saved opt-in.
     Restart,
     /// Turns LAN on (bind, then save) or off (end sessions, close, then save).
     Enabled(bool),
@@ -223,7 +224,10 @@ impl Drop for SendLane<'_> {
     }
 }
 
+type BindListener = fn(Option<u16>) -> std::io::Result<(tokio::net::TcpListener, u16)>;
+
 struct DiscoveryConfig {
+    bind: BindListener,
     local: LocalPeer,
     factory: Factory,
     read_interfaces: SnapshotReader,
@@ -241,6 +245,7 @@ impl LanService {
             lifecycle: Mutex::new(Lifecycle::new()),
             suspension: Arc::default(),
             discovery: DiscoveryConfig {
+                bind: Listener::bind,
                 local,
                 factory,
                 read_interfaces,
@@ -250,13 +255,14 @@ impl LanService {
         }))
     }
 
-    /// Reserve one lane per recipient without holding the lifecycle lock during I/O.
+    /// Reserves one lane per recipient without holding the lifecycle lock during I/O.
     pub(crate) async fn send(&self, item: &str, id: &DeviceId) -> super::SendResult {
         use super::SendResult;
         let lifecycle = self.0.lifecycle.lock().await;
         let (Some(endpoint), Some(run)) = (lifecycle.endpoint.clone(), &lifecycle.discovery) else {
             return SendResult::Cancelled;
         };
+        // Unpaired devices never reserve a lane or receive Busy.
         if lifecycle.closing
             || lifecycle
                 .authorization
@@ -579,7 +585,7 @@ impl Lifecycle {
             .endpoint
             .clone()
             .ok_or_else(|| AppError::user(Key::LanServiceUnavailable))?;
-        let (socket, port) = Listener::bind(self.last_port).map_err(|error| {
+        let (socket, port) = (config.bind)(self.last_port).map_err(|error| {
             log::warn!("LAN listener could not bind: {:?}", error.kind());
             AppError::user(Key::LanBindFailed)
         })?;

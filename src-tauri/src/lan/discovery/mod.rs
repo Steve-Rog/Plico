@@ -10,9 +10,11 @@ mod table;
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use rand::seq::SliceRandom;
 use ring::rand::{SecureRandom, SystemRandom};
 use tokio::sync::{mpsc, watch};
 use tokio::task::{Id, JoinError, JoinHandle, JoinSet};
@@ -656,39 +658,60 @@ fn device(result: &Recognition) -> &DeviceId {
     }
 }
 
-/// Per-listener connection observations. Old sessions cannot change the next run's status.
+const DENIAL_THRESHOLD: u8 = 3;
+
+/// Tracks consecutive unreachable errors within a listener run. Only authenticated
+/// connections prove that the local network is usable.
 #[derive(Clone)]
 pub(super) struct Network {
-    denied: Arc<std::sync::atomic::AtomicBool>,
+    failures: Arc<AtomicU8>,
     changed: watch::Sender<()>,
 }
+
 impl Network {
     fn new(changed: watch::Sender<()>) -> Self {
         Self {
-            denied: Arc::default(),
+            failures: Arc::default(),
             changed,
         }
     }
+
+    /// Reports a suspected macOS permission denial after repeated failures.
     pub(super) fn denied(&self) -> bool {
-        self.denied.load(std::sync::atomic::Ordering::Relaxed)
+        self.failures.load(Ordering::Relaxed) >= DENIAL_THRESHOLD
     }
-    /// Only macOS reports its Local Network privacy restriction this way.
-    pub(super) fn observe(&self, error: Option<std::io::ErrorKind>) {
-        let denied = match error {
-            Some(std::io::ErrorKind::HostUnreachable) if cfg!(target_os = "macos") => true,
-            None => false,
-            _ => return,
-        };
-        if self
-            .denied
-            .swap(denied, std::sync::atomic::Ordering::Relaxed)
-            != denied
-        {
+
+    /// Saturate at the threshold so stale addresses cannot repeatedly emit status.
+    pub(super) fn connect_error(&self, error: std::io::ErrorKind) {
+        if !cfg!(target_os = "macos") || error != std::io::ErrorKind::HostUnreachable {
+            return;
+        }
+        let previous = self
+            .failures
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                (n < DENIAL_THRESHOLD).then(|| n + 1)
+            });
+        if previous == Ok(DENIAL_THRESHOLD - 1) {
+            self.changed.send_replace(());
+        }
+    }
+
+    /// A correlated reply or mutual identification clears even a partial failure count.
+    pub(super) fn authenticated(&self) {
+        if self.failures.swap(0, Ordering::Relaxed) >= DENIAL_THRESHOLD {
             self.changed.send_replace(());
         }
     }
 }
 
+/// A discovery hint. Recognition changes retry policy but never replaces key pinning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::lan) struct Candidate {
+    pub address: SocketAddr,
+    pub known: bool,
+}
+
+/// Live addresses and interface scope for one discovery run.
 #[derive(Clone)]
 pub(super) struct Routes {
     candidates: watch::Receiver<Vec<(SocketAddr, Option<DeviceId>)>>,
@@ -697,9 +720,10 @@ pub(super) struct Routes {
     local: LocalPeer,
     pub(super) network: Network,
 }
+
 impl Routes {
     /// Prefer known sockets, then at most three distinct unknown sockets.
-    pub(super) fn candidates(&self, id: &DeviceId) -> Vec<SocketAddr> {
+    pub(super) fn candidates(&self, id: &DeviceId) -> Vec<Candidate> {
         let mut known = Vec::new();
         let mut unknown = Vec::new();
         for (addr, peer) in self.candidates.borrow().iter() {
@@ -713,11 +737,24 @@ impl Routes {
         known.dedup();
         unknown.sort_unstable();
         unknown.dedup();
-        known.extend(unknown.into_iter().take(3));
+        // Sample after deduplication to avoid favouring low IPs or repeated aliases.
+        unknown.shuffle(&mut rand::thread_rng());
         known
+            .into_iter()
+            .take(4)
+            .map(|address| Candidate {
+                address,
+                known: true,
+            })
+            .chain(unknown.into_iter().take(3).map(|address| Candidate {
+                address,
+                known: false,
+            }))
+            .collect()
     }
     /// Recheck live scope before every attempt, including a retry after a dropped socket.
     pub(super) fn allows(&self, address: SocketAddr) -> bool {
+        // has_changed returns an error when the discovery sender has shut down.
         self.candidates.has_changed().is_ok()
             && self
                 .candidates
@@ -732,6 +769,7 @@ impl Routes {
     }
     /// A correlated reply proves mutual recognition even when a probe is cooling down.
     pub(super) fn confirm(&self, address: SocketAddr, id: &DeviceId) {
+        self.network.authenticated();
         let _ = self.confirmed.try_send((address, id.clone()));
     }
 }
@@ -774,10 +812,31 @@ mod tests {
             local: |_, _| true,
             network: Network::new(watch::channel(()).0),
         };
+        let result = routes.candidates(key.device_id());
+        assert_eq!(result.len(), 5);
         assert_eq!(
-            routes.candidates(key.device_id()),
-            [v4(8), v6, v4(2), v4(3), v4(4)]
+            result[0],
+            Candidate {
+                address: v4(8),
+                known: true
+            }
         );
+        assert_eq!(
+            result[1],
+            Candidate {
+                address: v6,
+                known: true
+            }
+        );
+        let unknown: HashSet<_> = result[2..]
+            .iter()
+            .map(|candidate| {
+                assert!(!candidate.known);
+                candidate.address
+            })
+            .collect();
+        assert_eq!(unknown.len(), 3);
+        assert!(unknown.is_subset(&HashSet::from([v4(2), v4(3), v4(4), v4(5)])));
     }
 
     #[test]
