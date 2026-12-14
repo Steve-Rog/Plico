@@ -61,6 +61,10 @@ impl Memory {
         self.0.lock_or_recover().rebind = true;
     }
 
+    #[cfg_attr(
+        not(target_os = "macos"),
+        allow(dead_code, reason = "used only by the macOS listener tests")
+    )]
     pub(in crate::lan) fn pairing(&self) -> Option<DeviceName> {
         self.0.lock_or_recover().pairing.clone()
     }

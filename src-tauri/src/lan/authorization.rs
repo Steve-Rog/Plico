@@ -125,7 +125,6 @@ impl Authorization {
     }
 
     /// Persists a mutually confirmed pairing through the same gate as delivery.
-    #[allow(dead_code, reason = "The pairing window is wired in a later slice")]
     pub(super) async fn save_peer(&self, peer: PeerRecord) -> anyhow::Result<()> {
         self.with_store_write(move |peers, _| peers.save(peer))
             .await
