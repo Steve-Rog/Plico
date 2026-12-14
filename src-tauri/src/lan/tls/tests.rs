@@ -311,7 +311,7 @@ async fn identification_ignores_unknown_keys_and_records_a_proved_one_sided_peer
     let stranger_tls = DeliveryTls::new(&stranger, trust(&a))?;
 
     let (result, server) = loopback(
-        |io| async { Ok(a_tls.identify(io).await) },
+        |io| async { Ok(a_tls.identify(io, None).await) },
         |io| b_tls.accept(io),
     )
     .await?;
@@ -322,7 +322,7 @@ async fn identification_ignores_unknown_keys_and_records_a_proved_one_sided_peer
     );
 
     let (result, server) = loopback(
-        |io| async { Ok(a_tls.identify(io).await) },
+        |io| async { Ok(a_tls.identify(io, None).await) },
         |io| stranger_tls.accept(io),
     )
     .await?;

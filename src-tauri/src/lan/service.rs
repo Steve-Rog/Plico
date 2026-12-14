@@ -117,6 +117,7 @@ pub(crate) struct PairedDevice {
     paired_at: DateTime<Utc>,
     receive_enabled: bool,
     online: bool,
+    recognized: bool,
 }
 
 impl From<PeerRecord> for PairedDevice {
@@ -127,6 +128,7 @@ impl From<PeerRecord> for PairedDevice {
             paired_at: peer.paired_at,
             receive_enabled: peer.receive_enabled,
             online: false,
+            recognized: true,
         }
     }
 }
@@ -219,7 +221,7 @@ struct Inner {
     suspension: Arc<AtomicUsize>,
     discovery: DiscoveryConfig,
     initialized: watch::Sender<bool>,
-    paired: watch::Sender<()>,
+    peers_changed: watch::Sender<()>,
 }
 
 /// Releases the reservation even if the command future is dropped.
@@ -246,10 +248,11 @@ pub(crate) struct LanService(Arc<Inner>);
 
 impl LanService {
     fn new(local: LocalPeer, factory: Factory, read_interfaces: SnapshotReader) -> Self {
+        let pairing = Pairing::default();
         Self(Arc::new(Inner {
             sending: Default::default(),
-            lifecycle: Mutex::new(Lifecycle::new()),
-            pairing: Pairing::default(),
+            lifecycle: Mutex::new(Lifecycle::new(pairing.clone())),
+            pairing,
             suspension: Arc::default(),
             discovery: DiscoveryConfig {
                 bind: Listener::bind,
@@ -259,7 +262,7 @@ impl LanService {
                 changed: watch::channel(()).0,
             },
             initialized: watch::channel(false).0,
-            paired: watch::channel(()).0,
+            peers_changed: watch::channel(()).0,
         }))
     }
 
@@ -304,7 +307,7 @@ impl LanService {
 
     /// The saved pairings; empty until trust has loaded.
     pub(crate) async fn peers(&self) -> Result<Vec<PairedDevice>> {
-        self.0.lifecycle.lock().await.peers()
+        self.0.lifecycle.lock().await.peers().await
     }
 
     /// Returns the same snapshot used by the pairing event.
@@ -315,7 +318,7 @@ impl LanService {
     /// Opens pairing only during a live opt-in, with backup imports excluded.
     pub(crate) async fn pair_open(&self, app: AppHandle) -> Result<PairingState> {
         let lifecycle = self.0.lifecycle.lock().await;
-        lifecycle.open_pairing(&self.0.suspension, self.0.paired.clone(), move |state| {
+        lifecycle.open_pairing(&self.0.suspension, move |state| {
             if app.emit(LAN_PAIRING_EVENT, state).is_err() {
                 log::warn!("LAN pairing notification failed");
             }
@@ -371,10 +374,10 @@ impl LanService {
                 lifecycle.emit_status(&app);
             }
             if publish.peers {
-                lifecycle.emit_peers(&app);
+                lifecycle.emit_peers(&app).await;
             }
             if publish.presence {
-                lifecycle.emit_presence(&app);
+                lifecycle.emit_presence(&app).await;
             }
             result
         })
@@ -383,17 +386,12 @@ impl LanService {
     }
 
     /// Installs the loaded state, resumes the listener if opted in, and publishes before edits.
-    async fn finish_initialization(
-        &self,
-        mut loaded: Lifecycle,
-        publish: impl FnOnce(&mut Lifecycle),
-    ) {
+    async fn finish_initialization(&self, mut loaded: Lifecycle, app: Option<&AppHandle>) {
         let mut lifecycle = self.0.lifecycle.lock().await;
         if lifecycle.closing {
             return;
         }
 
-        loaded.pairing = self.0.pairing.clone();
         if loaded.saved.as_ref().is_some_and(|saved| saved.enabled) {
             if let Err(error) = loaded.enable(&self.0.discovery, false).await {
                 log::warn!("LAN startup could not resume listening: {error:#}");
@@ -401,8 +399,11 @@ impl LanService {
         }
 
         *lifecycle = loaded;
+        if let Some(app) = app {
+            lifecycle.emit_status(app);
+            lifecycle.emit_peers(app).await;
+        }
         self.0.initialized.send_replace(true);
-        publish(&mut lifecycle);
     }
 
     /// Refuses further edits, ends every session and joins the listener. The opt-in stays saved.
@@ -416,12 +417,12 @@ impl LanService {
 }
 
 impl Lifecycle {
-    fn new() -> Self {
+    fn new(pairing: Pairing) -> Self {
         Self {
             name: FALLBACK_NAME.to_owned(),
             authorization: None,
             identity: None,
-            pairing: Pairing::default(),
+            pairing,
             endpoint: None,
             saved: None,
             state_problem: None,
@@ -440,10 +441,10 @@ impl Lifecycle {
     }
 
     /// A lifecycle with nothing loaded, reporting why.
-    fn unavailable(problem: Problem) -> Self {
+    fn unavailable(problem: Problem, pairing: Pairing) -> Self {
         Self {
             unavailable: Some(problem),
-            ..Self::new()
+            ..Self::new(pairing)
         }
     }
 
@@ -451,12 +452,12 @@ impl Lifecycle {
     fn load(
         bootstrap: &Path,
         load_key: impl FnOnce() -> anyhow::Result<DeviceIdentity>,
-        suspension: Arc<AtomicUsize>,
+        owner: &Inner,
         db: DatabaseState,
         settings: impl Fn() -> Clipboard + Send + Sync + 'static,
         notify: impl Fn(ClipboardUpdated) + Send + Sync + 'static,
     ) -> Self {
-        let mut lifecycle = Self::new();
+        let mut lifecycle = Self::new(owner.pairing.clone());
         let path = lan_dir(bootstrap).join("state.json");
         match state::read(&path) {
             Ok(enabled) => lifecycle.saved = Some(SavedState { path, enabled }),
@@ -469,7 +470,11 @@ impl Lifecycle {
             }
         }
 
-        let (authorization, peer_error) = Authorization::open_recoverable(bootstrap, suspension);
+        let (authorization, peer_error) = Authorization::open_recoverable(
+            bootstrap,
+            owner.suspension.clone(),
+            owner.peers_changed.clone(),
+        );
         if let Some(error) = peer_error {
             log::warn!("LAN peer store unavailable: {error:#}");
             lifecycle.invalid_peers = true;
@@ -498,14 +503,18 @@ impl Lifecycle {
     fn open_pairing(
         &self,
         suspension: &AtomicUsize,
-        paired: watch::Sender<()>,
         publish: impl Fn(&PairingState) + Send + Sync + 'static,
     ) -> Result<PairingState> {
         let unavailable = || AppError::Lan {
             code: "pairingUnavailable",
             message: crate::i18n::text(Key::LanPairingUnavailable).to_owned(),
         };
-        let (Some(identity), Some(discovery)) = (&self.identity, &self.discovery) else {
+        let (Some(identity), Some(discovery), Some(endpoint), Some(listener)) = (
+            &self.identity,
+            &self.discovery,
+            &self.endpoint,
+            &self.listener,
+        ) else {
             return Err(self.problem().map_or_else(unavailable, AppError::from));
         };
         let authorization = self.authorization()?;
@@ -526,7 +535,8 @@ impl Lifecycle {
             window,
             discovery.routes.clone(),
             name,
-            paired,
+            endpoint.clone(),
+            listener.port(),
             Box::new(publish),
         ))
     }
@@ -565,7 +575,7 @@ impl Lifecycle {
         }
     }
 
-    fn peers(&self) -> Result<Vec<PairedDevice>> {
+    async fn peers(&self) -> Result<Vec<PairedDevice>> {
         let Some(authorization) = &self.authorization else {
             return Ok(Vec::new());
         };
@@ -575,10 +585,12 @@ impl Lifecycle {
             .map(DiscoveryRun::online)
             .unwrap_or_default();
         Ok(authorization
-            .list()?
+            .list_with_recognition()
+            .await?
             .into_iter()
-            .map(|record| {
+            .map(|(record, recognized)| {
                 let mut peer = PairedDevice::from(record);
+                peer.recognized = recognized;
                 peer.online = online.contains(&peer.device_id);
                 peer
             })
@@ -594,16 +606,16 @@ impl Lifecycle {
     }
 
     /// Publishes saved peer edits and records their associated presence.
-    fn emit_peers(&mut self, app: &AppHandle) {
-        match self.peers() {
+    async fn emit_peers(&mut self, app: &AppHandle) {
+        match self.peers().await {
             Ok(peers) => self.send_peers(app, peers),
             Err(error) => log::warn!("LAN peers unavailable: {error}"),
         }
     }
 
     /// Publishes discovery changes only when the online peer set differs.
-    fn emit_presence(&mut self, app: &AppHandle) {
-        match self.peers() {
+    async fn emit_presence(&mut self, app: &AppHandle) {
+        match self.peers().await {
             Ok(peers) if Self::online_ids(&peers) != self.published_online => {
                 self.send_peers(app, peers)
             }
@@ -822,14 +834,14 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
     app.manage(service.clone());
 
     let mut presence = service.0.discovery.changed.subscribe();
-    let mut paired = service.0.paired.subscribe();
+    let mut peers_changed = service.0.peers_changed.subscribe();
     let presence_service = Arc::downgrade(&service.0);
     let presence_app = app.clone();
     tauri::async_runtime::spawn(async move {
         loop {
-            let peer_saved = tokio::select! {
+            let peers_edited = tokio::select! {
                 Ok(()) = presence.changed() => false,
-                Ok(()) = paired.changed() => true,
+                Ok(()) = peers_changed.changed() => true,
                 else => break,
             };
             let Some(service) = presence_service.upgrade() else {
@@ -841,10 +853,10 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
                 if current != lifecycle.published_denial {
                     lifecycle.emit_status(&presence_app);
                 }
-                if peer_saved {
-                    lifecycle.emit_peers(&presence_app);
+                if peers_edited {
+                    lifecycle.emit_peers(&presence_app).await;
                 } else {
-                    lifecycle.emit_presence(&presence_app);
+                    lifecycle.emit_presence(&presence_app).await;
                     lifecycle.pairing.refresh_picker();
                 }
             }
@@ -854,45 +866,40 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let worker_app = app.clone();
-        let suspension = service.0.suspension.clone();
+        let owner = service.0.clone();
         let loaded = tokio::task::spawn_blocking(move || {
-            let mut lifecycle = load_for_app(worker_app, suspension, db);
+            let mut lifecycle = load_for_app(worker_app, &owner, db);
             lifecycle.name = device_name();
             lifecycle
         })
         .await
         .unwrap_or_else(|error| {
             log::warn!("LAN initialization worker failed: {error}");
-            Lifecycle::unavailable(Problem::KeyStoreUnavailable)
+            Lifecycle::unavailable(Problem::KeyStoreUnavailable, service.0.pairing.clone())
         });
-        service
-            .finish_initialization(loaded, |lifecycle| {
-                lifecycle.emit_status(&app);
-                lifecycle.emit_peers(&app);
-            })
-            .await;
+        service.finish_initialization(loaded, Some(&app)).await;
     });
 }
 
-fn load_for_app(app: AppHandle, suspension: Arc<AtomicUsize>, db: DatabaseState) -> Lifecycle {
+fn load_for_app(app: AppHandle, owner: &Inner, db: DatabaseState) -> Lifecycle {
     #[cfg(target_os = "windows")]
     if !matches!(crate::admin::process_elevation(), Ok(false)) {
         // TODO: Confine LAN file I/O against reparse-point races before using it when elevated.
-        return Lifecycle::unavailable(Problem::ElevatedUnsupported);
+        return Lifecycle::unavailable(Problem::ElevatedUnsupported, owner.pairing.clone());
     }
 
     let bootstrap = match crate::core::paths::bootstrap_dir(&app) {
         Ok(path) => path,
         Err(error) => {
             log::warn!("LAN bootstrap directory unavailable: {error}");
-            return Lifecycle::unavailable(Problem::KeyStoreUnavailable);
+            return Lifecycle::unavailable(Problem::KeyStoreUnavailable, owner.pairing.clone());
         }
     };
     let settings = app.clone();
     Lifecycle::load(
         &bootstrap,
         || load_platform_key(&bootstrap),
-        suspension,
+        owner,
         db,
         move || {
             settings
@@ -921,7 +928,8 @@ mod tests;
 
 #[cfg(test)]
 #[test]
-fn pairing_event_matches_typescript() {
+fn pairing_events_match_typescript() {
     let events = include_str!("../../../src/constants/events.ts");
     assert!(events.contains(&format!("\"{LAN_PAIRING_EVENT}\"")));
+    assert!(events.contains(&format!("\"{LAN_PEERS_EVENT}\"")));
 }

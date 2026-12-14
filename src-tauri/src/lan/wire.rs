@@ -76,6 +76,12 @@ pub(super) enum Message {
         name: DeviceName,
     },
     Confirm {},
+    Saved {
+        port: u16,
+    },
+    Reach {
+        ok: bool,
+    },
     Reject {},
 }
 

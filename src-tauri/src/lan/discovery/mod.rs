@@ -601,7 +601,7 @@ impl Probes {
             let network = self.network.clone();
             let task = self
                 .running
-                .spawn(async move { endpoint.identify(address, network.as_ref()).await });
+                .spawn(async move { endpoint.identify(address, network.as_ref(), None).await });
             self.pending.insert(task.id(), address);
         }
     }
@@ -663,8 +663,8 @@ impl Probes {
                 }
             }
             Err(error) => {
-                let address = self.pending.remove(&error.id());
-                log::debug!("LAN identification task ended at {address:?}: {error}");
+                self.pending.remove(&error.id());
+                log::debug!("LAN identification outcome=task_ended");
             }
         }
     }
@@ -815,6 +815,48 @@ impl Routes {
                 .borrow()
                 .iter()
                 .any(|route| route.summary.id == id && route.addresses.contains(&address))
+    }
+
+    /// Finds one current delivery endpoint for the confirmed pairing socket. The responder
+    /// matches the announced listening port against discovery on the inbound socket's link.
+    pub(super) async fn pairing_check_address(
+        &self,
+        id: &DeviceId,
+        remote: SocketAddr,
+        inbound: bool,
+        peer_port: Option<u16>,
+    ) -> Option<SocketAddr> {
+        let remote = table::canonical(remote);
+        if !inbound {
+            return self.allows(remote).then_some(remote);
+        }
+        let mut candidates = self.candidates.clone();
+        loop {
+            let scope = self.interfaces.borrow().clone();
+            let address = candidates
+                .borrow_and_update()
+                .iter()
+                .filter(|(address, owner)| {
+                    address.ip() == remote.ip()
+                        && peer_port.is_none_or(|port| port == address.port())
+                        && scope
+                            .as_ref()
+                            .is_some_and(|scope| scope.allows_probe(*address, self.local))
+                        && owner.as_ref().is_none_or(|owner| owner == id)
+                        && match (remote, address) {
+                            (SocketAddr::V6(remote), SocketAddr::V6(address)) => {
+                                remote.scope_id() == 0 || remote.scope_id() == address.scope_id()
+                            }
+                            _ => true,
+                        }
+                })
+                .min_by_key(|(address, owner)| (owner.is_none(), *address))
+                .map(|(address, _)| *address);
+            if let Some(address) = address.filter(|address| self.allows(*address)) {
+                return Some(address);
+            }
+            candidates.changed().await.ok()?;
+        }
     }
 
     /// Prefer known sockets, then at most three distinct unknown sockets.

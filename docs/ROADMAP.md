@@ -43,7 +43,8 @@ are not listed here but in "Needs the maintainer".
    exception is approved (rules in `.claude/skills/cs-security/SKILL.md`). Feasibility check of
    discovery, Windows Firewall and macOS Local Network permission: macOS done, Windows in
    progress. The listener, discovery and manual text delivery run behind an opt-in command
-   and default to off. Windows still needs the firewall rule. Pairing and the Devices UI follow.
+   and default to off. Windows still needs the firewall rule. The pairing backend is complete. The
+   Devices UI (W5) follows.
 2. **P2 fixes.**
    - WebView2 memory while scrolling many images; split `List/index.tsx`; a 24–72 h soak test.
    - A read pool separate from the write pool.

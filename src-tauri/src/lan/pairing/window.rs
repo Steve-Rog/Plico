@@ -41,6 +41,8 @@ pub(in crate::lan) struct PairingWindow {
     authorization: Arc<Authorization>,
     deadline: Instant,
     spent: u8,
+    #[cfg(all(test, target_os = "macos"))]
+    pub(super) before_save: Option<tokio::sync::oneshot::Receiver<()>>,
 }
 
 impl PairingWindow {
@@ -57,6 +59,8 @@ impl PairingWindow {
             authorization,
             deadline: Instant::now() + WINDOW_DURATION,
             spent: 0,
+            #[cfg(all(test, target_os = "macos"))]
+            before_save: None,
         })
     }
 
@@ -90,6 +94,7 @@ impl PairingWindow {
             cancelled,
         )
         .await
+        .map(|(outcome, _)| outcome)
     }
 
     /// Drives one admitted session and keeps the remaining attempt budget on failure.
@@ -99,31 +104,32 @@ impl PairingWindow {
         ask: impl FnOnce(DeviceName) -> A,
         decide: impl FnOnce(Comparison, u8) -> F,
         cancelled: impl Future<Output = ()>,
-    ) -> Result<Outcome>
+    ) -> Result<(Outcome, Option<super::tls::PairingConnection>)>
     where
         F: Future<Output = Option<UserDecision>>,
         A: Future<Output = bool>,
     {
         let Some(tls) = self.tls.take() else {
-            return Ok(Outcome::Closed);
+            return Ok((Outcome::Closed, None));
         };
         if Instant::now() >= self.deadline {
-            return Ok(Outcome::TimedOut);
+            return Ok((Outcome::TimedOut, None));
         }
 
         let mut cancelled = std::pin::pin!(cancelled);
         let mut deadline = std::pin::pin!(sleep_until(self.deadline));
         let result = tokio::select! {
             biased;
-            _ = &mut cancelled => return Ok(Outcome::Rejected),
-            _ = &mut deadline => return Ok(Outcome::TimedOut),
+            _ = &mut cancelled => return Ok((Outcome::Rejected, None)),
+            _ = &mut deadline => return Ok((Outcome::TimedOut, None)),
             result = handshake(&tls, socket) => result,
         };
         let mut connection = match result {
             Ok(connection) => connection,
             Err(error) => {
                 self.tls = Some(tls);
-                return self.save_and_log(Outcome::from_io(error), None).await;
+                let outcome = self.save_and_log(Outcome::from_io(error), None).await?;
+                return Ok((outcome, None));
             }
         };
 
@@ -132,9 +138,18 @@ impl PairingWindow {
             biased;
             _ = &mut cancelled => (Outcome::Rejected, true),
             _ = &mut deadline => (Outcome::TimedOut, false),
-            result = session::run(
-                &mut connection, &self.local_spki, &self.local_name, &mut self.spent, ask, decide,
-            ) => (result.unwrap_or_else(Outcome::from_io), false),
+            result = async {
+                let outcome = session::run(
+                    &mut connection, &self.local_spki, &self.local_name, &mut self.spent, ask, decide,
+                ).await?;
+                #[cfg(all(test, target_os = "macos"))]
+                if matches!(outcome, Outcome::Paired(_)) {
+                    if let Some(resume) = self.before_save.take() {
+                        let _ = resume.await;
+                    }
+                }
+                Ok(outcome)
+            } => (result.unwrap_or_else(Outcome::from_io), false),
         };
 
         if cancelled_locally {
@@ -156,7 +171,9 @@ impl PairingWindow {
             self.tls = Some(tls);
         }
 
-        saved
+        let outcome = saved?;
+        let connection = matches!(outcome, Outcome::Paired(_)).then_some(connection);
+        Ok((outcome, connection))
     }
 
     /// Saves mutually confirmed trust and logs the result with a shortened device ID.
