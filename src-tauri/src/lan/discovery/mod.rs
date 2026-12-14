@@ -10,9 +10,11 @@ mod table;
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use rand::seq::SliceRandom;
 use ring::rand::{SecureRandom, SystemRandom};
 use tokio::sync::{mpsc, watch};
 use tokio::task::{Id, JoinError, JoinHandle, JoinSet};
@@ -106,6 +108,7 @@ pub(super) fn native_factory() -> Factory {
 
 /// Running discovery and the last coalesced set of mutually authenticated peers.
 pub(super) struct DiscoveryRun {
+    pub(super) routes: Routes,
     stop: watch::Sender<bool>,
     online: watch::Receiver<HashSet<DeviceId>>,
     task: JoinHandle<()>,
@@ -123,6 +126,16 @@ impl DiscoveryRun {
         interfaces: Snapshots,
     ) -> Self {
         let (stop, signal) = watch::channel(false);
+        let (confirmed, confirmations) = mpsc::channel(32);
+        let (addresses, candidates) = watch::channel(Vec::new());
+        let routes = Routes {
+            confirmed,
+            candidates,
+            interfaces: interfaces.clone(),
+            local,
+            network: Network::new(changed.clone()),
+        };
+        let network = routes.network.clone();
         let (presence, online) = watch::channel(HashSet::new());
         let task = tokio::spawn(async move {
             let mut random = [0; 8];
@@ -145,6 +158,9 @@ impl DiscoveryRun {
                 recognized,
             };
             let run = Run {
+                addresses,
+                confirmations,
+                network,
                 local,
                 endpoint,
                 authorization,
@@ -156,7 +172,12 @@ impl DiscoveryRun {
             };
             tokio::join!(driver.restart(), run.process(&instance, incoming, current));
         });
-        Self { stop, online, task }
+        Self {
+            routes,
+            stop,
+            online,
+            task,
+        }
     }
 
     /// Returns the last published set of peers confirmed by mutual TLS.
@@ -334,6 +355,9 @@ impl Driver<'_> {
 
 /// Applies scoped records and maintains probe and presence state across backend restarts.
 struct Run {
+    addresses: watch::Sender<Vec<(SocketAddr, Option<DeviceId>)>>,
+    confirmations: mpsc::Receiver<(SocketAddr, DeviceId)>,
+    network: Network,
     local: LocalPeer,
     endpoint: Arc<DeliveryEndpoint>,
     authorization: Arc<Authorization>,
@@ -353,7 +377,10 @@ impl Run {
         mut generation: watch::Receiver<u64>,
     ) {
         let mut table = Table::new(instance);
-        let mut probes = Probes::default();
+        let mut probes = Probes {
+            network: Some(self.network.clone()),
+            ..Default::default()
+        };
         let mut tick = interval(SCOPE_TICK);
         tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut last_scope = self.interfaces.borrow().clone().unwrap_or_default();
@@ -365,6 +392,7 @@ impl Run {
                 result = generation.changed() => {
                     if result.is_err() { return; }
                     table.clear();
+                    self.addresses.send_replace(Vec::new());
                     probes.reset();
                     self.mutual.send_replace(HashMap::new());
                     self.publish(HashSet::new());
@@ -378,6 +406,14 @@ impl Run {
                         let now = Instant::now();
                         self.publish(probes.online(&table, &self.authorization, now));
                         self.update_mutual(&table, &probes);
+                    }
+                }
+                Some((address, id)) = self.confirmations.recv() => {
+                    if table.contains(address) && self.authorization.find(&id).is_some() {
+                        let now = Instant::now();
+                        probes.identified.insert(address, (Recognition::Mutual(id), now + RECOGNITION_TTL));
+                        self.update_mutual(&table, &probes);
+                        self.publish(probes.online(&table, &self.authorization, now));
                     }
                 }
                 event = events.recv() => {
@@ -430,9 +466,22 @@ impl Run {
         );
     }
 
-    /// Publishes instance names protected by a current mutual TLS confirmation.
+    /// Publishes send candidates and protects mutually authenticated instances.
     fn update_mutual(&self, table: &Table, probes: &Probes) {
         let now = Instant::now();
+        self.addresses.send_replace(
+            table
+                .addresses()
+                .map(|addr| {
+                    let id = probes
+                        .identified
+                        .get(&addr)
+                        .filter(|(_, end)| *end > now)
+                        .map(|(result, _)| device(result).clone());
+                    (addr, id)
+                })
+                .collect(),
+        );
         self.mutual.send_if_modified(|previous| {
             let current = table.mutual_endpoints(|address| {
                 probes
@@ -464,6 +513,7 @@ impl Run {
 /// Bounded endpoint probes and their authenticated, in-memory recognition hints.
 #[derive(Default)]
 struct Probes {
+    network: Option<Network>,
     attempts: HashMap<SocketAddr, Instant>,
     identified: HashMap<SocketAddr, (Recognition, Instant)>,
     running: JoinSet<Option<Recognition>>,
@@ -495,9 +545,10 @@ impl Probes {
             }
             self.reserve(address, now);
             let endpoint = endpoint.clone();
+            let network = self.network.clone();
             let task = self
                 .running
-                .spawn(async move { endpoint.identify(address).await });
+                .spawn(async move { endpoint.identify(address, network.as_ref()).await });
             self.pending.insert(task.id(), address);
         }
     }
@@ -607,6 +658,122 @@ fn device(result: &Recognition) -> &DeviceId {
     }
 }
 
+const DENIAL_THRESHOLD: u8 = 3;
+
+/// Tracks consecutive unreachable errors within a listener run. Only authenticated
+/// connections prove that the local network is usable.
+#[derive(Clone)]
+pub(super) struct Network {
+    failures: Arc<AtomicU8>,
+    changed: watch::Sender<()>,
+}
+
+impl Network {
+    fn new(changed: watch::Sender<()>) -> Self {
+        Self {
+            failures: Arc::default(),
+            changed,
+        }
+    }
+
+    /// Reports a suspected macOS permission denial after repeated failures.
+    pub(super) fn denied(&self) -> bool {
+        self.failures.load(Ordering::Relaxed) >= DENIAL_THRESHOLD
+    }
+
+    /// Saturate at the threshold so stale addresses cannot repeatedly emit status.
+    pub(super) fn connect_error(&self, error: std::io::ErrorKind) {
+        if !cfg!(target_os = "macos") || error != std::io::ErrorKind::HostUnreachable {
+            return;
+        }
+        let previous = self
+            .failures
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
+                (n < DENIAL_THRESHOLD).then(|| n + 1)
+            });
+        if previous == Ok(DENIAL_THRESHOLD - 1) {
+            self.changed.send_replace(());
+        }
+    }
+
+    /// A correlated reply or mutual identification clears even a partial failure count.
+    pub(super) fn authenticated(&self) {
+        if self.failures.swap(0, Ordering::Relaxed) >= DENIAL_THRESHOLD {
+            self.changed.send_replace(());
+        }
+    }
+}
+
+/// A discovery hint. Recognition changes retry policy but never replaces key pinning.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(in crate::lan) struct Candidate {
+    pub address: SocketAddr,
+    pub known: bool,
+}
+
+/// Live addresses and interface scope for one discovery run.
+#[derive(Clone)]
+pub(super) struct Routes {
+    candidates: watch::Receiver<Vec<(SocketAddr, Option<DeviceId>)>>,
+    confirmed: mpsc::Sender<(SocketAddr, DeviceId)>,
+    interfaces: Snapshots,
+    local: LocalPeer,
+    pub(super) network: Network,
+}
+
+impl Routes {
+    /// Prefer known sockets, then at most three distinct unknown sockets.
+    pub(super) fn candidates(&self, id: &DeviceId) -> Vec<Candidate> {
+        let mut known = Vec::new();
+        let mut unknown = Vec::new();
+        for (addr, peer) in self.candidates.borrow().iter() {
+            match peer {
+                Some(peer) if peer == id => known.push(*addr),
+                None => unknown.push(*addr),
+                _ => {}
+            }
+        }
+        known.sort_unstable();
+        known.dedup();
+        unknown.sort_unstable();
+        unknown.dedup();
+        // Sample after deduplication to avoid favouring low IPs or repeated aliases.
+        unknown.shuffle(&mut rand::thread_rng());
+        known
+            .into_iter()
+            .take(4)
+            .map(|address| Candidate {
+                address,
+                known: true,
+            })
+            .chain(unknown.into_iter().take(3).map(|address| Candidate {
+                address,
+                known: false,
+            }))
+            .collect()
+    }
+    /// Recheck live scope before every attempt, including a retry after a dropped socket.
+    pub(super) fn allows(&self, address: SocketAddr) -> bool {
+        // has_changed returns an error when the discovery sender has shut down.
+        self.candidates.has_changed().is_ok()
+            && self
+                .candidates
+                .borrow()
+                .iter()
+                .any(|(addr, _)| *addr == address)
+            && self
+                .interfaces
+                .borrow()
+                .as_ref()
+                .is_some_and(|scope| scope.allows_probe(address, self.local))
+    }
+    /// A correlated reply proves mutual recognition even when a probe is cooling down.
+    pub(super) fn confirm(&self, address: SocketAddr, id: &DeviceId) {
+        self.network.authenticated();
+        let _ = self.confirmed.try_send((address, id.clone()));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -616,6 +783,61 @@ mod tests {
     use crate::lan::wire::DeviceName;
     use crate::lan::{identity::DeviceIdentity, PeerRecord};
     use crate::settings::Clipboard;
+
+    #[test]
+    fn candidates_prefer_known_ipv4_keep_scope_and_limit_unknowns() {
+        let key = identity().unwrap();
+        let other = identity().unwrap();
+        let v6 = SocketAddr::from(std::net::SocketAddrV6::new(
+            "fe80::1".parse().unwrap(),
+            9,
+            0,
+            3,
+        ));
+        let v4 = |port| SocketAddr::from(([192, 0, 2, 2], port));
+        let (_, candidates) = watch::channel(vec![
+            (v6, Some(key.device_id().clone())),
+            (v4(8), Some(key.device_id().clone())),
+            (v4(1), Some(other.device_id().clone())),
+            (v4(2), None),
+            (v4(2), None),
+            (v4(3), None),
+            (v4(4), None),
+            (v4(5), None),
+        ]);
+        let routes = Routes {
+            candidates,
+            confirmed: mpsc::channel(1).0,
+            interfaces: watch::channel(None).1,
+            local: |_, _| true,
+            network: Network::new(watch::channel(()).0),
+        };
+        let result = routes.candidates(key.device_id());
+        assert_eq!(result.len(), 5);
+        assert_eq!(
+            result[0],
+            Candidate {
+                address: v4(8),
+                known: true
+            }
+        );
+        assert_eq!(
+            result[1],
+            Candidate {
+                address: v6,
+                known: true
+            }
+        );
+        let unknown: HashSet<_> = result[2..]
+            .iter()
+            .map(|candidate| {
+                assert!(!candidate.known);
+                candidate.address
+            })
+            .collect();
+        assert_eq!(unknown.len(), 3);
+        assert!(unknown.is_subset(&HashSet::from([v4(2), v4(3), v4(4), v4(5)])));
+    }
 
     #[test]
     fn instance_key_checks_case_suffix_and_length() {

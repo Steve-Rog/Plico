@@ -53,6 +53,8 @@ export const TAURI_COMMAND = {
   LAN_LIST_PEERS: "lan_list_peers",
   LAN_REMOVE_PEER: "lan_remove_peer",
   LAN_RESET_TRUST: "lan_reset_trust",
+  LAN_RESTART: "lan_restart",
+  LAN_SEND_ITEM: "lan_send_item",
   LAN_SET_ENABLED: "lan_set_enabled",
   LAN_SET_RECEIVE: "lan_set_receive",
   LAN_STATUS: "lan_status",

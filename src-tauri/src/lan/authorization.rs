@@ -48,7 +48,6 @@ impl Drop for ReceivePause {
 }
 
 /// Why a new outbound session could not be authorized.
-#[allow(dead_code, reason = "The send command is wired with discovery")]
 pub(super) enum SendAuthorizationError {
     /// LAN is off.
     Disabled,
@@ -187,7 +186,6 @@ impl Authorization {
     }
 
     /// Snapshots the recipient and subscribes to both revocation sources before any socket opens.
-    #[allow(dead_code, reason = "The send command is wired with discovery")]
     pub(super) async fn start_send(
         &self,
         device_id: &DeviceId,
@@ -203,7 +201,6 @@ impl Authorization {
     }
 
     /// Checks current LAN and peer state immediately before writing the request.
-    #[allow(dead_code, reason = "The send command is wired with discovery")]
     pub(super) async fn may_send(&self, session: &Session) -> bool {
         let gate = self.gate.read().await;
         gate.enabled && !session.cancelled() && self.find(&session.device_id).is_some()

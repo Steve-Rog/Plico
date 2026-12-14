@@ -3,7 +3,7 @@
 use tauri::{AppHandle, State};
 
 use crate::core::Result;
-use crate::lan::{DeviceId, LanChange, LanService, LanStatus, PairedDevice};
+use crate::lan::{DeviceId, LanChange, LanService, LanStatus, PairedDevice, SendResult};
 
 #[tauri::command]
 pub(crate) async fn lan_status(service: State<'_, LanService>) -> Result<LanStatus> {
@@ -48,4 +48,18 @@ pub(crate) async fn lan_remove_peer(
 #[tauri::command]
 pub(crate) async fn lan_reset_trust(app: AppHandle, service: State<'_, LanService>) -> Result<()> {
     service.change(LanChange::Reset, app).await
+}
+
+#[tauri::command]
+pub(crate) async fn lan_send_item(
+    service: State<'_, LanService>,
+    item_id: String,
+    device_id: DeviceId,
+) -> Result<SendResult> {
+    Ok(service.send(&item_id, &device_id).await)
+}
+
+#[tauri::command]
+pub(crate) async fn lan_restart(app: AppHandle, service: State<'_, LanService>) -> Result<()> {
+    service.change(LanChange::Restart, app).await
 }

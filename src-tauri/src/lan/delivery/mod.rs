@@ -1,6 +1,5 @@
 //! One text card per mutually authenticated delivery connection.
 
-#[allow(dead_code, reason = "The send command is wired with discovery")]
 pub(super) mod client;
 mod server;
 mod wire;
@@ -47,19 +46,31 @@ pub(in crate::lan) struct DeliveryEndpoint {
 
 impl DeliveryEndpoint {
     /// Identifies a scoped endpoint without opening a delivery session or sending a request.
-    pub(super) async fn identify(&self, address: SocketAddr) -> Option<Recognition> {
+    pub(super) async fn identify(
+        &self,
+        address: SocketAddr,
+        network: Option<&super::discovery::Network>,
+    ) -> Option<Recognition> {
         let mut revoke = self.authorization.subscribe();
         let result = tokio::select! {
             biased;
             _ = revoke.changed() => return None,
             result = timeout(IDENTIFY_TIMEOUT, async {
-                let stream = TcpStream::connect(address).await?;
+                let result = TcpStream::connect(address).await;
+                if let (Some(network), Err(error)) = (network, &result) {
+                    network.connect_error(error.kind());
+                }
+                let stream = result?;
                 Ok::<_, std::io::Error>(self.tls.identify(stream).await)
             }) => result,
         };
         match result {
             Ok(Ok(recognition)) => {
-                if recognition.is_none() {
+                if matches!(recognition, Some(Recognition::Mutual(_))) {
+                    if let Some(network) = network {
+                        network.authenticated();
+                    }
+                } else if recognition.is_none() {
                     log::debug!("LAN identification found no trusted peer at {address}");
                 }
                 recognition

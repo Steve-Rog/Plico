@@ -85,6 +85,7 @@ pub fn label(key: Key) -> &'static str {
         Key::LanPeerStoreUnreadable => "L'elenco dei dispositivi abbinati non è leggibile",
         Key::LanStateVersionUnsupported => "Le impostazioni della rete locale vengono da una versione più recente di Plico",
         Key::LanStateUnreadable => "Le impostazioni della rete locale non sono leggibili",
+        Key::LanLocalNetworkDenied => "Accesso alla rete locale negato. Abilita Plico in Impostazioni di Sistema > Privacy e sicurezza > Rete locale, poi riavvia la condivisione.",
         Key::LanFirewallRuleMissing => "Manca la regola del Firewall di Windows per Plico",
         Key::LanElevatedUnsupported => "La condivisione in rete locale non è disponibile quando Plico è avviato come amministratore",
     }
