@@ -71,6 +71,7 @@ pub fn label(key: Key) -> &'static str {
         Key::CopyFoundLink => "数据文件夹中包含链接或特殊文件：已取消移动，数据保留在原位置",
         Key::AdminTasksRemoveCancelled => "管理员启动任务仍然存在",
         Key::AdminTasksRemoveFailed => "无法删除管理员启动任务",
+        Key::LanPairingUnavailable => "暂时无法配对",
         Key::LanShuttingDown => "局域网共享正在关闭",
         Key::LanAuthorizationUnavailable => "已配对设备不可用",
         Key::LanServiceUnavailable => "局域网共享不可用",

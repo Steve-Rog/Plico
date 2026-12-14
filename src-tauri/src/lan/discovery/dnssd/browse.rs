@@ -29,6 +29,7 @@ const RESOLVED_TTL: Duration = Duration::from_secs(45);
 
 /// A browsed PTR with independently expiring resolved addresses.
 struct Candidate {
+    pairing: Option<crate::lan::wire::DeviceName>,
     expires: Instant,
     learned: Instant,
     next_resolve: Instant,
@@ -44,6 +45,7 @@ impl Candidate {
         Some(Event::Resolved {
             instance,
             version_ok: true,
+            pairing: self.pairing.clone(),
             addresses: self.addresses.keys().copied().collect(),
             ttl: Some(deadline.saturating_duration_since(now)),
         })
@@ -220,6 +222,7 @@ impl DnsSd {
         self.names.insert(
             instance,
             Candidate {
+                pairing: None,
                 expires,
                 learned: now,
                 next_resolve: now,
@@ -251,6 +254,7 @@ impl DnsSd {
         }
         let mutual = self.mutual.borrow();
         let protected = mutual.get(instance);
+        candidate.pairing = record.pairing;
         candidate.merge(record.addresses, now, protected);
         candidate.event(instance.clone(), now)
     }
@@ -275,14 +279,33 @@ impl Discovery for DnsSd {
         instance: &str,
         port: u16,
         snapshot: &Snapshot,
+        pairing: Option<&crate::lan::wire::DeviceName>,
+    ) -> anyhow::Result<()> {
+        self.update_txt(instance, port, snapshot, pairing).await?;
+        self.own = instance.to_owned();
+        self.browser = Some(Operation::browse(&self.tx, self.status.clone())?);
+        Ok(())
+    }
+
+    async fn update_txt(
+        &mut self,
+        instance: &str,
+        port: u16,
+        snapshot: &Snapshot,
+        pairing: Option<&crate::lan::wire::DeviceName>,
     ) -> anyhow::Result<()> {
         let announcement = snapshot
             .announce
             .ok_or_else(|| anyhow::anyhow!("no eligible interface for DNS-SD"))?;
-        Registration::announce(&mut self.registration, instance, port, announcement).await?;
-        self.own = instance.to_owned();
-        self.browser = Some(Operation::browse(&self.tx, self.status.clone())?);
-        Ok(())
+        self.withdraw().await;
+        Registration::announce(
+            &mut self.registration,
+            instance,
+            port,
+            announcement,
+            pairing,
+        )
+        .await
     }
 
     async fn browse(&mut self) -> anyhow::Result<Option<Event>> {
@@ -405,6 +428,7 @@ mod tests {
                         token,
                         record: Some(Resolved {
                             version_ok: valid,
+                            pairing: None,
                             addresses: vec![address],
                         }),
                     },

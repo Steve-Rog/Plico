@@ -3,25 +3,34 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
+use std::io;
+
 use tokio::net::TcpStream;
+use tokio_rustls::StartHandshake;
+
+use crate::lan::discovery::{PairingRoute, Routes};
 use tokio::time::{sleep_until, timeout, Instant};
 
 use crate::lan::authorization::Authorization;
 use crate::lan::identity::{DeviceId, DeviceIdentity, Spki};
-use crate::lan::wire::DeviceName;
+use crate::lan::wire::{self, DeviceName, Message};
 use crate::lan::HANDSHAKE_TIMEOUT;
 
 use super::session::{self, Comparison, Outcome, UserDecision};
 use super::tls::PairingTls;
 
 const WINDOW_DURATION: Duration = Duration::from_secs(120);
-const MAX_ATTEMPTS: u8 = 3;
+pub(super) const MAX_ATTEMPTS: u8 = 3;
 
 /// An established TCP connection with the TLS role assigned by its caller.
 pub(in crate::lan) enum PairingSocket {
     /// An outbound connection for the initiator's TLS client.
+    #[cfg(test)]
     Connect(TcpStream),
+    Discover(PairingRoute, Routes),
+    Started(Box<StartHandshake<TcpStream>>),
     /// An inbound connection for the responder's TLS server.
+    #[cfg(test)]
     Accept(TcpStream),
 }
 
@@ -52,18 +61,21 @@ impl PairingWindow {
         })
     }
 
+    #[cfg(test)]
     pub(in crate::lan) fn cancel(&mut self) {
         self.tls = None;
     }
 
-    #[cfg(test)]
     pub(super) fn spent(&self) -> u8 {
         self.spent
     }
 
-    /// Drives one session at a time. Dropping an in-flight attempt closes the window.
-    /// The cancellation future also closes the window, including during TLS and comparison.
-    pub(in crate::lan) async fn attempt<F>(
+    pub(super) fn deadline(&self) -> Instant {
+        self.deadline
+    }
+
+    #[cfg(test)]
+    pub(super) async fn attempt<F>(
         &mut self,
         socket: PairingSocket,
         decide: impl FnOnce(Comparison) -> F,
@@ -72,6 +84,27 @@ impl PairingWindow {
     where
         F: Future<Output = Option<UserDecision>>,
     {
+        self.run(
+            socket,
+            |_| std::future::ready(true),
+            |prompt, _| decide(prompt),
+            cancelled,
+        )
+        .await
+    }
+
+    /// Drives one admitted session and keeps the remaining attempt budget on failure.
+    pub(super) async fn run<F, A>(
+        &mut self,
+        socket: PairingSocket,
+        ask: impl FnOnce(DeviceName) -> A,
+        decide: impl FnOnce(Comparison, u8) -> F,
+        cancelled: impl Future<Output = ()>,
+    ) -> Result<Outcome>
+    where
+        F: Future<Output = Option<UserDecision>>,
+        A: Future<Output = bool>,
+    {
         let Some(tls) = self.tls.take() else {
             return Ok(Outcome::Closed);
         };
@@ -79,42 +112,52 @@ impl PairingWindow {
             return Ok(Outcome::TimedOut);
         }
 
-        let mut peer_id = None;
-        let exchange = async {
-            let connection = timeout(HANDSHAKE_TIMEOUT, async {
-                match socket {
-                    PairingSocket::Connect(io) => tls.connect(io).await,
-                    PairingSocket::Accept(io) => tls.accept(io).await,
-                }
-            })
-            .await??;
-
-            peer_id = Some(DeviceId::from_spki(&connection.peer_spki));
-            session::run(
-                connection,
-                &self.local_spki,
-                &self.local_name,
-                &mut self.spent,
-                decide,
-            )
-            .await
-        };
-
-        let (outcome, close_window) = tokio::select! {
+        let mut cancelled = std::pin::pin!(cancelled);
+        let mut deadline = std::pin::pin!(sleep_until(self.deadline));
+        let result = tokio::select! {
             biased;
-            _ = cancelled => (Outcome::Rejected, true),
-            _ = sleep_until(self.deadline) => (Outcome::TimedOut, true),
-            result = exchange => match result {
-                Err(error) => (Outcome::from_io(error), false),
-                Ok(outcome) => (outcome, true),
+            _ = &mut cancelled => return Ok(Outcome::Rejected),
+            _ = &mut deadline => return Ok(Outcome::TimedOut),
+            result = handshake(&tls, socket) => result,
+        };
+        let mut connection = match result {
+            Ok(connection) => connection,
+            Err(error) => {
+                self.tls = Some(tls);
+                return self.save_and_log(Outcome::from_io(error), None).await;
             }
         };
 
-        if !close_window && self.spent < MAX_ATTEMPTS && Instant::now() < self.deadline {
+        let peer_id = DeviceId::from_spki(&connection.peer_spki);
+        let (outcome, cancelled_locally) = tokio::select! {
+            biased;
+            _ = &mut cancelled => (Outcome::Rejected, true),
+            _ = &mut deadline => (Outcome::TimedOut, false),
+            result = session::run(
+                &mut connection, &self.local_spki, &self.local_name, &mut self.spent, ask, decide,
+            ) => (result.unwrap_or_else(Outcome::from_io), false),
+        };
+
+        if cancelled_locally {
+            // The local close takes effect immediately. Give the peer a bounded chance
+            // to see the explicit cancellation before the socket is dropped.
+            let _ = timeout(
+                Duration::from_millis(250),
+                wire::write(&mut connection.stream, Message::Reject {}),
+            )
+            .await;
+        }
+
+        let saved = self.save_and_log(outcome, Some(&peer_id)).await;
+        if !cancelled_locally
+            && self.spent < MAX_ATTEMPTS
+            && Instant::now() < self.deadline
+            && !matches!(saved, Ok(Outcome::Paired(_)))
+        {
             self.tls = Some(tls);
         }
 
-        self.save_and_log(outcome, peer_id.as_ref()).await
+        saved
     }
 
     /// Saves mutually confirmed trust and logs the result with a shortened device ID.
@@ -136,4 +179,45 @@ impl PairingWindow {
         );
         Ok(outcome)
     }
+}
+
+/// Completes the single selected TLS role within the current attempt deadline.
+async fn handshake(
+    tls: &PairingTls,
+    socket: PairingSocket,
+) -> io::Result<super::tls::PairingConnection> {
+    match socket {
+        PairingSocket::Discover(candidate, routes) => connect(tls, candidate, &routes).await,
+        #[cfg(test)]
+        PairingSocket::Connect(io) => timeout(HANDSHAKE_TIMEOUT, tls.connect(io)).await?,
+        #[cfg(test)]
+        PairingSocket::Accept(io) => timeout(HANDSHAKE_TIMEOUT, tls.accept(io)).await?,
+        PairingSocket::Started(start) => {
+            timeout(HANDSHAKE_TIMEOUT, tls.accept_started(*start)).await?
+        }
+    }
+}
+
+/// Rechecks the selected instance and current interface scope on every socket.
+async fn connect(
+    tls: &PairingTls,
+    candidate: PairingRoute,
+    routes: &Routes,
+) -> io::Result<super::tls::PairingConnection> {
+    for address in candidate.addresses {
+        if !routes.allows_pair(&candidate.summary.id, address) {
+            continue;
+        }
+
+        let result = timeout(HANDSHAKE_TIMEOUT, async {
+            let stream = TcpStream::connect(address).await?;
+            tls.connect(stream).await
+        })
+        .await;
+        if let Ok(Ok(connection)) = result {
+            return Ok(connection);
+        }
+    }
+
+    Err(io::Error::other("no pairing route answered"))
 }

@@ -5,10 +5,14 @@ use std::net::SocketAddr;
 
 use tokio::time::Instant;
 
-use super::{Event, MutualEndpoints, MAX_ADDRESSES, MAX_ENDPOINTS};
+use super::{
+    DeviceName, Event, MutualEndpoints, PairingCandidate, PairingRoute, MAX_ADDRESSES,
+    MAX_ENDPOINTS,
+};
 
 /// One instance and its bounded set of resolved sockets.
 struct Entry {
+    pairing: Option<DeviceName>,
     addresses: HashSet<SocketAddr>,
     /// None delegates expiry to the backend's goodbye or cache removal.
     expires: Option<Instant>,
@@ -44,7 +48,7 @@ impl Table {
         local: impl Fn(SocketAddr) -> bool,
         mutual: impl Fn(SocketAddr) -> bool,
     ) {
-        let (instance, version_ok, addresses, ttl) = match event {
+        let (instance, version_ok, pairing, addresses, ttl) = match event {
             Event::Goodbye(instance) => {
                 self.entries.remove(&instance);
                 return;
@@ -52,9 +56,10 @@ impl Table {
             Event::Resolved {
                 instance,
                 version_ok,
+                pairing,
                 addresses,
                 ttl,
-            } => (instance, version_ok, addresses, ttl),
+            } => (instance, version_ok, pairing, addresses, ttl),
         };
         if instance == self.own {
             return;
@@ -129,10 +134,41 @@ impl Table {
             instance,
             Entry {
                 addresses,
+                pairing,
                 expires: ttl.map(|ttl| now + ttl),
                 learned,
             },
         );
+    }
+
+    /// Builds a bounded picker from the same hints and expiry as delivery discovery.
+    pub(super) fn pairing_routes(
+        &self,
+        now: Instant,
+        known: impl Fn(SocketAddr) -> bool,
+    ) -> Vec<PairingRoute> {
+        let mut routes: Vec<_> = self
+            .entries
+            .iter()
+            .filter_map(|(id, entry)| {
+                if entry.expires.is_some_and(|end| end <= now) {
+                    return None;
+                }
+                let name = entry.pairing.clone()?;
+                let mut addresses: Vec<_> = entry.addresses.iter().copied().collect();
+                addresses.sort_unstable();
+                Some(PairingRoute {
+                    summary: PairingCandidate {
+                        id: id.clone(),
+                        name,
+                        known: addresses.iter().copied().any(&known),
+                    },
+                    addresses,
+                })
+            })
+            .collect();
+        routes.sort_unstable_by(|a, b| a.summary.id.cmp(&b.summary.id));
+        routes
     }
 
     pub(super) fn clear(&mut self) {
@@ -206,6 +242,7 @@ mod tests {
         Event::Resolved {
             instance: instance.into(),
             version_ok: true,
+            pairing: None,
             addresses: vec![SocketAddr::from(([192, 0, 2, 1], port)); 2],
             ttl: Some(Duration::from_secs(ttl)),
         }
@@ -253,6 +290,7 @@ mod tests {
             Event::Resolved {
                 instance: "new".into(),
                 version_ok: true,
+                pairing: None,
                 addresses,
                 ttl: None,
             },
@@ -277,6 +315,7 @@ mod tests {
             Event::Resolved {
                 instance: "peer".to_owned(),
                 version_ok: true,
+                pairing: None,
                 addresses: (10..20).map(broadcast).collect(),
                 ttl: None,
             },
@@ -297,6 +336,7 @@ mod tests {
             Event::Resolved {
                 instance: "dual".into(),
                 version_ok: true,
+                pairing: None,
                 addresses: vec![ipv4, "[::ffff:192.0.2.1]:1234".parse().unwrap()],
                 ttl: None,
             },
@@ -317,6 +357,7 @@ mod tests {
             Event::Resolved {
                 instance: "bad-version".to_owned(),
                 version_ok: false,
+                pairing: None,
                 addresses: vec![SocketAddr::from(([192, 0, 2, 1], 1))],
                 ttl: None,
             },

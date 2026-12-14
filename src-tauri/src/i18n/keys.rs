@@ -123,6 +123,7 @@ pub enum CommandKey {
     AdminTasksRemoveFailed,
     /// The LAN service is closing with the app.
     LanShuttingDown,
+    LanPairingUnavailable,
     /// Saved LAN trust was never loaded.
     LanAuthorizationUnavailable,
     /// The LAN identity or delivery endpoint is missing.

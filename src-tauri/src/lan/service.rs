@@ -17,6 +17,7 @@ use super::discovery::{native_factory, DiscoveryRun, Factory};
 use super::identity::{DeviceId, DeviceIdentity};
 use super::interfaces::{is_local, read_snapshot, LocalPeer, Monitor, SnapshotReader};
 use super::listener::Listener;
+use super::pairing::{Pairing, PairingState, PairingWindow};
 use super::state::StateError;
 use super::wire::DeviceName;
 use super::{lan_dir, state, PeerRecord};
@@ -28,6 +29,7 @@ use crate::i18n::commands::Key;
 use crate::settings::{Clipboard, SettingsStore};
 
 const LAN_STATUS_EVENT: &str = "lan://status";
+const LAN_PAIRING_EVENT: &str = "lan://pairing";
 const LAN_PEERS_EVENT: &str = "lan://peers";
 const EXIT_WAIT: Duration = Duration::from_secs(3);
 
@@ -190,6 +192,8 @@ struct SavedState {
 struct Lifecycle {
     name: String,
     authorization: Option<Arc<Authorization>>,
+    identity: Option<DeviceIdentity>,
+    pairing: Pairing,
     endpoint: Option<Arc<DeliveryEndpoint>>,
     saved: Option<SavedState>,
     /// Why `state.json` could not be used.
@@ -214,6 +218,7 @@ struct Inner {
     suspension: Arc<AtomicUsize>,
     discovery: DiscoveryConfig,
     initialized: watch::Sender<bool>,
+    paired: watch::Sender<()>,
 }
 
 /// Releases the reservation even if the command future is dropped.
@@ -252,6 +257,7 @@ impl LanService {
                 changed: watch::channel(()).0,
             },
             initialized: watch::channel(false).0,
+            paired: watch::channel(()).0,
         }))
     }
 
@@ -299,9 +305,41 @@ impl LanService {
         self.0.lifecycle.lock().await.peers()
     }
 
+    /// Returns the same snapshot used by the pairing event.
+    pub(crate) async fn pair_state(&self) -> PairingState {
+        self.0.lifecycle.lock().await.pairing.snapshot()
+    }
+
+    /// Opens pairing only during a live opt-in, with backup imports excluded.
+    pub(crate) async fn pair_open(&self, app: AppHandle) -> Result<PairingState> {
+        let lifecycle = self.0.lifecycle.lock().await;
+        lifecycle.open_pairing(&self.0.suspension, self.0.paired.clone(), move |state| {
+            if app.emit(LAN_PAIRING_EVENT, state).is_err() {
+                log::warn!("LAN pairing notification failed");
+            }
+        })
+    }
+
+    pub(crate) async fn pair_cancel(&self) -> PairingState {
+        self.0.lifecycle.lock().await.pairing.cancel().await
+    }
+
+    pub(crate) async fn pair_with(&self, id: &str) -> PairingState {
+        self.0.lifecycle.lock().await.pairing.pair_with(id)
+    }
+
+    pub(crate) async fn pair_accept(&self, accept: bool) -> PairingState {
+        self.0.lifecycle.lock().await.pairing.answer(accept)
+    }
+
+    pub(crate) async fn pair_confirm(&self, matches: bool) -> PairingState {
+        self.0.lifecycle.lock().await.pairing.confirm(matches)
+    }
+
     /// Lets overlap with startup or another import without opening a window for History writes.
     pub(crate) async fn suspend_receive(&self) -> ReceivePause {
         let lifecycle = self.0.lifecycle.lock().await;
+        lifecycle.pairing.cancel().await;
         match &lifecycle.authorization {
             Some(authorization) => authorization.suspend().await,
             None => ReceivePause::begin(&self.0.suspension),
@@ -375,6 +413,8 @@ impl Lifecycle {
         Self {
             name: FALLBACK_NAME.to_owned(),
             authorization: None,
+            identity: None,
+            pairing: Pairing::default(),
             endpoint: None,
             saved: None,
             state_problem: None,
@@ -429,23 +469,59 @@ impl Lifecycle {
         }
         let authorization = Arc::new(authorization);
         let endpoint = load_key().and_then(|identity| {
-            Ok(DeliveryEndpoint::new(
-                &identity,
-                authorization.clone(),
-                db,
-                settings,
-                notify,
-            )?)
+            let endpoint =
+                DeliveryEndpoint::new(&identity, authorization.clone(), db, settings, notify)?;
+            Ok((identity, endpoint))
         });
         lifecycle.authorization = Some(authorization);
         match endpoint {
-            Ok(endpoint) => lifecycle.endpoint = Some(Arc::new(endpoint)),
+            Ok((identity, endpoint)) => {
+                lifecycle.identity = Some(identity);
+                lifecycle.endpoint = Some(Arc::new(endpoint));
+            }
             Err(error) => {
                 log::warn!("LAN identity unavailable: {error:#}");
                 lifecycle.unavailable = Some(Problem::KeyStoreUnavailable);
             }
         }
         lifecycle
+    }
+
+    /// Creates the accept-any configuration only after lifecycle checks pass.
+    fn open_pairing(
+        &self,
+        suspension: &AtomicUsize,
+        paired: watch::Sender<()>,
+        publish: impl Fn(&PairingState) + Send + Sync + 'static,
+    ) -> Result<PairingState> {
+        let unavailable = || AppError::Lan {
+            code: "pairingUnavailable",
+            message: crate::i18n::text(Key::LanPairingUnavailable).to_owned(),
+        };
+        let (Some(identity), Some(discovery)) = (&self.identity, &self.discovery) else {
+            return Err(self.problem().map_or_else(unavailable, AppError::from));
+        };
+        let authorization = self.authorization()?;
+        if self.closing
+            || !self.listening()
+            || suspension.load(std::sync::atomic::Ordering::Relaxed) != 0
+        {
+            return Err(unavailable());
+        }
+        if let Some(snapshot) = self.pairing.retry_picker() {
+            return Ok(snapshot);
+        }
+
+        let name = DeviceName::try_from(self.name.clone()).map_err(|_| unavailable())?;
+        let window = PairingWindow::open(identity, name.clone(), authorization.clone())
+            .map_err(|_| unavailable())?;
+        Ok(self.pairing.open(
+            window,
+            discovery.routes.clone(),
+            name,
+            paired,
+            Box::new(publish),
+        ))
     }
 
     fn problem(&self) -> Option<Problem> {
@@ -601,6 +677,7 @@ impl Lifecycle {
             endpoint.clone(),
             config.local,
             interfaces.subscribe(),
+            self.pairing.clone(),
         );
         self.discovery = Some(DiscoveryRun::start(
             listener.port(),
@@ -619,6 +696,7 @@ impl Lifecycle {
 
     /// Revokes all sessions before closing the listening socket and joining transports.
     async fn stop(&mut self) {
+        self.pairing.cancel().await;
         let listener = self.listener.take();
         let discovery = self.discovery.take();
         tokio::join!(
@@ -685,6 +763,7 @@ impl Lifecycle {
     /// Forgets all trust and ends every session through `reset_trust`. The opt-in and a running
     /// listener stay; a saved opt-in that bad peers kept from starting resumes now.
     async fn reset(&mut self, config: &DiscoveryConfig) -> Result<()> {
+        self.pairing.cancel().await;
         self.authorization()?.reset_trust().await?;
         self.invalid_peers = false;
         if self.saved.as_ref().is_some_and(|saved| saved.enabled) && !self.listening() {
@@ -736,10 +815,16 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
     app.manage(service.clone());
 
     let mut presence = service.0.discovery.changed.subscribe();
+    let mut paired = service.0.paired.subscribe();
     let presence_service = Arc::downgrade(&service.0);
     let presence_app = app.clone();
     tauri::async_runtime::spawn(async move {
-        while presence.changed().await.is_ok() {
+        loop {
+            let peer_saved = tokio::select! {
+                Ok(()) = presence.changed() => false,
+                Ok(()) = paired.changed() => true,
+                else => break,
+            };
             let Some(service) = presence_service.upgrade() else {
                 break;
             };
@@ -749,7 +834,12 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
                 if current != lifecycle.published_denial {
                     lifecycle.emit_status(&presence_app);
                 }
-                lifecycle.emit_presence(&presence_app);
+                if peer_saved {
+                    lifecycle.emit_peers(&presence_app);
+                } else {
+                    lifecycle.emit_presence(&presence_app);
+                    lifecycle.pairing.refresh_picker();
+                }
             }
         }
     });

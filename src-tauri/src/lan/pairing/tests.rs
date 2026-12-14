@@ -258,7 +258,7 @@ async fn both_peers_pair_when_confirmations_are_thirty_seconds_apart() -> Result
 }
 
 #[tokio::test]
-async fn local_mismatch_closes_both_windows_without_trust() -> Result<()> {
+async fn local_mismatch_leaves_both_windows_retryable_without_trust() -> Result<()> {
     let a = Device::new("Alpha")?;
     let b = Device::new("Beta")?;
     let mut a_window = a.window()?;
@@ -276,15 +276,15 @@ async fn local_mismatch_closes_both_windows_without_trust() -> Result<()> {
     })
     .await?;
     assert!(matches!(initiator?, Outcome::Mismatch));
-    assert!(matches!(responder?, Outcome::Rejected));
+    assert!(matches!(responder?, Outcome::CancelledRemote));
     a.assert_empty();
     b.assert_empty();
-    assert_window_refuses(&mut b_window, &a.key).await?;
+    assert_eq!((a_window.spent(), b_window.spent()), (1, 1));
     Ok(())
 }
 
 #[tokio::test]
-async fn invalid_reveal_charges_attempt_and_closes_window() -> Result<()> {
+async fn invalid_reveal_charges_attempt() -> Result<()> {
     for changed_nonce in [true, false] {
         let b = Device::new("Beta")?;
         let a = identity()?;
@@ -295,8 +295,20 @@ async fn invalid_reveal_charges_attempt_and_closes_window() -> Result<()> {
         let driver = async {
             let mut connection = tls.connect(client).await?;
             let nonce_a = HexBytes([0x42; 32]);
-            let commitment = transcript::commit(a.spki().as_bytes(), "Alpha", nonce_a);
-            wire::write(&mut connection.stream, Message::Commit { commitment }).await?;
+            let committed_to = if changed_nonce {
+                "Alpha"
+            } else {
+                "Changed name"
+            };
+            let commitment = transcript::commit(a.spki().as_bytes(), committed_to, nonce_a);
+            wire::write(
+                &mut connection.stream,
+                Message::Commit {
+                    commitment,
+                    name: device_name("Alpha"),
+                },
+            )
+            .await?;
             assert!(matches!(
                 wire::read(&mut connection.stream).await?,
                 Message::Nonce { .. }
@@ -323,7 +335,6 @@ async fn invalid_reveal_charges_attempt_and_closes_window() -> Result<()> {
         assert!(matches!(outcome, Outcome::Mismatch));
         assert_eq!(window.spent(), 1);
         b.assert_empty();
-        assert_window_refuses(&mut window, &a).await?;
     }
     Ok(())
 }
@@ -342,7 +353,14 @@ async fn responder_spends_only_after_nonce_release_and_refuses_a_fourth_attempt(
             if attempt != 0 {
                 let commitment =
                     transcript::commit(a.spki().as_bytes(), "Alpha", HexBytes([0x42; 32]));
-                wire::write(&mut connection.stream, Message::Commit { commitment }).await?;
+                wire::write(
+                    &mut connection.stream,
+                    Message::Commit {
+                        commitment,
+                        name: device_name("Alpha"),
+                    },
+                )
+                .await?;
                 assert!(matches!(
                     wire::read(&mut connection.stream).await?,
                     Message::Nonce { .. }
@@ -538,7 +556,7 @@ async fn handshakes_time_out_on_both_roles_and_the_window_expires() -> Result<()
             PairingSocket::Accept(io)
         };
         let outcome = window.attempt(socket, unexpected_prompt, pending()).await?;
-        assert!(matches!(outcome, Outcome::TimedOut));
+        assert!(matches!(outcome, Outcome::Interrupted));
         assert!(
             (Duration::from_secs(10)..=Duration::from_millis(10_010)).contains(&start.elapsed())
         );
@@ -631,7 +649,14 @@ async fn codes_through_loopback_relay() -> Result<(String, String)> {
         ));
         let nonce_a = HexBytes([0x42; 32]);
         let commitment = transcript::commit(relay.spki().as_bytes(), a.name.as_str(), nonce_a);
-        wire::write(&mut right.stream, Message::Commit { commitment }).await?;
+        wire::write(
+            &mut right.stream,
+            Message::Commit {
+                commitment,
+                name: a.name.clone(),
+            },
+        )
+        .await?;
         let responder_nonce = wire::read(&mut right.stream).await?;
         assert!(matches!(responder_nonce, Message::Nonce { .. }));
         wire::write(&mut left.stream, responder_nonce).await?;

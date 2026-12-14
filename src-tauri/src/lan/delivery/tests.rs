@@ -148,7 +148,7 @@ async fn serve(
         .unwrap()
         .unwrap()
         .0;
-    tokio::spawn(async move { delivery.dispatch(socket).await })
+    tokio::spawn(async move { delivery.dispatch(socket, None).await })
 }
 
 async fn finish(task: JoinHandle<Result<(), DeliveryError>>) -> Result<(), DeliveryError> {

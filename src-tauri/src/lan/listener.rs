@@ -13,6 +13,7 @@ use tokio::task::{JoinHandle, JoinSet};
 
 use super::delivery::{DeliveryEndpoint, MAX_SOCKET_TASKS};
 use super::interfaces::{LocalPeer, Snapshots};
+use super::pairing::Pairing;
 use crate::core::sync::LockExt;
 
 const ACCEPT_RETRY: Duration = Duration::from_millis(100);
@@ -56,9 +57,10 @@ impl Listener {
         endpoint: Arc<DeliveryEndpoint>,
         local: LocalPeer,
         interfaces: Snapshots,
+        pairing: Pairing,
     ) -> Self {
         let (stop, signal) = watch::channel(false);
-        let task = tokio::spawn(serve(socket, endpoint, local, interfaces, signal));
+        let task = tokio::spawn(serve(socket, endpoint, local, interfaces, signal, pairing));
         Self { stop, task, port }
     }
 
@@ -127,12 +129,13 @@ async fn serve(
     local: LocalPeer,
     interfaces: Snapshots,
     mut stop: watch::Receiver<bool>,
+    pairing: Pairing,
 ) {
     let mut sockets = JoinSet::new();
     tokio::select! {
         biased;
         _ = stop.changed() => {}
-        () = accept(&socket, endpoint, local, interfaces, &mut sockets) => {}
+        () = accept(&socket, endpoint, local, interfaces, &mut sockets, pairing) => {}
     }
     drop(socket);
     sockets.shutdown().await;
@@ -145,6 +148,7 @@ async fn accept(
     local: LocalPeer,
     interfaces: Snapshots,
     sockets: &mut JoinSet<()>,
+    pairing: Pairing,
 ) {
     let sources = SourceSockets::default();
     loop {
@@ -179,9 +183,10 @@ async fn accept(
         };
 
         let endpoint = endpoint.clone();
+        let pairing = pairing.clone();
         sockets.spawn(async move {
             let _slot = slot;
-            if let Err(error) = endpoint.dispatch(stream).await {
+            if let Err(error) = endpoint.dispatch(stream, Some(&pairing)).await {
                 log::debug!("LAN inbound connection ended: {error}");
             }
         });
@@ -357,7 +362,14 @@ mod tests {
         );
         let monitor = Monitor::start(|| Err(io::Error::other("synthetic read failure")));
         let (socket, port) = Listener::bind(None).unwrap();
-        let listener = Listener::start(socket, port, endpoint, |_, _| true, monitor.subscribe());
+        let listener = Listener::start(
+            socket,
+            port,
+            endpoint,
+            |_, _| true,
+            monitor.subscribe(),
+            Pairing::default(),
+        );
 
         let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
             .await

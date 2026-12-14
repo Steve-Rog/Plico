@@ -25,7 +25,9 @@ use super::authorization::Authorization;
 use super::delivery::DeliveryEndpoint;
 use super::identity::DeviceId;
 use super::interfaces::{LocalPeer, Snapshot, Snapshots};
+use super::pairing::PairingCandidate;
 use super::tls::Recognition;
+use super::wire::DeviceName;
 use crate::core::sync::RwLockExt;
 
 const SERVICE_NAME: &str = "_plico._tcp.local";
@@ -53,6 +55,7 @@ pub(super) enum Event {
     Resolved {
         instance: String,
         version_ok: bool,
+        pairing: Option<DeviceName>,
         addresses: Vec<SocketAddr>,
         /// The native TTL, or the backend's own cache expiry via Goodbye.
         ttl: Option<Duration>,
@@ -79,6 +82,15 @@ pub(super) trait Discovery: Send {
         instance: &str,
         port: u16,
         snapshot: &Snapshot,
+        pairing: Option<&DeviceName>,
+    ) -> anyhow::Result<()>;
+    /// Changes only the advertisement for the existing instance and bound port.
+    async fn update_txt(
+        &mut self,
+        instance: &str,
+        port: u16,
+        snapshot: &Snapshot,
+        pairing: Option<&DeviceName>,
     ) -> anyhow::Result<()>;
     /// Reads the next hint. This operation must be cancellation-safe.
     async fn browse(&mut self) -> anyhow::Result<Option<Event>>;
@@ -128,7 +140,11 @@ impl DiscoveryRun {
         let (stop, signal) = watch::channel(false);
         let (confirmed, confirmations) = mpsc::channel(32);
         let (addresses, candidates) = watch::channel(Vec::new());
+        let (picker, pairing_routes) = watch::channel(Vec::new());
+        let (advertise, pairing_name) = watch::channel(None);
         let routes = Routes {
+            pairing_routes,
+            advertise,
             confirmed,
             candidates,
             interfaces: interfaces.clone(),
@@ -156,8 +172,10 @@ impl DiscoveryRun {
                 events,
                 generation,
                 recognized,
+                pairing_name,
             };
             let run = Run {
+                picker,
                 addresses,
                 confirmations,
                 network,
@@ -210,6 +228,7 @@ struct Driver<'a> {
     events: mpsc::Sender<(u64, Event)>,
     generation: watch::Sender<u64>,
     recognized: MutualNames,
+    pairing_name: watch::Receiver<Option<DeviceName>>,
 }
 
 impl Driver<'_> {
@@ -297,10 +316,11 @@ impl Driver<'_> {
         snapshot: &mut Arc<Snapshot>,
         active_since: &mut Option<Instant>,
     ) -> anyhow::Result<()> {
+        let pairing = self.pairing_name.borrow_and_update().clone();
         tokio::select! {
             biased;
             _ = self.signal.changed() => return Ok(()),
-            result = backend.announce(self.instance, self.port, snapshot) => result?,
+            result = backend.announce(self.instance, self.port, snapshot, pairing.as_ref()) => result?,
         }
         *active_since = Some(Instant::now());
         let generation = *self.generation.borrow();
@@ -311,6 +331,14 @@ impl Driver<'_> {
             tokio::select! {
                 biased;
                 _ = self.signal.changed() => return Ok(()),
+                Ok(()) = self.pairing_name.changed() => {
+                    let pairing = self.pairing_name.borrow_and_update().clone();
+                    tokio::select! {
+                        biased;
+                        _ = self.signal.changed() => return Ok(()),
+                        result = backend.update_txt(self.instance, self.port, snapshot, pairing.as_ref()) => result?,
+                    }
+                }
                 changed = self.interfaces.changed() => {
                     anyhow::ensure!(changed.is_ok(), "interface monitor stopped");
                     if let Some(current) = self.interfaces.borrow_and_update().as_ref() {
@@ -355,6 +383,7 @@ impl Driver<'_> {
 
 /// Applies scoped records and maintains probe and presence state across backend restarts.
 struct Run {
+    picker: watch::Sender<Vec<PairingRoute>>,
     addresses: watch::Sender<Vec<(SocketAddr, Option<DeviceId>)>>,
     confirmations: mpsc::Receiver<(SocketAddr, DeviceId)>,
     network: Network,
@@ -392,6 +421,7 @@ impl Run {
                 result = generation.changed() => {
                     if result.is_err() { return; }
                     table.clear();
+                    self.publish_picker(Vec::new());
                     self.addresses.send_replace(Vec::new());
                     probes.reset();
                     self.mutual.send_replace(HashMap::new());
@@ -466,6 +496,19 @@ impl Run {
         );
     }
 
+    /// Notifies the service when the picker routes change.
+    fn publish_picker(&self, routes: Vec<PairingRoute>) {
+        if self.picker.send_if_modified(|previous| {
+            if *previous == routes {
+                return false;
+            }
+            *previous = routes;
+            true
+        }) {
+            self.changed.send_replace(());
+        }
+    }
+
     /// Publishes send candidates and protects mutually authenticated instances.
     fn update_mutual(&self, table: &Table, probes: &Probes) {
         let now = Instant::now();
@@ -482,6 +525,14 @@ impl Run {
                 })
                 .collect(),
         );
+        self.publish_picker(table.pairing_routes(now, |address| {
+            probes
+                .identified
+                .get(&address)
+                .is_some_and(|(result, expires)| {
+                    *expires > now && self.authorization.find(device(result)).is_some()
+                })
+        }));
         self.mutual.send_if_modified(|previous| {
             let current = table.mutual_endpoints(|address| {
                 probes
@@ -711,9 +762,18 @@ pub(in crate::lan) struct Candidate {
     pub known: bool,
 }
 
+/// One picker hint and its private, scoped connection candidates.
+#[derive(Clone, PartialEq, Eq)]
+pub(super) struct PairingRoute {
+    pub(super) summary: PairingCandidate,
+    pub(super) addresses: Vec<SocketAddr>,
+}
+
 /// Live addresses and interface scope for one discovery run.
 #[derive(Clone)]
 pub(super) struct Routes {
+    pairing_routes: watch::Receiver<Vec<PairingRoute>>,
+    advertise: watch::Sender<Option<DeviceName>>,
     candidates: watch::Receiver<Vec<(SocketAddr, Option<DeviceId>)>>,
     confirmed: mpsc::Sender<(SocketAddr, DeviceId)>,
     interfaces: Snapshots,
@@ -722,6 +782,38 @@ pub(super) struct Routes {
 }
 
 impl Routes {
+    pub(super) fn advertise_pairing(&self, name: Option<DeviceName>) {
+        self.advertise.send_replace(name);
+    }
+
+    /// Returns only currently scoped candidates and strips the addresses.
+    pub(super) fn picker(&self) -> Vec<PairingCandidate> {
+        self.pairing_routes
+            .borrow()
+            .iter()
+            .filter(|route| route.addresses.iter().any(|address| self.allows(*address)))
+            .map(|route| route.summary.clone())
+            .collect()
+    }
+
+    pub(super) fn pairing_route(&self, id: &str) -> Option<PairingRoute> {
+        self.pairing_routes
+            .borrow()
+            .iter()
+            .find(|route| route.summary.id == id)
+            .cloned()
+    }
+
+    /// Rejects addresses removed from this instance even when another instance still lists them.
+    pub(super) fn allows_pair(&self, id: &str, address: SocketAddr) -> bool {
+        self.allows(address)
+            && self
+                .pairing_routes
+                .borrow()
+                .iter()
+                .any(|route| route.summary.id == id && route.addresses.contains(&address))
+    }
+
     /// Prefer known sockets, then at most three distinct unknown sockets.
     pub(super) fn candidates(&self, id: &DeviceId) -> Vec<Candidate> {
         let mut known = Vec::new();
@@ -806,6 +898,8 @@ mod tests {
             (v4(5), None),
         ]);
         let routes = Routes {
+            pairing_routes: watch::channel(Vec::new()).1,
+            advertise: watch::channel(None).0,
             candidates,
             confirmed: mpsc::channel(1).0,
             interfaces: watch::channel(None).1,
@@ -882,6 +976,7 @@ mod tests {
                 events,
                 generation,
                 recognized,
+                pairing_name: watch::channel(None).1,
             }
             .restart(),
         );
@@ -952,6 +1047,7 @@ mod tests {
             events,
             generation,
             recognized,
+            pairing_name: watch::channel(None).1,
         };
         let mut dropped = 0;
         for _ in 0..3 {
@@ -1006,7 +1102,7 @@ mod tests {
         let memory = memory::Memory::default();
         let mut backend = memory.backend();
         backend
-            .announce("own", 4321, &Snapshot::default())
+            .announce("own", 4321, &Snapshot::default(), None)
             .await
             .unwrap();
         assert_eq!(memory.announcement(), Some(("own".to_owned(), 4321)));
@@ -1085,6 +1181,7 @@ mod tests {
                 Event::Resolved {
                     instance: format!("hint{port}"),
                     version_ok: true,
+                    pairing: None,
                     addresses: vec![SocketAddr::from(([127, 0, 0, 1], port))],
                     ttl: None,
                 },

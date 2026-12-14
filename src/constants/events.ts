@@ -16,6 +16,7 @@ export const TAURI_EVENT = {
   DRAG_OUT_MOVED: "drag-out://moved",
   KEYBOARD_MENU_NAV: "keyboard://menu-nav",
   KEYBOARD_NAV: "keyboard://nav",
+  LAN_PAIRING: "lan://pairing",
   LAN_PEERS: "lan://peers",
   LAN_STATUS: "lan://status",
   LINK_PREVIEW_UPDATED: "link-preview://updated",

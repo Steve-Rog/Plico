@@ -6,6 +6,7 @@ import type {
   DeviceId,
   LanStatus,
   PairedDevice,
+  PairingState,
   SendResult,
 } from "@/types/lan";
 
@@ -39,4 +40,28 @@ export const lanRestart = () => {
 
 export const lanResetTrust = () => {
   return invoke<void>(TAURI_COMMAND.LAN_RESET_TRUST);
+};
+
+export const lanPairOpen = () => {
+  return invoke<PairingState>(TAURI_COMMAND.LAN_PAIR_OPEN);
+};
+
+export const lanPairCancel = () => {
+  return invoke<PairingState>(TAURI_COMMAND.LAN_PAIR_CANCEL);
+};
+
+export const lanPairState = () => {
+  return invoke<PairingState>(TAURI_COMMAND.LAN_PAIR_STATE);
+};
+
+export const lanPairWith = (candidateId: string) => {
+  return invoke<PairingState>(TAURI_COMMAND.LAN_PAIR_WITH, { candidateId });
+};
+
+export const lanPairAccept = (accept: boolean) => {
+  return invoke<PairingState>(TAURI_COMMAND.LAN_PAIR_ACCEPT, { accept });
+};
+
+export const lanPairConfirm = (matches: boolean) => {
+  return invoke<PairingState>(TAURI_COMMAND.LAN_PAIR_CONFIRM, { matches });
 };

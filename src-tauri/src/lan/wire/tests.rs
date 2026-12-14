@@ -10,6 +10,7 @@ async fn framing_has_a_big_endian_length_and_hex_values() -> io::Result<()> {
         &mut output,
         Message::Commit {
             commitment: HexBytes([0xab; 32]),
+            name: DeviceName::try_from("Synthetic".to_owned()).unwrap(),
         },
     )
     .await?;
@@ -20,18 +21,19 @@ async fn framing_has_a_big_endian_length_and_hex_values() -> io::Result<()> {
     let json: serde_json::Value = serde_json::from_slice(&payload)?;
     assert_eq!(
         json,
-        serde_json::json!({ "type": "commit", "commitment": "ab".repeat(32) })
+        serde_json::json!({ "type": "commit", "commitment": "ab".repeat(32), "name": "Synthetic" })
     );
 
     write(
         &mut output,
         Message::Commit {
             commitment: HexBytes([0xab; 32]),
+            name: DeviceName::try_from("Synthetic".to_owned()).unwrap(),
         },
     )
     .await?;
     assert!(
-        matches!(read(&mut input).await?, Message::Commit { commitment } if commitment.0 == [0xab; 32])
+        matches!(read(&mut input).await?, Message::Commit { commitment, .. } if commitment.0 == [0xab; 32])
     );
     Ok(())
 }

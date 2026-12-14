@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use tokio::sync::mpsc;
 
-use super::{Discovery, Event, Factory};
+use super::{DeviceName, Discovery, Event, Factory};
 use crate::core::sync::LockExt;
 use crate::lan::interfaces::Snapshot;
 
@@ -18,6 +18,7 @@ pub(in crate::lan) struct Memory(Arc<Mutex<State>>);
 struct State {
     events: Option<mpsc::Sender<Event>>,
     announcement: Option<(String, u16)>,
+    pairing: Option<DeviceName>,
     fail_announce: bool,
     rebind: bool,
     starts: usize,
@@ -60,10 +61,24 @@ impl Memory {
         self.0.lock_or_recover().rebind = true;
     }
 
+    pub(in crate::lan) fn pairing(&self) -> Option<DeviceName> {
+        self.0.lock_or_recover().pairing.clone()
+    }
+
     pub(in crate::lan) fn resolve(&self, instance: &str, address: SocketAddr) {
+        self.resolve_pairing(instance, address, None);
+    }
+
+    pub(in crate::lan) fn resolve_pairing(
+        &self,
+        instance: &str,
+        address: SocketAddr,
+        pairing: Option<DeviceName>,
+    ) {
         self.send(Event::Resolved {
             instance: instance.into(),
             version_ok: true,
+            pairing,
             addresses: vec![address],
             ttl: None,
         });
@@ -98,6 +113,7 @@ impl Discovery for Backend {
         instance: &str,
         port: u16,
         _snapshot: &Snapshot,
+        pairing: Option<&DeviceName>,
     ) -> anyhow::Result<()> {
         let mut state = self.memory.0.lock_or_recover();
         state.starts += 1;
@@ -106,6 +122,18 @@ impl Discovery for Backend {
             "synthetic announcement failure"
         );
         state.announcement = Some((instance.into(), port));
+        state.pairing = pairing.cloned();
+        Ok(())
+    }
+
+    async fn update_txt(
+        &mut self,
+        _: &str,
+        _: u16,
+        _: &Snapshot,
+        pairing: Option<&DeviceName>,
+    ) -> anyhow::Result<()> {
+        self.memory.0.lock_or_recover().pairing = pairing.cloned();
         Ok(())
     }
 
@@ -118,7 +146,9 @@ impl Discovery for Backend {
     }
 
     async fn withdraw(&mut self) {
-        self.memory.0.lock_or_recover().announcement = None;
+        let mut state = self.memory.0.lock_or_recover();
+        state.announcement = None;
+        state.pairing = None;
     }
 
     fn shutdown(&mut self) {

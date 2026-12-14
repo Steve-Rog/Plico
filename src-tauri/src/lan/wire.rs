@@ -16,7 +16,7 @@ static FORBIDDEN_NAME_CHARACTERS: LazyLock<Regex> =
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String")]
-pub(super) struct DeviceName(String);
+pub(crate) struct DeviceName(String);
 
 impl DeviceName {
     pub(super) fn as_str(&self) -> &str {
@@ -50,6 +50,7 @@ impl TryFrom<String> for DeviceName {
 pub(super) enum Message {
     Commit {
         commitment: HexBytes<32>,
+        name: DeviceName,
     },
     Nonce {
         nonce_b: HexBytes<32>,
