@@ -37,7 +37,7 @@ async fn corrupt_peers_are_reported_and_reset_recovers_without_replacing_the_key
     let peers = lan.join("peers.json");
     std::fs::write(&peers, b"synthetic invalid peer file").unwrap();
     service
-        .finish_initialization(load(dir.path(), &service, pool, &key), None)
+        .finish_initialization(load(dir.path(), &service, pool, &key), async |_| {})
         .await;
 
     let status = service.status().await;
@@ -97,7 +97,7 @@ async fn windows_refuses_enable_before_binding_or_persisting() {
     let pool = DatabaseState::new(memory_pool().await);
     let key = MemoryKeyStore::default();
     service
-        .finish_initialization(load(dir.path(), &service, pool, &key), None)
+        .finish_initialization(load(dir.path(), &service, pool, &key), async |_| {})
         .await;
     let err = service
         .0
@@ -176,7 +176,7 @@ mod macos {
         let key = MemoryKeyStore::default();
         let service = test_service(loopback_only, Memory::default().factory());
         service
-            .finish_initialization(load(dir.path(), &service, db.clone(), &key), None)
+            .finish_initialization(load(dir.path(), &service, db.clone(), &key), async |_| {})
             .await;
         assert!(!service.status().await.enabled);
 
@@ -201,7 +201,7 @@ mod macos {
 
         let restarted = test_service(loopback_only, Memory::default().factory());
         restarted
-            .finish_initialization(load(dir.path(), &restarted, db, &key), None)
+            .finish_initialization(load(dir.path(), &restarted, db, &key), async |_| {})
             .await;
         assert!(restarted.status().await.listening);
         let addr = (Ipv4Addr::LOCALHOST, port(&restarted).await);
@@ -224,7 +224,7 @@ mod macos {
         let db = DatabaseState::new(memory_pool().await);
         let service = test_service(loopback_only, Memory::default().factory());
         service
-            .finish_initialization(load(dir.path(), &service, db, &key), None)
+            .finish_initialization(load(dir.path(), &service, db, &key), async |_| {})
             .await;
         let status = service.status().await;
         assert!(!status.enabled);
@@ -267,7 +267,7 @@ mod macos {
 
         let receiver_auth = loaded.authorization.clone().unwrap();
         receiver_auth.save_peer(peer(&sender_key)).await.unwrap();
-        receiver.finish_initialization(loaded, None).await;
+        receiver.finish_initialization(loaded, async |_| {}).await;
         change(&receiver, LanChange::Enabled(true)).await.unwrap();
 
         let sender = DeliveryEndpoint::new(
@@ -362,7 +362,7 @@ mod macos {
         let key = MemoryKeyStore::default();
         let service = test_service(loopback_only, Memory::default().factory());
         service
-            .finish_initialization(load(dir.path(), &service, db, &key), None)
+            .finish_initialization(load(dir.path(), &service, db, &key), async |_| {})
             .await;
 
         let status = service.status().await;
@@ -388,7 +388,7 @@ mod macos {
         let authorization = loaded.authorization.clone().unwrap();
         let peer_key = DeviceIdentity::load_or_create(&MemoryKeyStore::default()).unwrap();
         authorization.save_peer(peer(&peer_key)).await.unwrap();
-        service.finish_initialization(loaded, None).await;
+        service.finish_initialization(loaded, async |_| {}).await;
         change(&service, LanChange::Enabled(true)).await.unwrap();
 
         let session = authorization
@@ -408,7 +408,7 @@ mod macos {
         let key = MemoryKeyStore::default();
         let service = test_service(loopback_only, Memory::default().factory());
         service
-            .finish_initialization(load(dir.path(), &service, db, &key), None)
+            .finish_initialization(load(dir.path(), &service, db, &key), async |_| {})
             .await;
         // A directory in place of the state file makes the atomic write fail after binding.
         std::fs::create_dir_all(lan_dir(dir.path()).join("state.json")).unwrap();
@@ -450,7 +450,7 @@ mod macos {
             DatabaseState::new(memory_pool().await),
             &MemoryKeyStore::default(),
         );
-        service.finish_initialization(loaded, None).await;
+        service.finish_initialization(loaded, async |_| {}).await;
         change(&service, LanChange::Enabled(true)).await.unwrap();
         wait_for(|| memory.announcement()).await;
         Arc::get_mut(&mut service.0).unwrap().discovery.bind =
@@ -477,7 +477,7 @@ mod macos {
             DatabaseState::new(memory_pool().await),
             &MemoryKeyStore::default(),
         );
-        service.finish_initialization(loaded, None).await;
+        service.finish_initialization(loaded, async |_| {}).await;
 
         change(&service, LanChange::Enabled(true)).await.unwrap();
         let first = wait_for(|| memory.announcement()).await;
@@ -546,7 +546,7 @@ mod macos {
         let db = DatabaseState::new(memory_pool().await);
         let keys = MemoryKeyStore::default();
         service
-            .finish_initialization(load(dir.path(), &service, db, &keys), None)
+            .finish_initialization(load(dir.path(), &service, db, &keys), async |_| {})
             .await;
         change(&service, LanChange::Enabled(true)).await.unwrap();
         let address = (Ipv4Addr::LOCALHOST, port(&service).await);
@@ -596,8 +596,10 @@ mod macos {
             .save_peer(peer(&local_key))
             .await
             .unwrap();
-        local.finish_initialization(local_state, None).await;
-        remote.finish_initialization(remote_state, None).await;
+        local.finish_initialization(local_state, async |_| {}).await;
+        remote
+            .finish_initialization(remote_state, async |_| {})
+            .await;
         change(&local, LanChange::Enabled(true)).await.unwrap();
         change(&remote, LanChange::Enabled(true)).await.unwrap();
         wait_for(|| memory.announcement()).await;

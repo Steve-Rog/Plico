@@ -386,7 +386,12 @@ impl LanService {
     }
 
     /// Installs the loaded state, resumes the listener if opted in, and publishes before edits.
-    async fn finish_initialization(&self, mut loaded: Lifecycle, app: Option<&AppHandle>) {
+    /// The callback keeps native Tauri event publication out of the Windows test binary.
+    async fn finish_initialization(
+        &self,
+        mut loaded: Lifecycle,
+        publish: impl AsyncFnOnce(&mut Lifecycle),
+    ) {
         let mut lifecycle = self.0.lifecycle.lock().await;
         if lifecycle.closing {
             return;
@@ -399,11 +404,8 @@ impl LanService {
         }
 
         *lifecycle = loaded;
-        if let Some(app) = app {
-            lifecycle.emit_status(app);
-            lifecycle.emit_peers(app).await;
-        }
         self.0.initialized.send_replace(true);
+        publish(&mut lifecycle).await;
     }
 
     /// Refuses further edits, ends every session and joins the listener. The opt-in stays saved.
@@ -877,7 +879,12 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
             log::warn!("LAN initialization worker failed: {error}");
             Lifecycle::unavailable(Problem::KeyStoreUnavailable, service.0.pairing.clone())
         });
-        service.finish_initialization(loaded, Some(&app)).await;
+        service
+            .finish_initialization(loaded, async |lifecycle| {
+                lifecycle.emit_status(&app);
+                lifecycle.emit_peers(&app).await;
+            })
+            .await;
     });
 }
 

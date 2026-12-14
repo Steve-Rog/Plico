@@ -25,7 +25,7 @@ impl PairDevice {
         let service = test_service(loopback_only, memory.factory());
         let mut lifecycle = load(dir.path(), &service, db.clone(), &keys);
         lifecycle.name = name.to_owned();
-        service.finish_initialization(lifecycle, None).await;
+        service.finish_initialization(lifecycle, async |_| {}).await;
         change(&service, LanChange::Enabled(true)).await.unwrap();
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port(&service).await));
         eventually(|| memory.announcement().is_some()).await;
