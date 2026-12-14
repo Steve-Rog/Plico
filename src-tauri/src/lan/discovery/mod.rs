@@ -332,6 +332,8 @@ impl Driver<'_> {
                 biased;
                 _ = self.signal.changed() => return Ok(()),
                 Ok(()) = self.pairing_name.changed() => {
+                    // Windows sends a goodbye then registers the same instance and port.
+                    // Native callbacks queue while we wait for the bounded acknowledgements.
                     let pairing = self.pairing_name.borrow_and_update().clone();
                     tokio::select! {
                         biased;
@@ -782,6 +784,7 @@ pub(super) struct Routes {
 }
 
 impl Routes {
+    /// Sets the desired TXT name for the discovery worker, or clears pairing metadata.
     pub(super) fn advertise_pairing(&self, name: Option<DeviceName>) {
         self.advertise.send_replace(name);
     }

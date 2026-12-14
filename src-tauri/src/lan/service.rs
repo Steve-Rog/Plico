@@ -29,7 +29,7 @@ use crate::i18n::commands::Key;
 use crate::settings::{Clipboard, SettingsStore};
 
 const LAN_STATUS_EVENT: &str = "lan://status";
-const LAN_PAIRING_EVENT: &str = "lan://pairing";
+pub(in crate::lan) const LAN_PAIRING_EVENT: &str = "lan://pairing";
 const LAN_PEERS_EVENT: &str = "lan://peers";
 const EXIT_WAIT: Duration = Duration::from_secs(3);
 
@@ -215,6 +215,7 @@ struct Lifecycle {
 struct Inner {
     sending: std::sync::Mutex<HashSet<DeviceId>>,
     lifecycle: Mutex<Lifecycle>,
+    pairing: Pairing,
     suspension: Arc<AtomicUsize>,
     discovery: DiscoveryConfig,
     initialized: watch::Sender<bool>,
@@ -248,6 +249,7 @@ impl LanService {
         Self(Arc::new(Inner {
             sending: Default::default(),
             lifecycle: Mutex::new(Lifecycle::new()),
+            pairing: Pairing::default(),
             suspension: Arc::default(),
             discovery: DiscoveryConfig {
                 bind: Listener::bind,
@@ -306,8 +308,8 @@ impl LanService {
     }
 
     /// Returns the same snapshot used by the pairing event.
-    pub(crate) async fn pair_state(&self) -> PairingState {
-        self.0.lifecycle.lock().await.pairing.snapshot()
+    pub(crate) fn pair_state(&self) -> PairingState {
+        self.0.pairing.snapshot()
     }
 
     /// Opens pairing only during a live opt-in, with backup imports excluded.
@@ -320,20 +322,24 @@ impl LanService {
         })
     }
 
+    /// Serializes cancellation and any finishing trust save with lifecycle edits.
     pub(crate) async fn pair_cancel(&self) -> PairingState {
         self.0.lifecycle.lock().await.pairing.cancel().await
     }
 
-    pub(crate) async fn pair_with(&self, id: &str) -> PairingState {
-        self.0.lifecycle.lock().await.pairing.pair_with(id)
+    /// Starts one attempt for a currently discovered candidate.
+    pub(crate) fn pair_with(&self, id: &str) -> PairingState {
+        self.0.pairing.pair_with(id)
     }
 
-    pub(crate) async fn pair_accept(&self, accept: bool) -> PairingState {
-        self.0.lifecycle.lock().await.pairing.answer(accept)
+    /// Answers the incoming request before any nonce is released.
+    pub(crate) fn pair_accept(&self, accept: bool) -> PairingState {
+        self.0.pairing.answer(accept)
     }
 
-    pub(crate) async fn pair_confirm(&self, matches: bool) -> PairingState {
-        self.0.lifecycle.lock().await.pairing.confirm(matches)
+    /// Records the local comparison decision for the active attempt.
+    pub(crate) fn pair_confirm(&self, matches: bool) -> PairingState {
+        self.0.pairing.confirm(matches)
     }
 
     /// Lets overlap with startup or another import without opening a window for History writes.
@@ -387,6 +393,7 @@ impl LanService {
             return;
         }
 
+        loaded.pairing = self.0.pairing.clone();
         if loaded.saved.as_ref().is_some_and(|saved| saved.enabled) {
             if let Err(error) = loaded.enable(&self.0.discovery, false).await {
                 log::warn!("LAN startup could not resume listening: {error:#}");
@@ -788,7 +795,7 @@ const FALLBACK_NAME: &str = "PC";
 fn device_name() -> String {
     whoami::devicename()
         .ok()
-        .and_then(|name| DeviceName::try_from(name).ok())
+        .and_then(|name| DeviceName::from_pairing(&name))
         .map(DeviceName::into_string)
         .unwrap_or_else(|| FALLBACK_NAME.to_owned())
 }
@@ -911,3 +918,10 @@ pub(crate) async fn stop(app: &AppHandle) {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[test]
+fn pairing_event_matches_typescript() {
+    let events = include_str!("../../../src/constants/events.ts");
+    assert!(events.contains(&format!("\"{LAN_PAIRING_EVENT}\"")));
+}

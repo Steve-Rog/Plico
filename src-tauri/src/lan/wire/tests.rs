@@ -163,3 +163,14 @@ async fn partial_confirmation_times_out_even_before_the_local_decision() -> io::
     assert_eq!(start.elapsed(), Duration::from_secs(20) + READ_TIMEOUT);
     Ok(())
 }
+
+#[test]
+fn live_pairing_names_reject_blank_characters_without_changing_saved_names() {
+    for name in ["Alpha\u{00a0}Beta", "Alpha\u{3164}", "Alpha\u{2800}"] {
+        assert!(DeviceName::from_pairing(name).is_none());
+        assert!(DeviceName::try_from(name.to_owned()).is_ok());
+    }
+    assert!(DeviceName::from_pairing("   ").is_none());
+    assert!(DeviceName::from_pairing(&"a".repeat(65)).is_none());
+    assert!(DeviceName::from_pairing("Alpha Beta").is_some());
+}

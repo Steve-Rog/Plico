@@ -297,7 +297,9 @@ impl Discovery for DnsSd {
         let announcement = snapshot
             .announce
             .ok_or_else(|| anyhow::anyhow!("no eligible interface for DNS-SD"))?;
-        self.withdraw().await;
+        if let Some(registration) = self.registration.take() {
+            registration.withdraw().await?;
+        }
         Registration::announce(
             &mut self.registration,
             instance,
@@ -330,7 +332,9 @@ impl Discovery for DnsSd {
 
     async fn withdraw(&mut self) {
         if let Some(registration) = self.registration.take() {
-            registration.withdraw().await;
+            if let Err(error) = registration.withdraw().await {
+                log::debug!("LAN DNS-SD withdrawal: {error}");
+            }
         }
     }
 

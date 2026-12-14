@@ -1,6 +1,7 @@
 use std::fmt;
 use std::future::Future;
 use std::io;
+use std::time::Duration;
 
 use ring::rand::{SecureRandom, SystemRandom};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -13,6 +14,8 @@ use crate::lan::PeerRecord;
 
 use super::tls::PairingConnection;
 use super::transcript::{self, Participant};
+
+const COMMIT_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// The six-digit code and peer name shown together for the current pairing attempt.
 pub(in crate::lan) struct Comparison {
@@ -141,6 +144,7 @@ where
         Confirmation::Both => Ok(Outcome::Paired(PeerRecord::paired(*peer_spki, peer_name))),
         Confirmation::Mismatch => Ok(Outcome::Mismatch),
         Confirmation::Rejected => Ok(Outcome::CancelledRemote),
+        Confirmation::Closed => Ok(Outcome::Closed),
     }
 }
 
@@ -162,7 +166,7 @@ async fn exchange_as_initiator(
     )
     .await?;
     let (nonce_b, name) = match wire::read_when_ready(stream).await? {
-        Message::Nonce { nonce_b, name } => (nonce_b, name),
+        Message::Nonce { nonce_b, name } if DeviceName::visible(name.as_str()) => (nonce_b, name),
         Message::Reject {} => return Ok(Err(Outcome::Rejected)),
         _ => return Err(unexpected_frame()),
     };
@@ -194,10 +198,14 @@ async fn exchange_as_responder<A: Future<Output = bool>>(
     let Message::Commit {
         commitment,
         name: requested_name,
-    } = wire::read(stream).await?
+    } = wire::read_with_timeout(stream, COMMIT_TIMEOUT).await?
     else {
         return Err(unexpected_frame());
     };
+
+    if !DeviceName::visible(requested_name.as_str()) {
+        return Err(unexpected_frame());
+    }
 
     let (mut reader, mut writer) = tokio::io::split(&mut *stream);
     let accepted = tokio::select! {
@@ -243,6 +251,7 @@ async fn exchange_as_responder<A: Future<Output = bool>>(
 
 enum Confirmation {
     Both,
+    Closed,
     Mismatch,
     Rejected,
 }
@@ -276,7 +285,7 @@ async fn confirm(
             decision = &mut decision => {
                 if !matches!(decision, Some(UserDecision::Confirmed)) {
                     let _ = wire::write(&mut writer, Message::Reject {}).await;
-                    return Ok(if decision.is_some() { Confirmation::Mismatch } else { Confirmation::Rejected });
+                    return Ok(if decision.is_some() { Confirmation::Mismatch } else { Confirmation::Closed });
                 }
                 wire::write(&mut writer, Message::Confirm {}).await?;
                 return Ok(if peer_confirmed(incoming.await?)? { Confirmation::Both } else { Confirmation::Rejected });
@@ -300,7 +309,7 @@ async fn confirm(
         return Ok(if decision.is_some() {
             Confirmation::Mismatch
         } else {
-            Confirmation::Rejected
+            Confirmation::Closed
         });
     }
 

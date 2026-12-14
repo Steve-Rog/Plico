@@ -65,12 +65,16 @@ pub(crate) enum PairingState {
 
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
+/// Why the last attempt ended. A rejection before comparison is distinct from a
+/// remote rejection after comparison begins.
 pub(crate) enum Failure {
     Mismatch,
     Interrupted,
     Limit,
     Expired,
+    /// The peer rejected during comparison or cancelled an incoming request.
     CancelledRemote,
+    /// The responder declined before releasing its nonce.
     Rejected,
     Protocol,
 }
@@ -109,6 +113,9 @@ impl PairingState {
     }
 }
 
+// Separate from the SAS budget: an unaccepted or incomplete connection spends no nonce.
+const MAX_STALLED_INBOUND: u8 = 3;
+
 type Publish = Box<dyn Fn(&PairingState) + Send + Sync>;
 
 enum Decision {
@@ -127,6 +134,7 @@ struct State {
     publish: Option<Publish>,
     open: Option<Arc<OpenWindow>>,
     busy: bool,
+    stalled_inbound: u8,
     decision: Option<Decision>,
 }
 
@@ -140,6 +148,7 @@ struct OpenWindow {
 }
 
 impl State {
+    /// Stores and publishes one transition under the controller lock.
     fn set(&mut self, snapshot: PairingState) {
         self.snapshot = snapshot;
         if let Some(publish) = &self.publish {
@@ -168,6 +177,33 @@ impl State {
         open
     }
 
+    /// Releases the active lane and publishes only results relevant to the user.
+    fn finish_attempt(&mut self, snapshot: PairingState, inbound: bool) {
+        self.busy = false;
+        self.decision = None;
+        if matches!(
+            snapshot,
+            PairingState::Closed
+                | PairingState::Paired { .. }
+                | PairingState::Failed {
+                    reason: Failure::Expired | Failure::Limit,
+                    ..
+                }
+        ) {
+            self.close(snapshot);
+        } else if !inbound
+            || matches!(
+                self.snapshot,
+                PairingState::Request { .. }
+                    | PairingState::Compare { .. }
+                    | PairingState::WaitingConfirm { .. }
+            )
+        {
+            self.set(snapshot);
+        }
+    }
+
+    /// Guards against results arriving after cancellation or replacement.
     fn is_current(&self, open: &OpenWindow) -> bool {
         self.open
             .as_deref()
@@ -218,6 +254,7 @@ impl Pairing {
             cancel: watch::channel(false).0,
             peers_changed,
         });
+        state.stalled_inbound = 0;
         state.publish = Some(publish);
         state.open = Some(open.clone());
         open.routes.advertise_pairing(Some(name));
@@ -318,6 +355,7 @@ impl Pairing {
             .await;
     }
 
+    /// Resolves the current incoming request exactly once.
     pub(in crate::lan) fn answer(&self, accept: bool) -> PairingState {
         let mut state = self.0.lock_or_recover();
         match state.decision.take() {
@@ -329,6 +367,7 @@ impl Pairing {
         state.snapshot.clone()
     }
 
+    /// Resolves comparison once and hides the code while waiting for the peer.
     pub(in crate::lan) fn confirm(&self, matches: bool) -> PairingState {
         let mut state = self.0.lock_or_recover();
         match state.decision.take() {
@@ -350,6 +389,7 @@ impl Pairing {
     /// Runs one admitted exchange. Stale tasks cannot publish to subsequent windows.
     async fn run(&self, open: Arc<OpenWindow>, socket: PairingSocket, inbound: bool) {
         let mut window = open.window.lock().await;
+        let spent_before = window.spent();
         let mut cancel = open.cancel.subscribe();
         let outcome = window
             .run(
@@ -361,6 +401,7 @@ impl Pairing {
                 },
             )
             .await
+            // W4b handles one-sided trust if the peer saved and this write failed.
             .unwrap_or(Outcome::Interrupted);
 
         let paired = matches!(outcome, Outcome::Paired(_));
@@ -372,37 +413,19 @@ impl Pairing {
             return;
         }
 
-        let declined = inbound && matches!(outcome, Outcome::Rejected);
-        let snapshot = if !paired && Instant::now() >= open.deadline {
-            PairingState::expired()
-        } else if declined {
-            open.picker()
-        } else {
-            PairingState::finish(outcome, window.spent())
-        };
-        state.busy = false;
-        state.decision = None;
-        if paired
-            || matches!(
-                snapshot,
-                PairingState::Closed
-                    | PairingState::Failed {
-                        reason: Failure::Expired | Failure::Limit,
-                        ..
-                    }
-            )
-        {
-            state.close(snapshot);
-        } else if !inbound
-            || matches!(
-                state.snapshot,
-                PairingState::Request { .. }
-                    | PairingState::Compare { .. }
-                    | PairingState::WaitingConfirm { .. }
-            )
-        {
-            state.set(snapshot);
+        let spent = window.spent();
+        if inbound && spent_before == spent {
+            state.stalled_inbound += 1;
         }
+        let snapshot = attempt_snapshot(
+            outcome,
+            spent,
+            inbound,
+            Instant::now() >= open.deadline,
+            state.stalled_inbound,
+            || open.picker(),
+        );
+        state.finish_attempt(snapshot, inbound);
     }
 
     /// Pauses the responder before a nonce is released or an attempt charged.
@@ -445,6 +468,33 @@ impl Pairing {
     }
 }
 
+/// Chooses the visible result independently of state publication and socket admission.
+fn attempt_snapshot(
+    outcome: Outcome,
+    spent: u8,
+    inbound: bool,
+    expired: bool,
+    stalled_inbound: u8,
+    picker: impl FnOnce() -> PairingState,
+) -> PairingState {
+    if matches!(outcome, Outcome::Paired(_)) {
+        return PairingState::finish(outcome, spent);
+    }
+    if expired {
+        return PairingState::expired();
+    }
+    if stalled_inbound >= MAX_STALLED_INBOUND {
+        return PairingState::Failed {
+            reason: Failure::Limit,
+            attempts_left: 0,
+        };
+    }
+    if inbound && matches!(outcome, Outcome::Rejected) {
+        return picker();
+    }
+    PairingState::finish(outcome, spent)
+}
+
 impl OpenWindow {
     fn picker(&self) -> PairingState {
         PairingState::Open {
@@ -459,6 +509,53 @@ mod tests {
     use super::*;
     use crate::lan::tls::tests::identity;
     use crate::lan::PeerRecord;
+
+    #[test]
+    fn unaccepted_connections_close_the_window_without_spending_sas_attempts() {
+        let picker = || PairingState::Open {
+            candidates: Vec::new(),
+            expires_at: Utc::now(),
+        };
+        assert!(matches!(
+            attempt_snapshot(Outcome::Rejected, 0, true, false, 1, picker),
+            PairingState::Open { .. }
+        ));
+        assert!(matches!(
+            attempt_snapshot(Outcome::Interrupted, 0, true, false, 2, picker),
+            PairingState::Failed {
+                reason: Failure::Interrupted,
+                attempts_left: 3
+            }
+        ));
+        assert!(matches!(
+            attempt_snapshot(
+                Outcome::Rejected,
+                0,
+                true,
+                false,
+                MAX_STALLED_INBOUND,
+                picker
+            ),
+            PairingState::Failed {
+                reason: Failure::Limit,
+                ..
+            }
+        ));
+        assert!(matches!(
+            attempt_snapshot(
+                Outcome::Interrupted,
+                0,
+                true,
+                true,
+                MAX_STALLED_INBOUND,
+                picker
+            ),
+            PairingState::Failed {
+                reason: Failure::Expired,
+                ..
+            }
+        ));
+    }
 
     #[test]
     fn terminal_snapshot_maps_every_pairing_outcome() {

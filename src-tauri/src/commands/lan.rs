@@ -81,7 +81,7 @@ pub(crate) async fn lan_pair_cancel(service: State<'_, LanService>) -> Result<Pa
 
 #[tauri::command]
 pub(crate) async fn lan_pair_state(service: State<'_, LanService>) -> Result<PairingState> {
-    Ok(service.pair_state().await)
+    Ok(service.pair_state())
 }
 
 #[tauri::command]
@@ -89,7 +89,7 @@ pub(crate) async fn lan_pair_with(
     service: State<'_, LanService>,
     candidate_id: String,
 ) -> Result<PairingState> {
-    Ok(service.pair_with(&candidate_id).await)
+    Ok(service.pair_with(&candidate_id))
 }
 
 #[tauri::command]
@@ -97,7 +97,7 @@ pub(crate) async fn lan_pair_accept(
     service: State<'_, LanService>,
     accept: bool,
 ) -> Result<PairingState> {
-    Ok(service.pair_accept(accept).await)
+    Ok(service.pair_accept(accept))
 }
 
 #[tauri::command]
@@ -105,30 +105,29 @@ pub(crate) async fn lan_pair_confirm(
     service: State<'_, LanService>,
     matches: bool,
 ) -> Result<PairingState> {
-    Ok(service.pair_confirm(matches).await)
+    Ok(service.pair_confirm(matches))
 }
 
 #[cfg(test)]
 mod tests {
-    const LAN_PAIR_OPEN: &str = stringify!(lan_pair_open);
-    const LAN_PAIR_CANCEL: &str = stringify!(lan_pair_cancel);
-    const LAN_PAIR_STATE: &str = stringify!(lan_pair_state);
-    const LAN_PAIR_WITH: &str = stringify!(lan_pair_with);
-    const LAN_PAIR_ACCEPT: &str = stringify!(lan_pair_accept);
-    const LAN_PAIR_CONFIRM: &str = stringify!(lan_pair_confirm);
-
     #[test]
-    fn pairing_command_names_match_typescript() {
+    fn pairing_commands_match_typescript() {
         let constants = include_str!("../../../src/constants/commands.ts");
-        for name in [
-            LAN_PAIR_OPEN,
-            LAN_PAIR_CANCEL,
-            LAN_PAIR_STATE,
-            LAN_PAIR_WITH,
-            LAN_PAIR_ACCEPT,
-            LAN_PAIR_CONFIRM,
-        ] {
-            assert!(constants.contains(&format!("\"{name}\"")));
+        macro_rules! check_commands {
+            ($($command:ident),+ $(,)?) => {
+                $(
+                    let _ = super::$command;
+                    assert!(constants.contains(concat!("\"", stringify!($command), "\"")));
+                )+
+            };
         }
+        check_commands!(
+            lan_pair_open,
+            lan_pair_cancel,
+            lan_pair_state,
+            lan_pair_with,
+            lan_pair_accept,
+            lan_pair_confirm,
+        );
     }
 }

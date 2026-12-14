@@ -56,7 +56,7 @@ impl PairDevice {
         timeout(TEST_WAIT, async {
             loop {
                 service.0.lifecycle.lock().await.pairing.refresh_picker();
-                if let PairingState::Open { candidates, .. } = service.pair_state().await {
+                if let PairingState::Open { candidates, .. } = service.pair_state() {
                     if candidates.iter().any(|candidate| candidate.id == id) {
                         break;
                     }
@@ -72,7 +72,7 @@ impl PairDevice {
     async fn wait(&self, predicate: impl Fn(&PairingState) -> bool) -> PairingState {
         timeout(TEST_WAIT, async {
             loop {
-                let snapshot = self.service.pair_state().await;
+                let snapshot = self.service.pair_state();
                 if predicate(&snapshot) {
                     return snapshot;
                 }
@@ -103,7 +103,7 @@ async fn begin(initiator: &PairDevice, responder: &PairDevice) -> String {
     responder.open().await;
     let id = initiator.find(responder).await;
     assert!(matches!(
-        initiator.service.pair_with(&id).await,
+        initiator.service.pair_with(&id),
         PairingState::WaitingAccept { .. }
     ));
     responder.wait(is_request).await;
@@ -118,7 +118,7 @@ async fn pairs_through_the_listener_after_slow_accept_and_keeps_receive_disabled
     for attempt in 0..2 {
         let candidate = begin(&a, &b).await;
         assert!(matches!(
-            a.service.pair_with(&candidate).await,
+            a.service.pair_with(&candidate),
             PairingState::WaitingAccept { .. }
         ));
         if attempt == 0 {
@@ -147,7 +147,7 @@ async fn pairs_through_the_listener_after_slow_accept_and_keeps_receive_disabled
                 .unwrap()
                 .is_err());
             assert!(matches!(
-                b.service.pair_state().await,
+                b.service.pair_state(),
                 PairingState::Request { .. }
             ));
 
@@ -155,12 +155,12 @@ async fn pairs_through_the_listener_after_slow_accept_and_keeps_receive_disabled
             tokio::time::advance(Duration::from_secs(11)).await;
             tokio::time::resume();
             assert!(matches!(
-                a.service.pair_state().await,
+                a.service.pair_state(),
                 PairingState::WaitingAccept { .. }
             ));
         }
 
-        b.service.pair_accept(true).await;
+        b.service.pair_accept(true);
         let compare = |state: &PairingState| matches!(state, PairingState::Compare { .. });
         let (left, right) = tokio::join!(a.wait(compare), b.wait(compare));
         assert!(matches!((left, right),
@@ -170,10 +170,10 @@ async fn pairs_through_the_listener_after_slow_accept_and_keeps_receive_disabled
         assert!(a.service.peers().await.unwrap().is_empty() || attempt == 1);
 
         assert!(matches!(
-            a.service.pair_confirm(true).await,
+            a.service.pair_confirm(true),
             PairingState::WaitingConfirm { .. }
         ));
-        b.service.pair_confirm(true).await;
+        b.service.pair_confirm(true);
         a.wait(
             |state| matches!(state, PairingState::Paired { device_id, .. } if device_id == &b.id),
         )
@@ -201,7 +201,7 @@ async fn reject_before_accept_preserves_all_attempts_and_confirmation_mismatch_u
     let a = PairDevice::new("Synthetic Alpha").await;
     let b = PairDevice::new("Synthetic Beta").await;
     begin(&a, &b).await;
-    b.service.pair_accept(false).await;
+    b.service.pair_accept(false);
 
     let unspent = |state: &PairingState| {
         matches!(
@@ -216,21 +216,21 @@ async fn reject_before_accept_preserves_all_attempts_and_confirmation_mismatch_u
     b.wait(|state| matches!(state, PairingState::Open { .. }))
         .await;
     assert_eq!(
-        serde_json::to_value(a.service.pair_state().await).unwrap()["reason"],
+        serde_json::to_value(a.service.pair_state()).unwrap()["reason"],
         "rejected"
     );
     assert!(a.memory.pairing().is_some() && b.memory.pairing().is_some());
 
     for remaining in (0..3).rev() {
         begin(&a, &b).await;
-        b.service.pair_accept(true).await;
+        b.service.pair_accept(true);
         let compare = |state: &PairingState| matches!(state, PairingState::Compare { attempt, .. } if *attempt == 3 - remaining);
         tokio::join!(a.wait(compare), b.wait(compare));
-        a.service.pair_confirm(false).await;
+        a.service.pair_confirm(false);
         let failed = |state: &PairingState| matches!(state, PairingState::Failed { attempts_left, .. } if *attempts_left == remaining);
         a.wait(failed).await;
         b.wait(failed).await;
-        let reason = serde_json::to_value(a.service.pair_state().await).unwrap()["reason"].clone();
+        let reason = serde_json::to_value(a.service.pair_state()).unwrap()["reason"].clone();
         assert_eq!(reason, if remaining == 0 { "limit" } else { "mismatch" });
     }
     eventually(|| a.memory.pairing().is_none() && b.memory.pairing().is_none()).await;
@@ -260,7 +260,7 @@ async fn deadline_at_request_and_lifecycle_edits_withdraw_pairing_txt() {
     eventually(|| b.memory.pairing().is_some()).await;
     let pause = b.service.suspend_receive().await;
     eventually(|| b.memory.pairing().is_none()).await;
-    assert!(matches!(b.service.pair_state().await, PairingState::Closed));
+    assert!(matches!(b.service.pair_state(), PairingState::Closed));
     assert_eq!(b.memory.announcement().unwrap(), original);
     drop(pause);
 
@@ -276,7 +276,7 @@ async fn deadline_at_request_and_lifecycle_edits_withdraw_pairing_txt() {
     eventually(|| b.memory.pairing().is_some()).await;
     change(&b.service, LanChange::Enabled(false)).await.unwrap();
     assert!(b.memory.pairing().is_none() && b.memory.announcement().is_none());
-    assert!(matches!(b.service.pair_state().await, PairingState::Closed));
+    assert!(matches!(b.service.pair_state(), PairingState::Closed));
     a.service.shutdown().await;
     b.service.shutdown().await;
 }
@@ -286,11 +286,11 @@ async fn first_confirmer_can_cancel_before_the_other_device_confirms() {
     let a = PairDevice::new("Synthetic Alpha").await;
     let b = PairDevice::new("Synthetic Beta").await;
     begin(&a, &b).await;
-    b.service.pair_accept(true).await;
+    b.service.pair_accept(true);
     let compare = |state: &PairingState| matches!(state, PairingState::Compare { .. });
     tokio::join!(a.wait(compare), b.wait(compare));
 
-    a.service.pair_confirm(true).await;
+    a.service.pair_confirm(true);
     assert!(matches!(
         a.service.pair_cancel().await,
         PairingState::Closed
@@ -305,6 +305,46 @@ async fn first_confirmer_can_cancel_before_the_other_device_confirms() {
     assert!(a.service.peers().await.unwrap().is_empty());
     assert!(b.service.peers().await.unwrap().is_empty());
     eventually(|| a.memory.pairing().is_none()).await;
+    a.service.shutdown().await;
+    b.service.shutdown().await;
+}
+
+#[tokio::test]
+async fn repeated_declines_close_the_responder_window() {
+    let a = PairDevice::new("Synthetic Alpha").await;
+    let b = PairDevice::new("Synthetic Beta").await;
+    for refusal in 1..=3 {
+        begin(&a, &b).await;
+        b.service.pair_accept(false);
+        a.wait(|state| {
+            matches!(
+                state,
+                PairingState::Failed {
+                    attempts_left: 3,
+                    ..
+                }
+            )
+        })
+        .await;
+        if refusal < 3 {
+            b.wait(|state| matches!(state, PairingState::Open { .. }))
+                .await;
+        }
+    }
+    let limited = b
+        .wait(|state| {
+            matches!(
+                state,
+                PairingState::Failed {
+                    attempts_left: 0,
+                    ..
+                }
+            )
+        })
+        .await;
+    assert_eq!(serde_json::to_value(limited).unwrap()["reason"], "limit");
+    eventually(|| b.memory.pairing().is_none()).await;
+    assert!(b.service.peers().await.unwrap().is_empty());
     a.service.shutdown().await;
     b.service.shutdown().await;
 }

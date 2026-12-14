@@ -769,3 +769,31 @@ async fn window_expiry_interrupts_comparison_even_after_peer_confirmed() -> Resu
     assert_window_refuses(&mut window, &b.key).await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn idle_tls_client_releases_the_responder_lane_before_the_frame_deadline() -> Result<()> {
+    let a = Device::new("Synthetic Alpha")?;
+    let b = Device::new("Synthetic Beta")?;
+    let tls = PairingTls::new(&a.key)?;
+    let mut window = b.window()?;
+    let (client, server) = tcp_pair().await?;
+    let driver = async {
+        let connection = tls.connect(client).await?;
+        for _ in 0..4 {
+            tokio::task::yield_now().await;
+        }
+        time::pause();
+        let start = Instant::now();
+        time::advance(Duration::from_secs(4)).await;
+        Ok::<_, anyhow::Error>((connection, start))
+    };
+    let (outcome, (_connection, start)) = tokio::try_join!(
+        window.attempt(PairingSocket::Accept(server), unexpected_prompt, pending()),
+        driver
+    )?;
+    assert!(Instant::now() - start < Duration::from_secs(10));
+    time::resume();
+    assert!(matches!(outcome, Outcome::Interrupted));
+    assert_eq!(window.spent(), 0);
+    Ok(())
+}

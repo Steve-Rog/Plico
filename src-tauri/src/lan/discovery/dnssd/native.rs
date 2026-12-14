@@ -261,7 +261,7 @@ unsafe fn parse_instance(instance: &DNS_SERVICE_INSTANCE) -> Resolved {
                 // SAFETY: The TXT string remains valid for the duration of this call.
                 name = Some(
                     unsafe { read_wide(value, 64) }
-                        .and_then(|name| crate::lan::wire::DeviceName::try_from(name).ok()),
+                        .and_then(|name| crate::lan::wire::DeviceName::from_pairing(&name)),
                 );
             }
         }

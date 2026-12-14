@@ -1,17 +1,16 @@
 use std::future::Future;
+use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Result;
-use std::io;
 
 use tokio::net::TcpStream;
+use tokio::time::{sleep_until, timeout, Instant};
 use tokio_rustls::StartHandshake;
 
-use crate::lan::discovery::{PairingRoute, Routes};
-use tokio::time::{sleep_until, timeout, Instant};
-
 use crate::lan::authorization::Authorization;
+use crate::lan::discovery::{PairingRoute, Routes};
 use crate::lan::identity::{DeviceId, DeviceIdentity, Spki};
 use crate::lan::wire::{self, DeviceName, Message};
 use crate::lan::HANDSHAKE_TIMEOUT;

@@ -65,21 +65,23 @@ impl Registration {
     }
 
     /// Waits for acknowledgement when Windows accepted the deregistration request.
-    pub(super) async fn withdraw(mut self) {
+    pub(super) async fn withdraw(mut self) -> anyhow::Result<()> {
         let (tx, mut rx) = mpsc::channel(1);
         let ticket = Ticket::new(&tx, None);
         let status = self.deregister(ticket.context());
-        if status != PENDING {
-            log::debug!("LAN DNS-SD deregistration could not start ({status})");
-            return;
-        }
+        anyhow::ensure!(
+            status == PENDING,
+            "DNS-SD deregistration could not start ({status})"
+        );
         self.free_instance = matches!(
             timeout(DEREGISTER_WAIT, rx.recv()).await,
             Ok(Some(NativeEvent::Status(0)))
         );
-        if !self.free_instance {
-            log::debug!("LAN DNS-SD deregistration was not confirmed");
-        }
+        anyhow::ensure!(
+            self.free_instance,
+            "DNS-SD deregistration was not confirmed"
+        );
+        Ok(())
     }
 
     /// Requests withdrawal during an abrupt drop, when waiting for a callback is impossible.

@@ -58,7 +58,7 @@ impl Mdns {
                 .get_property_val("n")
                 .flatten()
                 .and_then(|bytes| std::str::from_utf8(bytes).ok())
-                .and_then(|name| DeviceName::try_from(name.to_owned()).ok())
+                .and_then(DeviceName::from_pairing)
         } else {
             None
         };
