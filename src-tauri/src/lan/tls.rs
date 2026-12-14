@@ -69,13 +69,19 @@ impl DeliveryTls {
     }
 
     /// Sends only close_notify and waits for the peer's authenticated close or certificate alert.
-    pub(super) async fn identify(&self, io: TcpStream) -> Option<Recognition> {
+    pub(super) async fn identify(
+        &self,
+        io: TcpStream,
+        expected: Option<Spki>,
+    ) -> Option<Recognition> {
         if self.trusted.read_or_recover().is_empty() {
             return None;
         }
         let proved = Arc::new(OnceLock::new());
         let result = async {
-            let mut stream = self.connect_pinned(io, None, Some(proved.clone())).await?;
+            let mut stream = self
+                .connect_pinned(io, expected, Some(proved.clone()))
+                .await?;
             // Unverified on Windows: a reset can race the certificate alert.
             stream.shutdown().await?;
             stream.read(&mut [0]).await

@@ -3,10 +3,11 @@ use crate::lan::wire::DeviceName;
 use crate::lan::PairingState;
 
 struct PairDevice {
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
     service: LanService,
     memory: Memory,
     id: DeviceId,
+    db: DatabaseState,
     address: SocketAddr,
     name: DeviceName,
 }
@@ -22,17 +23,18 @@ impl PairDevice {
             .clone();
         let memory = Memory::default();
         let service = test_service(loopback_only, memory.factory());
-        let mut lifecycle = load(dir.path(), &service, db, &keys);
+        let mut lifecycle = load(dir.path(), &service, db.clone(), &keys);
         lifecycle.name = name.to_owned();
-        service.finish_initialization(lifecycle, |_| {}).await;
+        service.finish_initialization(lifecycle, async |_| {}).await;
         change(&service, LanChange::Enabled(true)).await.unwrap();
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port(&service).await));
         eventually(|| memory.announcement().is_some()).await;
         Self {
-            _dir: dir,
+            dir,
             service,
             memory,
             id,
+            db,
             address,
             name: DeviceName::try_from(name.to_owned()).unwrap(),
         }
@@ -44,7 +46,7 @@ impl PairDevice {
             .lifecycle
             .lock()
             .await
-            .open_pairing(&inner.suspension, inner.paired.clone(), |_| {})
+            .open_pairing(&inner.suspension, |_| {})
             .unwrap()
     }
 
@@ -69,8 +71,36 @@ impl PairDevice {
         id
     }
 
-    async fn wait(&self, predicate: impl Fn(&PairingState) -> bool) -> PairingState {
+    /// Waits for the discovery worker even when the picker is hidden by a prompt.
+    async fn wait_route(&self, id: &str) {
         timeout(TEST_WAIT, async {
+            loop {
+                let lifecycle = self.service.0.lifecycle.lock().await;
+                let routes = &lifecycle.discovery.as_ref().unwrap().routes;
+                if routes.pairing_route(id).is_some() {
+                    break;
+                }
+                drop(lifecycle);
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+    }
+
+    async fn authorization(&self) -> Arc<Authorization> {
+        self.service
+            .0
+            .lifecycle
+            .lock()
+            .await
+            .authorization()
+            .unwrap()
+            .clone()
+    }
+
+    async fn wait(&self, predicate: impl Fn(&PairingState) -> bool) -> PairingState {
+        timeout(Duration::from_secs(15), async {
             loop {
                 let snapshot = self.service.pair_state();
                 if predicate(&snapshot) {
@@ -117,6 +147,10 @@ async fn pairs_through_the_listener_after_slow_accept_and_keeps_receive_disabled
 
     for attempt in 0..2 {
         let candidate = begin(&a, &b).await;
+        let (instance, _) = a.memory.announcement().unwrap();
+        b.memory
+            .resolve_pairing(&instance, a.address, Some(a.name.clone()));
+        b.wait_route(&instance).await;
         assert!(matches!(
             a.service.pair_with(&candidate),
             PairingState::WaitingAccept { .. }
@@ -175,11 +209,11 @@ async fn pairs_through_the_listener_after_slow_accept_and_keeps_receive_disabled
         ));
         b.service.pair_confirm(true);
         a.wait(
-            |state| matches!(state, PairingState::Paired { device_id, .. } if device_id == &b.id),
+            |state| matches!(state, PairingState::Paired { device_id, can_send: true, can_receive: Some(true), .. } if device_id == &b.id),
         )
         .await;
         b.wait(
-            |state| matches!(state, PairingState::Paired { device_id, .. } if device_id == &a.id),
+            |state| matches!(state, PairingState::Paired { device_id, can_send: true, can_receive: Some(true), .. } if device_id == &a.id),
         )
         .await;
         eventually(|| a.memory.pairing().is_none() && b.memory.pairing().is_none()).await;
@@ -345,6 +379,221 @@ async fn repeated_declines_close_the_responder_window() {
     assert_eq!(serde_json::to_value(limited).unwrap()["reason"], "limit");
     eventually(|| b.memory.pairing().is_none()).await;
     assert!(b.service.peers().await.unwrap().is_empty());
+    a.service.shutdown().await;
+    b.service.shutdown().await;
+}
+
+async fn reach_comparison(a: &PairDevice, b: &PairDevice) {
+    b.service.pair_accept(true);
+    let comparison = |state: &PairingState| matches!(state, PairingState::Compare { .. });
+    tokio::join!(a.wait(comparison), b.wait(comparison));
+}
+
+async fn wait_paired(device: &PairDevice, can_send: bool, can_receive: Option<bool>) {
+    let result = device
+        .wait(|state| matches!(state, PairingState::Paired { .. }))
+        .await;
+    assert!(matches!(result, PairingState::Paired {
+        can_send: sent, can_receive: received, ..
+    } if sent == can_send && received == can_receive));
+}
+
+#[tokio::test]
+async fn pairing_reports_a_blocked_reverse_direction_without_undoing_trust() {
+    let a = PairDevice::new("Synthetic Alpha").await;
+    let b = PairDevice::new("Synthetic Beta").await;
+    begin(&a, &b).await;
+    let (instance, _) = a.memory.announcement().unwrap();
+    b.memory
+        .resolve_pairing(&instance, a.address, Some(a.name.clone()));
+    b.wait_route(&instance).await;
+    reach_comparison(&a, &b).await;
+
+    // The initiator's outbound pairing socket survives withdrawing its inbound listener.
+    let listener = a.service.0.lifecycle.lock().await.listener.take().unwrap();
+    listener.stop().await;
+
+    a.service.pair_confirm(true);
+    b.service.pair_confirm(true);
+    tokio::join!(
+        wait_paired(&a, true, Some(false)),
+        wait_paired(&b, false, Some(true))
+    );
+    assert!(a.service.peers().await.unwrap()[0].recognized);
+    assert!(b.service.peers().await.unwrap()[0].recognized);
+    a.service.shutdown().await;
+    b.service.shutdown().await;
+}
+
+#[tokio::test]
+async fn one_sided_save_failure_closes_before_reach_and_marks_saved_peer_unrecognized() {
+    let a = PairDevice::new("Synthetic Alpha").await;
+    let b = PairDevice::new("Synthetic Beta").await;
+    begin(&a, &b).await;
+    reach_comparison(&a, &b).await;
+    // A directory at the peer file path forces the real store write path to fail.
+    std::fs::create_dir(lan_dir(b.dir.path()).join("peers.json")).unwrap();
+
+    a.service.pair_confirm(true);
+    b.service.pair_confirm(true);
+    b.wait(|state| {
+        matches!(
+            state,
+            PairingState::Failed {
+                attempts_left: 2,
+                ..
+            }
+        ) && serde_json::to_value(state).unwrap()["reason"] == "interrupted"
+    })
+    .await;
+    wait_paired(&a, false, None).await;
+    assert!(!a.service.peers().await.unwrap()[0].recognized);
+    assert!(b.service.peers().await.unwrap().is_empty());
+    a.service.shutdown().await;
+    b.service.shutdown().await;
+}
+
+#[tokio::test]
+async fn cancel_at_final_confirm_leaves_one_sided_trust_visible_on_the_saving_side() {
+    let a = PairDevice::new("Synthetic Alpha").await;
+    let b = PairDevice::new("Synthetic Beta").await;
+    a.open().await;
+    b.open().await;
+    let resume = a.service.0.pairing.pause_before_save().await;
+    let id = a.find(&b).await;
+    a.service.pair_with(&id);
+    b.wait(is_request).await;
+    let (instance, _) = a.memory.announcement().unwrap();
+    b.memory
+        .resolve_pairing(&instance, a.address, Some(a.name.clone()));
+    b.wait_route(&instance).await;
+    reach_comparison(&a, &b).await;
+
+    a.service.pair_confirm(true);
+    b.service.pair_confirm(true);
+    b.wait(|state| matches!(state, PairingState::Checking))
+        .await;
+    assert!(matches!(
+        a.service.pair_cancel().await,
+        PairingState::Closed
+    ));
+    drop(resume);
+    wait_paired(&b, false, None).await;
+    assert!(a.service.peers().await.unwrap().is_empty());
+    assert!(!b.service.peers().await.unwrap()[0].recognized);
+    a.service.shutdown().await;
+    b.service.shutdown().await;
+}
+
+#[tokio::test]
+async fn pair_with_racing_window_close_publishes_no_stale_result() {
+    let a = PairDevice::new("Synthetic Alpha").await;
+    let b = PairDevice::new("Synthetic Beta").await;
+    let events = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = events.clone();
+    let inner = &a.service.0;
+    inner
+        .lifecycle
+        .lock()
+        .await
+        .open_pairing(&inner.suspension, move |state| {
+            recorded.lock().unwrap().push(state.clone());
+        })
+        .unwrap();
+    b.open().await;
+    let id = a.find(&b).await;
+
+    // Run both requests in the same scheduler turn. The outbound task may still be queued
+    // when the close revokes its admission.
+    tokio::join!(
+        async {
+            a.service.pair_with(&id);
+        },
+        a.service.pair_cancel()
+    );
+    tokio::task::yield_now().await;
+    assert!(matches!(a.service.pair_with(&id), PairingState::Closed));
+    a.service.shutdown().await;
+    b.service.shutdown().await;
+    let events = events.lock().unwrap();
+    assert!(matches!(events.last(), Some(PairingState::Closed)));
+    let closed = events
+        .iter()
+        .position(|state| matches!(state, PairingState::Closed))
+        .unwrap();
+    assert_eq!(closed + 1, events.len());
+}
+
+#[tokio::test]
+async fn not_paired_send_and_mutual_identification_publish_recognition_changes() {
+    use crate::lan::delivery::client::{send_text, SendOutcome};
+
+    let a = PairDevice::new("Synthetic Alpha").await;
+    let b = PairDevice::new("Synthetic Beta").await;
+    let a_lifecycle = a.service.0.lifecycle.lock().await;
+    let endpoint = a_lifecycle.endpoint.clone().unwrap();
+    let a_spki = *a_lifecycle.identity.as_ref().unwrap().spki();
+    drop(a_lifecycle);
+    let b_spki = *b
+        .service
+        .0
+        .lifecycle
+        .lock()
+        .await
+        .identity
+        .as_ref()
+        .unwrap()
+        .spki();
+    a.authorization()
+        .await
+        .save_peer(PeerRecord::paired(b_spki, b.name.clone()))
+        .await
+        .unwrap();
+
+    let mut changes = a.service.0.peers_changed.subscribe();
+    assert!(matches!(
+        endpoint.identify(b.address, None, Some(b_spki), false).await,
+        Some(crate::lan::tls::Recognition::OneSided(id)) if id == b.id
+    ));
+    assert!(!changes.has_changed().unwrap());
+    assert!(a.service.peers().await.unwrap()[0].recognized);
+    let sample = ClipboardItem::fixture("synthetic-w4b-send");
+    insert_item(&a.db.pool().await, &sample).await.unwrap();
+    assert_eq!(
+        send_text(&endpoint, &sample.id, &b.id, b.address).await,
+        SendOutcome::NotPaired
+    );
+    assert!(changes.has_changed().unwrap());
+    assert!(!a.service.peers().await.unwrap()[0].recognized);
+    changes.borrow_and_update();
+    assert_eq!(
+        send_text(&endpoint, &sample.id, &b.id, b.address).await,
+        SendOutcome::NotPaired
+    );
+    assert!(!changes.has_changed().unwrap());
+
+    b.authorization()
+        .await
+        .save_peer(PeerRecord::paired(a_spki, a.name.clone()))
+        .await
+        .unwrap();
+    assert!(
+        matches!(endpoint.identify(b.address, None, Some(b_spki), true).await,
+        Some(crate::lan::tls::Recognition::Mutual(id)) if id == b.id)
+    );
+    assert!(changes.has_changed().unwrap());
+    assert!(a.service.peers().await.unwrap()[0].recognized);
+    // A result from before a re-pair must not change the new record's default.
+    let authorization = a.authorization().await;
+    let old_trust = authorization.observe_trust();
+    authorization
+        .save_peer(PeerRecord::paired(b_spki, b.name.clone()))
+        .await
+        .unwrap();
+    changes.borrow_and_update();
+    authorization.set_recognized(&b.id, false, &old_trust).await;
+    assert!(!changes.has_changed().unwrap());
+    assert!(a.service.peers().await.unwrap()[0].recognized);
     a.service.shutdown().await;
     b.service.shutdown().await;
 }

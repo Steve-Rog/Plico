@@ -39,6 +39,7 @@ export interface PairedDevice {
   pairedAt: string;
   receiveEnabled: boolean;
   online: boolean;
+  recognized: boolean;
 }
 
 /** The picker label is unauthenticated until verified by comparing the codes. */
@@ -70,5 +71,12 @@ export type PairingState =
       maxAttempts: number;
     }
   | { state: "waitingConfirm"; peerName: string }
-  | { state: "paired"; deviceId: DeviceId; name: string }
+  | { state: "checking" }
+  | {
+      state: "paired";
+      deviceId: DeviceId;
+      name: string;
+      canSend: boolean;
+      canReceive: boolean | null;
+    }
   | { state: "failed"; reason: PairingFailure; attemptsLeft: number };

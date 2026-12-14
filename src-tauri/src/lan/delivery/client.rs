@@ -148,6 +148,7 @@ pub(in crate::lan) async fn send_candidates(
     routes: Option<&Routes>,
 ) -> SendOutcome {
     let peer = device_id.short();
+    let trust = endpoint.authorization.observe_trust();
     let mut bytes = 0;
     let mut progress = Progress {
         routes,
@@ -183,6 +184,21 @@ pub(in crate::lan) async fn send_candidates(
         Err(_) => SendOutcome::Offline,
     };
 
+    match outcome {
+        SendOutcome::Delivered => {
+            endpoint
+                .authorization
+                .set_recognized(device_id, true, &trust)
+                .await
+        }
+        SendOutcome::NotPaired => {
+            endpoint
+                .authorization
+                .set_recognized(device_id, false, &trust)
+                .await
+        }
+        _ => {}
+    }
     log::info!("LAN send peer={peer} outcome={outcome} bytes={bytes}");
     outcome
 }

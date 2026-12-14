@@ -15,7 +15,7 @@ use tokio::sync::Semaphore;
 use tokio::time::timeout;
 
 use super::authorization::Authorization;
-use super::identity::DeviceIdentity;
+use super::identity::{DeviceIdentity, Spki};
 use super::tls::{DeliveryTls, Recognition};
 use crate::clipboard::ClipboardUpdated;
 use crate::db::DatabaseState;
@@ -50,8 +50,11 @@ impl DeliveryEndpoint {
         &self,
         address: SocketAddr,
         network: Option<&super::discovery::Network>,
+        expected: Option<Spki>,
+        record_rejection: bool,
     ) -> Option<Recognition> {
         let mut revoke = self.authorization.subscribe();
+        let trust = self.authorization.observe_trust();
         let result = tokio::select! {
             biased;
             _ = revoke.changed() => return None,
@@ -61,32 +64,33 @@ impl DeliveryEndpoint {
                     network.connect_error(error.kind());
                 }
                 let stream = result?;
-                Ok::<_, std::io::Error>(self.tls.identify(stream).await)
+                Ok::<_, std::io::Error>(self.tls.identify(stream, expected).await)
             }) => result,
         };
-        match result {
-            Ok(Ok(recognition)) => {
-                if matches!(recognition, Some(Recognition::Mutual(_))) {
-                    if let Some(network) = network {
-                        network.authenticated();
-                    }
-                } else if recognition.is_none() {
-                    log::debug!("LAN identification found no trusted peer at {address}");
-                }
-                recognition
-            }
-            Ok(Err(error)) => {
-                log::debug!(
-                    "LAN identification connect failed at {address}: {:?}",
-                    error.kind()
-                );
-                None
+        let recognition = match result {
+            Ok(Ok(recognition)) => recognition,
+            Ok(Err(_)) => {
+                log::debug!("LAN identification outcome=connect_failed");
+                return None;
             }
             Err(_) => {
-                log::debug!("LAN identification timed out at {address}");
-                None
+                log::debug!("LAN identification outcome=timeout");
+                return None;
             }
+        };
+        match &recognition {
+            Some(Recognition::Mutual(id)) => {
+                if let Some(network) = network {
+                    network.authenticated();
+                }
+                self.authorization.set_recognized(id, true, &trust).await;
+            }
+            Some(Recognition::OneSided(id)) if record_rejection => {
+                self.authorization.set_recognized(id, false, &trust).await
+            }
+            Some(Recognition::OneSided(_)) | None => {}
         }
+        recognition
     }
 
     /// Uses the installation's shared authorization and reads capture preferences at commit.

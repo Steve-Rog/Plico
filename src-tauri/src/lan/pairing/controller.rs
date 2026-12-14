@@ -12,9 +12,13 @@ use tokio_rustls::StartHandshake;
 use super::session::{Comparison, Outcome, UserDecision};
 use super::window::{PairingSocket, PairingWindow, MAX_ATTEMPTS};
 use crate::core::sync::LockExt;
+use crate::lan::delivery::DeliveryEndpoint;
 use crate::lan::discovery::{PairingRoute, Routes};
 use crate::lan::identity::DeviceId;
 use crate::lan::wire::DeviceName;
+use crate::lan::PeerRecord;
+
+use super::reach;
 
 /// An unauthenticated DNS-SD label. Only comparison names are bound to the code.
 #[derive(Clone, PartialEq, Eq, Serialize)]
@@ -53,9 +57,12 @@ pub(crate) enum PairingState {
     WaitingConfirm {
         peer_name: DeviceName,
     },
+    Checking,
     Paired {
         device_id: DeviceId,
         name: DeviceName,
+        can_send: bool,
+        can_receive: Option<bool>,
     },
     Failed {
         reason: Failure,
@@ -84,12 +91,8 @@ impl PairingState {
     fn finish(outcome: Outcome, spent: u8) -> Self {
         let attempts_left = MAX_ATTEMPTS.saturating_sub(spent);
         let reason = match outcome {
-            Outcome::Paired(peer) => {
-                return Self::Paired {
-                    device_id: peer.device_id,
-                    name: peer.name,
-                }
-            }
+            // A saved pairing without a retained connection has no reachability report.
+            Outcome::Paired(peer) => return Self::paired(peer, false, None),
             Outcome::Closed => return Self::Closed,
             Outcome::TimedOut => return Self::expired(),
             _ if attempts_left == 0 => Failure::Limit,
@@ -102,6 +105,15 @@ impl PairingState {
         Self::Failed {
             reason,
             attempts_left,
+        }
+    }
+
+    fn paired(peer: PeerRecord, can_send: bool, can_receive: Option<bool>) -> Self {
+        Self::Paired {
+            device_id: peer.device_id,
+            name: peer.name,
+            can_send,
+            can_receive,
         }
     }
 
@@ -144,7 +156,8 @@ struct OpenWindow {
     deadline: Instant,
     expires_at: DateTime<Utc>,
     cancel: watch::Sender<bool>,
-    peers_changed: watch::Sender<()>,
+    endpoint: Arc<DeliveryEndpoint>,
+    port: u16,
 }
 
 impl State {
@@ -236,7 +249,8 @@ impl Pairing {
         window: PairingWindow,
         routes: Routes,
         name: DeviceName,
-        peers_changed: watch::Sender<()>,
+        endpoint: Arc<DeliveryEndpoint>,
+        port: u16,
         publish: Publish,
     ) -> PairingState {
         let mut state = self.0.lock_or_recover();
@@ -252,7 +266,8 @@ impl Pairing {
             deadline,
             expires_at,
             cancel: watch::channel(false).0,
-            peers_changed,
+            endpoint,
+            port,
         });
         state.stalled_inbound = 0;
         state.publish = Some(publish);
@@ -268,8 +283,12 @@ impl Pairing {
                 _ = sleep_until(deadline) => {
                     if let Some(pairing) = pairing.upgrade() {
                         let mut state = pairing.lock_or_recover();
-                        if state.is_current(&open) && !state.busy {
-                            state.close(PairingState::expired());
+                        if state.is_current(&open) {
+                            if !state.busy {
+                                state.close(PairingState::expired());
+                            } else if matches!(state.snapshot, PairingState::Checking) {
+                                open.routes.advertise_pairing(None);
+                            }
                         }
                     }
                 }
@@ -391,7 +410,7 @@ impl Pairing {
         let mut window = open.window.lock().await;
         let spent_before = window.spent();
         let mut cancel = open.cancel.subscribe();
-        let outcome = window
+        let (outcome, connection) = window
             .run(
                 socket,
                 |name| self.request(&open, name),
@@ -401,13 +420,15 @@ impl Pairing {
                 },
             )
             .await
-            // W4b handles one-sided trust if the peer saved and this write failed.
-            .unwrap_or(Outcome::Interrupted);
+            .unwrap_or((Outcome::Interrupted, None));
 
-        let paired = matches!(outcome, Outcome::Paired(_));
-        if paired {
-            open.peers_changed.send_replace(());
-        }
+        let outcome = match (outcome, connection) {
+            (Outcome::Paired(peer), Some(connection)) => {
+                self.check(&open, peer, connection, inbound).await;
+                return;
+            }
+            (outcome, _) => outcome,
+        };
         let mut state = self.0.lock_or_recover();
         if !state.is_current(&open) {
             return;
@@ -426,6 +447,45 @@ impl Pairing {
             || open.picker(),
         );
         state.finish_attempt(snapshot, inbound);
+    }
+
+    /// Publishes the check only for the current attempt and lets cancellation drop its sockets.
+    async fn check(
+        &self,
+        open: &OpenWindow,
+        peer: PeerRecord,
+        connection: super::tls::PairingConnection,
+        inbound: bool,
+    ) {
+        {
+            let mut state = self.0.lock_or_recover();
+            if !state.is_current(open) {
+                return;
+            }
+            if Instant::now() >= open.deadline {
+                open.routes.advertise_pairing(None);
+            }
+            state.set(PairingState::Checking);
+        }
+
+        let mut cancel = open.cancel.subscribe();
+        let (can_send, can_receive) = tokio::select! {
+            biased;
+            _ = cancel.wait_for(|closed| *closed) => return,
+            result = reach::exchange(&open.endpoint, &open.routes, &peer, connection, inbound, open.port) => result,
+        };
+        let mut state = self.0.lock_or_recover();
+        if state.is_current(open) {
+            state.finish_attempt(PairingState::paired(peer, can_send, can_receive), inbound);
+        }
+    }
+
+    #[cfg(all(test, target_os = "macos"))]
+    pub(in crate::lan) async fn pause_before_save(&self) -> oneshot::Sender<()> {
+        let open = self.0.lock_or_recover().open.clone().unwrap();
+        let (resume, paused) = oneshot::channel();
+        open.window.lock().await.before_save = Some(paused);
+        resume
     }
 
     /// Pauses the responder before a nonce is released or an attempt charged.
@@ -508,7 +568,6 @@ impl OpenWindow {
 mod tests {
     use super::*;
     use crate::lan::tls::tests::identity;
-    use crate::lan::PeerRecord;
 
     #[test]
     fn unaccepted_connections_close_the_window_without_spending_sas_attempts() {
@@ -587,10 +646,21 @@ mod tests {
 
         let key = identity().unwrap();
         let name = DeviceName::try_from("Synthetic peer".to_owned()).unwrap();
-        let paired =
-            PairingState::finish(Outcome::Paired(PeerRecord::paired(*key.spki(), name)), 1);
-        assert!(
-            matches!(paired, PairingState::Paired { device_id, .. } if &device_id == key.device_id())
+        let paired = serde_json::to_value(PairingState::Paired {
+            device_id: key.device_id().clone(),
+            name,
+            can_send: false,
+            can_receive: None,
+        })
+        .unwrap();
+        assert_eq!(paired["state"], "paired");
+        assert_eq!(paired["canSend"], false);
+        assert!(paired
+            .get("canReceive")
+            .is_some_and(serde_json::Value::is_null));
+        assert_eq!(
+            serde_json::to_value(PairingState::Checking).unwrap()["state"],
+            "checking"
         );
     }
 }

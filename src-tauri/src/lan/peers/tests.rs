@@ -127,3 +127,34 @@ fn simultaneous_writes_keep_both_records_and_trusted_keys() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn windows_replace_retries_the_same_staged_file_with_bounded_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let staged = NamedTempFile::new_in(dir.path()).unwrap();
+    fs::write(staged.path(), b"synthetic new records").unwrap();
+    let path = dir.path().join(PEERS_FILE);
+    fs::write(&path, b"synthetic old records").unwrap();
+    let mut calls = 0;
+    let mut delays = Vec::new();
+
+    retry_persist(
+        staged,
+        |file| {
+            calls += 1;
+            if calls < 3 {
+                assert_eq!(fs::read(&path).unwrap(), b"synthetic old records");
+                return Err(tempfile::PersistError {
+                    error: io::Error::from_raw_os_error(32),
+                    file,
+                });
+            }
+            file.persist(&path)
+        },
+        |delay| delays.push(delay.as_millis()),
+    )
+    .unwrap();
+    assert_eq!(calls, 3);
+    assert_eq!(delays, [75, 150]);
+    assert_eq!(fs::read(path).unwrap(), b"synthetic new records");
+}

@@ -219,11 +219,9 @@ impl PeerStore {
         staged_file
             .sync_all()
             .context("failed to sync LAN peer store")?;
+        persist(staged, &self.path).context("failed to replace LAN peer store")?;
         let mut trusted = self.trusted.write_or_recover();
         let mut records = self.records.write_or_recover();
-        staged
-            .persist(&self.path)
-            .context("failed to replace LAN peer store")?;
         *trusted = next;
         *records = file.peers;
         Ok(true)
@@ -241,6 +239,47 @@ impl PeerStore {
         }
         Ok(trusted)
     }
+}
+
+/// Replaces the store before taking the live trust locks.
+fn persist(staged: NamedTempFile, path: &Path) -> io::Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        retry_persist(staged, |file| file.persist(path), std::thread::sleep)
+    }
+
+    #[cfg(not(target_os = "windows"))]
+    {
+        staged
+            .persist(path)
+            .map(|_| ())
+            .map_err(|error| error.error)
+    }
+}
+
+/// Retries temporary Windows access, sharing and lock violations with the same staged file.
+#[cfg(any(target_os = "windows", test))]
+fn retry_persist(
+    mut staged: NamedTempFile,
+    mut replace: impl FnMut(NamedTempFile) -> Result<fs::File, tempfile::PersistError>,
+    mut wait: impl FnMut(std::time::Duration),
+) -> io::Result<()> {
+    for delay_ms in [75, 150] {
+        match replace(staged) {
+            Ok(_) => return Ok(()),
+            // Windows can report access denied while another process holds the target.
+            Err(error) if matches!(error.error.raw_os_error(), Some(5 | 32 | 33)) => {
+                if delay_ms == 75 {
+                    log::info!("LAN peer store outcome=persist_retry");
+                }
+                staged = error.file;
+                wait(std::time::Duration::from_millis(delay_ms));
+            }
+            Err(error) => return Err(error.error),
+        }
+    }
+
+    replace(staged).map(|_| ()).map_err(|error| error.error)
 }
 
 #[cfg(test)]

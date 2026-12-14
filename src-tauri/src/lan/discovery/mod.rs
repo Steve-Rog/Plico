@@ -599,9 +599,11 @@ impl Probes {
             self.reserve(address, now);
             let endpoint = endpoint.clone();
             let network = self.network.clone();
-            let task = self
-                .running
-                .spawn(async move { endpoint.identify(address, network.as_ref()).await });
+            let task = self.running.spawn(async move {
+                endpoint
+                    .identify(address, network.as_ref(), None, true)
+                    .await
+            });
             self.pending.insert(task.id(), address);
         }
     }
@@ -663,8 +665,8 @@ impl Probes {
                 }
             }
             Err(error) => {
-                let address = self.pending.remove(&error.id());
-                log::debug!("LAN identification task ended at {address:?}: {error}");
+                self.pending.remove(&error.id());
+                log::debug!("LAN identification outcome=task_ended");
             }
         }
     }
@@ -817,6 +819,57 @@ impl Routes {
                 .any(|route| route.summary.id == id && route.addresses.contains(&address))
     }
 
+    /// Finds current delivery endpoints for the confirmed pairing socket. The responder
+    /// matches the announced listening port against discovery on the inbound socket's link.
+    pub(super) async fn pairing_check_addresses(
+        &self,
+        id: &DeviceId,
+        remote: SocketAddr,
+        inbound: bool,
+        peer_port: Option<u16>,
+    ) -> Vec<SocketAddr> {
+        let remote = table::canonical(remote);
+        if !inbound {
+            return self.allows(remote).then_some(remote).into_iter().collect();
+        }
+        let mut candidates = self.candidates.clone();
+        loop {
+            let scope = self.interfaces.borrow().clone();
+            let mut addresses: Vec<_> = candidates
+                .borrow_and_update()
+                .iter()
+                .filter(|(address, owner)| {
+                    address.ip() == remote.ip()
+                        && peer_port.is_none_or(|port| port == address.port())
+                        && scope
+                            .as_ref()
+                            .is_some_and(|scope| scope.allows_probe(*address, self.local))
+                        && owner.as_ref().is_none_or(|owner| owner == id)
+                        && match (remote, address) {
+                            (SocketAddr::V6(remote), SocketAddr::V6(address)) => {
+                                remote.scope_id() == 0 || remote.scope_id() == address.scope_id()
+                            }
+                            _ => true,
+                        }
+                })
+                .map(|(address, owner)| (owner.is_none(), *address))
+                .collect();
+            addresses.sort_unstable();
+            addresses.dedup();
+            let addresses: Vec<_> = addresses
+                .into_iter()
+                .map(|(_, address)| address)
+                .filter(|address| self.allows(*address))
+                .collect();
+            if !addresses.is_empty() {
+                return addresses;
+            }
+            if candidates.changed().await.is_err() {
+                return Vec::new();
+            }
+        }
+    }
+
     /// Prefer known sockets, then at most three distinct unknown sockets.
     pub(super) fn candidates(&self, id: &DeviceId) -> Vec<Candidate> {
         let mut known = Vec::new();
@@ -934,6 +987,31 @@ mod tests {
             .collect();
         assert_eq!(unknown.len(), 3);
         assert!(unknown.is_subset(&HashSet::from([v4(2), v4(3), v4(4), v4(5)])));
+    }
+
+    #[tokio::test]
+    async fn pairing_fallback_keeps_multiple_scoped_ports_in_probe_order() {
+        let key = identity().unwrap();
+        let other = identity().unwrap();
+        let addr = |port| SocketAddr::from(([192, 0, 2, 2], port));
+        let (_sender, candidates) = watch::channel(vec![
+            (addr(10), None),
+            (addr(11), Some(other.device_id().clone())),
+            (addr(12), None),
+            (addr(13), Some(key.device_id().clone())),
+        ]);
+        let routes = Routes {
+            pairing_routes: watch::channel(Vec::new()).1,
+            advertise: watch::channel(None).0,
+            candidates,
+            confirmed: mpsc::channel(1).0,
+            interfaces: watch::channel(Some(Arc::new(Snapshot::default()))).1,
+            local: |_, _| true,
+            network: Network::new(watch::channel(()).0),
+        };
+        let collect = |port| routes.pairing_check_addresses(key.device_id(), addr(90), true, port);
+        assert_eq!(collect(None).await, [addr(13), addr(10), addr(12)]);
+        assert_eq!(collect(Some(12)).await, [addr(12)]);
     }
 
     #[test]
