@@ -51,6 +51,7 @@ impl DeliveryEndpoint {
         address: SocketAddr,
         network: Option<&super::discovery::Network>,
         expected: Option<Spki>,
+        record_rejection: bool,
     ) -> Option<Recognition> {
         let mut revoke = self.authorization.subscribe();
         let trust = self.authorization.observe_trust();
@@ -66,8 +67,16 @@ impl DeliveryEndpoint {
                 Ok::<_, std::io::Error>(self.tls.identify(stream, expected).await)
             }) => result,
         };
-        let Ok(Ok(recognition)) = result else {
-            return None;
+        let recognition = match result {
+            Ok(Ok(recognition)) => recognition,
+            Ok(Err(_)) => {
+                log::debug!("LAN identification outcome=connect_failed");
+                return None;
+            }
+            Err(_) => {
+                log::debug!("LAN identification outcome=timeout");
+                return None;
+            }
         };
         match &recognition {
             Some(Recognition::Mutual(id)) => {
@@ -76,10 +85,10 @@ impl DeliveryEndpoint {
                 }
                 self.authorization.set_recognized(id, true, &trust).await;
             }
-            Some(Recognition::OneSided(id)) => {
+            Some(Recognition::OneSided(id)) if record_rejection => {
                 self.authorization.set_recognized(id, false, &trust).await
             }
-            None => {}
+            Some(Recognition::OneSided(_)) | None => {}
         }
         recognition
     }

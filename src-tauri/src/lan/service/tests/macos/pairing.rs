@@ -551,6 +551,12 @@ async fn not_paired_send_and_mutual_identification_publish_recognition_changes()
         .unwrap();
 
     let mut changes = a.service.0.peers_changed.subscribe();
+    assert!(matches!(
+        endpoint.identify(b.address, None, Some(b_spki), false).await,
+        Some(crate::lan::tls::Recognition::OneSided(id)) if id == b.id
+    ));
+    assert!(!changes.has_changed().unwrap());
+    assert!(a.service.peers().await.unwrap()[0].recognized);
     let sample = ClipboardItem::fixture("synthetic-w4b-send");
     insert_item(&a.db.pool().await, &sample).await.unwrap();
     assert_eq!(
@@ -572,7 +578,7 @@ async fn not_paired_send_and_mutual_identification_publish_recognition_changes()
         .await
         .unwrap();
     assert!(
-        matches!(endpoint.identify(b.address, None, Some(b_spki)).await,
+        matches!(endpoint.identify(b.address, None, Some(b_spki), true).await,
         Some(crate::lan::tls::Recognition::Mutual(id)) if id == b.id)
     );
     assert!(changes.has_changed().unwrap());

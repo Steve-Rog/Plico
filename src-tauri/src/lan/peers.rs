@@ -267,6 +267,7 @@ fn retry_persist(
     for delay_ms in [75, 150] {
         match replace(staged) {
             Ok(_) => return Ok(()),
+            // Windows can report access denied while another process holds the target.
             Err(error) if matches!(error.error.raw_os_error(), Some(5 | 32 | 33)) => {
                 if delay_ms == 75 {
                     log::info!("LAN peer store outcome=persist_retry");

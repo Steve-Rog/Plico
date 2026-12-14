@@ -91,6 +91,7 @@ impl PairingState {
     fn finish(outcome: Outcome, spent: u8) -> Self {
         let attempts_left = MAX_ATTEMPTS.saturating_sub(spent);
         let reason = match outcome {
+            // A saved pairing without a retained connection has no reachability report.
             Outcome::Paired(peer) => return Self::paired(peer, false, None),
             Outcome::Closed => return Self::Closed,
             Outcome::TimedOut => return Self::expired(),
