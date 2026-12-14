@@ -125,6 +125,7 @@ async fn windows_refuses_enable_before_binding_or_persisting() {
 
 #[cfg(target_os = "macos")]
 mod macos {
+    mod pairing;
     use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr};
     use std::sync::Mutex as SyncMutex;
 

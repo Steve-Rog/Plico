@@ -16,9 +16,24 @@ static FORBIDDEN_NAME_CHARACTERS: LazyLock<Regex> =
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "String")]
-pub(super) struct DeviceName(String);
+pub(crate) struct DeviceName(String);
 
 impl DeviceName {
+    /// Checks live display names without changing the saved peer-file format.
+    pub(super) fn from_pairing(name: &str) -> Option<Self> {
+        if name.len() > 64 || !Self::visible(name) {
+            return None;
+        }
+        Self::try_from(name.to_owned()).ok()
+    }
+
+    /// Rejects visually blank characters other than ordinary interior spaces.
+    pub(super) fn visible(name: &str) -> bool {
+        !name
+            .chars()
+            .any(|ch| (ch != ' ' && ch.is_whitespace()) || matches!(ch, '\u{3164}' | '\u{2800}'))
+    }
+
     pub(super) fn as_str(&self) -> &str {
         &self.0
     }
@@ -50,6 +65,7 @@ impl TryFrom<String> for DeviceName {
 pub(super) enum Message {
     Commit {
         commitment: HexBytes<32>,
+        name: DeviceName,
     },
     Nonce {
         nonce_b: HexBytes<32>,
@@ -65,7 +81,15 @@ pub(super) enum Message {
 
 /// Reads the complete frame within one deadline covering both the header and body.
 pub(super) async fn read(input: &mut (impl AsyncRead + Unpin)) -> io::Result<Message> {
-    timeout(READ_TIMEOUT, frame::read::<_, MAX_BODY>(input))
+    read_with_timeout(input, READ_TIMEOUT).await
+}
+
+/// Applies a phase-specific deadline to both the frame header and body.
+pub(super) async fn read_with_timeout(
+    input: &mut (impl AsyncRead + Unpin),
+    limit: Duration,
+) -> io::Result<Message> {
+    timeout(limit, frame::read::<_, MAX_BODY>(input))
         .await?
         .map_err(io::Error::from)
 }

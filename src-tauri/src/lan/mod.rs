@@ -13,7 +13,6 @@ mod identity;
 mod interfaces;
 mod keystore;
 mod listener;
-#[allow(dead_code, reason = "The pairing window is wired in a later slice")]
 mod pairing;
 mod peers;
 mod receive;
@@ -34,6 +33,7 @@ use std::time::Duration;
 
 pub(crate) use self::authorization::ReceivePause;
 pub(crate) use self::identity::DeviceId;
+pub(crate) use self::pairing::PairingState;
 use self::peers::PeerRecord;
 pub(crate) use self::service::{init, stop, LanChange, LanService, LanStatus, PairedDevice};
 use crate::core::AppError;

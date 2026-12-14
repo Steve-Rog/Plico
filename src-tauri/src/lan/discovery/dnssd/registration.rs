@@ -41,10 +41,17 @@ impl Registration {
         instance: &str,
         port: u16,
         announcement: Announcement,
+        pairing: Option<&crate::lan::wire::DeviceName>,
     ) -> anyhow::Result<()> {
         let (tx, mut rx) = mpsc::channel(1);
         let mut operation = Operation::new(&tx, None, None);
-        let mut registration = Self::new(instance, port, announcement, operation.ticket.context())?;
+        let mut registration = Self::new(
+            instance,
+            port,
+            announcement,
+            pairing,
+            operation.ticket.context(),
+        )?;
         let status = registration.register(operation.cancel.as_mut());
         operation.started(status)?;
         *slot = Some(registration);
@@ -52,27 +59,29 @@ impl Registration {
         operation.active = false;
         anyhow::ensure!(
             matches!(event, Some(NativeEvent::Status(0))),
-            "DNS-SD registration failed: {event:?}"
+            "DNS-SD registration failed"
         );
         Ok(())
     }
 
     /// Waits for acknowledgement when Windows accepted the deregistration request.
-    pub(super) async fn withdraw(mut self) {
+    pub(super) async fn withdraw(mut self) -> anyhow::Result<()> {
         let (tx, mut rx) = mpsc::channel(1);
         let ticket = Ticket::new(&tx, None);
         let status = self.deregister(ticket.context());
-        if status != PENDING {
-            log::debug!("LAN DNS-SD deregistration could not start ({status})");
-            return;
-        }
+        anyhow::ensure!(
+            status == PENDING,
+            "DNS-SD deregistration could not start ({status})"
+        );
         self.free_instance = matches!(
             timeout(DEREGISTER_WAIT, rx.recv()).await,
             Ok(Some(NativeEvent::Status(0)))
         );
-        if !self.free_instance {
-            log::debug!("LAN DNS-SD deregistration was not confirmed");
-        }
+        anyhow::ensure!(
+            self.free_instance,
+            "DNS-SD deregistration was not confirmed"
+        );
+        Ok(())
     }
 
     /// Requests withdrawal during an abrupt drop, when waiting for a callback is impossible.
@@ -85,6 +94,7 @@ impl Registration {
         label: &str,
         port: u16,
         announcement: Announcement,
+        pairing: Option<&crate::lan::wire::DeviceName>,
         context: *mut c_void,
     ) -> anyhow::Result<Self> {
         let ipv4 = announcement.v4.map(|ip| u32::from_ne_bytes(ip.octets()));
@@ -93,10 +103,12 @@ impl Registration {
         });
         let fullname = wide(&format!("{label}.{SERVICE_NAME}"));
         let host = wide(&format!("{label}.local"));
-        let key = wide("v");
-        let value = wide(VERSION);
-        let keys = [key.as_ptr()];
-        let values = [value.as_ptr()];
+        let mut txt = vec![(wide("v"), wide(VERSION))];
+        if let Some(name) = pairing {
+            txt.extend([(wide("pair"), wide("1")), (wide("n"), wide(name.as_str()))]);
+        }
+        let keys: Vec<_> = txt.iter().map(|(key, _)| key.as_ptr()).collect();
+        let values: Vec<_> = txt.iter().map(|(_, value)| value.as_ptr()).collect();
         // SAFETY: All arguments are valid native inputs, copied by the constructor.
         let instance = unsafe {
             DnsServiceConstructInstance(
@@ -107,7 +119,7 @@ impl Registration {
                 port,
                 0,
                 0,
-                1,
+                txt.len() as u32,
                 keys.as_ptr(),
                 values.as_ptr(),
             )

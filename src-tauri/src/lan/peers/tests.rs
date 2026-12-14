@@ -11,7 +11,10 @@ fn store_persists_replaces_and_removes_a_peer() -> Result<()> {
     let peer = identity()?;
     let store = PeerStore::open(dir.path())?;
     store.save(PeerRecord::paired(*peer.spki(), test_name("First name")))?;
-    store.save(PeerRecord::paired(*peer.spki(), test_name("Second name")))?;
+    assert!(store.set_receive_enabled(peer.device_id(), false)?);
+    let repaired = PeerRecord::paired(*peer.spki(), test_name("Second name"));
+    let repaired_at = repaired.paired_at;
+    store.save(repaired)?;
 
     let path = dir.path().join("lan").join("peers.json");
     let records = PeerStore::read(&path)?;
@@ -21,7 +24,8 @@ fn store_persists_replaces_and_removes_a_peer() -> Result<()> {
     let json = serde_json::to_value(&records[0])?;
     assert_eq!(json["spki"], hex::encode(peer.spki().as_bytes()));
     assert_eq!(records[0].name.as_str(), "Second name");
-    assert!(records[0].receive_enabled);
+    assert!(!records[0].receive_enabled);
+    assert_eq!(records[0].paired_at, repaired_at);
     assert!(PeerStore::open(dir.path())?
         .trusted_spkis()
         .read()

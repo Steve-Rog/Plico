@@ -2,7 +2,7 @@ use std::io;
 
 use rustls::Error;
 use tokio::net::TcpStream;
-use tokio_rustls::TlsStream;
+use tokio_rustls::{StartHandshake, TlsStream};
 use zeroize::Zeroizing;
 
 use crate::lan::identity::{DeviceIdentity, Spki};
@@ -31,6 +31,15 @@ impl PairingTls {
         PairingConnection::from_stream(self.0.connect(io).await?)
     }
 
+    /// Completes the listener's pairing ClientHello as responder.
+    pub(super) async fn accept_started(
+        &self,
+        start: StartHandshake<TcpStream>,
+    ) -> io::Result<PairingConnection> {
+        PairingConnection::from_stream(self.0.accept_started(start).await?)
+    }
+
+    #[cfg(test)]
     /// Accepts as responder and returns the TLS inputs for numeric comparison.
     pub(super) async fn accept(&self, io: TcpStream) -> io::Result<PairingConnection> {
         PairingConnection::from_stream(self.0.accept(io).await?)

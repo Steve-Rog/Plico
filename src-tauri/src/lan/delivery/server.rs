@@ -7,7 +7,9 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::OwnedSemaphorePermit;
-use tokio_rustls::{LazyConfigAcceptor, TlsStream};
+use tokio_rustls::{LazyConfigAcceptor, StartHandshake, TlsStream};
+
+use crate::lan::pairing::Pairing;
 
 use super::wire::{self, Header, Outcome, Reply, TransferId};
 use super::DeliveryEndpoint;
@@ -47,6 +49,15 @@ enum Admission {
     RateLimited,
 }
 
+#[allow(
+    clippy::large_enum_variant,
+    reason = "Both variants hold one TLS transport and delivery needs no extra allocation"
+)]
+enum Inbound {
+    Delivery(TlsStream<TcpStream>, Session),
+    Pairing(StartHandshake<TcpStream>),
+}
+
 enum Incoming {
     Text(String),
     RateLimited,
@@ -57,8 +68,18 @@ impl DeliveryEndpoint {
     pub(in crate::lan) async fn dispatch(
         self: &Arc<Self>,
         socket: TcpStream,
+        pairing: Option<&Pairing>,
     ) -> Result<(), DeliveryError> {
-        let (mut stream, session) = self.accept(socket).await?;
+        let (mut stream, session) = match self.accept_inbound(socket).await? {
+            Inbound::Delivery(stream, session) => (stream, session),
+            Inbound::Pairing(hello) => {
+                let Some(pairing) = pairing else {
+                    return Err(DeliveryError::Tls(rustls::Error::NoApplicationProtocol));
+                };
+                pairing.accept(hello).await;
+                return Ok(());
+            }
+        };
         let result = self.handle(&mut stream, &session).await;
         if let Err(error) = &result {
             let peer = session.device_id.short();
@@ -124,11 +145,19 @@ impl DeliveryEndpoint {
         })
     }
 
-    /// Holds the pre-auth slot and one deadline from ClientHello through authorization.
+    #[cfg(test)]
     async fn accept(
         &self,
         socket: TcpStream,
     ) -> Result<(TlsStream<TcpStream>, Session), DeliveryError> {
+        match self.accept_inbound(socket).await? {
+            Inbound::Delivery(stream, session) => Ok((stream, session)),
+            Inbound::Pairing(_) => Err(DeliveryError::Tls(rustls::Error::NoApplicationProtocol)),
+        }
+    }
+
+    /// Holds the pre-auth slot and one deadline from ClientHello through authorization.
+    async fn accept_inbound(&self, socket: TcpStream) -> Result<Inbound, DeliveryError> {
         let mut cancel = self.authorization.subscribe();
         let _permit = self
             .handshakes
@@ -143,13 +172,13 @@ impl DeliveryEndpoint {
                 let hello = LazyConfigAcceptor::new(rustls::server::Acceptor::default(), socket);
                 let handshake = Stage::ClientHello.run(CLIENT_HELLO_TIMEOUT, hello).await?;
                 if !handshake.client_hello().alpn().is_some_and(use_delivery_tls) {
-                    return Err(DeliveryError::Tls(rustls::Error::NoApplicationProtocol));
+                    return Ok::<_, DeliveryError>(Inbound::Pairing(handshake));
                 }
 
                 let stream = self.tls.accept_started(handshake).await?;
                 let device_id = DeviceId::from_spki(&peer_spki(stream.get_ref().1)?);
                 let session = self.authorization.start_receive(device_id, session_cancel).await?;
-                Ok((stream, session))
+                Ok(Inbound::Delivery(stream, session))
             }) => result,
         }
     }
@@ -298,7 +327,7 @@ impl DeliveryEndpoint {
     }
 }
 
-/// Closes pairing-only handshakes until pairing is wired. For unsupported delivery versions,
+/// Selects pairing for pairing-only handshakes. For unsupported delivery versions,
 /// rustls sends the no-application-protocol alert so the client can report incompatibility.
 fn use_delivery_tls<'a>(protocols: impl Iterator<Item = &'a [u8]>) -> bool {
     let mut pairing = false;

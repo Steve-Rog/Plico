@@ -40,3 +40,35 @@ export interface PairedDevice {
   receiveEnabled: boolean;
   online: boolean;
 }
+
+/** The picker label is unauthenticated until verified by comparing the codes. */
+export interface PairingCandidate {
+  id: string;
+  name: string;
+  known: boolean;
+}
+
+export type PairingFailure =
+  | "mismatch"
+  | "interrupted"
+  | "limit"
+  | "expired"
+  | "cancelledRemote"
+  | "rejected"
+  | "protocol";
+
+export type PairingState =
+  | { state: "closed" }
+  | { state: "open"; candidates: PairingCandidate[]; expiresAt: string }
+  | { state: "waitingAccept"; name: string }
+  | { state: "request"; name: string }
+  | {
+      state: "compare";
+      code: string;
+      peerName: string;
+      attempt: number;
+      maxAttempts: number;
+    }
+  | { state: "waitingConfirm"; peerName: string }
+  | { state: "paired"; deviceId: DeviceId; name: string }
+  | { state: "failed"; reason: PairingFailure; attemptsLeft: number };

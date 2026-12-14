@@ -121,9 +121,7 @@ impl DeliveryTls {
         &self,
         start: StartHandshake<TcpStream>,
     ) -> io::Result<TlsStream<TcpStream>> {
-        let stream = TlsStream::from(start.into_stream(self.tls.server_config()).await?);
-        self.tls.check_alpn(stream.get_ref().1)?;
-        Ok(stream)
+        self.tls.accept_started(start).await
     }
 
     /// Accepts a delivery connection from a peer in the trusted set.
@@ -195,11 +193,18 @@ impl RpkTls {
         Ok(stream)
     }
 
-    fn server_config(&self) -> Arc<ServerConfig> {
-        self.server.config().clone()
+    /// Completes a handshake already classified by the listener.
+    pub(super) async fn accept_started(
+        &self,
+        start: StartHandshake<TcpStream>,
+    ) -> io::Result<TlsStream<TcpStream>> {
+        let stream = TlsStream::from(start.into_stream(self.server.config().clone()).await?);
+        self.check_alpn(stream.get_ref().1)?;
+        Ok(stream)
     }
 
     /// Completes the server handshake and rejects a missing or unexpected ALPN.
+    #[cfg(test)]
     pub(super) async fn accept(&self, io: TcpStream) -> io::Result<TlsStream<TcpStream>> {
         let stream = TlsStream::from(self.server.accept(io).await?);
         self.check_alpn(stream.get_ref().1)?;

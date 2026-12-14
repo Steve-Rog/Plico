@@ -10,6 +10,7 @@ async fn framing_has_a_big_endian_length_and_hex_values() -> io::Result<()> {
         &mut output,
         Message::Commit {
             commitment: HexBytes([0xab; 32]),
+            name: DeviceName::try_from("Synthetic".to_owned()).unwrap(),
         },
     )
     .await?;
@@ -20,18 +21,19 @@ async fn framing_has_a_big_endian_length_and_hex_values() -> io::Result<()> {
     let json: serde_json::Value = serde_json::from_slice(&payload)?;
     assert_eq!(
         json,
-        serde_json::json!({ "type": "commit", "commitment": "ab".repeat(32) })
+        serde_json::json!({ "type": "commit", "commitment": "ab".repeat(32), "name": "Synthetic" })
     );
 
     write(
         &mut output,
         Message::Commit {
             commitment: HexBytes([0xab; 32]),
+            name: DeviceName::try_from("Synthetic".to_owned()).unwrap(),
         },
     )
     .await?;
     assert!(
-        matches!(read(&mut input).await?, Message::Commit { commitment } if commitment.0 == [0xab; 32])
+        matches!(read(&mut input).await?, Message::Commit { commitment, .. } if commitment.0 == [0xab; 32])
     );
     Ok(())
 }
@@ -160,4 +162,15 @@ async fn partial_confirmation_times_out_even_before_the_local_decision() -> io::
     );
     assert_eq!(start.elapsed(), Duration::from_secs(20) + READ_TIMEOUT);
     Ok(())
+}
+
+#[test]
+fn live_pairing_names_reject_blank_characters_without_changing_saved_names() {
+    for name in ["Alpha\u{00a0}Beta", "Alpha\u{3164}", "Alpha\u{2800}"] {
+        assert!(DeviceName::from_pairing(name).is_none());
+        assert!(DeviceName::try_from(name.to_owned()).is_ok());
+    }
+    assert!(DeviceName::from_pairing("   ").is_none());
+    assert!(DeviceName::from_pairing(&"a".repeat(65)).is_none());
+    assert!(DeviceName::from_pairing("Alpha Beta").is_some());
 }

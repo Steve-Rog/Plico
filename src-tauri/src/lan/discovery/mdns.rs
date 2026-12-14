@@ -7,7 +7,7 @@ use std::time::Duration;
 use if_addrs::Interface;
 use mdns_sd::{IfKind, IfPredicate, ScopedIp, ServiceDaemon, ServiceEvent, ServiceInfo};
 
-use super::{instance_key, Discovery, Event, MAX_ENDPOINTS, SERVICE, VERSION};
+use super::{instance_key, DeviceName, Discovery, Event, MAX_ENDPOINTS, SERVICE, VERSION};
 use crate::lan::interfaces::{eligible, Snapshot};
 
 const WITHDRAW_TIMEOUT: Duration = Duration::from_millis(700);
@@ -53,6 +53,15 @@ impl Mdns {
         // DNS-SD TXT keys are case insensitive (RFC 6763 §6.4). The library's TXT
         // lookup implements this, and the version value itself must match exactly.
         let version_ok = service.get_property_val("v").flatten() == Some(VERSION.as_bytes());
+        let pairing = if service.get_property_val("pair").flatten() == Some(b"1") {
+            service
+                .get_property_val("n")
+                .flatten()
+                .and_then(|bytes| std::str::from_utf8(bytes).ok())
+                .and_then(DeviceName::from_pairing)
+        } else {
+            None
+        };
         let port = service.get_port();
         let addresses = service
             .get_addresses()
@@ -79,6 +88,7 @@ impl Mdns {
         Some(Event::Resolved {
             instance,
             version_ok,
+            pairing,
             addresses,
             ttl: None,
         })
@@ -92,21 +102,37 @@ impl Discovery for Mdns {
         instance: &str,
         port: u16,
         snapshot: &Snapshot,
+        pairing: Option<&DeviceName>,
     ) -> anyhow::Result<()> {
+        self.update_txt(instance, port, snapshot, pairing).await?;
+        self.rebrowse()?;
+        self.interfaces = snapshot.interfaces.iter().cloned().collect();
+        Ok(())
+    }
+
+    async fn update_txt(
+        &mut self,
+        instance: &str,
+        port: u16,
+        _snapshot: &Snapshot,
+        pairing: Option<&DeviceName>,
+    ) -> anyhow::Result<()> {
+        let mut txt = vec![("v", VERSION)];
+        if let Some(name) = pairing {
+            txt.extend([("pair", "1"), ("n", name.as_str())]);
+        }
         let info = ServiceInfo::new(
             SERVICE,
             instance,
             &format!("{instance}.local."),
             "",
             port,
-            [("v", VERSION)].as_slice(),
+            txt.as_slice(),
         )?
         .enable_addr_auto();
         let fullname = info.get_fullname().to_owned();
         self.daemon.register(info)?;
         self.registration = Some(fullname);
-        self.rebrowse()?;
-        self.interfaces = snapshot.interfaces.iter().cloned().collect();
         Ok(())
     }
 
@@ -231,6 +257,46 @@ mod tests {
         assert!(original.is_disconnected());
         assert!(!backend.interfaces_changed(&snapshot).unwrap());
         assert!(backend.events.as_ref().unwrap().same_channel(&next));
+    }
+
+    #[test]
+    fn resolves_a_pairing_hint_only_with_the_flag_and_a_valid_name() {
+        for (flag, name, expected) in [
+            ("1", "Synthetic device", true),
+            ("0", "Synthetic device", false),
+            ("1", "", false),
+            ("1", "Name\nBreak", false),
+        ] {
+            let info = ServiceInfo::new(
+                SERVICE,
+                "test",
+                "test.local.",
+                "",
+                4321,
+                &[("v", "1"), ("PAIR", flag), ("N", name)][..],
+            )
+            .unwrap()
+            .as_resolved_service();
+            let Some(Event::Resolved { pairing, .. }) = Mdns::resolved(&info) else {
+                panic!("expected a resolved service");
+            };
+            assert_eq!(pairing.is_some(), expected);
+        }
+
+        let info = ServiceInfo::new(
+            SERVICE,
+            "test",
+            "test.local.",
+            "",
+            4321,
+            &[("v", "1"), ("n", "Synthetic device")][..],
+        )
+        .unwrap()
+        .as_resolved_service();
+        assert!(matches!(
+            Mdns::resolved(&info),
+            Some(Event::Resolved { pairing: None, .. })
+        ));
     }
 
     #[test]

@@ -3,7 +3,9 @@
 use tauri::{AppHandle, State};
 
 use crate::core::Result;
-use crate::lan::{DeviceId, LanChange, LanService, LanStatus, PairedDevice, SendResult};
+use crate::lan::{
+    DeviceId, LanChange, LanService, LanStatus, PairedDevice, PairingState, SendResult,
+};
 
 #[tauri::command]
 pub(crate) async fn lan_status(service: State<'_, LanService>) -> Result<LanStatus> {
@@ -62,4 +64,70 @@ pub(crate) async fn lan_send_item(
 #[tauri::command]
 pub(crate) async fn lan_restart(app: AppHandle, service: State<'_, LanService>) -> Result<()> {
     service.change(LanChange::Restart, app).await
+}
+
+#[tauri::command]
+pub(crate) async fn lan_pair_open(
+    service: State<'_, LanService>,
+    app: AppHandle,
+) -> Result<PairingState> {
+    service.pair_open(app).await
+}
+
+#[tauri::command]
+pub(crate) async fn lan_pair_cancel(service: State<'_, LanService>) -> Result<PairingState> {
+    Ok(service.pair_cancel().await)
+}
+
+#[tauri::command]
+pub(crate) async fn lan_pair_state(service: State<'_, LanService>) -> Result<PairingState> {
+    Ok(service.pair_state())
+}
+
+#[tauri::command]
+pub(crate) async fn lan_pair_with(
+    service: State<'_, LanService>,
+    candidate_id: String,
+) -> Result<PairingState> {
+    Ok(service.pair_with(&candidate_id))
+}
+
+#[tauri::command]
+pub(crate) async fn lan_pair_accept(
+    service: State<'_, LanService>,
+    accept: bool,
+) -> Result<PairingState> {
+    Ok(service.pair_accept(accept))
+}
+
+#[tauri::command]
+pub(crate) async fn lan_pair_confirm(
+    service: State<'_, LanService>,
+    matches: bool,
+) -> Result<PairingState> {
+    Ok(service.pair_confirm(matches))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn pairing_commands_match_typescript() {
+        let constants = include_str!("../../../src/constants/commands.ts");
+        macro_rules! check_commands {
+            ($($command:ident),+ $(,)?) => {
+                $(
+                    let _ = super::$command;
+                    assert!(constants.contains(concat!("\"", stringify!($command), "\"")));
+                )+
+            };
+        }
+        check_commands!(
+            lan_pair_open,
+            lan_pair_cancel,
+            lan_pair_state,
+            lan_pair_with,
+            lan_pair_accept,
+            lan_pair_confirm,
+        );
+    }
 }

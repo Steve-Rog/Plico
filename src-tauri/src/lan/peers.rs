@@ -142,10 +142,17 @@ impl PeerStore {
     }
 
     /// Adds or replaces a peer by installation key after a mutually confirmed pairing.
-    pub(super) fn save(&self, peer: PeerRecord) -> Result<()> {
+    pub(super) fn save(&self, mut peer: PeerRecord) -> Result<()> {
         self.update(|peers| {
-            peers.retain(|record| record.device_id != peer.device_id);
-            peers.push(peer);
+            if let Some(record) = peers
+                .iter_mut()
+                .find(|record| record.device_id == peer.device_id)
+            {
+                peer.receive_enabled = record.receive_enabled;
+                *record = peer;
+            } else {
+                peers.push(peer);
+            }
             true
         })?;
         Ok(())

@@ -33,7 +33,6 @@ pub(super) struct BrowseStatus {
 }
 
 /// Owned data copied from a DNS Client callback before its native result is released.
-#[derive(Debug)]
 pub(super) enum NativeEvent {
     Ptr {
         instance: String,
@@ -46,10 +45,10 @@ pub(super) enum NativeEvent {
     Status(u32),
 }
 
-/// The TXT version check and the socket addresses copied from one resolved instance.
-#[derive(Debug)]
+/// The TXT metadata and socket addresses copied from one resolved instance.
 pub(super) struct Resolved {
     pub(super) version_ok: bool,
+    pub(super) pairing: Option<crate::lan::wire::DeviceName>,
     pub(super) addresses: Vec<SocketAddr>,
 }
 
@@ -240,19 +239,30 @@ unsafe extern "system" fn on_resolve(
 ///
 /// Instance and its non-null fields are a valid DNS Client result.
 unsafe fn parse_instance(instance: &DNS_SERVICE_INSTANCE) -> Resolved {
-    let mut version_ok = false;
+    let mut version_ok = None;
+    let mut pairing_flag = None;
+    let mut name = None;
     if !instance.keys.is_null() && !instance.values.is_null() {
         for index in 0..instance.dwPropertyCount.min(MAX_TXT_PROPERTIES) as usize {
             // SAFETY: Both arrays contain dwPropertyCount native strings.
             let key = unsafe { read_wide(*instance.keys.add(index), MAX_TXT_KEY) };
-            if key
-                .as_deref()
-                .is_some_and(|key| key.eq_ignore_ascii_case("v"))
-            {
-                // SAFETY: The matching value pointer belongs to the same native TXT arrays.
-                let value = unsafe { read_wide(*instance.values.add(index), MAX_VERSION_VALUE) };
-                version_ok = value.as_deref() == Some(VERSION);
-                break;
+            let Some(key) = key else { continue };
+            // SAFETY: The matching value pointer belongs to the same native TXT arrays.
+            let value = unsafe { *instance.values.add(index) };
+            if key.eq_ignore_ascii_case("v") && version_ok.is_none() {
+                // SAFETY: The TXT string remains valid for the duration of this call.
+                version_ok = Some(
+                    unsafe { read_wide(value, MAX_VERSION_VALUE) }.as_deref() == Some(VERSION),
+                );
+            } else if key.eq_ignore_ascii_case("pair") && pairing_flag.is_none() {
+                // SAFETY: The TXT string remains valid for the duration of this call.
+                pairing_flag = Some(unsafe { read_wide(value, 1) }.as_deref() == Some("1"));
+            } else if key.eq_ignore_ascii_case("n") && name.is_none() {
+                // SAFETY: The TXT string remains valid for the duration of this call.
+                name = Some(
+                    unsafe { read_wide(value, 64) }
+                        .and_then(|name| crate::lan::wire::DeviceName::from_pairing(&name)),
+                );
             }
         }
     }
@@ -282,7 +292,12 @@ unsafe fn parse_instance(instance: &DNS_SERVICE_INSTANCE) -> Resolved {
         )));
     }
     Resolved {
-        version_ok,
+        version_ok: version_ok == Some(true),
+        pairing: if pairing_flag == Some(true) {
+            name.flatten()
+        } else {
+            None
+        },
         addresses,
     }
 }
@@ -435,6 +450,39 @@ mod tests {
         assert!(callback_sender(token).is_some());
         drop(ticket);
         assert!(callback_sender(token).is_none());
+    }
+
+    #[test]
+    fn native_txt_requires_the_pairing_flag_and_a_valid_name() {
+        let cases = [
+            (
+                vec![("V", "1"), ("PAIR", "1"), ("n", "Synthetic device")],
+                true,
+            ),
+            (vec![("v", "1"), ("n", "Synthetic device")], false),
+            (vec![("v", "1"), ("pair", "1"), ("n", "Name\nBreak")], false),
+            (vec![("v", "1"), ("pair", "1")], false),
+        ];
+        for (txt, expected) in cases {
+            let mut wide_txt: Vec<_> = txt
+                .into_iter()
+                .map(|(key, value)| (wide(key), wide(value)))
+                .collect();
+            let (mut keys, mut values): (Vec<_>, Vec<_>) = wide_txt
+                .iter_mut()
+                .map(|(key, value)| (key.as_mut_ptr(), value.as_mut_ptr()))
+                .unzip();
+            let instance = DNS_SERVICE_INSTANCE {
+                dwPropertyCount: keys.len() as u32,
+                keys: keys.as_mut_ptr(),
+                values: values.as_mut_ptr(),
+                ..Default::default()
+            };
+            // SAFETY: All pointers refer to NUL-terminated buffers kept alive above.
+            let parsed = unsafe { parse_instance(&instance) };
+            assert!(parsed.version_ok);
+            assert_eq!(parsed.pairing.is_some(), expected);
+        }
     }
 
     #[test]

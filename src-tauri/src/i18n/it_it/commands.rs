@@ -77,6 +77,7 @@ pub fn label(key: Key) -> &'static str {
         Key::CopyFoundLink => "La cartella dati contiene un collegamento o un file speciale: spostamento annullato, i dati restano dove sono",
         Key::AdminTasksRemoveCancelled => "Le attività per l'avvio come amministratore sono ancora presenti",
         Key::AdminTasksRemoveFailed => "Non è stato possibile rimuovere le attività per l'avvio come amministratore",
+        Key::LanPairingUnavailable => "L’abbinamento non è disponibile in questo momento",
         Key::LanShuttingDown => "La condivisione in rete locale si sta chiudendo",
         Key::LanAuthorizationUnavailable => "I dispositivi abbinati non sono disponibili",
         Key::LanServiceUnavailable => "La condivisione in rete locale non è disponibile",

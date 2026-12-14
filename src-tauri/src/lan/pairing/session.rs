@@ -1,6 +1,7 @@
 use std::fmt;
 use std::future::Future;
 use std::io;
+use std::time::Duration;
 
 use ring::rand::{SecureRandom, SystemRandom};
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -13,6 +14,8 @@ use crate::lan::PeerRecord;
 
 use super::tls::PairingConnection;
 use super::transcript::{self, Participant};
+
+const COMMIT_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// The six-digit code and peer name shown together for the current pairing attempt.
 pub(in crate::lan) struct Comparison {
@@ -34,6 +37,8 @@ pub(in crate::lan) enum Outcome {
     Mismatch,
     /// The local user cancelled the attempt or the peer explicitly rejected it.
     Rejected,
+    /// The peer rejected or disconnected during comparison.
+    CancelledRemote,
     /// The peer sent invalid or out-of-order protocol data.
     ProtocolError,
     /// The pairing window was already closed when the attempt was submitted.
@@ -50,6 +55,7 @@ impl fmt::Display for Outcome {
             Self::Paired(_) => "paired",
             Self::Mismatch => "mismatch",
             Self::Rejected => "rejected",
+            Self::CancelledRemote => "cancelled_remote",
             Self::ProtocolError => "protocol_error",
             Self::Closed => "closed",
             Self::Interrupted => "interrupted",
@@ -62,7 +68,6 @@ impl Outcome {
     /// Converts failures on the socket into redacted outcomes.
     pub(super) fn from_io(error: io::Error) -> Self {
         match error.kind() {
-            io::ErrorKind::TimedOut => Self::TimedOut,
             io::ErrorKind::InvalidData => Self::ProtocolError,
             _ => Self::Interrupted,
         }
@@ -71,22 +76,24 @@ impl Outcome {
 
 /// Advances through commit, nonce and reveal in TLS role order, then asks for local confirmation.
 /// Borrows the window's spent counter so the charge survives cancellation of this future.
-pub(super) async fn run<F>(
-    connection: PairingConnection,
+pub(super) async fn run<F, A>(
+    connection: &mut PairingConnection,
     local_spki: &Spki,
     local_name: &DeviceName,
     spent: &mut u8,
-    decide: impl FnOnce(Comparison) -> F,
+    ask: impl FnOnce(DeviceName) -> A,
+    decide: impl FnOnce(Comparison, u8) -> F,
 ) -> io::Result<Outcome>
 where
     F: Future<Output = Option<UserDecision>>,
+    A: Future<Output = bool>,
 {
     let PairingConnection {
-        mut stream,
+        stream,
         peer_spki,
         exporter,
     } = connection;
-    if peer_spki == *local_spki {
+    if *peer_spki == *local_spki {
         return Err(unexpected_frame());
     }
 
@@ -97,15 +104,18 @@ where
 
     let is_initiator = matches!(stream, TlsStream::Client(_));
     let (peer_name, peer_nonce) = if is_initiator {
-        exchange_as_initiator(&mut stream, local_spki.as_bytes(), local_name, nonce, spent).await?
+        match exchange_as_initiator(stream, local_spki.as_bytes(), local_name, nonce, spent).await?
+        {
+            Ok(peer) => peer,
+            Err(outcome) => return Ok(outcome),
+        }
     } else {
-        let Some(peer) =
-            exchange_as_responder(&mut stream, peer_spki.as_bytes(), local_name, nonce, spent)
-                .await?
-        else {
-            return Ok(Outcome::Mismatch);
-        };
-        peer
+        match exchange_as_responder(stream, peer_spki.as_bytes(), local_name, nonce, spent, ask)
+            .await?
+        {
+            Ok(peer) => peer,
+            Err(outcome) => return Ok(outcome),
+        }
     };
 
     let local = Participant {
@@ -123,17 +133,18 @@ where
     } else {
         (peer, local)
     };
-    let code = transcript::sas(&exporter, initiator, responder);
+    let code = transcript::sas(exporter, initiator, responder);
     let comparison = Comparison {
         code,
         peer_name: peer_name.clone(),
     };
 
     let (reader, writer) = tokio::io::split(stream);
-    match confirm(reader, writer, decide(comparison)).await? {
-        Confirmation::Both => Ok(Outcome::Paired(PeerRecord::paired(peer_spki, peer_name))),
+    match confirm(reader, writer, decide(comparison, *spent)).await? {
+        Confirmation::Both => Ok(Outcome::Paired(PeerRecord::paired(*peer_spki, peer_name))),
         Confirmation::Mismatch => Ok(Outcome::Mismatch),
-        Confirmation::Rejected => Ok(Outcome::Rejected),
+        Confirmation::Rejected => Ok(Outcome::CancelledRemote),
+        Confirmation::Closed => Ok(Outcome::Closed),
     }
 }
 
@@ -144,11 +155,20 @@ async fn exchange_as_initiator(
     local_name: &DeviceName,
     nonce: HexBytes<32>,
     spent: &mut u8,
-) -> io::Result<(DeviceName, HexBytes<32>)> {
+) -> io::Result<Exchange> {
     let commitment = transcript::commit(local_spki, local_name.as_str(), nonce);
-    wire::write(stream, Message::Commit { commitment }).await?;
-    let Message::Nonce { nonce_b, name } = wire::read(stream).await? else {
-        return Err(unexpected_frame());
+    wire::write(
+        stream,
+        Message::Commit {
+            commitment,
+            name: local_name.clone(),
+        },
+    )
+    .await?;
+    let (nonce_b, name) = match wire::read_when_ready(stream).await? {
+        Message::Nonce { nonce_b, name } if DeviceName::visible(name.as_str()) => (nonce_b, name),
+        Message::Reject {} => return Ok(Err(Outcome::Rejected)),
+        _ => return Err(unexpected_frame()),
     };
 
     // A failed or cancelled write may already have exposed the nonce to the peer.
@@ -161,20 +181,48 @@ async fn exchange_as_initiator(
         },
     )
     .await?;
-    Ok((name, nonce_b))
+    Ok(Ok((name, nonce_b)))
 }
 
-/// Releases the responder's nonce after the commitment and returns None for a mismatched reveal.
-async fn exchange_as_responder(
+type Exchange = Result<(DeviceName, HexBytes<32>), Outcome>;
+
+/// Prompts on the committed name before releasing the responder nonce.
+async fn exchange_as_responder<A: Future<Output = bool>>(
     stream: &mut (impl AsyncRead + AsyncWrite + Unpin),
     peer_spki: &[u8],
     local_name: &DeviceName,
     nonce: HexBytes<32>,
     spent: &mut u8,
-) -> io::Result<Option<(DeviceName, HexBytes<32>)>> {
-    let Message::Commit { commitment } = wire::read(stream).await? else {
+    ask: impl FnOnce(DeviceName) -> A,
+) -> io::Result<Exchange> {
+    let Message::Commit {
+        commitment,
+        name: requested_name,
+    } = wire::read_with_timeout(stream, COMMIT_TIMEOUT).await?
+    else {
         return Err(unexpected_frame());
     };
+
+    if !DeviceName::visible(requested_name.as_str()) {
+        return Err(unexpected_frame());
+    }
+
+    let (mut reader, mut writer) = tokio::io::split(&mut *stream);
+    let accepted = tokio::select! {
+        biased;
+        message = wire::read_when_ready(&mut reader) => {
+            return match message? {
+                Message::Reject {} => Ok(Err(Outcome::CancelledRemote)),
+                _ => Err(unexpected_frame()),
+            };
+        }
+        accepted = ask(requested_name.clone()) => accepted,
+    };
+    if !accepted {
+        wire::write(&mut writer, Message::Reject {}).await?;
+        return Ok(Err(Outcome::Rejected));
+    }
+    reader.unsplit(writer);
 
     // A failed or cancelled write may already have exposed the nonce to the peer.
     *spent += 1;
@@ -186,19 +234,24 @@ async fn exchange_as_responder(
         },
     )
     .await?;
-    let Message::Reveal { nonce_a, name } = wire::read(stream).await? else {
-        return Err(unexpected_frame());
+    let (nonce_a, name) = match wire::read(stream).await? {
+        Message::Reveal { nonce_a, name } => (nonce_a, name),
+        Message::Reject {} => return Ok(Err(Outcome::CancelledRemote)),
+        _ => return Err(unexpected_frame()),
     };
 
-    if !transcript::verifies(commitment, peer_spki, name.as_str(), nonce_a) {
+    if requested_name != name
+        || !transcript::verifies(commitment, peer_spki, name.as_str(), nonce_a)
+    {
         let _ = wire::write(stream, Message::Reject {}).await;
-        return Ok(None);
+        return Ok(Err(Outcome::Mismatch));
     }
-    Ok(Some((name, nonce_a)))
+    Ok(Ok((name, nonce_a)))
 }
 
 enum Confirmation {
     Both,
+    Closed,
     Mismatch,
     Rejected,
 }
@@ -220,16 +273,35 @@ async fn confirm(
     decision: impl Future<Output = Option<UserDecision>>,
 ) -> io::Result<Confirmation> {
     let mut decision = std::pin::pin!(decision);
-    let mut incoming = std::pin::pin!(wire::read_when_ready(&mut reader));
-    let (decision, already_confirmed) = tokio::select! {
-        biased;
-        decision = &mut decision => (decision, false),
-        message = &mut incoming => {
-            if !peer_confirmed(message?)? {
-                return Ok(Confirmation::Rejected);
+    {
+        let mut incoming = std::pin::pin!(wire::read_when_ready(&mut reader));
+        tokio::select! {
+            biased;
+            message = &mut incoming => {
+                if !peer_confirmed(message?)? {
+                    return Ok(Confirmation::Rejected);
+                }
             }
-            (decision.await, true)
+            decision = &mut decision => {
+                if !matches!(decision, Some(UserDecision::Confirmed)) {
+                    let _ = wire::write(&mut writer, Message::Reject {}).await;
+                    return Ok(if decision.is_some() { Confirmation::Mismatch } else { Confirmation::Closed });
+                }
+                wire::write(&mut writer, Message::Confirm {}).await?;
+                return Ok(if peer_confirmed(incoming.await?)? { Confirmation::Both } else { Confirmation::Rejected });
+            }
         }
+    }
+    // The first confirmer can still cancel while the other user compares.
+    let decision = tokio::select! {
+        biased;
+        message = wire::read_when_ready(&mut reader) => {
+            return match message? {
+                Message::Reject {} => Ok(Confirmation::Rejected),
+                _ => Err(unexpected_frame()),
+            };
+        }
+        decision = &mut decision => decision,
     };
 
     if !matches!(decision, Some(UserDecision::Confirmed)) {
@@ -237,15 +309,12 @@ async fn confirm(
         return Ok(if decision.is_some() {
             Confirmation::Mismatch
         } else {
-            Confirmation::Rejected
+            Confirmation::Closed
         });
     }
 
     wire::write(&mut writer, Message::Confirm {}).await?;
-    if already_confirmed || peer_confirmed(incoming.await?)? {
-        return Ok(Confirmation::Both);
-    }
-    Ok(Confirmation::Rejected)
+    Ok(Confirmation::Both)
 }
 
 fn unexpected_frame() -> io::Error {
