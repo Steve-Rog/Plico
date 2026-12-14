@@ -23,4 +23,5 @@ export interface PairedDevice {
   name: string;
   pairedAt: string;
   receiveEnabled: boolean;
+  online: boolean;
 }

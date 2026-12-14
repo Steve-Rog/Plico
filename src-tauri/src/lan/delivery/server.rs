@@ -76,7 +76,17 @@ impl DeliveryEndpoint {
     ) -> Result<(), DeliveryError> {
         let slots = self.reserve_slots(session)?;
         let admitted = matches!(slots, Slots::Admitted { .. });
-        let reply = self.receive(stream, session, admitted).await?;
+        let Some(header) = session
+            .io(Stage::Header, HEADER_TIMEOUT, wire::read_header(stream))
+            .await?
+        else {
+            // An identification connection ends without a request or receipt.
+            return session
+                .io(Stage::ReplyWrite, REPLY_WRITE_TIMEOUT, stream.shutdown())
+                .await;
+        };
+
+        let reply = self.receive(stream, session, header, admitted).await?;
         session
             .io(
                 Stage::ReplyWrite,
@@ -149,11 +159,9 @@ impl DeliveryEndpoint {
         self: &Arc<Self>,
         stream: &mut TlsStream<TcpStream>,
         session: &Session,
+        header: Header,
         admitted: bool,
     ) -> Result<Reply, DeliveryError> {
-        let header: Header = session
-            .io(Stage::Header, HEADER_TIMEOUT, wire::read_frame(stream))
-            .await?;
         let early_outcome = if header.len > MAX_TEXT_BYTES {
             Some(Outcome::Refused {
                 reason: RefusalReason::TooLarge,

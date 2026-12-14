@@ -1,5 +1,6 @@
 //! Owns LAN initialization, persistent opt-in and the listener's lifetime.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicUsize;
 use std::sync::Arc;
@@ -12,8 +13,10 @@ use tokio::sync::{watch, Mutex};
 
 use super::authorization::{Authorization, ReceivePause};
 use super::delivery::DeliveryEndpoint;
+use super::discovery::{native_factory, DiscoveryRun, Factory};
 use super::identity::{DeviceId, DeviceIdentity};
-use super::listener::{is_local, Listener, LocalPeer};
+use super::interfaces::{is_local, read_snapshot, LocalPeer, Monitor, SnapshotReader};
+use super::listener::Listener;
 use super::state::StateError;
 use super::wire::DeviceName;
 use super::{lan_dir, state, PeerRecord};
@@ -107,6 +110,7 @@ pub(crate) struct PairedDevice {
     name: DeviceName,
     paired_at: DateTime<Utc>,
     receive_enabled: bool,
+    online: bool,
 }
 
 impl From<PeerRecord> for PairedDevice {
@@ -116,6 +120,7 @@ impl From<PeerRecord> for PairedDevice {
             name: peer.name,
             paired_at: peer.paired_at,
             receive_enabled: peer.receive_enabled,
+            online: false,
         }
     }
 }
@@ -137,16 +142,23 @@ pub(crate) enum LanChange {
 struct Publish {
     status: bool,
     peers: bool,
+    presence: bool,
 }
 
 impl Publish {
     const STATUS: Self = Self {
         status: true,
         peers: false,
+        presence: false,
     };
     const ALL: Self = Self {
         status: true,
         peers: true,
+        presence: false,
+    };
+    const DISABLED: Self = Self {
+        presence: true,
+        ..Self::STATUS
     };
 
     /// Publishes the peer list only when a saved record actually changed.
@@ -156,6 +168,7 @@ impl Publish {
             Self {
                 status: false,
                 peers,
+                presence: false,
             },
             changed.map(drop),
         )
@@ -181,14 +194,25 @@ struct Lifecycle {
     #[cfg(target_os = "windows")]
     firewall_missing: bool,
     listener: Option<Listener>,
+    last_port: Option<u16>,
+    discovery: Option<DiscoveryRun>,
+    interfaces: Option<Monitor>,
+    published_online: HashSet<DeviceId>,
     closing: bool,
 }
 
 struct Inner {
     lifecycle: Mutex<Lifecycle>,
     suspension: Arc<AtomicUsize>,
-    local_peer: LocalPeer,
+    discovery: DiscoveryConfig,
     initialized: watch::Sender<bool>,
+}
+
+struct DiscoveryConfig {
+    local: LocalPeer,
+    factory: Factory,
+    read_interfaces: SnapshotReader,
+    changed: watch::Sender<()>,
 }
 
 /// The managed LAN owner. All lifecycle edits serialize with startup and shutdown.
@@ -196,11 +220,16 @@ struct Inner {
 pub(crate) struct LanService(Arc<Inner>);
 
 impl LanService {
-    fn new(local_peer: LocalPeer) -> Self {
+    fn new(local: LocalPeer, factory: Factory, read_interfaces: SnapshotReader) -> Self {
         Self(Arc::new(Inner {
             lifecycle: Mutex::new(Lifecycle::new()),
             suspension: Arc::default(),
-            local_peer,
+            discovery: DiscoveryConfig {
+                local,
+                factory,
+                read_interfaces,
+                changed: watch::channel(()).0,
+            },
             initialized: watch::channel(false).0,
         }))
     }
@@ -238,12 +267,15 @@ impl LanService {
             if lifecycle.closing {
                 return Err(AppError::user(Key::LanShuttingDown));
             }
-            let (publish, result) = lifecycle.apply(&change, service.0.local_peer).await;
+            let (publish, result) = lifecycle.apply(&change, &service.0.discovery).await;
             if publish.status {
                 lifecycle.emit_status(&app);
             }
             if publish.peers {
                 lifecycle.emit_peers(&app);
+            }
+            if publish.presence {
+                lifecycle.emit_presence(&app);
             }
             result
         })
@@ -252,21 +284,25 @@ impl LanService {
     }
 
     /// Installs the loaded state, resumes the listener if opted in, and publishes before edits.
-    async fn finish_initialization(&self, mut loaded: Lifecycle, publish: impl FnOnce(&Lifecycle)) {
+    async fn finish_initialization(
+        &self,
+        mut loaded: Lifecycle,
+        publish: impl FnOnce(&mut Lifecycle),
+    ) {
         let mut lifecycle = self.0.lifecycle.lock().await;
         if lifecycle.closing {
             return;
         }
 
         if loaded.saved.as_ref().is_some_and(|saved| saved.enabled) {
-            if let Err(error) = loaded.enable(self.0.local_peer, false).await {
+            if let Err(error) = loaded.enable(&self.0.discovery, false).await {
                 log::warn!("LAN startup could not resume listening: {error:#}");
             }
         }
 
         *lifecycle = loaded;
         self.0.initialized.send_replace(true);
-        publish(&lifecycle);
+        publish(&mut lifecycle);
     }
 
     /// Refuses further edits, ends every session and joins the listener. The opt-in stays saved.
@@ -292,6 +328,10 @@ impl Lifecycle {
             #[cfg(target_os = "windows")]
             firewall_missing: false,
             listener: None,
+            last_port: None,
+            discovery: None,
+            interfaces: None,
+            published_online: HashSet::new(),
             closing: false,
         }
     }
@@ -385,7 +425,20 @@ impl Lifecycle {
         let Some(authorization) = &self.authorization else {
             return Ok(Vec::new());
         };
-        Ok(authorization.list()?.into_iter().map(Into::into).collect())
+        let online = self
+            .discovery
+            .as_ref()
+            .map(DiscoveryRun::online)
+            .unwrap_or_default();
+        Ok(authorization
+            .list()?
+            .into_iter()
+            .map(|record| {
+                let mut peer = PairedDevice::from(record);
+                peer.online = online.contains(&peer.device_id);
+                peer
+            })
+            .collect())
     }
 
     fn emit_status(&self, app: &AppHandle) {
@@ -394,14 +447,37 @@ impl Lifecycle {
         }
     }
 
-    fn emit_peers(&self, app: &AppHandle) {
+    /// Publishes saved peer edits and records their associated presence.
+    fn emit_peers(&mut self, app: &AppHandle) {
         match self.peers() {
-            Ok(peers) => {
-                if let Err(error) = app.emit(LAN_PEERS_EVENT, peers) {
-                    log::warn!("LAN peer notification failed: {error}");
-                }
-            }
+            Ok(peers) => self.send_peers(app, peers),
             Err(error) => log::warn!("LAN peers unavailable: {error}"),
+        }
+    }
+
+    /// Publishes discovery changes only when the online peer set differs.
+    fn emit_presence(&mut self, app: &AppHandle) {
+        match self.peers() {
+            Ok(peers) if Self::online_ids(&peers) != self.published_online => {
+                self.send_peers(app, peers)
+            }
+            Ok(_) => {}
+            Err(error) => log::warn!("LAN peers unavailable: {error}"),
+        }
+    }
+
+    fn online_ids(peers: &[PairedDevice]) -> HashSet<DeviceId> {
+        peers
+            .iter()
+            .filter(|peer| peer.online)
+            .map(|peer| peer.device_id.clone())
+            .collect()
+    }
+
+    fn send_peers(&mut self, app: &AppHandle, peers: Vec<PairedDevice>) {
+        self.published_online = Self::online_ids(&peers);
+        if let Err(error) = app.emit(LAN_PEERS_EVENT, peers) {
+            log::warn!("LAN peer notification failed: {error}");
         }
     }
 
@@ -420,14 +496,14 @@ impl Lifecycle {
         Ok(())
     }
 
-    fn authorization(&self) -> Result<&Authorization> {
+    fn authorization(&self) -> Result<&Arc<Authorization>> {
         self.authorization
-            .as_deref()
+            .as_ref()
             .ok_or_else(|| AppError::user(Key::LanAuthorizationUnavailable))
     }
 
     /// Binds first. A failed bind or persistence error cannot publish an enabled listener.
-    async fn enable(&mut self, local_peer: LocalPeer, save: bool) -> Result<()> {
+    async fn enable(&mut self, config: &DiscoveryConfig, save: bool) -> Result<()> {
         #[cfg(target_os = "windows")]
         {
             let rule = check_firewall_rule();
@@ -446,36 +522,71 @@ impl Lifecycle {
             .endpoint
             .clone()
             .ok_or_else(|| AppError::user(Key::LanServiceUnavailable))?;
-        let (socket, port) = Listener::bind().map_err(|error| {
+        let (socket, port) = Listener::bind(self.last_port).map_err(|error| {
             log::warn!("LAN listener could not bind: {:?}", error.kind());
             AppError::user(Key::LanBindFailed)
         })?;
+        let authorization = self.authorization()?.clone();
         if save {
             self.persist(true).await?;
         }
-        self.authorization()?.set_enabled(true).await;
-        self.listener = Some(Listener::start(socket, port, endpoint, local_peer));
+        authorization.set_enabled(true).await;
+        let interfaces = Monitor::start(config.read_interfaces);
+        let listener = Listener::start(
+            socket,
+            port,
+            endpoint.clone(),
+            config.local,
+            interfaces.subscribe(),
+        );
+        self.discovery = Some(DiscoveryRun::start(
+            listener.port(),
+            config.local,
+            endpoint,
+            authorization,
+            config.changed.clone(),
+            config.factory.clone(),
+            interfaces.subscribe(),
+        ));
+        self.interfaces = Some(interfaces);
+        self.listener = Some(listener);
+        self.last_port = Some(port);
         Ok(())
     }
 
     /// Revokes all sessions before closing the listening socket and joining transports.
     async fn stop(&mut self) {
         let listener = self.listener.take();
-        if let Some(authorization) = &self.authorization {
-            authorization.set_enabled(false).await;
-        }
+        let discovery = self.discovery.take();
+        tokio::join!(
+            async {
+                if let Some(authorization) = &self.authorization {
+                    authorization.set_enabled(false).await;
+                }
+            },
+            async {
+                if let Some(discovery) = discovery {
+                    discovery.stop().await;
+                }
+            },
+        );
         if let Some(listener) = listener {
             listener.stop().await;
         }
+        self.interfaces = None;
     }
 
     /// Applies one edit and says which events to publish, including after a failure.
-    async fn apply(&mut self, change: &LanChange, local_peer: LocalPeer) -> (Publish, Result<()>) {
+    async fn apply(
+        &mut self,
+        change: &LanChange,
+        config: &DiscoveryConfig,
+    ) -> (Publish, Result<()>) {
         match change {
-            LanChange::Enabled(true) => (Publish::STATUS, self.enable(local_peer, true).await),
+            LanChange::Enabled(true) => (Publish::STATUS, self.enable(config, true).await),
             LanChange::Enabled(false) => {
                 self.stop().await;
-                (Publish::STATUS, self.persist(false).await)
+                (Publish::DISABLED, self.persist(false).await)
             }
             LanChange::Receive(device_id, enabled) => {
                 let changed = match self.authorization() {
@@ -497,17 +608,17 @@ impl Lifecycle {
                 };
                 Publish::peers_if(changed)
             }
-            LanChange::Reset => (Publish::ALL, self.reset(local_peer).await),
+            LanChange::Reset => (Publish::ALL, self.reset(config).await),
         }
     }
 
     /// Forgets all trust and ends every session through `reset_trust`. The opt-in and a running
     /// listener stay; a saved opt-in that bad peers kept from starting resumes now.
-    async fn reset(&mut self, local_peer: LocalPeer) -> Result<()> {
+    async fn reset(&mut self, config: &DiscoveryConfig) -> Result<()> {
         self.authorization()?.reset_trust().await?;
         self.invalid_peers = false;
         if self.saved.as_ref().is_some_and(|saved| saved.enabled) && !self.listening() {
-            if let Err(error) = self.enable(local_peer, false).await {
+            if let Err(error) = self.enable(config, false).await {
                 log::warn!("LAN could not resume listening after reset: {error}");
             }
         }
@@ -551,8 +662,23 @@ fn load_platform_key(bootstrap: &Path) -> anyhow::Result<DeviceIdentity> {
 
 /// Starts LAN initialization after DatabaseState is registered, off the app startup path.
 pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
-    let service = LanService::new(is_local);
+    let service = LanService::new(is_local, native_factory(), read_snapshot);
     app.manage(service.clone());
+
+    let mut presence = service.0.discovery.changed.subscribe();
+    let presence_service = Arc::downgrade(&service.0);
+    let presence_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        while presence.changed().await.is_ok() {
+            let Some(service) = presence_service.upgrade() else {
+                break;
+            };
+            let mut lifecycle = service.lifecycle.lock().await;
+            if !lifecycle.closing {
+                lifecycle.emit_presence(&presence_app);
+            }
+        }
+    });
 
     let app = app.clone();
     tauri::async_runtime::spawn(async move {

@@ -38,6 +38,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 anyhow = "1"
+async-trait = "0.1"
 tauri-plugin-log = "2"
 log = "0.4"
 sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "macros", "chrono", "migrate"] }
@@ -52,7 +53,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls-no-p
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 socket2 = "0.6"
 whoami = { version = "2", default-features = false, features = ["std"] }
-getifaddrs = "0.6"
+if-addrs = "0.15"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
 ring = "0.17"
 hex = "0.4"
@@ -93,6 +94,7 @@ syntect = { version = "5", default-features = false, features = ["parsing", "reg
 two-face = { version = "0.5", default-features = false, features = ["syntect-fancy"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
+mdns-sd = { version = "0.22", default-features = false, features = ["async"] }
 core-graphics = "0.25"
 security-framework = "3"
 # "exception": Objective-C exceptions from Vision become errors instead of aborting the app.
@@ -114,6 +116,7 @@ objc2-core-foundation = { version = "0.3", default-features = false, features = 
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGImage"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_NetworkManagement_Dns", "Win32_NetworkManagement_IpHelper", "Win32_NetworkManagement_Ndis", "Win32_Networking_WinSock"] }
 rodio = { version = "0.20", default-features = false, features = ["symphonia-mp3"] }
 clipboard-win = "5"
 unicode-normalization = "0.1"
