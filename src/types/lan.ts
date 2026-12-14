@@ -6,8 +6,23 @@ export type LanProblem =
   | "peerStoreUnreadable"
   | "stateVersionUnsupported"
   | "stateUnreadable"
+  | "localNetworkDenied"
   | "firewallRuleMissing"
   | "elevatedUnsupported";
+
+export type SendResult =
+  | "delivered"
+  | "offline"
+  | "receiveOff"
+  | "refused"
+  | "busy"
+  | "sensitive"
+  | "tooLarge"
+  | "incompatible"
+  | "unconfirmed"
+  | "notPaired"
+  | "failed"
+  | "cancelled";
 
 export interface LanStatus {
   enabled: boolean;

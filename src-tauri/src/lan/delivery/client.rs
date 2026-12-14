@@ -1,5 +1,6 @@
 //! Checks outbound policy and sends one card with a revocable, bounded retry.
 
+use crate::lan::discovery::Routes;
 use std::fmt;
 use std::io;
 use std::net::SocketAddr;
@@ -53,8 +54,7 @@ pub(in crate::lan) enum SendOutcome {
     Unconfirmed,
     /// The TCP connection or mutual TLS handshake could not be completed.
     Offline,
-    /// The pairing is missing, mutual authentication was refused, or the address answered
-    /// with a different paired recipient's key.
+    /// The authenticated recipient refused our client key.
     NotPaired,
     /// The card is ineligible under local privacy policy.
     Sensitive,
@@ -86,6 +86,8 @@ impl fmt::Display for SendOutcome {
 
 /// Result of one attempt, including the transport failures eligible for a retry.
 enum Attempt {
+    WrongHost,
+    IncompatibleHandshake,
     /// A correlated reply from the authenticated recipient.
     Reply(Outcome),
     /// TLS explicitly rejected trust or the application protocol.
@@ -109,11 +111,23 @@ enum Attempt {
 
 /// Loads the authoritative card and sends its plaintext to the selected paired device.
 /// The caller supplies an address on an eligible local interface.
+#[cfg(test)]
 pub(in crate::lan) async fn send_text(
     endpoint: &DeliveryEndpoint,
     item_id: &str,
     device_id: &DeviceId,
     address: SocketAddr,
+) -> SendOutcome {
+    send_candidates(endpoint, item_id, device_id, vec![address], None).await
+}
+
+/// Checks the card once for all addresses in a manual send.
+pub(in crate::lan) async fn send_candidates(
+    endpoint: &DeliveryEndpoint,
+    item_id: &str,
+    device_id: &DeviceId,
+    addresses: Vec<SocketAddr>,
+    routes: Option<&Routes>,
 ) -> SendOutcome {
     let peer = device_id.short();
     let mut bytes = 0;
@@ -139,7 +153,7 @@ pub(in crate::lan) async fn send_text(
         };
 
         bytes = text.len();
-        send_to_peer(endpoint, device_id, address, text).await
+        send_to_peer(endpoint, device_id, addresses, routes, text).await
     }
     .await;
 
@@ -151,14 +165,15 @@ pub(in crate::lan) async fn send_text(
 async fn send_to_peer(
     endpoint: &DeliveryEndpoint,
     device_id: &DeviceId,
-    address: SocketAddr,
+    addresses: Vec<SocketAddr>,
+    routes: Option<&Routes>,
     text: &str,
 ) -> SendOutcome {
     let short_id = device_id.short();
     let (recipient, session) = match endpoint.authorization.start_send(device_id).await {
         Ok(authorized) => authorized,
         Err(SendAuthorizationError::Disabled) => return SendOutcome::Cancelled,
-        Err(SendAuthorizationError::Unpaired) => return SendOutcome::NotPaired,
+        Err(SendAuthorizationError::Unpaired) => return SendOutcome::Cancelled,
     };
     let id = match TransferId::random() {
         Ok(id) => id,
@@ -168,17 +183,47 @@ async fn send_to_peer(
         }
     };
 
-    let first = send_once(endpoint, &session, address, &recipient.spki, id, text).await;
-    if !matches!(first, Attempt::Offline | Attempt::ConnectionLost) {
-        return first.outcome();
-    }
+    let mut fallback = SendOutcome::Offline;
+    for address in addresses {
+        let attempt = || {
+            send_once(
+                endpoint,
+                &session,
+                address,
+                &recipient.spki,
+                id,
+                text,
+                routes,
+            )
+        };
+        let first = attempt().await;
+        let result = if matches!(first, Attempt::Offline | Attempt::ConnectionLost) {
+            let second = attempt().await;
+            if matches!(first, Attempt::ConnectionLost) && !matches!(second, Attempt::Reply(_)) {
+                return SendOutcome::Unconfirmed;
+            }
 
-    let second = send_once(endpoint, &session, address, &recipient.spki, id, text).await;
-    if matches!(first, Attempt::ConnectionLost) && !matches!(second, Attempt::Reply(_)) {
-        return SendOutcome::Unconfirmed;
+            second
+        } else {
+            first
+        };
+        match result {
+            Attempt::Offline | Attempt::WrongHost => continue,
+            // A protocol alert before server authentication may come from an unrelated host.
+            Attempt::IncompatibleHandshake => {
+                fallback = SendOutcome::Incompatible;
+                continue;
+            }
+            Attempt::Reply(_) => {
+                if let Some(routes) = routes {
+                    routes.confirm(address, device_id);
+                }
+            }
+            _ => {}
+        }
+        return result.outcome();
     }
-
-    second.outcome()
+    fallback
 }
 
 /// Reuses capture's source matching and secret detectors on the authoritative History record.
@@ -217,12 +262,28 @@ async fn send_once(
     spki: &Spki,
     id: TransferId,
     text: &str,
+    routes: Option<&Routes>,
 ) -> Attempt {
+    if routes.is_some_and(|r| !r.allows(address)) {
+        return before_write_failure(session);
+    }
+
     let socket = match session
         .io(Stage::Connect, CONNECT_TIMEOUT, TcpStream::connect(address))
         .await
     {
-        Ok(socket) => socket,
+        Ok(socket) => {
+            if let Some(routes) = routes {
+                routes.network.observe(None);
+            }
+            socket
+        }
+        Err(DeliveryError::Io(error)) => {
+            if let Some(routes) = routes {
+                routes.network.observe(Some(error.kind()));
+            }
+            return before_write_failure(session);
+        }
         Err(_) => return before_write_failure(session),
     };
     let mut stream = match session
@@ -236,8 +297,16 @@ async fn send_once(
         Ok(stream) => stream,
         Err(error) => {
             return match error {
-                DeliveryError::Tls(error) => {
-                    tls_rejection(&error).unwrap_or_else(|| before_write_failure(session))
+                DeliveryError::Tls(TlsError::InvalidCertificate(
+                    CertificateError::UnknownIssuer,
+                )) => Attempt::WrongHost,
+                DeliveryError::Tls(error)
+                    if matches!(
+                        tls_rejection(&error),
+                        Some(Attempt::TlsRejected(SendOutcome::Incompatible))
+                    ) =>
+                {
+                    Attempt::IncompatibleHandshake
                 }
                 _ => before_write_failure(session),
             };
@@ -303,8 +372,7 @@ fn after_write_failure(session: &Session, error: DeliveryError, timed_out: Attem
 /// TLS 1.3 may deliver the server's client-certificate alert after connect returns.
 fn tls_rejection(error: &TlsError) -> Option<Attempt> {
     let outcome = match error {
-        TlsError::InvalidCertificate(CertificateError::UnknownIssuer)
-        | TlsError::AlertReceived(
+        TlsError::AlertReceived(
             AlertDescription::UnknownCA
             | AlertDescription::AccessDenied
             | AlertDescription::CertificateRequired
@@ -331,7 +399,8 @@ impl Attempt {
                 Outcome::Failed => SendOutcome::Failed,
             },
             Self::TlsRejected(outcome) => outcome,
-            Self::Offline => SendOutcome::Offline,
+            Self::IncompatibleHandshake => SendOutcome::Incompatible,
+            Self::WrongHost | Self::Offline => SendOutcome::Offline,
             Self::CancelledBeforeWrite => SendOutcome::Cancelled,
             Self::ConnectionLost
             | Self::ReplyTimeout

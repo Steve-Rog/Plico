@@ -1102,3 +1102,60 @@ async fn outbound_revocation_while_waiting_for_a_reply_stops_the_retry() {
     .unwrap();
     assert_eq!(outcome, SendOutcome::Unconfirmed);
 }
+
+#[tokio::test]
+async fn wrong_pinned_host_skips_to_the_next_candidate_without_delivering() {
+    let (a, b) = pair(false).await;
+    let c = Device::new("Other", false).await;
+    a.trust(&c).await;
+    c.trust(&a).await;
+    let wrong = listener().await;
+    let right = listener().await;
+    let item = card("fallback", FIXTURE_TEXT);
+    insert_item(&a.pool, &item).await.unwrap();
+    let incompatible = listener().await;
+    let acceptor = crate::lan::tls::tests::acceptor_with_alpn(&c.delivery.tls, b"plico-pair/1");
+    let addresses = vec![
+        incompatible.local_addr().unwrap(),
+        wrong.local_addr().unwrap(),
+        right.local_addr().unwrap(),
+    ];
+    let (result, (), other, recipient) = tokio::join!(
+        super::super::client::send_candidates(
+            &a.delivery,
+            &item.id,
+            b.key.device_id(),
+            addresses,
+            None
+        ),
+        async {
+            let (io, _) = incompatible.accept().await.unwrap();
+            assert!(acceptor.accept(io).await.is_err());
+        },
+        serve(&c.delivery, &wrong),
+        serve(&b.delivery, &right)
+    );
+    assert_eq!(result, SendOutcome::Delivered);
+    assert!(finish(other).await.is_err());
+    finish(recipient).await.unwrap();
+    assert!(c.cards().await.is_empty());
+    assert_eq!(b.cards().await.len(), 1);
+}
+
+#[tokio::test]
+async fn pre_handshake_drop_is_retryable_and_offline() {
+    let (a, b) = pair(false).await;
+    let socket = listener().await;
+    let item = card("early-drop", FIXTURE_TEXT);
+    insert_item(&a.pool, &item).await.unwrap();
+    let (result, ()) = timeout(TEST_TIMEOUT, async {
+        tokio::join!(a.send(socket.local_addr().unwrap(), &b, &item), async {
+            for _ in 0..2 {
+                drop(socket.accept().await.unwrap());
+            }
+        })
+    })
+    .await
+    .unwrap();
+    assert_eq!(result, SendOutcome::Offline);
+}

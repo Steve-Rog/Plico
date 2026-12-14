@@ -21,6 +21,7 @@ use super::state::StateError;
 use super::wire::DeviceName;
 use super::{lan_dir, state, PeerRecord};
 use crate::clipboard::{emit_updated, ClipboardUpdated};
+use crate::core::sync::LockExt;
 use crate::core::{AppError, Result};
 use crate::db::DatabaseState;
 use crate::i18n::commands::Key;
@@ -34,6 +35,7 @@ const EXIT_WAIT: Duration = Duration::from_secs(3);
 /// as an `AppError::Lan` carrying the same code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Problem {
+    LocalNetworkDenied,
     KeyStoreUnavailable,
     PeerStoreUnreadable,
     StateVersionUnsupported,
@@ -51,6 +53,7 @@ impl Problem {
             Self::KeyStoreUnavailable => "keyStoreUnavailable",
             Self::PeerStoreUnreadable => "peerStoreUnreadable",
             Self::StateVersionUnsupported => "stateVersionUnsupported",
+            Self::LocalNetworkDenied => "localNetworkDenied",
             Self::StateUnreadable => "stateUnreadable",
             #[cfg(target_os = "windows")]
             Self::FirewallRuleMissing => "firewallRuleMissing",
@@ -64,6 +67,7 @@ impl Problem {
             Self::KeyStoreUnavailable => Key::LanKeyStoreUnavailable,
             Self::PeerStoreUnreadable => Key::LanPeerStoreUnreadable,
             Self::StateVersionUnsupported => Key::LanStateVersionUnsupported,
+            Self::LocalNetworkDenied => Key::LanLocalNetworkDenied,
             Self::StateUnreadable => Key::LanStateUnreadable,
             #[cfg(target_os = "windows")]
             Self::FirewallRuleMissing => Key::LanFirewallRuleMissing,
@@ -127,6 +131,7 @@ impl From<PeerRecord> for PairedDevice {
 
 /// One user edit, applied in order with startup and shutdown.
 pub(crate) enum LanChange {
+    Restart,
     /// Turns LAN on (bind, then save) or off (end sessions, close, then save).
     Enabled(bool),
     /// Turns receiving from one paired device on or off.
@@ -197,15 +202,25 @@ struct Lifecycle {
     last_port: Option<u16>,
     discovery: Option<DiscoveryRun>,
     interfaces: Option<Monitor>,
+    published_denial: bool,
     published_online: HashSet<DeviceId>,
     closing: bool,
 }
 
 struct Inner {
+    sending: std::sync::Mutex<HashSet<DeviceId>>,
     lifecycle: Mutex<Lifecycle>,
     suspension: Arc<AtomicUsize>,
     discovery: DiscoveryConfig,
     initialized: watch::Sender<bool>,
+}
+
+/// Releases the reservation even if the command future is dropped.
+struct SendLane<'a>(&'a Inner, &'a DeviceId);
+impl Drop for SendLane<'_> {
+    fn drop(&mut self) {
+        self.0.sending.lock_or_recover().remove(self.1);
+    }
 }
 
 struct DiscoveryConfig {
@@ -222,6 +237,7 @@ pub(crate) struct LanService(Arc<Inner>);
 impl LanService {
     fn new(local: LocalPeer, factory: Factory, read_interfaces: SnapshotReader) -> Self {
         Self(Arc::new(Inner {
+            sending: Default::default(),
             lifecycle: Mutex::new(Lifecycle::new()),
             suspension: Arc::default(),
             discovery: DiscoveryConfig {
@@ -232,6 +248,39 @@ impl LanService {
             },
             initialized: watch::channel(false).0,
         }))
+    }
+
+    /// Reserve one lane per recipient without holding the lifecycle lock during I/O.
+    pub(crate) async fn send(&self, item: &str, id: &DeviceId) -> super::SendResult {
+        use super::SendResult;
+        let lifecycle = self.0.lifecycle.lock().await;
+        let (Some(endpoint), Some(run)) = (lifecycle.endpoint.clone(), &lifecycle.discovery) else {
+            return SendResult::Cancelled;
+        };
+        if lifecycle.closing
+            || lifecycle
+                .authorization
+                .as_ref()
+                .and_then(|a| a.find(id))
+                .is_none()
+        {
+            return SendResult::Cancelled;
+        }
+        let routes = run.routes.clone();
+        if !self.0.sending.lock_or_recover().insert(id.clone()) {
+            return SendResult::Busy;
+        }
+        let _lane = SendLane(&self.0, id);
+        drop(lifecycle);
+        super::delivery::client::send_candidates(
+            &endpoint,
+            item,
+            id,
+            routes.candidates(id),
+            Some(&routes),
+        )
+        .await
+        .into()
     }
 
     /// The current status, after any edit already in progress.
@@ -331,6 +380,7 @@ impl Lifecycle {
             last_port: None,
             discovery: None,
             interfaces: None,
+            published_denial: false,
             published_online: HashSet::new(),
             closing: false,
         }
@@ -417,7 +467,12 @@ impl Lifecycle {
             device_name: self.name.clone(),
             device_kind: DEVICE_KIND,
             listening: self.listening(),
-            problem: self.problem(),
+            problem: self.problem().or_else(|| {
+                self.discovery
+                    .as_ref()
+                    .filter(|run| run.routes.network.denied())
+                    .map(|_| Problem::LocalNetworkDenied)
+            }),
         }
     }
 
@@ -441,8 +496,10 @@ impl Lifecycle {
             .collect())
     }
 
-    fn emit_status(&self, app: &AppHandle) {
-        if let Err(error) = app.emit(LAN_STATUS_EVENT, self.status()) {
+    fn emit_status(&mut self, app: &AppHandle) {
+        let status = self.status();
+        self.published_denial = status.problem == Some(Problem::LocalNetworkDenied);
+        if let Err(error) = app.emit(LAN_STATUS_EVENT, status) {
             log::warn!("LAN status notification failed: {error}");
         }
     }
@@ -583,6 +640,13 @@ impl Lifecycle {
         config: &DiscoveryConfig,
     ) -> (Publish, Result<()>) {
         match change {
+            LanChange::Restart => {
+                if !self.status().enabled {
+                    return (Publish::STATUS, Ok(()));
+                }
+                self.stop().await;
+                (Publish::ALL, self.enable(config, false).await)
+            }
             LanChange::Enabled(true) => (Publish::STATUS, self.enable(config, true).await),
             LanChange::Enabled(false) => {
                 self.stop().await;
@@ -675,6 +739,10 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
             };
             let mut lifecycle = service.lifecycle.lock().await;
             if !lifecycle.closing {
+                let current = lifecycle.status().problem == Some(Problem::LocalNetworkDenied);
+                if current != lifecycle.published_denial {
+                    lifecycle.emit_status(&presence_app);
+                }
                 lifecycle.emit_presence(&presence_app);
             }
         }

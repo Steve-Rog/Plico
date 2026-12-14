@@ -472,9 +472,33 @@ mod macos {
         assert_ne!(second.0, first.0);
         assert_ne!(second.1, first.1);
         assert_eq!(second.1, port(&service).await);
+        let network = service
+            .0
+            .lifecycle
+            .lock()
+            .await
+            .discovery
+            .as_ref()
+            .unwrap()
+            .routes
+            .network
+            .clone();
+        network.observe(Some(std::io::ErrorKind::HostUnreachable));
+        assert_eq!(
+            service.status().await.problem,
+            Some(Problem::LocalNetworkDenied)
+        );
+        network.observe(None);
+        assert_eq!(service.status().await.problem, None);
+        network.observe(Some(std::io::ErrorKind::HostUnreachable));
+        change(&service, LanChange::Restart).await.unwrap();
+        let third = wait_for(|| memory.announcement()).await;
+        assert_ne!(third.0, second.0);
+        assert_ne!(third.1, second.1);
+        assert_eq!(service.status().await.problem, None);
         service.shutdown().await;
         assert!(memory.announcement().is_none());
-        assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, second.1))
+        assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, third.1))
             .await
             .is_err());
     }
@@ -624,6 +648,35 @@ mod macos {
             .await
             .unwrap()
             .is_empty());
+        let sample = ClipboardItem::fixture("synthetic-w2b");
+        insert_item(&pool, &sample).await.unwrap();
+        let id = remote_key.device_id();
+        use crate::lan::SendResult;
+        assert_eq!(local.send(&sample.id, id).await, SendResult::Offline);
+        let routes = local
+            .0
+            .lifecycle
+            .lock()
+            .await
+            .discovery
+            .as_ref()
+            .unwrap()
+            .routes
+            .clone();
+        memory.resolve("again", address);
+        // Probe cooldown survives a goodbye. A manual send can still use the hint.
+        wait_for(|| routes.allows(address).then_some(())).await;
+        assert!(local.0.sending.lock_or_recover().insert(id.clone()));
+        assert_eq!(local.send(&sample.id, id).await, SendResult::Busy);
+        local.0.sending.lock_or_recover().remove(id);
+        assert_eq!(local.send(&sample.id, id).await, SendResult::Delivered);
+        timeout(TEST_WAIT, changes.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(local.peers().await.unwrap()[0].online);
+        change(&local, LanChange::Enabled(false)).await.unwrap();
+        assert_eq!(local.send(&sample.id, id).await, SendResult::Cancelled);
         local.shutdown().await;
         remote.shutdown().await;
     }

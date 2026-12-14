@@ -2,7 +2,12 @@
 
 import { invoke } from "@tauri-apps/api/core";
 import { TAURI_COMMAND } from "@/constants/commands";
-import type { DeviceId, LanStatus, PairedDevice } from "@/types/lan";
+import type {
+  DeviceId,
+  LanStatus,
+  PairedDevice,
+  SendResult,
+} from "@/types/lan";
 
 export const lanStatus = () => {
   return invoke<LanStatus>(TAURI_COMMAND.LAN_STATUS);
@@ -22,6 +27,14 @@ export const lanSetReceive = (deviceId: DeviceId, enabled: boolean) => {
 
 export const lanRemovePeer = (deviceId: DeviceId) => {
   return invoke<void>(TAURI_COMMAND.LAN_REMOVE_PEER, { deviceId });
+};
+
+export const lanSendItem = (itemId: string, deviceId: DeviceId) => {
+  return invoke<SendResult>(TAURI_COMMAND.LAN_SEND_ITEM, { deviceId, itemId });
+};
+
+export const lanRestart = () => {
+  return invoke<void>(TAURI_COMMAND.LAN_RESTART);
 };
 
 export const lanResetTrust = () => {

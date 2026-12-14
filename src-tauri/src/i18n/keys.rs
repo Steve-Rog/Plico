@@ -138,6 +138,7 @@ pub enum CommandKey {
         allow(dead_code, reason = "the firewall rule exists only on Windows")
     )]
     LanFirewallRuleMissing,
+    LanLocalNetworkDenied,
     #[cfg_attr(
         not(target_os = "windows"),
         allow(dead_code, reason = "elevation is checked only on Windows")

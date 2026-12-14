@@ -112,6 +112,8 @@ pub fn run() {
             commands::lan_set_receive,
             commands::lan_remove_peer,
             commands::lan_reset_trust,
+            commands::lan_send_item,
+            commands::lan_restart,
             commands::get_run_as_admin_status,
             commands::set_run_as_admin,
             commands::restart_as_admin,

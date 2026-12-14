@@ -81,6 +81,7 @@ pub fn label(key: Key) -> &'static str {
         Key::LanPeerStoreUnreadable => "The paired device list cannot be read",
         Key::LanStateVersionUnsupported => "The local network settings come from a newer version of Plico",
         Key::LanStateUnreadable => "The local network settings cannot be read",
+        Key::LanLocalNetworkDenied => "Local network access denied",
         Key::LanFirewallRuleMissing => "The Windows Firewall rule for Plico is missing",
         Key::LanElevatedUnsupported => "Local network sharing is unavailable while Plico runs as administrator",
     }
