@@ -32,11 +32,10 @@ use windows::Win32::Media::MediaFoundation::{
     MFT_CATEGORY_VIDEO_DECODER, MFT_ENUM_FLAG_ALL, MFT_REGISTER_TYPE_INFO,
 };
 use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PROPVARIANT};
-use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER,
-    COINIT_MULTITHREADED,
-};
+use windows::Win32::System::Com::{CoCreateInstance, CoTaskMemFree, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Variant::{VT_UI1, VT_UI2};
+
+use crate::core::com::ComScope;
 
 use super::super::storage::THUMBNAIL_MAX;
 use super::{CodecUnavailable, MAX_PIXELS};
@@ -205,31 +204,6 @@ fn heif_decoder(factory: &IWICImagingFactory) -> windows::core::Result<IWICBitma
             return Err(windows::core::Error::from(WINCODEC_ERR_COMPONENTNOTFOUND));
         }
         Ok(decoder)
-    }
-}
-
-/// COM joined for the current thread and left on drop when this call joined it; a thread already
-/// in another apartment keeps it (WIC works there too) and is not left.
-struct ComScope {
-    joined: bool,
-}
-
-impl ComScope {
-    fn enter() -> Self {
-        // SAFETY: balanced by `CoUninitialize` in `drop` when it succeeds (S_OK or S_FALSE).
-        let joined = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
-
-        Self { joined }
-    }
-}
-
-impl Drop for ComScope {
-    fn drop(&mut self) {
-        if self.joined {
-            // SAFETY: matches the successful `CoInitializeEx` of `enter` on this thread; every COM
-            // object of the call is released before the scope drops.
-            unsafe { CoUninitialize() };
-        }
     }
 }
 
