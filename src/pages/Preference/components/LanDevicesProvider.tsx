@@ -175,11 +175,11 @@ function useLanDevicesState() {
     alert: lanAlert(status, refused),
     edit,
     pairing,
-    // Loading blocks activation during cancellation and keeps the modal's focus target available.
+    // Not `disabled` while closing: the modal returns focus here. The delay hides brief closes.
     pairingTrigger: {
       "aria-disabled": pairing.closing || void 0,
       disabled: !pairingAvailable,
-      loading: pairing.closing,
+      loading: pairing.closing ? { delay: 200 } : false,
       onClick: openPairing,
     },
     pairingUnavailable: pairingReady === false,
