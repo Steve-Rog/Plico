@@ -25,7 +25,7 @@ export const resolveSendToastAction = (
 };
 
 /**
- * The icon of an outcome: red for a card Plico does not send, amber for a problem to solve, blue
+ * The icon of an outcome: red for a card Plico does not send, amber for a problem to solve, muted
  * for what only needs time or attention.
  */
 export const resolveSendToastType = (result: SendResult): SendToastType => {

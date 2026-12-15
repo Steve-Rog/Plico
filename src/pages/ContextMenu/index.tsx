@@ -532,7 +532,7 @@ export const ContextSubmenu: FC = () => {
                   "flex h-8 w-full items-center gap-2 rounded-1.5 border-0 bg-transparent px-3 text-left text-sm transition-colors",
                   {
                     "bg-ant-text-hover": activeIndex === index,
-                    "cursor-default text-ant-disabled": group.disabled,
+                    "cursor-default text-ant-text-disabled": group.disabled,
                     "cursor-pointer": !group.disabled,
                   },
                 )}

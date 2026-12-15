@@ -11,6 +11,11 @@ const PAIRED_DEVICES_SETTING_ID = "lan.add";
 /** Seconds: a problem has two lines and maybe a button. */
 const PROBLEM_DURATION = 6;
 
+/** antd tints its info icon with the theme accent, which reads as an error here. */
+const INFO_ICON = (
+  <span className="i-lucide:info block size-4 text-ant-secondary" />
+);
+
 /**
  * "Send to" from the card menu. One toast per card and device follows the send from start to
  * outcome; once the shelf closed Rust tells the outcome instead, and the toast only goes away.
@@ -79,6 +84,7 @@ export const useSendToDevice = () => {
           />
         ),
         duration: PROBLEM_DURATION,
+        icon: type === "info" ? INFO_ICON : void 0,
         key,
         type,
       });
