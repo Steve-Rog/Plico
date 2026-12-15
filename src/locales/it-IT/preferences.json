@@ -83,6 +83,93 @@
     "offline": "Non in linea",
     "online": "In linea",
     "openSettings": "Apri Impostazioni di Sistema",
+    "pair": {
+      "accept": "Accetta",
+      "attempt": "Tentativo {{attempt}} di {{max}}",
+      "cancelledRemote": {
+        "body": "L’abbinamento è stato annullato su {{name}}. Non è stato salvato niente.",
+        "title": "Abbinamento annullato",
+        "unknown": "L’altro dispositivo ha annullato l’abbinamento. Non è stato salvato niente."
+      },
+      "check": "Controlla",
+      "checking": "Verifica della connessione nei due sensi…",
+      "compare": {
+        "body": "Su {{name}} deve comparire lo stesso codice.",
+        "title": "Confronta il codice"
+      },
+      "differ": "Diversi",
+      "done": {
+        "body": "Ora puoi inviargli card dal menu della card → Invia a.",
+        "title": "Abbinato a {{name}}"
+      },
+      "expired": {
+        "body": "La finestra di abbinamento resta aperta 2 minuti. Riaprila su tutti e due i dispositivi.",
+        "title": "Tempo scaduto"
+      },
+      "finish": "Fine",
+      "hint": {
+        "mac": "Apri \"Aggiungi dispositivo\" anche sull’altro PC o Mac, sulla stessa rete. Questo Mac è visibile come {{name}}.",
+        "pc": "Apri \"Aggiungi dispositivo\" anche sull’altro PC o Mac, sulla stessa rete. Questo PC è visibile come {{name}}."
+      },
+      "interrupted": {
+        "body": "La connessione si è chiusa prima della conferma.",
+        "title": "Abbinamento interrotto"
+      },
+      "known": "Forse già abbinato",
+      "limit": {
+        "body": "La finestra di abbinamento si è chiusa. Riaprila su tutti e due i dispositivi per ricominciare.",
+        "title": "Troppi tentativi"
+      },
+      "match": "Coincidono",
+      "mismatch": {
+        "body": "Non è stato salvato niente. Riprova. Se succede ancora, qualcuno sulla rete potrebbe intromettersi.",
+        "title": "I codici non coincidono"
+      },
+      "noneFound": {
+        "body": "Controlla che l’altro PC o Mac sia sulla stessa rete, con Plico aperto e \"Aggiungi dispositivo\" aperto.",
+        "title": "Nessun dispositivo trovato"
+      },
+      "oneSided": {
+        "body": "L’abbinamento è rimasto salvato solo qui. Abbinali di nuovo: apri \"Aggiungi dispositivo\" su tutti e due.",
+        "title": {
+          "mac": "{{name}} non riconosce questo Mac",
+          "pc": "{{name}} non riconosce questo PC"
+        }
+      },
+      "pair": "Abbina",
+      "pairAgain": "Abbinare di nuovo",
+      "pairLabel": "Abbina {{name}}",
+      "peerCannotReceive": {
+        "body": "Puoi ricevere da {{name}}, ma non inviargli card. Controlla le sue Preferenze → Dispositivi.",
+        "title": "Abbinato, ma {{name}} non può ricevere",
+        "unconfirmed": "L’invio a {{name}} non è riuscito. Controlla le sue Preferenze → Dispositivi."
+      },
+      "reject": "Rifiuta",
+      "rejected": {
+        "body": "Per riprovare, chiudi e riapri \"Aggiungi dispositivo\" sull’altro dispositivo.",
+        "title": "{{name}} ha rifiutato la richiesta",
+        "unknown": "L’altro dispositivo ha rifiutato la richiesta"
+      },
+      "reopen": "Riapri",
+      "request": {
+        "mac": "{{name}} vuole abbinarsi a questo Mac.",
+        "pc": "{{name}} vuole abbinarsi a questo PC.",
+        "title": "Richiesta di abbinamento"
+      },
+      "retryLeft_one": "Riprova ({{count}} tentativo rimasto)",
+      "retryLeft_other": "Riprova ({{count}} tentativi rimasti)",
+      "searching": "Ricerca di altri dispositivi…",
+      "selfCannotReceive": {
+        "body": "{{name}} non riesce a raggiungerlo. Di solito è il firewall.",
+        "title": {
+          "mac": "Abbinato, ma questo Mac non può ricevere",
+          "pc": "Abbinato, ma questo PC non può ricevere"
+        }
+      },
+      "unavailable": "L’abbinamento non è disponibile.",
+      "waitAccept": "In attesa che {{name}} accetti…",
+      "waitConfirm": "In attesa della conferma su {{name}}…"
+    },
     "pairedOn": "abbinato il {{date}}",
     "receive": "Ricevi",
     "receiveLabel": "Ricevi da {{name}}",

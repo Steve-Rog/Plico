@@ -1,4 +1,4 @@
-import { Button, Empty } from "antd";
+import { Alert, Button, Empty } from "antd";
 import { type FC, type RefObject, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Virtuoso } from "react-virtuoso";
@@ -42,7 +42,8 @@ export const PairedDevices: FC<{
 }> = (props) => {
   const { scrollParent } = props;
   const { i18n, t } = useTranslation("preferences");
-  const { peers, refused, status } = useLanDevices();
+  const { pairingTrigger, pairingUnavailable, peers, refused, status } =
+    useLanDevices();
   const enabled = status?.enabled ?? false;
   const addLabel = t("schema.settings.lan.add.title");
   const locale = i18n.resolvedLanguage ?? i18n.language;
@@ -71,6 +72,14 @@ export const PairedDevices: FC<{
           <LanAlert />
         </div>
       ) : null}
+      {enabled && pairingUnavailable ? (
+        <Alert
+          className="mx-4 mt-4"
+          showIcon
+          title={t("lanDevices.pair.unavailable")}
+          type="error"
+        />
+      ) : null}
       {!enabled ? (
         <p className="m-0 px-4 pt-4 text-ant-secondary text-sm">
           {t("lanDevices.offHint")}
@@ -94,14 +103,14 @@ export const PairedDevices: FC<{
             }
             styles={{ image: { height: "auto" } }}
           >
-            <Button disabled type="primary">
+            <Button {...pairingTrigger} type="primary">
               {addLabel}
             </Button>
           </Empty>
         ) : (
           <>
             <div className="flex justify-end border-ant-border-secondary border-b px-4 py-3">
-              <Button disabled size="small">
+              <Button {...pairingTrigger} size="small">
                 {addLabel}
               </Button>
             </div>

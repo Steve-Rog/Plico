@@ -11,10 +11,12 @@ import {
 import { useTranslation } from "react-i18next";
 import { lanListPeers, lanResetTrust, lanStatus } from "@/commands";
 import { TAURI_EVENT } from "@/constants/events";
+import { WINDOW_LABEL } from "@/constants/windows";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import type { LanProblem, LanStatus, PairedDevice } from "@/types/lan";
 import { getMessageApi } from "@/utils/feedback";
 import { lanAlert, lanProblemFromError } from "./lanPresentation";
+import { useLanPairing } from "./useLanPairing";
 
 const LanDevicesContext = createContext<
   (ReturnType<typeof useLanDevicesState> & { confirmReset: () => void }) | null
@@ -31,6 +33,7 @@ function useLanDevicesState() {
   >(null);
   const [statusFailed, setStatusFailed] = useState(false);
   const [peersFailed, setPeersFailed] = useState(false);
+  const [pairingReady, setPairingReady] = useState<boolean | null>(null);
   const statusRevision = useRef(0);
   const peersRevision = useRef(0);
   const editing = useRef(false);
@@ -101,15 +104,40 @@ function useLanDevicesState() {
     loadPeers,
   );
 
-  useTauriListen(TAURI_EVENT.LAN_PAIRING, ({ payload }) => {
-    if (
-      payload.state === "paired" ||
-      payload.state === "failed" ||
-      payload.state === "closed"
-    ) {
-      void loadPeers();
+  const pairing = useLanPairing(showError);
+
+  useTauriListen(
+    TAURI_EVENT.LAN_PAIRING,
+    ({ payload }) => {
+      pairing.receiveSnapshot(payload);
+      if (
+        payload.state === "paired" ||
+        payload.state === "failed" ||
+        payload.state === "closed"
+      ) {
+        void loadPeers();
+      }
+    },
+    setPairingReady,
+  );
+
+  useTauriListen(TAURI_EVENT.WINDOW_VISIBILITY, ({ payload }) => {
+    if (payload.label === WINDOW_LABEL.PREFERENCE && !payload.visible) {
+      pairing.close();
     }
   });
+
+  const pairingAvailable =
+    pairingReady === true &&
+    status?.enabled === true &&
+    status.available &&
+    status.listening &&
+    pending === null;
+  const canPair = pairingAvailable && !pairing.closing;
+
+  function openPairing() {
+    if (canPair) pairing.open();
+  }
 
   /** Serializes edits from this view and surfaces typed refusals as the network alert. */
   async function edit(
@@ -146,6 +174,15 @@ function useLanDevicesState() {
   return {
     alert: lanAlert(status, refused),
     edit,
+    pairing,
+    // Not `disabled` while closing: the modal returns focus here. The delay hides brief closes.
+    pairingTrigger: {
+      "aria-disabled": pairing.closing || void 0,
+      disabled: !pairingAvailable,
+      loading: pairing.closing ? { delay: 200 } : false,
+      onClick: openPairing,
+    },
+    pairingUnavailable: pairingReady === false,
     peers,
     peersFailed,
     pending,

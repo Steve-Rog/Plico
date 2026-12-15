@@ -83,6 +83,93 @@
     "offline": "Offline",
     "online": "Online",
     "openSettings": "Open System Settings",
+    "pair": {
+      "accept": "Accept",
+      "attempt": "Attempt {{attempt}} of {{max}}",
+      "cancelledRemote": {
+        "body": "Pairing was canceled on {{name}}. Nothing was saved.",
+        "title": "Pairing canceled",
+        "unknown": "The other device canceled pairing. Nothing was saved."
+      },
+      "check": "Check",
+      "checking": "Checking the connection in both directions…",
+      "compare": {
+        "body": "The same code should appear on {{name}}.",
+        "title": "Compare the code"
+      },
+      "differ": "Different",
+      "done": {
+        "body": "You can now send cards from the card menu → Send To.",
+        "title": "Paired with {{name}}"
+      },
+      "expired": {
+        "body": "The pairing window stays open for 2 minutes. Reopen it on both devices.",
+        "title": "Time expired"
+      },
+      "finish": "Done",
+      "hint": {
+        "mac": "Open \"Add device\" on the other PC or Mac on the same network. This Mac appears as {{name}}.",
+        "pc": "Open \"Add device\" on the other PC or Mac on the same network. This PC appears as {{name}}."
+      },
+      "interrupted": {
+        "body": "The connection closed before confirmation.",
+        "title": "Pairing interrupted"
+      },
+      "known": "Possibly already paired",
+      "limit": {
+        "body": "The pairing window closed. Reopen it on both devices to start over.",
+        "title": "Too many attempts"
+      },
+      "match": "Match",
+      "mismatch": {
+        "body": "Nothing was saved. Try again. If it happens again, someone on the network may be interfering.",
+        "title": "The codes don’t match"
+      },
+      "noneFound": {
+        "body": "Make sure the other PC or Mac is on the same network, with Plico running and \"Add device\" open.",
+        "title": "No devices found"
+      },
+      "oneSided": {
+        "body": "The pairing is only saved here. To pair again, open \"Add device\" on both devices.",
+        "title": {
+          "mac": "{{name}} doesn’t recognize this Mac",
+          "pc": "{{name}} doesn’t recognize this PC"
+        }
+      },
+      "pair": "Pair",
+      "pairAgain": "Pair Again",
+      "pairLabel": "Pair with {{name}}",
+      "peerCannotReceive": {
+        "body": "You can receive from {{name}}, but you can’t send it cards. Check Preferences → Devices on that device.",
+        "title": "Paired, but {{name}} can’t receive",
+        "unconfirmed": "Sending to {{name}} failed. Check Preferences → Devices on that device."
+      },
+      "reject": "Decline",
+      "rejected": {
+        "body": "To try again, close and reopen \"Add device\" on the other device.",
+        "title": "{{name}} declined the request",
+        "unknown": "The other device declined the request"
+      },
+      "reopen": "Reopen",
+      "request": {
+        "mac": "{{name}} wants to pair with this Mac.",
+        "pc": "{{name}} wants to pair with this PC.",
+        "title": "Pairing request"
+      },
+      "retryLeft_one": "Try Again ({{count}} attempt left)",
+      "retryLeft_other": "Try Again ({{count}} attempts left)",
+      "searching": "Looking for other devices…",
+      "selfCannotReceive": {
+        "body": "{{name}} can’t reach it. The firewall is usually the cause.",
+        "title": {
+          "mac": "Paired, but this Mac can’t receive",
+          "pc": "Paired, but this PC can’t receive"
+        }
+      },
+      "unavailable": "Pairing is unavailable.",
+      "waitAccept": "Waiting for {{name}} to accept…",
+      "waitConfirm": "Waiting for confirmation on {{name}}…"
+    },
     "pairedOn": "paired on {{date}}",
     "receive": "Receive",
     "receiveLabel": "Receive from {{name}}",

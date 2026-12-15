@@ -4,17 +4,21 @@ import { useTranslation } from "react-i18next";
 import { LanDevicesProvider, useLanDevices } from "./LanDevicesProvider";
 import { LanSharing } from "./LanSharing";
 import { PairedDevices } from "./PairedDevices";
+import { PairingModal } from "./PairingModal";
 
 interface LanDevicesProps {
   scrollParent: RefObject<HTMLDivElement | null>;
   showPeers: boolean;
+  shouldReduceMotion: boolean;
+  onCheckNetwork: () => void;
 }
 
 /** Selects a Devices section once its required snapshots are available. */
 const LanDevicesContent: FC<LanDevicesProps> = (props) => {
-  const { scrollParent, showPeers } = props;
+  const { scrollParent, showPeers, shouldReduceMotion, onCheckNetwork } = props;
   const { t } = useTranslation("preferences");
-  const { status, statusFailed, peers, peersFailed, reload } = useLanDevices();
+  const { alert, status, statusFailed, peers, peersFailed, reload, pairing } =
+    useLanDevices();
 
   if ((!status && statusFailed) || (showPeers && !peers && peersFailed)) {
     return (
@@ -41,10 +45,20 @@ const LanDevicesContent: FC<LanDevicesProps> = (props) => {
     );
   }
 
-  return showPeers ? (
-    <PairedDevices scrollParent={scrollParent} />
-  ) : (
-    <LanSharing />
+  if (!showPeers || !peers) return <LanSharing />;
+
+  return (
+    <>
+      <PairedDevices scrollParent={scrollParent} />
+      <PairingModal
+        alert={alert}
+        onCheckNetwork={onCheckNetwork}
+        pairing={pairing}
+        peers={peers}
+        shouldReduceMotion={shouldReduceMotion}
+        status={status}
+      />
+    </>
   );
 };
 
