@@ -1,4 +1,4 @@
-import type { PairedDevice, PairingState } from "@/types/lan";
+import type { LanStatus, PairedDevice, PairingState } from "@/types/lan";
 
 const NONE_FOUND_DELAY_MS = 15_000;
 
@@ -73,6 +73,41 @@ export function pairingView(snapshot: PairingState, peers: PairedDevice[]) {
   }
 
   return snapshot.state;
+}
+
+/** Selects the outcome copy for this platform and the peer information we have. */
+export function pairingOutcomeCopy(
+  snapshot: Extract<PairingState, { state: "paired" | "failed" }>,
+  peers: PairedDevice[],
+  deviceKind: LanStatus["deviceKind"],
+  peerName: string | null,
+) {
+  const view = pairingView(snapshot, peers);
+  const key = `lanDevices.pair.${view}`;
+
+  if (snapshot.state === "failed") {
+    return {
+      bodyKey:
+        view === "cancelledRemote" && !peerName
+          ? `${key}.unknown`
+          : `${key}.body`,
+      titleKey:
+        view === "rejected" && !peerName ? `${key}.unknown` : `${key}.title`,
+      view,
+    };
+  }
+
+  return {
+    bodyKey:
+      view === "peerCannotReceive" && snapshot.canReceive === null
+        ? `${key}.unconfirmed`
+        : `${key}.body`,
+    titleKey:
+      view === "selfCannotReceive" || view === "oneSided"
+        ? `${key}.title.${deviceKind}`
+        : `${key}.title`,
+    view,
+  };
 }
 
 /** Formats the remaining time without changing the state owned by Rust. */

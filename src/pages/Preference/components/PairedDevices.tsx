@@ -42,7 +42,7 @@ export const PairedDevices: FC<{
 }> = (props) => {
   const { scrollParent } = props;
   const { i18n, t } = useTranslation("preferences");
-  const { canPair, openPairing, pairingUnavailable, peers, refused, status } =
+  const { pairingTrigger, pairingUnavailable, peers, refused, status } =
     useLanDevices();
   const enabled = status?.enabled ?? false;
   const addLabel = t("schema.settings.lan.add.title");
@@ -103,14 +103,14 @@ export const PairedDevices: FC<{
             }
             styles={{ image: { height: "auto" } }}
           >
-            <Button disabled={!canPair} onClick={openPairing} type="primary">
+            <Button {...pairingTrigger} type="primary">
               {addLabel}
             </Button>
           </Empty>
         ) : (
           <>
             <div className="flex justify-end border-ant-border-secondary border-b px-4 py-3">
-              <Button disabled={!canPair} onClick={openPairing} size="small">
+              <Button {...pairingTrigger} size="small">
                 {addLabel}
               </Button>
             </div>

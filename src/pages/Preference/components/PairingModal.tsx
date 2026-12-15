@@ -4,7 +4,6 @@ import {
   type FC,
   type PropsWithChildren,
   type RefObject,
-  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -19,6 +18,7 @@ import {
   needsPairingCancel,
   type PairingSession,
   pairingCountdown,
+  pairingOutcomeCopy,
   pairingSearchStatus,
   pairingView,
 } from "./pairingPresentation";
@@ -56,7 +56,6 @@ const PairingStep: FC<PairingStepProps> = (props) => {
   const present = useIsPresent();
   const focusTarget = useRef<HTMLDivElement>(null);
   const { snapshot, peerName, emptySince } = session;
-  const view = pairingView(snapshot, peers);
 
   useLayoutEffect(() => {
     if (dialogShown.current)
@@ -94,7 +93,7 @@ const PairingStep: FC<PairingStepProps> = (props) => {
   }
 
   function checkNetwork() {
-    void pairing.close();
+    pairing.close();
     onCheckNetwork();
   }
 
@@ -218,15 +217,12 @@ const PairingStep: FC<PairingStepProps> = (props) => {
         return <Progress label={t("lanDevices.pair.checking")} />;
       case "paired": {
         const device = { name: snapshot.name };
-        const key = `lanDevices.pair.${view}`;
-        const titleKey =
-          view === "selfCannotReceive" || view === "oneSided"
-            ? `${key}.title.${status.deviceKind}`
-            : `${key}.title`;
-        const bodyKey =
-          view === "peerCannotReceive" && snapshot.canReceive === null
-            ? `${key}.unconfirmed`
-            : `${key}.body`;
+        const { bodyKey, titleKey, view } = pairingOutcomeCopy(
+          snapshot,
+          peers,
+          status.deviceKind,
+          peerName,
+        );
 
         return (
           <>
@@ -255,13 +251,12 @@ const PairingStep: FC<PairingStepProps> = (props) => {
         );
       }
       case "failed": {
-        const key = `lanDevices.pair.${view}`;
-        const titleKey =
-          view === "rejected" && !peerName ? `${key}.unknown` : `${key}.title`;
-        const bodyKey =
-          view === "cancelledRemote" && !peerName
-            ? `${key}.unknown`
-            : `${key}.body`;
+        const { bodyKey, titleKey, view } = pairingOutcomeCopy(
+          snapshot,
+          peers,
+          status.deviceKind,
+          peerName,
+        );
         const device = { name: peerName ?? "" };
         const reopen = view === "expired" || view === "limit";
         const retry = !reopen && snapshot.attemptsLeft > 0;
@@ -269,9 +264,7 @@ const PairingStep: FC<PairingStepProps> = (props) => {
         return (
           <>
             <Alert
-              description={
-                t(bodyKey, { ...device, defaultValue: "" }) || void 0
-              }
+              description={t(bodyKey, device)}
               showIcon
               title={t(titleKey, device)}
               type="warning"
@@ -355,7 +348,7 @@ export const PairingModal: FC<PairingModalProps> = (props) => {
       ? session.deadline
       : null;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (deadline === null) return;
 
     function tick() {

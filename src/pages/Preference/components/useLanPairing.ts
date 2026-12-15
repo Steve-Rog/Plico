@@ -1,4 +1,4 @@
-import { useUnmount } from "ahooks";
+import { useMount, useUnmount } from "ahooks";
 import { useRef, useState } from "react";
 import { lanPairCancel, lanPairOpen } from "@/commands";
 import type { PairingState } from "@/types/lan";
@@ -17,10 +17,11 @@ let previousClose: Promise<void> | null = null;
 export function useLanPairing(showError: (error: unknown) => void) {
   const [session, setSession] = useState<PairingSession | null>(null);
   const [pending, setPending] = useState(false);
+  const [closing, setClosing] = useState(false);
   const mounted = useRef(true);
   const active = useRef(false);
   const receiving = useRef(false);
-  const closing = useRef(false);
+  const closingRef = useRef(false);
   const snapshot = useRef<PairingState | null>(null);
   const eventRevision = useRef(0);
   const action = useRef<Promise<void> | null>(null);
@@ -65,12 +66,12 @@ export function useLanPairing(showError: (error: unknown) => void) {
       showError(error);
     } finally {
       action.current = null;
-      if (mounted.current && !closing.current) setPending(false);
+      if (mounted.current && !closingRef.current) setPending(false);
     }
   }
 
   function run(invoke: PairingCommand) {
-    if (!active.current || action.current || closing.current) return;
+    if (!active.current || action.current || closingRef.current) return;
 
     setPending(true);
     action.current = invokeCommand(invoke);
@@ -78,7 +79,7 @@ export function useLanPairing(showError: (error: unknown) => void) {
 
   /** Opening again lets Rust reuse the remaining attempts or allocate a fresh window. */
   function open() {
-    if (action.current || closing.current) return;
+    if (action.current || closingRef.current) return;
     if (!active.current) {
       snapshot.current = null;
       active.current = true;
@@ -104,10 +105,13 @@ export function useLanPairing(showError: (error: unknown) => void) {
     } catch (error) {
       if (mounted.current) showError(error);
     } finally {
-      closing.current = false;
+      closingRef.current = false;
       receiving.current = false;
       snapshot.current = null;
-      if (mounted.current) setPending(false);
+      if (mounted.current) {
+        setClosing(false);
+        setPending(false);
+      }
     }
   }
 
@@ -116,19 +120,27 @@ export function useLanPairing(showError: (error: unknown) => void) {
     if (!active.current) return;
 
     active.current = false;
-    closing.current = true;
+    closingRef.current = true;
     if (mounted.current) {
       setSession(null);
+      setClosing(true);
       setPending(true);
     }
 
     previousClose = releaseWindow();
   }
 
-  useUnmount(() => {
-    mounted.current = false;
-    void close();
+  useMount(() => {
+    mounted.current = true;
+    if (!active.current) setSession(null);
+    setClosing(closingRef.current);
+    setPending(action.current !== null || closingRef.current);
   });
 
-  return { close, open, pending, receiveSnapshot, run, session };
+  useUnmount(() => {
+    mounted.current = false;
+    close();
+  });
+
+  return { close, closing, open, pending, receiveSnapshot, run, session };
 }

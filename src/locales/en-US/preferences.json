@@ -112,7 +112,7 @@
         "pc": "Open \"Add device\" on the other PC or Mac on the same network. This PC appears as {{name}}."
       },
       "interrupted": {
-        "body": "The connection closed before confirmation. This still counts as an attempt.",
+        "body": "The connection closed before confirmation.",
         "title": "Pairing interrupted"
       },
       "known": "Possibly already paired",
@@ -146,6 +146,7 @@
       },
       "reject": "Decline",
       "rejected": {
+        "body": "To try again, close and reopen \"Add device\" on the other device.",
         "title": "{{name}} declined the request",
         "unknown": "The other device declined the request"
       },

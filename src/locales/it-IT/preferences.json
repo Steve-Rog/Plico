@@ -112,7 +112,7 @@
         "pc": "Apri \"Aggiungi dispositivo\" anche sull’altro PC o Mac, sulla stessa rete. Questo PC è visibile come {{name}}."
       },
       "interrupted": {
-        "body": "La connessione si è chiusa prima della conferma. Il tentativo conta comunque.",
+        "body": "La connessione si è chiusa prima della conferma.",
         "title": "Abbinamento interrotto"
       },
       "known": "Forse già abbinato",
@@ -146,6 +146,7 @@
       },
       "reject": "Rifiuta",
       "rejected": {
+        "body": "Per riprovare, chiudi e riapri \"Aggiungi dispositivo\" sull’altro dispositivo.",
         "title": "{{name}} ha rifiutato la richiesta",
         "unknown": "L’altro dispositivo ha rifiutato la richiesta"
       },

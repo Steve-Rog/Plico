@@ -123,16 +123,17 @@ function useLanDevicesState() {
 
   useTauriListen(TAURI_EVENT.WINDOW_VISIBILITY, ({ payload }) => {
     if (payload.label === WINDOW_LABEL.PREFERENCE && !payload.visible) {
-      void pairing.close();
+      pairing.close();
     }
   });
 
-  const canPair =
+  const pairingAvailable =
     pairingReady === true &&
     status?.enabled === true &&
     status.available &&
     status.listening &&
     pending === null;
+  const canPair = pairingAvailable && !pairing.closing;
 
   function openPairing() {
     if (canPair) pairing.open();
@@ -172,10 +173,15 @@ function useLanDevicesState() {
 
   return {
     alert: lanAlert(status, refused),
-    canPair,
     edit,
-    openPairing,
     pairing,
+    // Loading blocks activation during cancellation and keeps the modal's focus target available.
+    pairingTrigger: {
+      "aria-disabled": pairing.closing || void 0,
+      disabled: !pairingAvailable,
+      loading: pairing.closing,
+      onClick: openPairing,
+    },
     pairingUnavailable: pairingReady === false,
     peers,
     peersFailed,

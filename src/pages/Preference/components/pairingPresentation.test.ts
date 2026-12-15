@@ -1,8 +1,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { DeviceId, PairedDevice, PairingState } from "@/types/lan";
+import type {
+  DeviceId,
+  LanStatus,
+  PairedDevice,
+  PairingState,
+} from "@/types/lan";
 import {
   needsPairingCancel,
   pairingCountdown,
+  pairingOutcomeCopy,
   pairingSearchStatus,
   pairingView,
   updatePairingSession,
@@ -137,6 +143,90 @@ describe("pairing dialog views", () => {
     ).toBe(false);
     expect(needsPairingCancel(paired)).toBe(false);
     expect(needsPairingCancel({ state: "closed" })).toBe(false);
+  });
+});
+
+describe("pairing outcome copy", () => {
+  it.each<{
+    body: string;
+    kind?: LanStatus["deviceKind"];
+    peers?: PairedDevice[];
+    remoteName?: string;
+    snapshot: Parameters<typeof pairingOutcomeCopy>[0];
+    title: string;
+  }>([
+    {
+      body: "done.body",
+      snapshot: paired,
+      title: "done.title",
+    },
+    {
+      body: "selfCannotReceive.body",
+      kind: "pc",
+      snapshot: { ...paired, canReceive: false },
+      title: "selfCannotReceive.title.pc",
+    },
+    {
+      body: "oneSided.body",
+      peers: [{ ...peer, recognized: false }],
+      snapshot: { ...paired, canSend: false },
+      title: "oneSided.title.mac",
+    },
+    {
+      body: "peerCannotReceive.body",
+      snapshot: { ...paired, canSend: false },
+      title: "peerCannotReceive.title",
+    },
+    {
+      body: "peerCannotReceive.unconfirmed",
+      snapshot: { ...paired, canReceive: null, canSend: false },
+      title: "peerCannotReceive.title",
+    },
+    {
+      body: "mismatch.body",
+      snapshot: failed,
+      title: "mismatch.title",
+    },
+    {
+      body: "interrupted.body",
+      snapshot: { ...failed, reason: "protocol" },
+      title: "interrupted.title",
+    },
+    {
+      body: "cancelledRemote.body",
+      remoteName: peer.name,
+      snapshot: { ...failed, reason: "cancelledRemote" },
+      title: "cancelledRemote.title",
+    },
+    {
+      body: "cancelledRemote.unknown",
+      snapshot: { ...failed, reason: "cancelledRemote" },
+      title: "cancelledRemote.title",
+    },
+    {
+      body: "rejected.body",
+      remoteName: peer.name,
+      snapshot: { ...failed, reason: "rejected" },
+      title: "rejected.title",
+    },
+    {
+      body: "rejected.body",
+      snapshot: { ...failed, reason: "rejected" },
+      title: "rejected.unknown",
+    },
+  ])("selects $title and $body", (example) => {
+    const { body, kind, peers, remoteName, snapshot, title } = example;
+    expect(
+      pairingOutcomeCopy(
+        snapshot,
+        peers ?? [peer],
+        kind ?? "mac",
+        remoteName ?? null,
+      ),
+    ).toMatchObject({
+      bodyKey: `lanDevices.pair.${body}`,
+      titleKey: `lanDevices.pair.${title}`,
+    });
   });
 });
 
