@@ -22,6 +22,10 @@ const CALLBACK_CAPACITY: usize = 128;
 const RESOLVE_TICK: Duration = Duration::from_millis(250);
 const RESOLVE_WAIT: Duration = Duration::from_secs(3);
 const RESOLVE_INTERVAL: Duration = Duration::from_secs(10);
+/// The first answers for a new device often carry no address yet, so ask again soon. The limit
+/// keeps a broken device from holding the resolve slots.
+const ADDRESS_RETRY: Duration = Duration::from_millis(1500);
+const MAX_ADDRESS_RETRIES: u8 = 5;
 const MAX_PTR_TTL: u64 = 75 * 60;
 // Keep enough time for a complete rotation of the bounded resolve queue. A PTR refresh
 // cannot keep stale addresses or version data alive if the DNS Client stops resolving them.
@@ -33,6 +37,8 @@ struct Candidate {
     expires: Instant,
     learned: Instant,
     next_resolve: Instant,
+    /// Quick retries in a row since the last answer with an address.
+    address_retries: u8,
     active: Option<Resolve>,
     addresses: HashMap<SocketAddr, Instant>,
 }
@@ -49,6 +55,16 @@ impl Candidate {
             addresses: self.addresses.keys().copied().collect(),
             ttl: Some(deadline.saturating_duration_since(now)),
         })
+    }
+
+    /// Brings the next lookup forward while the device has no address, a few times in a row.
+    fn schedule_retry(&mut self, now: Instant) {
+        if !self.addresses.is_empty() {
+            self.address_retries = 0;
+        } else if self.address_retries < MAX_ADDRESS_RETRIES {
+            self.address_retries += 1;
+            self.next_resolve = now + ADDRESS_RETRY;
+        }
     }
 
     /// Addresses expire independently. Mutual addresses win when a result would exceed the cap.
@@ -226,6 +242,7 @@ impl DnsSd {
                 expires,
                 learned: now,
                 next_resolve: now,
+                address_retries: 0,
                 active: None,
                 addresses: HashMap::new(),
             },
@@ -247,7 +264,10 @@ impl DnsSd {
         if candidate.expires <= now {
             return None;
         }
-        let record = record?;
+        let Some(record) = record else {
+            candidate.schedule_retry(now);
+            return None;
+        };
         if !record.version_ok {
             candidate.addresses.clear();
             return Some(Event::Goodbye(instance.clone()));
@@ -256,6 +276,7 @@ impl DnsSd {
         let protected = mutual.get(instance);
         candidate.pairing = record.pairing;
         candidate.merge(record.addresses, now, protected);
+        candidate.schedule_retry(now);
         candidate.event(instance.clone(), now)
     }
 
@@ -449,6 +470,50 @@ mod tests {
                 assert!(backend.names[&name].addresses.contains_key(&address));
             }
         }
+    }
+
+    /// Completes the pending lookup of `peer` with the given addresses.
+    fn answer(backend: &mut DnsSd, addresses: Option<Vec<SocketAddr>>, now: Instant) {
+        let query = Operation::new(&backend.tx, Some("peer"), None);
+        let token = query.ticket.id;
+        let candidate = backend.names.get_mut("peer").unwrap();
+        candidate.next_resolve = now + RESOLVE_INTERVAL;
+        candidate.active = Some(Resolve {
+            query,
+            deadline: now + RESOLVE_WAIT,
+        });
+        let record = addresses.map(|addresses| Resolved {
+            version_ok: true,
+            pairing: None,
+            addresses,
+        });
+        backend.resolved(token, record, now);
+    }
+
+    #[tokio::test]
+    async fn answers_without_an_address_are_asked_again_soon_a_few_times() {
+        let mut backend = DnsSd::new(tokio::sync::watch::channel(Default::default()).1);
+        let now = Instant::now();
+        backend.ptr("peer".to_owned(), 120, now);
+        let next = |backend: &DnsSd| backend.names["peer"].next_resolve - now;
+
+        for attempt in 0..MAX_ADDRESS_RETRIES {
+            let empty = (attempt % 2 == 0).then(Vec::new);
+            answer(&mut backend, empty, now);
+            assert_eq!(next(&backend), ADDRESS_RETRY);
+        }
+        answer(&mut backend, Some(Vec::new()), now);
+        assert_eq!(next(&backend), RESOLVE_INTERVAL);
+
+        answer(
+            &mut backend,
+            Some(vec!["192.0.2.1:4680".parse().unwrap()]),
+            now,
+        );
+        assert_eq!(next(&backend), RESOLVE_INTERVAL);
+        backend.names.get_mut("peer").unwrap().addresses.clear();
+        answer(&mut backend, None, now);
+        assert_eq!(next(&backend), ADDRESS_RETRY);
     }
 
     #[tokio::test]
