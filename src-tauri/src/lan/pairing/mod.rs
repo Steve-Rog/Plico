@@ -1,6 +1,7 @@
 //! Pairing owns the TLS policy for peers whose keys still need user confirmation.
 
 mod controller;
+mod inbound;
 mod reach;
 mod session;
 mod tls;

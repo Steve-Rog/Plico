@@ -1,9 +1,8 @@
 //! One dual-stack listener with a local-interface check ahead of delivery TLS.
 
-use std::collections::HashMap;
 use std::io;
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
-use std::sync::{Arc, Mutex};
+use std::net::{Ipv6Addr, SocketAddr};
+use std::sync::Arc;
 use std::time::Duration;
 
 use socket2::{Domain, Protocol, Socket, Type};
@@ -11,15 +10,15 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::{JoinHandle, JoinSet};
 
-use super::delivery::{DeliveryEndpoint, MAX_SOCKET_TASKS};
+use super::admission::MAX_HANDSHAKES;
+use super::delivery::{DeliveryEndpoint, MAX_SESSIONS};
 use super::interfaces::{LocalPeer, Snapshots};
 use super::pairing::Pairing;
-use crate::core::sync::LockExt;
 
 const ACCEPT_RETRY: Duration = Duration::from_millis(100);
 const BACKLOG: i32 = 32;
-/// Open sockets one source address may hold, so a single host cannot take every TLS slot.
-const MAX_SOURCE_SOCKETS: usize = 2;
+/// Every bounded phase of an inbound connection together, with the one active pairing.
+const MAX_SOCKET_TASKS: usize = MAX_HANDSHAKES + MAX_SESSIONS + 1;
 
 /// The running accept loop and its socket tasks.
 pub(super) struct Listener {
@@ -86,43 +85,6 @@ impl Drop for Listener {
     }
 }
 
-/// Counts open sockets per canonical source address.
-#[derive(Clone, Default)]
-struct SourceSockets(Arc<Mutex<HashMap<IpAddr, usize>>>);
-
-/// One counted socket, released when its task ends or is aborted.
-struct SourceSlot {
-    sockets: SourceSockets,
-    ip: IpAddr,
-}
-
-impl SourceSockets {
-    fn acquire(&self, ip: IpAddr) -> Option<SourceSlot> {
-        let mut open = self.0.lock_or_recover();
-        let count = open.entry(ip).or_default();
-        if *count >= MAX_SOURCE_SOCKETS {
-            return None;
-        }
-        *count += 1;
-        Some(SourceSlot {
-            sockets: self.clone(),
-            ip,
-        })
-    }
-}
-
-impl Drop for SourceSlot {
-    fn drop(&mut self) {
-        let mut open = self.sockets.0.lock_or_recover();
-        if let Some(count) = open.get_mut(&self.ip) {
-            *count -= 1;
-            if *count == 0 {
-                open.remove(&self.ip);
-            }
-        }
-    }
-}
-
 async fn serve(
     socket: TcpListener,
     endpoint: Arc<DeliveryEndpoint>,
@@ -141,7 +103,7 @@ async fn serve(
     sockets.shutdown().await;
 }
 
-/// Admits sockets against the latest shared interface snapshot.
+/// Admits sockets against the latest shared interface snapshot, then by the share of their source.
 async fn accept(
     socket: &TcpListener,
     endpoint: Arc<DeliveryEndpoint>,
@@ -150,7 +112,6 @@ async fn accept(
     sockets: &mut JoinSet<()>,
     pairing: Pairing,
 ) {
-    let sources = SourceSockets::default();
     loop {
         let (stream, remote) = tokio::select! {
             biased;
@@ -168,7 +129,6 @@ async fn accept(
         if sockets.len() >= MAX_SOCKET_TASKS {
             continue;
         }
-        let ip = remote.ip().to_canonical();
         if !interfaces
             .borrow()
             .as_ref()
@@ -177,16 +137,15 @@ async fn accept(
             log::debug!("LAN dropped a connection outside eligible local subnets");
             continue;
         }
-        let Some(slot) = sources.acquire(ip) else {
-            log::debug!("LAN dropped a connection over the per-source limit");
+        let Some(entry) = endpoint.admit(remote.ip()) else {
+            log::debug!("LAN dropped a connection over the handshake limits");
             continue;
         };
 
         let endpoint = endpoint.clone();
         let pairing = pairing.clone();
         sockets.spawn(async move {
-            let _slot = slot;
-            if let Err(error) = endpoint.dispatch(stream, Some(&pairing)).await {
+            if let Err(error) = endpoint.dispatch(stream, entry, Some(&pairing)).await {
                 log::debug!("LAN inbound connection ended: {error}");
             }
         });
@@ -195,7 +154,7 @@ async fn accept(
 
 #[cfg(test)]
 mod tests {
-    use std::net::{Ipv4Addr, SocketAddrV6};
+    use std::net::{IpAddr, Ipv4Addr, SocketAddrV6};
 
     use crate::lan::interfaces::{is_local, Snapshot};
     use if_addrs::{IfAddr, IfOperStatus, Ifv4Addr, Ifv6Addr, Interface};
@@ -380,21 +339,5 @@ mod tests {
             .unwrap();
         assert!(matches!(closed, Ok(0) | Err(_)));
         listener.stop().await;
-    }
-
-    #[test]
-    fn each_source_holds_a_bounded_number_of_sockets() {
-        let sources = SourceSockets::default();
-        let first = ip("192.0.2.230");
-        let held: Vec<_> = (0..MAX_SOURCE_SOCKETS)
-            .map(|_| sources.acquire(first).unwrap())
-            .collect();
-        assert!(sources.acquire(first).is_none());
-        let other = sources.acquire(ip("192.0.2.231")).unwrap();
-
-        drop(held);
-        assert!(sources.acquire(first).is_some());
-        drop(other);
-        assert!(sources.0.lock_or_recover().is_empty());
     }
 }

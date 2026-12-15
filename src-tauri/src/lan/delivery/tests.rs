@@ -1,5 +1,6 @@
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Mutex;
 
 use chrono::Utc;
@@ -11,7 +12,7 @@ use tokio::task::JoinHandle;
 use tokio::time::timeout;
 
 use super::super::client::{send_text, SendOutcome};
-use super::super::{MAX_CONNECTIONS, MAX_HANDSHAKES};
+use super::super::MAX_CONNECTIONS;
 use super::*;
 use crate::clipboard::ClipboardUpdated;
 use crate::db::apps::upsert_app;
@@ -21,11 +22,13 @@ use crate::db::models::{
 };
 use crate::db::test_support::{file_pool, memory_pool, remove_db_file};
 use crate::db::DatabaseState;
+use crate::lan::admission::{ADMISSION_TIMEOUT, MAX_HANDSHAKES};
 use crate::lan::authorization::Authorization;
 use crate::lan::discovery::Candidate;
 use crate::lan::identity::DeviceIdentity;
 use crate::lan::session::{MAX_PEER_BUSY_REPLIES, MAX_PEER_CONNECTIONS, RECEIPT_TTL};
 use crate::lan::tls::tests::{connector_with_alpn, identity};
+use crate::lan::tls::Recognition;
 use crate::lan::PeerRecord;
 use crate::settings::{Clipboard, Filters};
 
@@ -138,17 +141,34 @@ async fn listener() -> TcpListener {
     TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap()
 }
 
+/// An address no other connection of these tests comes from.
+fn next_source() -> IpAddr {
+    static NEXT: AtomicU32 = AtomicU32::new(1);
+    let host = NEXT.fetch_add(1, Ordering::Relaxed);
+    Ipv4Addr::from_bits(Ipv4Addr::new(198, 18, 0, 0).to_bits() + host).into()
+}
+
 async fn serve(
     delivery: &Arc<DeliveryEndpoint>,
     listener: &TcpListener,
 ) -> JoinHandle<Result<(), DeliveryError>> {
+    serve_from(next_source(), delivery, listener).await
+}
+
+/// Serves the next loopback connection as if it came from `source`.
+async fn serve_from(
+    source: IpAddr,
+    delivery: &Arc<DeliveryEndpoint>,
+    listener: &TcpListener,
+) -> JoinHandle<Result<(), DeliveryError>> {
     let delivery = delivery.clone();
+    let entry = delivery.admit(source).expect("the handshake limits");
     let socket = timeout(TEST_TIMEOUT, listener.accept())
         .await
         .unwrap()
         .unwrap()
         .0;
-    tokio::spawn(async move { delivery.dispatch(socket, None).await })
+    tokio::spawn(async move { delivery.dispatch(socket, entry, None).await })
 }
 
 async fn finish(task: JoinHandle<Result<(), DeliveryError>>) -> Result<(), DeliveryError> {
@@ -632,18 +652,17 @@ async fn caps_established_connections_and_pending_handshakes_separately() {
     assert!(b.cards().await.is_empty());
 
     let mut pending = Vec::new();
-    for _ in 0..MAX_HANDSHAKES {
+    wait_for(|| b.delivery.admission.is_empty()).await;
+    while b.delivery.admit(next_source()).is_some() {
+        assert!(pending.len() < MAX_HANDSHAKES);
         pending.push(TcpStream::connect(address).await.unwrap());
         handlers.push(serve(&b.delivery, &endpoint).await);
     }
-    wait_for(|| b.delivery.handshakes.available_permits() == 0).await;
-    let _extra = TcpStream::connect(address).await.unwrap();
-    let excess = serve(&b.delivery, &endpoint).await;
-    assert!(matches!(
-        finish(excess).await,
-        Err(DeliveryError::AtCapacity)
-    ));
+    assert!(!pending.is_empty());
 
+    for _ in 0..4 {
+        tokio::task::yield_now().await;
+    }
     b.peers.set_enabled(false).await;
     for handler in handlers {
         assert!(matches!(finish(handler).await, Err(DeliveryError::Revoked)));
@@ -661,7 +680,9 @@ async fn silent_socket_hits_the_client_hello_deadline() {
     let handler = serve(&b.delivery, &endpoint).await;
 
     tokio::time::pause();
-    wait_for(|| b.delivery.handshakes.available_permits() == MAX_HANDSHAKES - 1).await;
+    for _ in 0..4 {
+        tokio::task::yield_now().await;
+    }
     tokio::time::advance(CLIENT_HELLO_TIMEOUT - Duration::from_millis(1)).await;
     assert!(!handler.is_finished());
     tokio::time::advance(Duration::from_millis(1)).await;
@@ -669,7 +690,35 @@ async fn silent_socket_hits_the_client_hello_deadline() {
         handler.await.unwrap(),
         Err(DeliveryError::Timeout(Stage::ClientHello))
     ));
-    assert_eq!(b.delivery.handshakes.available_permits(), MAX_HANDSHAKES);
+    assert!(b.delivery.admission.is_empty());
+}
+
+#[tokio::test]
+async fn a_paired_device_gets_in_while_strangers_fill_their_share() {
+    let (a, b) = pair(false).await;
+    let endpoint = listener().await;
+    let address = endpoint.local_addr().unwrap();
+    let (inbound, outbound) = (next_source(), IpAddr::from(Ipv4Addr::LOCALHOST));
+    let (stream, handler) = tokio::join!(
+        a.connect(address, &b),
+        serve_from(inbound, &b.delivery, &endpoint)
+    );
+    stream.unwrap().shutdown().await.unwrap();
+    finish(handler).await.unwrap();
+
+    // Finding a device proves its address too, before it has ever connected here.
+    let found = listener().await;
+    let (recognition, _handler) = tokio::join!(
+        b.delivery
+            .identify(found.local_addr().unwrap(), None, None, false),
+        serve(&a.delivery, &found)
+    );
+    assert!(matches!(recognition, Some(Recognition::Mutual(_))));
+
+    let strangers: Vec<_> = std::iter::from_fn(|| b.delivery.admit(next_source())).collect();
+    assert!(!strangers.is_empty());
+    assert!(b.delivery.admit(inbound).is_some());
+    assert!(b.delivery.admit(outbound).is_some());
 }
 
 /// Captures the first flight a delivery client sends, without completing its handshake.
@@ -705,12 +754,12 @@ async fn stalled_handshake_after_client_hello_hits_its_deadline() {
         .unwrap()
         .unwrap();
     tokio::time::pause();
-    tokio::time::advance(HANDSHAKE_TIMEOUT).await;
+    tokio::time::advance(ADMISSION_TIMEOUT).await;
     assert!(matches!(
         handler.await.unwrap(),
         Err(DeliveryError::Timeout(Stage::Handshake))
     ));
-    assert_eq!(b.delivery.handshakes.available_permits(), MAX_HANDSHAKES);
+    assert!(b.delivery.admission.is_empty());
 }
 
 #[tokio::test]
