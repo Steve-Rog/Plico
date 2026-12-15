@@ -131,6 +131,7 @@ pub enum CommandKey {
     LanServiceUnavailable,
     /// The LAN listener could not open its port.
     LanBindFailed,
+    #[cfg(target_os = "macos")]
     LanOpenNetworkSettingsFailed,
     LanKeyStoreUnavailable,
     LanPeerStoreUnreadable,

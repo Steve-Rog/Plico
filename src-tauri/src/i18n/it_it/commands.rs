@@ -81,6 +81,7 @@ pub fn label(key: Key) -> &'static str {
         Key::LanShuttingDown => "La condivisione in rete locale si sta chiudendo",
         Key::LanAuthorizationUnavailable => "I dispositivi abbinati non sono disponibili",
         Key::LanServiceUnavailable => "La condivisione in rete locale non è disponibile",
+        #[cfg(target_os = "macos")]
         Key::LanOpenNetworkSettingsFailed => "Impossibile aprire le impostazioni della rete locale",
         Key::LanBindFailed => "Impossibile aprire una porta sulla rete locale",
         Key::LanKeyStoreUnavailable => "La chiave di questo dispositivo non è disponibile",
