@@ -13,6 +13,7 @@ pub mod drag_ghost;
 mod en_us;
 mod it_it;
 mod keys;
+pub mod lan_send;
 #[cfg(target_os = "macos")]
 pub mod system_language;
 pub mod tray;

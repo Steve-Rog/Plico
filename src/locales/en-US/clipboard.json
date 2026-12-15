@@ -134,6 +134,12 @@
     "star": "Favorite",
     "starActive": "Unfavorite"
   },
+  "send": {
+    "repair": "Pair again",
+    "retry": "Try again",
+    "sending": "Sending to {{name}}…",
+    "sent": "Sent to {{name}}"
+  },
   "shelf": {
     "characters_one": "{{count}} character",
     "characters_other": "{{count}} characters",

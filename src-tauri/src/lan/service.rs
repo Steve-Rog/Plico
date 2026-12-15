@@ -30,6 +30,9 @@ use crate::i18n::commands::Key;
 use crate::settings::{Clipboard, SettingsStore};
 
 mod firewall;
+mod menu;
+
+pub(crate) use menu::{SendDevice, SendHint, SendMenu};
 
 const LAN_STATUS_EVENT: &str = "lan://status";
 pub(in crate::lan) const LAN_PAIRING_EVENT: &str = "lan://pairing";
@@ -293,19 +296,19 @@ impl LanService {
     pub(crate) async fn send(&self, item: &str, id: &DeviceId) -> super::SendResult {
         use super::SendResult;
         let lifecycle = self.0.lifecycle.lock().await;
-        let (Some(endpoint), Some(run)) = (lifecycle.endpoint.clone(), &lifecycle.discovery) else {
+        let Some((endpoint, run)) = lifecycle.sender() else {
             return SendResult::Cancelled;
         };
         // Unpaired devices never reserve a lane or receive Busy.
-        if lifecycle.closing
-            || lifecycle
-                .authorization
-                .as_ref()
-                .and_then(|a| a.find(id))
-                .is_none()
+        if lifecycle
+            .authorization
+            .as_ref()
+            .and_then(|a| a.find(id))
+            .is_none()
         {
             return SendResult::Cancelled;
         }
+        let endpoint = endpoint.clone();
         let routes = run.routes.clone();
         if !self.0.sending.lock_or_recover().insert(id.clone()) {
             return SendResult::Busy;
@@ -321,6 +324,11 @@ impl LanService {
         )
         .await
         .into()
+    }
+
+    /// The name other devices show for this one.
+    pub(crate) async fn device_name(&self) -> String {
+        self.0.lifecycle.lock().await.name.clone()
     }
 
     /// The current status, after any edit already in progress.
@@ -663,6 +671,14 @@ impl Lifecycle {
 
     fn listening(&self) -> bool {
         self.listener.as_ref().is_some_and(Listener::is_running)
+    }
+
+    /// What a send needs while LAN runs: the delivery endpoint and the live discovery.
+    fn sender(&self) -> Option<(&Arc<DeliveryEndpoint>, &DiscoveryRun)> {
+        if self.closing {
+            return None;
+        }
+        self.endpoint.as_ref().zip(self.discovery.as_ref())
     }
 
     fn status(&self) -> LanStatus {

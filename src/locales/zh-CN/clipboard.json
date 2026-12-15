@@ -134,6 +134,12 @@
     "star": "收藏",
     "starActive": "取消收藏"
   },
+  "send": {
+    "repair": "重新配对",
+    "retry": "重试",
+    "sending": "正在发送到 {{name}}…",
+    "sent": "已发送到 {{name}}"
+  },
   "shelf": {
     "characters_one": "{{count}} 个字符",
     "characters_other": "{{count}} 个字符",

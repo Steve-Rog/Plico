@@ -79,6 +79,7 @@
     "saveSettings": "Save settings",
     "saveText": "Save text",
     "selectAllItems": "Select all",
+    "sendToDevice": "Send to a device",
     "setAutostart": "Set launch at login",
     "setClipboardSearchTyping": "Update search typing state",
     "setClipboardWindowAutoHideSuspended": "Keep window visible",

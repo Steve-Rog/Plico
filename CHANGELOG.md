@@ -12,6 +12,9 @@ All notable changes to Plico are listed here. The format follows
   pairings. Use Add device on both computers and compare the six-digit code to pair them. On
   Windows, turning sharing on first explains the Windows Firewall rule it needs, then asks for
   administrator approval once; "Reset LAN trust" can remove the rule again.
+- Send to, in the menu of a text card, sends its plain text to a paired Mac or PC on the same
+  network. Plico says when the text arrived, or why it did not: in the clipboard window while it
+  is open, otherwise with a system notification. Sensitive cards and text over 256 KB are never sent.
 
 ### Security
 

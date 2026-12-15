@@ -189,6 +189,19 @@ fn is_clipboard_window_hiding() -> bool {
     return windows_slide::is_hiding();
 }
 
+/// Whether the user sees the shelf: shown and not sliding away.
+pub(crate) fn is_clipboard_open(app_handle: &AppHandle) -> bool {
+    is_window_visible(app_handle, CLIPBOARD_WINDOW_LABEL) && !is_clipboard_window_hiding()
+}
+
+/// A destroyed on-demand window (Preferences after the idle timeout) has no instance: not visible.
+fn is_window_visible(app_handle: &AppHandle, label: &str) -> bool {
+    app_handle
+        .get_webview_window(label)
+        .and_then(|window| window.is_visible().ok())
+        .unwrap_or(false)
+}
+
 pub fn hide_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     // The shelf is already sliding away: a resign-key, an outside click or a second Esc land here
     // again.
@@ -248,15 +261,13 @@ pub fn hide_window_for_paste(app_handle: &AppHandle) -> Result<()> {
 }
 
 pub fn toggle_window(app_handle: &AppHandle, label: &str) -> Result<()> {
-    // A destroyed on-demand window (Preferences after the idle timeout) has no instance: counts
-    // as not visible → show rebuilds it.
-    let visible = app_handle
-        .get_webview_window(label)
-        .and_then(|window| window.is_visible().ok())
-        .unwrap_or(false);
     // A shelf sliding away is still visible to the OS, but for the user it is closing: the
     // shortcut opens it again.
-    let visible = visible && !(label == CLIPBOARD_WINDOW_LABEL && is_clipboard_window_hiding());
+    let visible = if label == CLIPBOARD_WINDOW_LABEL {
+        is_clipboard_open(app_handle)
+    } else {
+        is_window_visible(app_handle, label)
+    };
     if visible {
         // The shortcut while editing goes back to the editor instead of closing both.
         hide_window_on_request(app_handle, label)

@@ -11,6 +11,13 @@ pub enum ClipboardMenuKey {
     RevealInFinder,
     RevealInExplorer,
     ShowInHistory,
+    SendTo,
+    /// Follows the name of a device discovery does not see.
+    DeviceOffline,
+    NoPairedDevices,
+    AddDevice,
+    SendHintSensitive,
+    SendHintTooLarge,
     Favorite,
     Unfavorite,
     PinItem,

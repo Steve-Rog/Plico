@@ -71,24 +71,41 @@ export function resolveMenuKey(
 }
 
 /**
- * The submenu's action for a key forwarded by the root menu: it only moves and picks.
+ * The submenu's action for a key forwarded by the root menu: it only moves and picks, skipping
+ * the disabled rows.
  */
 export function resolveSubmenuKey(
   key: string,
   shiftKey: boolean,
   activeIndex: number,
   count: number,
+  isDisabled: (index: number) => boolean = () => {
+    return false;
+  },
 ): Extract<MenuKeyAction, { id: "highlight" | "pick" }> | null {
   const step = getMenuStep(key, shiftKey);
   if (step !== 0) {
-    return { id: "highlight", index: moveMenuIndex(activeIndex, count, step) };
+    const next = moveMenuIndex(activeIndex, count, step);
+
+    return {
+      id: "highlight",
+      index: findEnabledIndex(next, count, step, isDisabled),
+    };
   }
 
   const edge = getMenuEdge(key, count);
-  if (edge !== null) return { id: "highlight", index: edge };
+  if (edge !== null) {
+    const inward = key === "End" ? -1 : 1;
+
+    return {
+      id: "highlight",
+      index: findEnabledIndex(edge, count, inward, isDisabled),
+    };
+  }
 
   if (key !== "Enter" && key !== " ") return null;
   if (activeIndex < 0 || activeIndex >= count) return null;
+  if (isDisabled(activeIndex)) return null;
 
   return { id: "pick", index: activeIndex };
 }
@@ -107,6 +124,26 @@ export function moveMenuIndex(
     return step === 1 ? 0 : count - 1;
 
   return (activeIndex + step + count) % count;
+}
+
+/**
+ * The first row that can be picked from `start` on, wrapping; -1 when every row is disabled.
+ */
+export function findEnabledIndex(
+  start: number,
+  count: number,
+  step: -1 | 1,
+  isDisabled: (index: number) => boolean,
+) {
+  let index = start;
+
+  for (let tries = 0; tries < count; tries += 1) {
+    if (!isDisabled(index)) return index;
+
+    index = moveMenuIndex(index, count, step);
+  }
+
+  return -1;
 }
 
 /**

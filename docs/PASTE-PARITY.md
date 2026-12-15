@@ -76,7 +76,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Secret detection / redaction | ✅ | EcoPaste `secrets.rs` (beyond Paste) | — |
 | Clear history (keep pinboards) | ✅ | | — |
 | Backup / restore | ✅ | encrypted backups (beyond Paste) | — |
-| Sync between devices | ❌ 🔄 | In progress (ROADMAP "Next" 1). Paste uses iCloud. Plico uses local network sharing. The Devices tab turns LAN sharing on (on Windows with the firewall rule it needs), pairs devices and manages saved trust. Sending from the card menu is still in progress | P2 |
+| Sync between devices | ❌ 🔄 | In progress (ROADMAP "Next" 1). Paste uses iCloud. Plico uses local network sharing. The Devices tab turns LAN sharing on (on Windows with the firewall rule it needs), pairs devices and manages saved trust; "Send to" in the card menu sends a text card. How received cards look is still in progress | P2 |
 
 ## Settings and platform
 

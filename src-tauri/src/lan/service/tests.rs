@@ -26,6 +26,13 @@ pub(super) fn test_service_with(firewall: Firewall, bind: BindListener) -> LanSe
     service
 }
 
+pub(super) fn bind_loopback(_: Option<u16>) -> std::io::Result<(tokio::net::TcpListener, u16)> {
+    let socket = std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0))?;
+    socket.set_nonblocking(true)?;
+    let port = socket.local_addr()?.port();
+    Ok((tokio::net::TcpListener::from_std(socket)?, port))
+}
+
 pub(super) fn load(
     bootstrap: &Path,
     service: &LanService,

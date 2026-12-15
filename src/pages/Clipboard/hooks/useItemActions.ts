@@ -31,6 +31,7 @@ import { getItemGroupIds } from "@/utils/clipboardItem";
 import { getMessageApi } from "@/utils/feedback";
 import { getPasteFormat } from "../lib/itemActions";
 import type { PreviewSession } from "./previewController";
+import { useSendToDevice } from "./useSendToDevice";
 
 interface UseItemActionsOptions {
   canDeleteItem: (item: ClipboardItem) => boolean;
@@ -79,6 +80,7 @@ export const useItemActions = (options: UseItemActionsOptions) => {
   const { t } = useTranslation("clipboard");
   const [noteTarget, setNoteTarget] = useState<ClipboardItem | null>(null);
   const openingImageEditor = useRef(false);
+  const { openDevices, sendToDevice } = useSendToDevice();
 
   /**
    * Closes the preview when it shows this item, so it does not cover what the action opens.
@@ -372,14 +374,25 @@ export const useItemActions = (options: UseItemActionsOptions) => {
   useTauriListen(TAURI_EVENT.CLIPBOARD_OCR_UPDATED, handleOcrUpdated);
 
   /**
-   * Rust context-menu click: `{ action, itemId, groupId? }`.
+   * Rust context-menu click: `{ action, itemId, groupId?, device? }`.
    */
   const handleMenuAction = (event: {
     payload: TauriEventPayload<typeof TAURI_EVENT.CLIPBOARD_MENU_ACTION>;
   }) => {
-    const { action, groupId: targetGroupId, itemId } = event.payload;
+    const { action, device, groupId: targetGroupId, itemId } = event.payload;
     if (action === "showInHistory") {
       showInHistory(itemId);
+      return;
+    }
+
+    if (action === "addDevice") {
+      void openDevices();
+      return;
+    }
+
+    // Rust reads the card again: it can be sent even if the list reloaded without it.
+    if (action === "sendTo") {
+      if (device) void sendToDevice(itemId, device);
       return;
     }
 

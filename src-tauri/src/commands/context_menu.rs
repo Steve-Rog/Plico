@@ -6,17 +6,28 @@ use tauri::AppHandle;
 use crate::core::Result;
 use crate::menu::clipboard_item::ClipboardMenuAction;
 
-/// Single row rendered by the submenu window: a pinboard, or a "paste as" format.
-#[derive(Debug, Clone, Deserialize, Serialize)]
+/// Single row rendered by the submenu window: a pinboard, a "paste as" format, or a row of the
+/// "send to" submenu.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ContextSubmenuGroupInput {
     pub checked: bool,
     pub id: String,
     pub label: String,
-    /// The action a pick sends instead of the parent row's (the "paste as" formats); pinboard
-    /// rows have none and send their id as `groupId`.
+    /// The action a pick sends instead of the parent row's (the "paste as" formats, "add
+    /// device"); pinboard rows have none and send their id as `groupId`, device rows as `device`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<ClipboardMenuAction>,
+    /// Muted text after the label, never truncated.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(default)]
+    pub disabled: bool,
+    /// An explanation over two lines instead of a normal row; always disabled.
+    #[serde(default)]
+    pub hint: bool,
+    #[serde(default)]
+    pub separator_before: bool,
 }
 
 /// Single row rendered by the root context menu window.

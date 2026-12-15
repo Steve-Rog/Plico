@@ -134,6 +134,12 @@
     "star": "Aggiungi ai preferiti",
     "starActive": "Rimuovi dai preferiti"
   },
+  "send": {
+    "repair": "Abbina di nuovo",
+    "retry": "Riprova",
+    "sending": "Invio a {{name}}…",
+    "sent": "Inviato a {{name}}"
+  },
   "shelf": {
     "characters_one": "{{count}} carattere",
     "characters_other": "{{count}} caratteri",

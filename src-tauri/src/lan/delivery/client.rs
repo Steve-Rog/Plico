@@ -279,6 +279,26 @@ async fn retry_known(first: Attempt, retry: impl std::future::Future<Output = At
     second
 }
 
+impl DeliveryEndpoint {
+    /// Runs the send's own card policy without connecting, so the menu cannot disagree with it.
+    pub(in crate::lan) async fn check_item(&self, item_id: &str) -> Result<(), SendOutcome> {
+        let item = match find_item_by_id(&self.db.pool().await, item_id).await {
+            Ok(Some(item)) => item,
+            Ok(None) => return Err(SendOutcome::LocalError),
+            Err(error) => {
+                crate::lan::log_history_failure(
+                    format_args!("LAN menu History read failed"),
+                    &error,
+                );
+                return Err(SendOutcome::LocalError);
+            }
+        };
+        let filters = (self.settings)().filters;
+
+        eligible_text(&item, &filters).map(drop)
+    }
+}
+
 /// Reuses capture's source matching and secret detectors on the authoritative History record.
 /// The watcher records recognized password-manager markers in `is_sensitive`.
 fn eligible_text<'a>(item: &'a ClipboardItem, filters: &Filters) -> Result<&'a str, SendOutcome> {

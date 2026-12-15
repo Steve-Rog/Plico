@@ -32,9 +32,9 @@ use crate::settings::{Language, ShelfShortcuts};
 use crate::window::{lifecycle, CLIPBOARD_WINDOW_LABEL};
 
 use super::clipboard_item::{
-    ClipboardItemMenuRequest, ClipboardMenuAction, ClipboardMenuGroup, MenuAnchor,
-    PasteFormatEntry, ACTION_GROUPS,
+    ClipboardItemMenuRequest, ClipboardMenuAction, MenuAnchor, ACTION_GROUPS,
 };
+use super::send_to::{self, SendRow};
 
 pub const CONTEXT_MENU_WINDOW_LABEL: &str = "context-menu";
 pub const CONTEXT_SUBMENU_WINDOW_LABEL: &str = "context-submenu";
@@ -47,7 +47,11 @@ const CONTEXT_SUBMENU_SHOW_EVENT: &str = "context-submenu://show";
 // and clipping go wrong. The frontend has the same tokens at the top of `ContextMenu/index.tsx`.
 const MENU_WIDTH: u32 = 220;
 const SUBMENU_WIDTH: u32 = 220;
+/// "Send to": room for a device name with its offline suffix.
+const SEND_SUBMENU_WIDTH: u32 = 300;
 const ITEM_HEIGHT: u32 = 32;
+/// Two lines of small text.
+const HINT_HEIGHT: u32 = 48;
 const SEPARATOR_HEIGHT: u32 = 9;
 const MENU_PADDING_Y: u32 = 8; // 4 at the top and 4 at the bottom
 const SURFACE_BORDER: u32 = 2;
@@ -199,7 +203,7 @@ pub fn show_submenu(app: &AppHandle, input: ShowContextSubmenuInput) -> Result<(
         .get_webview_window(CONTEXT_SUBMENU_WINDOW_LABEL)
         .ok_or_else(|| AppError::Other(anyhow::anyhow!("context-submenu window missing")))?;
 
-    let (width, height) = compute_submenu_size(input.groups.len() as u32);
+    let (width, height) = compute_submenu_size(input.action, &input.groups);
     let (x, y) = compute_submenu_position(&root, &input.anchor, width, height)?;
 
     submenu
@@ -253,10 +257,8 @@ fn build_groups(
         };
     }
 
-    let clipboard_groups = &request.groups;
-    let current_group_ids = &request.current_group_ids;
     let mut active = request.available_actions.to_vec();
-    if !clipboard_groups.is_empty() {
+    if !request.groups.is_empty() {
         active.push(ClipboardMenuAction::MoveToGroup);
     }
 
@@ -277,12 +279,7 @@ fn build_groups(
                         )
                         .into(),
                     accelerator: a.accelerator(shelf),
-                    groups: build_group_items(
-                        *a,
-                        clipboard_groups,
-                        current_group_ids,
-                        &request.paste_formats,
-                    ),
+                    groups: build_group_items(*a, request, lang),
                 })
                 .collect::<Vec<_>>()
         })
@@ -290,34 +287,91 @@ fn build_groups(
         .collect()
 }
 
-/// Rows of a submenu row: the pinboards, or the "paste as" formats.
+/// Rows of a submenu row: the pinboards, the "paste as" formats, or the devices to send to.
 fn build_group_items(
     action: ClipboardMenuAction,
-    clipboard_groups: &[ClipboardMenuGroup],
-    current_group_ids: &[String],
-    paste_formats: &[PasteFormatEntry],
+    request: &ClipboardItemMenuRequest,
+    lang: Language,
 ) -> Vec<ContextSubmenuGroupInput> {
     match action {
-        ClipboardMenuAction::MoveToGroup => clipboard_groups
+        ClipboardMenuAction::MoveToGroup => request
+            .groups
             .iter()
             .map(|group| ContextSubmenuGroupInput {
-                checked: current_group_ids.contains(&group.id),
+                checked: request.current_group_ids.contains(&group.id),
                 id: group.id.clone(),
                 label: group.name.clone(),
-                action: None,
+                ..Default::default()
             })
             .collect(),
-        ClipboardMenuAction::PasteAs => paste_formats
+        ClipboardMenuAction::PasteAs => request
+            .paste_formats
             .iter()
             .map(|entry| ContextSubmenuGroupInput {
                 checked: entry.is_last,
                 id: format!("{:?}", entry.action),
                 label: entry.label.clone(),
                 action: Some(entry.action),
+                ..Default::default()
             })
             .collect(),
+        ClipboardMenuAction::SendTo => request
+            .send
+            .as_ref()
+            .map(|send| build_send_items(send_to::rows(send, lang)))
+            .unwrap_or_default(),
         _ => Vec::new(),
     }
+}
+
+/// The window draws a separator as part of the row below it.
+fn build_send_items(rows: Vec<SendRow>) -> Vec<ContextSubmenuGroupInput> {
+    let mut items = Vec::with_capacity(rows.len());
+    let mut separator_before = false;
+    for row in rows {
+        let item = match row {
+            SendRow::Separator => {
+                separator_before = true;
+                continue;
+            }
+            SendRow::Hint(text) => ContextSubmenuGroupInput {
+                id: "hint".to_owned(),
+                label: text.to_owned(),
+                disabled: true,
+                hint: true,
+                ..Default::default()
+            },
+            SendRow::NoDevices(text) => ContextSubmenuGroupInput {
+                id: "noDevices".to_owned(),
+                label: text.to_owned(),
+                disabled: true,
+                ..Default::default()
+            },
+            SendRow::Device {
+                id,
+                name,
+                offline,
+                enabled,
+            } => ContextSubmenuGroupInput {
+                id,
+                label: name,
+                detail: offline.map(str::to_owned),
+                disabled: !enabled,
+                ..Default::default()
+            },
+            SendRow::AddDevice(text) => ContextSubmenuGroupInput {
+                id: "addDevice".to_owned(),
+                label: text.to_owned(),
+                action: Some(ClipboardMenuAction::AddDevice),
+                ..Default::default()
+            },
+        };
+        items.push(ContextSubmenuGroupInput {
+            separator_before: std::mem::take(&mut separator_before),
+            ..item
+        });
+    }
+    items
 }
 
 fn compute_size(groups: &[Vec<ContextMenuItemPayload>]) -> (u32, u32) {
@@ -328,8 +382,22 @@ fn compute_size(groups: &[Vec<ContextMenuItemPayload>]) -> (u32, u32) {
     add_surface_border(MENU_WIDTH, root_height)
 }
 
-fn compute_submenu_size(item_count: u32) -> (u32, u32) {
-    add_surface_border(SUBMENU_WIDTH, compute_surface_height(item_count, 0))
+fn compute_submenu_size(
+    action: ClipboardMenuAction,
+    rows: &[ContextSubmenuGroupInput],
+) -> (u32, u32) {
+    let width = if action == ClipboardMenuAction::SendTo {
+        SEND_SUBMENU_WIDTH
+    } else {
+        SUBMENU_WIDTH
+    };
+    let count = |matches: fn(&ContextSubmenuGroupInput) -> bool| {
+        rows.iter().filter(|row| matches(row)).count() as u32
+    };
+    let hints = count(|row| row.hint);
+    let items = compute_surface_height(count(|row| !row.hint), count(|row| row.separator_before));
+
+    add_surface_border(width, items + hints * HINT_HEIGHT)
 }
 
 fn compute_surface_height(item_count: u32, separator_count: u32) -> u32 {
@@ -463,7 +531,7 @@ fn compute_submenu_position_in_monitor(
     let max_y = (monitor_bottom - height).max(monitor.y);
 
     let right_surface_x = root.x + anchor.x + anchor.width + gap;
-    let left_surface_x = root.x + anchor.x - gap - SUBMENU_WIDTH as f64;
+    let left_surface_x = root.x + anchor.x - gap - width;
     let preferred_x = if right_surface_x + width <= monitor_right {
         right_surface_x
     } else {
@@ -571,6 +639,7 @@ pub fn contains_physical_point(app: &AppHandle, x: i32, y: i32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lan::{SendDevice, SendHint, SendMenu};
 
     fn rect(x: f64, y: f64, width: f64, height: f64) -> LogicalRect {
         LogicalRect {
@@ -595,10 +664,9 @@ mod tests {
                 label: "Move".to_owned(),
                 accelerator: None,
                 groups: vec![ContextSubmenuGroupInput {
-                    checked: false,
                     id: "g1".to_owned(),
                     label: "Group".to_owned(),
-                    action: None,
+                    ..Default::default()
                 }],
             }],
         ];
@@ -639,6 +707,20 @@ mod tests {
     }
 
     #[test]
+    fn a_wider_submenu_flips_left_without_covering_the_menu() {
+        let anchor = rect(8.0, 72.0, 220.0, 32.0);
+        let (x, _) = compute_submenu_position_in_monitor(
+            rect(560.0, 100.0, 0.0, 0.0),
+            anchor,
+            rect(0.0, 0.0, 800.0, 600.0),
+            SEND_SUBMENU_WIDTH,
+            120,
+        );
+
+        assert_eq!(x + (SEND_SUBMENU_WIDTH + SUBMENU_GAP) as i32, 568);
+    }
+
+    #[test]
     fn compute_submenu_position_clamps_to_monitor_bottom() {
         let position = compute_submenu_position_in_monitor(
             rect(100.0, 520.0, 0.0, 0.0),
@@ -653,12 +735,48 @@ mod tests {
 
     #[test]
     fn compute_submenu_size_returns_visible_surface_window() {
+        let rows = vec![ContextSubmenuGroupInput::default(); 2];
+
         assert_eq!(
-            compute_submenu_size(2),
+            compute_submenu_size(ClipboardMenuAction::MoveToGroup, &rows),
             (
                 SUBMENU_WIDTH,
                 MENU_PADDING_Y + ITEM_HEIGHT * 2 + SURFACE_BORDER,
             )
         );
+    }
+
+    #[test]
+    fn send_submenu_makes_room_for_its_hint_and_separator() {
+        let send = SendMenu {
+            hint: Some(SendHint::Sensitive),
+            devices: vec![SendDevice::fixture("A", true)],
+        };
+        let rows = build_send_items(send_to::rows(&send, Language::ItIT));
+
+        assert!(rows.iter().all(|row| row.disabled));
+        assert!(rows[0].hint && !rows[0].separator_before && rows[1].separator_before);
+        assert_eq!(
+            compute_submenu_size(ClipboardMenuAction::SendTo, &rows),
+            (
+                SEND_SUBMENU_WIDTH,
+                MENU_PADDING_Y + HINT_HEIGHT + SEPARATOR_HEIGHT + ITEM_HEIGHT + SURFACE_BORDER,
+            )
+        );
+    }
+
+    #[test]
+    fn send_submenu_rows_keep_the_offline_suffix_apart_from_the_name() {
+        let send = SendMenu {
+            hint: None,
+            devices: vec![SendDevice::fixture("A", false)],
+        };
+        let rows = build_send_items(send_to::rows(&send, Language::ItIT));
+
+        assert_eq!(rows[0].label, "A");
+        assert_eq!(rows[0].detail.as_deref(), Some("— non in linea"));
+        assert!(!rows[0].disabled);
+        assert_eq!(rows[1].action, Some(ClipboardMenuAction::AddDevice));
+        assert!(rows[1].separator_before);
     }
 }

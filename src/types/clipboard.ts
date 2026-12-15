@@ -47,6 +47,8 @@ export type ClipboardAction =
   | "toggleFavorite"
   | "togglePinned"
   | "showInHistory"
+  | "sendTo"
+  | "addDevice"
   | "moveToGroup"
   | "editText"
   | "editImage"

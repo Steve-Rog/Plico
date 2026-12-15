@@ -14,7 +14,7 @@ import type {
   ClipboardUpdatedPayload,
   PasteStackStatus,
 } from "./clipboard";
-import type { LanStatus, PairedDevice, PairingState } from "./lan";
+import type { LanStatus, PairedDevice, PairingState, SendDevice } from "./lan";
 import type { Settings } from "./settings";
 
 /** Pointer position during a card drag, in client pixels. */
@@ -53,6 +53,8 @@ export interface TauriEventPayloads {
   [TAURI_EVENT.CLIPBOARD_GROUPS_UPDATED]: null;
   [TAURI_EVENT.CLIPBOARD_MENU_ACTION]: {
     action: ClipboardAction;
+    /** The recipient of `sendTo`; null from the native menu's other rows. */
+    device?: SendDevice | null;
     groupId?: string;
     itemId: string;
   };
