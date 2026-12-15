@@ -1,3 +1,5 @@
+#[cfg(target_os = "windows")]
+pub mod com;
 pub mod error;
 pub mod fs;
 pub mod legacy_import;

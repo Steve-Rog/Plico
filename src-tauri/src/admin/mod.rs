@@ -17,6 +17,8 @@ mod windows;
 #[cfg(target_os = "windows")]
 pub use elevated_env::harden_elevated_process;
 #[cfg(target_os = "windows")]
+pub(crate) use exe_trust::without_verbatim_prefix;
+#[cfg(target_os = "windows")]
 pub(crate) use windows::process_elevation;
 #[cfg(target_os = "windows")]
 pub use windows::{

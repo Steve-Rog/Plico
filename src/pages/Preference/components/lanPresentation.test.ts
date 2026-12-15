@@ -42,6 +42,11 @@ describe("Devices presentation", () => {
       code: "firewallRuleMissing",
       type: "warning",
     });
+    expect(lanAlert({ ...enabled, problem: "managed" })).toEqual({
+      blocksSwitch: false,
+      code: "managed",
+      type: "info",
+    });
     expect(lanAlert(enabled, "peerStoreUnreadable")?.blocksSwitch).toBe(true);
   });
 

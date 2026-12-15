@@ -56,6 +56,10 @@
         "body": "Enable Plico in System Settings → Privacy & Security → Local Network, then click Try again.",
         "title": "Plico can't use the local network"
       },
+      "managed": {
+        "body": "Plico's rules might not apply on this PC. If other devices cannot reach it, ask your administrator.",
+        "title": "Firewall managed by your organization"
+      },
       "notListening": {
         "title": "Local network sharing isn't listening"
       },

@@ -112,6 +112,7 @@ pub fn run() {
             commands::lan_set_receive,
             commands::lan_remove_peer,
             commands::lan_reset_trust,
+            commands::lan_allow_firewall,
             commands::lan_send_item,
             commands::lan_pair_open,
             commands::lan_pair_cancel,

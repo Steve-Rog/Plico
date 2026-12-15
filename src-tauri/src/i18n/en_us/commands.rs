@@ -86,6 +86,9 @@ pub fn label(key: Key) -> &'static str {
         Key::LanStateUnreadable => "The local network settings cannot be read",
         Key::LanLocalNetworkDenied => "Local network access denied. Enable Plico in System Settings > Privacy & Security > Local Network, then restart sharing.",
         Key::LanFirewallRuleMissing => "The Windows Firewall rule for Plico is missing",
+        Key::LanFirewallDeclined => "Permission denied: the Windows Firewall rule did not change",
+        Key::LanFirewallChangeFailed => "Could not change the Windows Firewall rule",
+        Key::LanManaged => "Your organization manages the firewall: other devices might not reach this PC",
         Key::LanElevatedUnsupported => "Local network sharing is unavailable while Plico runs as administrator",
     }
 }

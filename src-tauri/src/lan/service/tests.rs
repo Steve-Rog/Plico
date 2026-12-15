@@ -3,13 +3,30 @@ use crate::db::test_support::memory_pool;
 use crate::lan::discovery::memory::Memory;
 use crate::lan::keystore::memory::MemoryKeyStore;
 
+/// Never reads or changes the real firewall.
 fn test_service(local: LocalPeer, factory: Factory) -> LanService {
-    LanService::new(local, factory, || {
-        Ok(crate::lan::interfaces::Snapshot::default())
-    })
+    let open = Firewall {
+        check: || Access::Open,
+        allow: |_| Ok(()),
+        remove: |_| Ok(()),
+    };
+    LanService::new(
+        local,
+        factory,
+        || Ok(crate::lan::interfaces::Snapshot::default()),
+        open,
+    )
 }
 
-fn load(
+pub(super) fn test_service_with(firewall: Firewall, bind: BindListener) -> LanService {
+    let mut service = test_service(is_local, Memory::default().factory());
+    let config = &mut Arc::get_mut(&mut service.0).unwrap().discovery;
+    config.firewall = firewall;
+    config.bind = bind;
+    service
+}
+
+pub(super) fn load(
     bootstrap: &Path,
     service: &LanService,
     db: DatabaseState,
@@ -51,7 +68,7 @@ async fn corrupt_peers_are_reported_and_reset_recovers_without_replacing_the_key
         .lifecycle
         .lock()
         .await
-        .apply(&LanChange::Reset, &service.0.discovery)
+        .apply(&LanChange::Reset { turn_off: false }, &service.0.discovery)
         .await
         .1
         .unwrap();
@@ -125,40 +142,6 @@ fn problems_reach_the_frontend_as_lan_errors_with_their_code() {
         serde_json::to_value(Problem::PeerStoreUnreadable).unwrap(),
         "peerStoreUnreadable"
     );
-}
-
-#[cfg(target_os = "windows")]
-#[tokio::test]
-async fn windows_refuses_enable_before_binding_or_persisting() {
-    let dir = tempfile::tempdir().unwrap();
-    let service = test_service(is_local, Memory::default().factory());
-    let pool = DatabaseState::new(memory_pool().await);
-    let key = MemoryKeyStore::default();
-    service
-        .finish_initialization(load(dir.path(), &service, pool, &key), async |_| {})
-        .await;
-    let err = service
-        .0
-        .lifecycle
-        .lock()
-        .await
-        .apply(&LanChange::Enabled(true), &service.0.discovery)
-        .await
-        .1
-        .unwrap_err();
-    assert!(matches!(
-        err,
-        AppError::Lan {
-            code: "firewallRuleMissing",
-            ..
-        }
-    ));
-
-    let status = service.status().await;
-    assert!(!status.enabled);
-    assert!(!status.listening);
-    assert!(matches!(status.problem, Some(Problem::FirewallRuleMissing)));
-    assert!(!lan_dir(dir.path()).join("state.json").exists());
 }
 
 #[cfg(target_os = "macos")]
@@ -404,7 +387,9 @@ mod macos {
             Some(Problem::StateVersionUnsupported)
         ));
         assert!(change(&service, LanChange::Enabled(true)).await.is_err());
-        change(&service, LanChange::Reset).await.unwrap();
+        change(&service, LanChange::Reset { turn_off: false })
+            .await
+            .unwrap();
         assert_eq!(std::fs::read(path).unwrap(), bytes);
     }
 
@@ -502,7 +487,9 @@ mod macos {
             .start_receive(sender_key.device_id().clone(), receiver_auth.subscribe())
             .await
             .unwrap();
-        change(&receiver, LanChange::Reset).await.unwrap();
+        change(&receiver, LanChange::Reset { turn_off: false })
+            .await
+            .unwrap();
         assert!(session.cancelled());
         assert!(receiver.peers().await.is_empty());
         let status = receiver.status().await;
@@ -540,7 +527,9 @@ mod macos {
         assert!(!status.listening);
         assert_eq!(status.problem, Some(Problem::PeerStoreUnreadable));
 
-        change(&service, LanChange::Reset).await.unwrap();
+        change(&service, LanChange::Reset { turn_off: false })
+            .await
+            .unwrap();
         let status = service.status().await;
         assert!(status.enabled);
         assert!(status.listening);
@@ -657,7 +646,9 @@ mod macos {
             .await
             .is_ok());
 
-        change(&service, LanChange::Reset).await.unwrap();
+        change(&service, LanChange::Reset { turn_off: false })
+            .await
+            .unwrap();
         assert_eq!(memory.announcement().as_ref(), Some(&first));
         change(&service, LanChange::Enabled(false)).await.unwrap();
         assert!(memory.announcement().is_none());

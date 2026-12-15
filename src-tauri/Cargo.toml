@@ -141,6 +141,8 @@ windows = { version = "0.52", features = [
     # HEIC / AVIF file thumbnails through WIC.
     "Win32_Graphics_Imaging",
     "Win32_Media_MediaFoundation",
+    # The inbound rule for LAN sharing (lan::firewall).
+    "Win32_NetworkManagement_WindowsFirewall",
     "Win32_System_LibraryLoader",
     "Win32_Security",
     "Win32_Security_Authorization",

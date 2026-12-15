@@ -4,9 +4,7 @@
 //! it would get a highest-privilege task with an action of its choice.
 
 use windows::core::BSTR;
-use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
-};
+use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::TaskScheduler::{
     IExecAction, IRegisteredTask, ITaskFolder, ITaskService, TaskScheduler, TASK_ACTION_EXEC,
     TASK_ACTION_TYPE, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN,
@@ -14,31 +12,8 @@ use windows::Win32::System::TaskScheduler::{
 use windows::Win32::System::Variant::VARIANT;
 
 use super::task_xml::{task_actions_match, TaskAction};
+use crate::core::com::ComScope;
 use crate::core::{AppError, Result};
-
-/// Joins this thread to COM for the guard's lifetime, unless it already is in an apartment.
-struct ComScope {
-    joined: bool,
-}
-
-impl ComScope {
-    fn enter() -> Self {
-        // SAFETY: balanced in Drop when it succeeds. A thread already in a single-threaded
-        // apartment reports RPC_E_CHANGED_MODE and can use COM as it is.
-        let joined = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
-        Self { joined }
-    }
-}
-
-impl Drop for ComScope {
-    fn drop(&mut self) {
-        if self.joined {
-            // SAFETY: matches the successful CoInitializeEx of `enter` on this thread; every COM
-            // object of the scope is released before the guard drops.
-            unsafe { CoUninitialize() };
-        }
-    }
-}
 
 /// Creates or replaces the task `name` in the root folder from `xml`, then reads its stored
 /// definition back: it must hold exactly one action, which starts `exe` with `arguments`. The

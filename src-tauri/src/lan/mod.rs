@@ -7,6 +7,7 @@
 mod authorization;
 mod delivery;
 mod discovery;
+mod firewall;
 mod frame;
 mod hex_bytes;
 mod identity;

@@ -5,12 +5,13 @@ const problems = {
   firewallRuleMissing: { blocksSwitch: false, type: "warning" },
   keyStoreUnavailable: { blocksSwitch: true, type: "error" },
   localNetworkDenied: { blocksSwitch: false, type: "error" },
+  managed: { blocksSwitch: false, type: "info" },
   peerStoreUnreadable: { blocksSwitch: true, type: "error" },
   stateUnreadable: { blocksSwitch: true, type: "error" },
   stateVersionUnsupported: { blocksSwitch: true, type: "error" },
 } as const satisfies Record<
   LanProblem,
-  { type: "error" | "warning"; blocksSwitch: boolean }
+  { type: "error" | "warning" | "info"; blocksSwitch: boolean }
 >;
 
 /** Gives an explicit LAN problem priority over a stopped listener. */

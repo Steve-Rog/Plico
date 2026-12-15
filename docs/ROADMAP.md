@@ -40,11 +40,12 @@ are not listed here but in "Needs the maintainer".
 
 1. 🔄 **LAN sharing** (P2). Send a text card to a paired Windows PC or Mac on the local network,
    no account or server; automatic sharing per device follows the manual release. The network
-   exception is approved (rules in `.claude/skills/cs-security/SKILL.md`). Feasibility check of
-   discovery, Windows Firewall and macOS Local Network permission: macOS done, Windows in
-   progress. The listener, discovery and manual text delivery run behind an opt-in command
-   and default to off. Windows still needs the firewall rule. The pairing backend is complete. The
-   Devices UI (W5) follows.
+   exception is approved (rules in `.claude/skills/cs-security/SKILL.md`). The feasibility check
+   of discovery, Windows Firewall and macOS Local Network permission is done on both systems. The
+   listener, discovery, manual text delivery, the pairing backend and the Windows firewall rule
+   run behind opt-in commands and default to off. Left: the pairing dialog, the Windows firewall
+   screens, the limits for hostile networks (connections and pairing attempts from strangers) and
+   the card menu.
 2. **P2 fixes.**
    - WebView2 memory while scrolling many images; split `List/index.tsx`; a 24–72 h soak test.
    - A read pool separate from the write pool.
@@ -66,9 +67,9 @@ are not listed here but in "Needs the maintainer".
 - WebView2 memory: about 190 MB private at idle; fewer preloaded webviews in M6.
 - Upstream drift: the fork differs in most files, so EcoPaste changes have to be ported by hand.
 - Unsigned builds are flagged by Defender, and macOS builds are not notarized, until code signing.
-- LAN sharing on Windows: the unsigned installer offers per-user installs, which cannot add
-  firewall rules, so the first listener meets the Windows Firewall prompt (admin credentials for
-  a standard user; cancelling blocks Plico).
+- LAN sharing on Windows needs an administrator once, to add the firewall rule: without it LAN
+  stays off. A company policy can ignore the rule, and some hotel and café networks keep devices
+  apart; Plico cannot change either. Uninstalling leaves the rule behind for now.
 - Updater key: losing the minisign key means every installed Plico must be updated by hand once.
 - Windows log-off / shutdown: `RunEvent::ExitRequested` does not fire on `WM_ENDSESSION`, so
   window states are not saved at shutdown; the exit cleanup in `RunEvent::Exit` does run.

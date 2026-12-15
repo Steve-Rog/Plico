@@ -8,6 +8,7 @@ export type LanProblem =
   | "stateUnreadable"
   | "localNetworkDenied"
   | "firewallRuleMissing"
+  | "managed"
   | "elevatedUnsupported";
 
 export type SendResult =
