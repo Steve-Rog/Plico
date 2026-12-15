@@ -194,7 +194,7 @@
     "repair": "Pair again",
     "reset": "Reset LAN trust…",
     "resetBody": "You'll need to pair all devices ({{count}}) again, here and on each device. Cards you've already received stay in your history.",
-    "resetFirewall": "Also remove the Windows Firewall rule (asks for administrator approval)",
+    "resetFirewall": "Also remove the Windows Firewall rule and turn sharing off (asks for administrator approval)",
     "resetHint": "Having trouble with a pairing?",
     "resetOk": "Clear pairings",
     "resetTitle": "Clear all pairings?",

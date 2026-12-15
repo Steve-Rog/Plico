@@ -194,7 +194,7 @@
     "repair": "Abbina di nuovo",
     "reset": "Ripristina fiducia LAN…",
     "resetBody": "Tutti i dispositivi ({{count}}) andranno abbinati di nuovo, qui e su ciascuno di loro. Le card già ricevute restano nella cronologia.",
-    "resetFirewall": "Rimuovi anche la regola del Firewall di Windows (chiede l'autorizzazione di amministratore)",
+    "resetFirewall": "Rimuovi anche la regola del Firewall di Windows e spegni la condivisione (chiede l'autorizzazione di amministratore)",
     "resetHint": "Problemi con un abbinamento?",
     "resetOk": "Cancella abbinamenti",
     "resetTitle": "Cancellare tutti gli abbinamenti?",
