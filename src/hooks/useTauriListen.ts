@@ -11,22 +11,22 @@ import { log } from "@/utils/log";
 /**
  * Subscribes to a Tauri event and unsubscribes when the component unmounts.
  * Events delivered after unmount are ignored.
- * The optional callback runs once the subscription attempt settles, even if it failed.
+ * The optional callback receives whether the subscription attempt succeeded.
  */
 export function useTauriListen<K extends keyof TauriEventPayloads>(
   event: K,
   handler: EventCallback<TauriEventPayload<K>>,
-  onReady?: () => void,
+  onReady?: (subscribed: boolean) => void,
 ): void;
 export function useTauriListen(
   event: EventName,
   handler: EventCallback<unknown>,
-  onReady?: () => void,
+  onReady?: (subscribed: boolean) => void,
 ): void;
 export function useTauriListen<T>(
   event: EventName,
   handler: EventCallback<T>,
-  onReady?: () => void,
+  onReady?: (subscribed: boolean) => void,
 ) {
   const unlistenRef = useRef<(() => void) | undefined>(void 0);
   // Moves on every mount and unmount: a `listen` that resolves under an older value belongs to a
@@ -57,7 +57,8 @@ export function useTauriListen<T>(
       log.error(`Failed to listen tauri event: ${event}`, error);
     }
 
-    if (mountIdRef.current === mountId) onReady?.();
+    if (mountIdRef.current === mountId)
+      onReady?.(unlistenRef.current !== void 0);
   });
 
   useUnmount(() => {

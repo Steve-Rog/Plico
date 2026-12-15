@@ -36,6 +36,7 @@ interface PreferenceSectionProps {
       | CleanCacheResult
       | ExportHistoryBackupResult,
   ) => void;
+  onCheckLan: () => void;
   onChange: (setting: PreferenceSetting, value: SettingValue) => Promise<void>;
 }
 
@@ -53,6 +54,7 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
     shouldReduceMotion,
     storageLocation,
     onActionComplete,
+    onCheckLan,
     onChange,
   } = props;
   const devices = section.id === "lanSharing" || section.id === "pairedDevices";
@@ -102,7 +104,9 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
     >
       {devices ? (
         <LanDevices
+          onCheckNetwork={onCheckLan}
           scrollParent={scrollParent}
+          shouldReduceMotion={shouldReduceMotion}
           showPeers={section.id === "pairedDevices"}
         />
       ) : automaticPinboards ? (

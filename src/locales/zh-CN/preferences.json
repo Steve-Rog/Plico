@@ -83,6 +83,92 @@
     "offline": "离线",
     "online": "在线",
     "openSettings": "打开系统设置",
+    "pair": {
+      "accept": "接受",
+      "attempt": "第 {{attempt}} 次尝试，共 {{max}} 次",
+      "cancelledRemote": {
+        "body": "配对已在 {{name}} 上取消。未保存配对。",
+        "title": "配对已取消",
+        "unknown": "另一台设备取消了配对。未保存配对。"
+      },
+      "check": "检查",
+      "checking": "正在检查双向连接…",
+      "compare": {
+        "body": "{{name}} 上应显示相同的配对码。",
+        "title": "核对配对码"
+      },
+      "differ": "不一致",
+      "done": {
+        "body": "现在可以从卡片菜单选择「发送到」来发送卡片。",
+        "title": "已与 {{name}} 配对"
+      },
+      "expired": {
+        "body": "配对窗口会保持开启 2 分钟。请在两台设备上重新打开配对窗口。",
+        "title": "配对超时"
+      },
+      "finish": "完成",
+      "hint": {
+        "mac": "请在同一网络中的另一台 PC 或 Mac 上打开「添加设备」。这台 Mac 将显示为 {{name}}。",
+        "pc": "请在同一网络中的另一台 PC 或 Mac 上打开「添加设备」。这台 PC 将显示为 {{name}}。"
+      },
+      "interrupted": {
+        "body": "连接在确认前断开。此次操作仍计入尝试次数。",
+        "title": "配对中断"
+      },
+      "known": "可能已配对",
+      "limit": {
+        "body": "配对窗口已关闭。请在两台设备上重新打开配对窗口。",
+        "title": "尝试次数过多"
+      },
+      "match": "一致",
+      "mismatch": {
+        "body": "未保存配对。请重试。如果问题再次发生，可能有人正在干扰网络连接。",
+        "title": "配对码不一致"
+      },
+      "noneFound": {
+        "body": "请确认另一台 PC 或 Mac 与此设备处于同一网络，且 Plico 正在运行并已打开「添加设备」。",
+        "title": "未找到设备"
+      },
+      "oneSided": {
+        "body": "配对关系只保存在这台设备上。请在两台设备上打开「添加设备」并重新配对。",
+        "title": {
+          "mac": "{{name}} 无法识别这台 Mac",
+          "pc": "{{name}} 无法识别这台 PC"
+        }
+      },
+      "pair": "配对",
+      "pairAgain": "重新配对",
+      "pairLabel": "与 {{name}} 配对",
+      "peerCannotReceive": {
+        "body": "你可以接收来自 {{name}} 的卡片，但无法向它发送卡片。请检查该设备上的「偏好设置 → 设备」。",
+        "title": "已配对，但 {{name}} 无法接收",
+        "unconfirmed": "无法向 {{name}} 发送卡片。请检查该设备上的「偏好设置 → 设备」。"
+      },
+      "reject": "拒绝",
+      "rejected": {
+        "title": "{{name}} 拒绝了配对请求",
+        "unknown": "另一台设备拒绝了配对请求"
+      },
+      "reopen": "重新打开",
+      "request": {
+        "mac": "{{name}} 想与这台 Mac 配对。",
+        "pc": "{{name}} 想与这台 PC 配对。",
+        "title": "配对请求"
+      },
+      "retryLeft_one": "重试（剩余 {{count}} 次）",
+      "retryLeft_other": "重试（剩余 {{count}} 次）",
+      "searching": "正在搜索其他设备…",
+      "selfCannotReceive": {
+        "body": "{{name}} 无法连接到这台设备。通常是防火墙所致。",
+        "title": {
+          "mac": "已配对，但这台 Mac 无法接收",
+          "pc": "已配对，但这台 PC 无法接收"
+        }
+      },
+      "unavailable": "暂时无法配对。",
+      "waitAccept": "正在等待 {{name}} 接受…",
+      "waitConfirm": "正在等待 {{name}} 确认…"
+    },
     "pairedOn": "配对日期：{{date}}",
     "receive": "接收",
     "receiveLabel": "接收来自 {{name}} 的卡片",

@@ -15,7 +15,7 @@ export const PeerRow: FC<{
 }> = (props) => {
   const { peer, dateFormat } = props;
   const { t } = useTranslation(["preferences", "common"]);
-  const { status, pending, edit } = useLanDevices();
+  const { status, pending, edit, canPair, openPairing } = useLanDevices();
   const enabled = status?.enabled ?? false;
   const kind = status?.deviceKind ?? (isMac ? "mac" : "pc");
   const removeLabel = t("lanDevices.remove");
@@ -66,7 +66,7 @@ export const PeerRow: FC<{
         ) : null}
       </div>
       {repair ? (
-        <Button disabled size="small">
+        <Button disabled={!canPair} onClick={openPairing} size="small">
           {t("lanDevices.repair")}
         </Button>
       ) : (

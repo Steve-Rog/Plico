@@ -177,6 +177,10 @@ const Preference: FC = () => {
     });
   };
 
+  function checkLan() {
+    highlightSetting("lan.enable");
+  }
+
   const handleSettingChange = async (
     setting: PreferenceSetting,
     value: SettingValue,
@@ -447,6 +451,7 @@ const Preference: FC = () => {
                     highlightToken={highlightTarget?.token ?? 0}
                     onActionComplete={handleActionComplete}
                     onChange={handleSettingChange}
+                    onCheckLan={checkLan}
                     scrollParent={contentRef}
                     section={activeSection}
                     settings={settings}
