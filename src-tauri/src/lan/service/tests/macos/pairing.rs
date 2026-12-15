@@ -201,7 +201,7 @@ async fn pairs_through_the_listener_after_slow_accept_and_keeps_receive_disabled
             (PairingState::Compare { code: a_code, peer_name: a_name, attempt: 1, .. },
              PairingState::Compare { code: b_code, peer_name: b_name, attempt: 1, .. })
                 if a_code == b_code && a_name == b.name && b_name == a.name));
-        assert!(a.service.peers().await.unwrap().is_empty() || attempt == 1);
+        assert!(a.service.peers().await.is_empty() || attempt == 1);
 
         assert!(matches!(
             a.service.pair_confirm(true),
@@ -218,7 +218,7 @@ async fn pairs_through_the_listener_after_slow_accept_and_keeps_receive_disabled
         .await;
         eventually(|| a.memory.pairing().is_none() && b.memory.pairing().is_none()).await;
 
-        let peers = a.service.peers().await.unwrap();
+        let peers = a.service.peers().await;
         assert_eq!(peers.len(), 1);
         assert_eq!(peers[0].receive_enabled, attempt == 0);
         change(&a.service, LanChange::Receive(b.id.clone(), false))
@@ -268,7 +268,7 @@ async fn reject_before_accept_preserves_all_attempts_and_confirmation_mismatch_u
         assert_eq!(reason, if remaining == 0 { "limit" } else { "mismatch" });
     }
     eventually(|| a.memory.pairing().is_none() && b.memory.pairing().is_none()).await;
-    assert!(a.service.peers().await.unwrap().is_empty());
+    assert!(a.service.peers().await.is_empty());
     a.service.shutdown().await;
     b.service.shutdown().await;
 }
@@ -336,8 +336,8 @@ async fn first_confirmer_can_cancel_before_the_other_device_confirms() {
         serde_json::to_value(remote).unwrap()["reason"],
         "cancelledRemote"
     );
-    assert!(a.service.peers().await.unwrap().is_empty());
-    assert!(b.service.peers().await.unwrap().is_empty());
+    assert!(a.service.peers().await.is_empty());
+    assert!(b.service.peers().await.is_empty());
     eventually(|| a.memory.pairing().is_none()).await;
     a.service.shutdown().await;
     b.service.shutdown().await;
@@ -378,7 +378,7 @@ async fn repeated_declines_close_the_responder_window() {
         .await;
     assert_eq!(serde_json::to_value(limited).unwrap()["reason"], "limit");
     eventually(|| b.memory.pairing().is_none()).await;
-    assert!(b.service.peers().await.unwrap().is_empty());
+    assert!(b.service.peers().await.is_empty());
     a.service.shutdown().await;
     b.service.shutdown().await;
 }
@@ -419,8 +419,8 @@ async fn pairing_reports_a_blocked_reverse_direction_without_undoing_trust() {
         wait_paired(&a, true, Some(false)),
         wait_paired(&b, false, Some(true))
     );
-    assert!(a.service.peers().await.unwrap()[0].recognized);
-    assert!(b.service.peers().await.unwrap()[0].recognized);
+    assert!(a.service.peers().await[0].recognized);
+    assert!(b.service.peers().await[0].recognized);
     a.service.shutdown().await;
     b.service.shutdown().await;
 }
@@ -447,8 +447,8 @@ async fn one_sided_save_failure_closes_before_reach_and_marks_saved_peer_unrecog
     })
     .await;
     wait_paired(&a, false, None).await;
-    assert!(!a.service.peers().await.unwrap()[0].recognized);
-    assert!(b.service.peers().await.unwrap().is_empty());
+    assert!(!a.service.peers().await[0].recognized);
+    assert!(b.service.peers().await.is_empty());
     a.service.shutdown().await;
     b.service.shutdown().await;
 }
@@ -479,8 +479,8 @@ async fn cancel_at_final_confirm_leaves_one_sided_trust_visible_on_the_saving_si
     ));
     drop(resume);
     wait_paired(&b, false, None).await;
-    assert!(a.service.peers().await.unwrap().is_empty());
-    assert!(!b.service.peers().await.unwrap()[0].recognized);
+    assert!(a.service.peers().await.is_empty());
+    assert!(!b.service.peers().await[0].recognized);
     a.service.shutdown().await;
     b.service.shutdown().await;
 }
@@ -556,7 +556,7 @@ async fn not_paired_send_and_mutual_identification_publish_recognition_changes()
         Some(crate::lan::tls::Recognition::OneSided(id)) if id == b.id
     ));
     assert!(!changes.has_changed().unwrap());
-    assert!(a.service.peers().await.unwrap()[0].recognized);
+    assert!(a.service.peers().await[0].recognized);
     let sample = ClipboardItem::fixture("synthetic-w4b-send");
     insert_item(&a.db.pool().await, &sample).await.unwrap();
     assert_eq!(
@@ -564,7 +564,7 @@ async fn not_paired_send_and_mutual_identification_publish_recognition_changes()
         SendOutcome::NotPaired
     );
     assert!(changes.has_changed().unwrap());
-    assert!(!a.service.peers().await.unwrap()[0].recognized);
+    assert!(!a.service.peers().await[0].recognized);
     changes.borrow_and_update();
     assert_eq!(
         send_text(&endpoint, &sample.id, &b.id, b.address).await,
@@ -582,7 +582,7 @@ async fn not_paired_send_and_mutual_identification_publish_recognition_changes()
         Some(crate::lan::tls::Recognition::Mutual(id)) if id == b.id)
     );
     assert!(changes.has_changed().unwrap());
-    assert!(a.service.peers().await.unwrap()[0].recognized);
+    assert!(a.service.peers().await[0].recognized);
     // A result from before a re-pair must not change the new record's default.
     let authorization = a.authorization().await;
     let old_trust = authorization.observe_trust();
@@ -593,7 +593,7 @@ async fn not_paired_send_and_mutual_identification_publish_recognition_changes()
     changes.borrow_and_update();
     authorization.set_recognized(&b.id, false, &old_trust).await;
     assert!(!changes.has_changed().unwrap());
-    assert!(a.service.peers().await.unwrap()[0].recognized);
+    assert!(a.service.peers().await[0].recognized);
     a.service.shutdown().await;
     b.service.shutdown().await;
 }

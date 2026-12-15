@@ -447,6 +447,7 @@ const Preference: FC = () => {
                     highlightToken={highlightTarget?.token ?? 0}
                     onActionComplete={handleActionComplete}
                     onChange={handleSettingChange}
+                    scrollParent={contentRef}
                     section={activeSection}
                     settings={settings}
                     shouldReduceMotion={reduceMotion}

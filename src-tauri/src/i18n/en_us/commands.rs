@@ -77,6 +77,7 @@ pub fn label(key: Key) -> &'static str {
         Key::LanShuttingDown => "Local network sharing is shutting down",
         Key::LanAuthorizationUnavailable => "Paired devices are unavailable",
         Key::LanServiceUnavailable => "Local network sharing is unavailable",
+        Key::LanOpenNetworkSettingsFailed => "Could not open Local Network settings",
         Key::LanBindFailed => "Cannot open a port on the local network",
         Key::LanKeyStoreUnavailable => "This device's key is unavailable",
         Key::LanPeerStoreUnreadable => "The paired device list cannot be read",

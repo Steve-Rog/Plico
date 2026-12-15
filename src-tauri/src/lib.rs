@@ -119,6 +119,8 @@ pub fn run() {
             commands::lan_pair_with,
             commands::lan_pair_accept,
             commands::lan_pair_confirm,
+            #[cfg(target_os = "macos")]
+            commands::lan_open_local_network_settings,
             commands::lan_restart,
             commands::get_run_as_admin_status,
             commands::set_run_as_admin,
@@ -380,6 +382,13 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            #[cfg(target_os = "macos")]
+            if window.label() == crate::window::PREFERENCE_WINDOW_LABEL
+                && matches!(event, WindowEvent::Focused(true))
+            {
+                lan::preferences_focused(window.app_handle());
+            }
+
             if let WindowEvent::CloseRequested { api, .. } = event {
                 if window::intercept_close_request(window) {
                     api.prevent_close();

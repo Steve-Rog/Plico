@@ -64,7 +64,13 @@ pub(super) struct PeerStore {
     path: PathBuf,
     writes: Mutex<()>,
     trusted: TrustedSpkis,
-    records: RwLock<Vec<PeerRecord>>,
+    snapshot: RwLock<PeerSnapshot>,
+}
+
+/// Records and recognition publish together after a successful disk edit.
+struct PeerSnapshot {
+    records: Vec<PeerRecord>,
+    one_sided: HashSet<DeviceId>,
 }
 
 impl PeerStore {
@@ -90,28 +96,47 @@ impl PeerStore {
             path,
             writes: Mutex::new(()),
             trusted: Arc::new(RwLock::new(trusted)),
-            records: RwLock::new(records),
+            snapshot: RwLock::new(PeerSnapshot {
+                records,
+                one_sided: HashSet::new(),
+            }),
         }
     }
 
-    /// Lists current peers without exposing private state from the store.
-    pub(super) fn list(&self) -> Result<Vec<PeerRecord>> {
-        Ok(self.records.read_or_recover().clone())
+    /// Includes recognition from the same committed peer snapshot.
+    pub(super) fn list_with_recognition(&self) -> Vec<(PeerRecord, bool)> {
+        let snapshot = self.snapshot.read_or_recover();
+        snapshot
+            .records
+            .iter()
+            .map(|peer| (peer.clone(), !snapshot.one_sided.contains(&peer.device_id)))
+            .collect()
+    }
+
+    /// Updates the discovery hint while the caller still holds the authorization read gate.
+    pub(super) fn set_recognized(&self, id: &DeviceId, recognized: bool) -> bool {
+        let mut snapshot = self.snapshot.write_or_recover();
+        if recognized {
+            snapshot.one_sided.remove(id)
+        } else {
+            snapshot.one_sided.insert(id.clone())
+        }
     }
 
     /// Deletes persisted trust, including a file that failed validation at startup.
     pub(super) fn reset(&self) -> Result<()> {
         let _writer = self.writes.lock_or_recover();
-        let mut trusted = self.trusted.write_or_recover();
-        let mut records = self.records.write_or_recover();
         match fs::remove_file(&self.path) {
             Ok(()) => {}
             Err(error) if error.kind() == io::ErrorKind::NotFound => {}
             Err(error) => return Err(error).context("failed to remove LAN peer store"),
         }
 
+        let mut trusted = self.trusted.write_or_recover();
+        let mut snapshot = self.snapshot.write_or_recover();
         trusted.clear();
-        records.clear();
+        snapshot.records.clear();
+        snapshot.one_sided.clear();
         Ok(())
     }
 
@@ -122,8 +147,9 @@ impl PeerStore {
 
     /// Finds the current trusted record without touching disk.
     pub(super) fn find(&self, device_id: &DeviceId) -> Option<PeerRecord> {
-        self.records
+        self.snapshot
             .read_or_recover()
+            .records
             .iter()
             .find(|peer| &peer.device_id == device_id)
             .cloned()
@@ -131,7 +157,7 @@ impl PeerStore {
 
     /// Persists a receive preference. Delivery callers hold the authorization write guard.
     pub(super) fn set_receive_enabled(&self, device_id: &DeviceId, enabled: bool) -> Result<bool> {
-        self.update(|peers| {
+        self.update(None, |peers| {
             let Some(peer) = peers.iter_mut().find(|peer| &peer.device_id == device_id) else {
                 return false;
             };
@@ -143,7 +169,8 @@ impl PeerStore {
 
     /// Adds or replaces a peer by installation key after a mutually confirmed pairing.
     pub(super) fn save(&self, mut peer: PeerRecord) -> Result<()> {
-        self.update(|peers| {
+        let id = peer.device_id.clone();
+        self.update(Some(&id), |peers| {
             if let Some(record) = peers
                 .iter_mut()
                 .find(|record| record.device_id == peer.device_id)
@@ -160,7 +187,7 @@ impl PeerStore {
 
     /// Removes a peer, revoking its key for subsequent delivery handshakes.
     pub(super) fn remove(&self, device_id: &DeviceId) -> Result<bool> {
-        self.update(|peers| {
+        self.update(Some(device_id), |peers| {
             let previous = peers.len();
             peers.retain(|record| &record.device_id != device_id);
             peers.len() != previous
@@ -191,7 +218,11 @@ impl PeerStore {
     }
 
     /// Revalidates the on-disk contract before editing, then publishes trust after an atomic save.
-    fn update(&self, edit: impl FnOnce(&mut Vec<PeerRecord>) -> bool) -> Result<bool> {
+    fn update(
+        &self,
+        clear_recognition: Option<&DeviceId>,
+        edit: impl FnOnce(&mut Vec<PeerRecord>) -> bool,
+    ) -> Result<bool> {
         let _writer = self.writes.lock_or_recover();
         let mut peers = Self::read(&self.path)?;
         Self::validated_spkis(&peers)?;
@@ -221,9 +252,12 @@ impl PeerStore {
             .context("failed to sync LAN peer store")?;
         persist(staged, &self.path).context("failed to replace LAN peer store")?;
         let mut trusted = self.trusted.write_or_recover();
-        let mut records = self.records.write_or_recover();
+        let mut snapshot = self.snapshot.write_or_recover();
         *trusted = next;
-        *records = file.peers;
+        snapshot.records = file.peers;
+        if let Some(id) = clear_recognition {
+            snapshot.one_sided.remove(id);
+        }
         Ok(true)
     }
 

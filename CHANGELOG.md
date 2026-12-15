@@ -6,6 +6,11 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Preferences now has a Devices tab for enabling local network sharing and managing saved
+  pairings. Pairing controls will become available with the pairing dialog.
+
 ### Security
 
 - On Windows, "Run as administrator" starts Plico without a User Account Control prompt only

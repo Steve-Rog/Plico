@@ -58,12 +58,50 @@ async fn corrupt_peers_are_reported_and_reset_recovers_without_replacing_the_key
     let status = service.status().await;
     assert!(status.available);
     assert!(status.problem.is_none());
-    assert!(service.peers().await.unwrap().is_empty());
+    assert!(service.peers().await.is_empty());
     assert!(!peers.exists());
     assert_eq!(
         DeviceIdentity::load_or_create(&key).unwrap().device_id(),
         own.device_id()
     );
+}
+
+#[tokio::test]
+async fn peers_reads_committed_snapshot_while_store_writer_is_queued() {
+    let dir = tempfile::tempdir().unwrap();
+    let service = test_service(is_local, Memory::default().factory());
+    let pool = DatabaseState::new(memory_pool().await);
+    let key = MemoryKeyStore::default();
+    service
+        .finish_initialization(load(dir.path(), &service, pool, &key), async |_| {})
+        .await;
+    let authorization = service
+        .0
+        .lifecycle
+        .lock()
+        .await
+        .authorization()
+        .unwrap()
+        .clone();
+    let gate = authorization.gate.read().await;
+    let write = authorization.reset_trust();
+    tokio::pin!(write);
+    assert!(
+        std::future::poll_fn(|cx| {
+            use std::{future::Future, task::Poll};
+            Poll::Ready(write.as_mut().poll(cx).is_pending())
+        })
+        .await
+    );
+
+    let peers = tokio::time::timeout(Duration::from_secs(1), service.peers())
+        .await
+        .expect("peer reads must not queue behind a store writer");
+    assert!(peers.is_empty());
+    assert!(service.0.lifecycle.try_lock().is_ok());
+
+    drop(gate);
+    write.await.unwrap();
 }
 
 #[test]
@@ -334,7 +372,7 @@ mod macos {
             .unwrap();
         change(&receiver, LanChange::Reset).await.unwrap();
         assert!(session.cancelled());
-        assert!(receiver.peers().await.unwrap().is_empty());
+        assert!(receiver.peers().await.is_empty());
         let status = receiver.status().await;
         assert!(status.enabled);
         assert!(status.listening);
@@ -398,7 +436,7 @@ mod macos {
         change(&service, LanChange::Enabled(false)).await.unwrap();
         assert!(session.cancelled());
         assert!(!service.status().await.listening);
-        assert_eq!(service.peers().await.unwrap().len(), 1);
+        assert_eq!(service.peers().await.len(), 1);
     }
 
     #[tokio::test]
@@ -603,7 +641,7 @@ mod macos {
         change(&local, LanChange::Enabled(true)).await.unwrap();
         change(&remote, LanChange::Enabled(true)).await.unwrap();
         wait_for(|| memory.announcement()).await;
-        assert!(!local.peers().await.unwrap()[0].online);
+        assert!(!local.peers().await[0].online);
 
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port(&remote).await));
         for _ in 0..4 {
@@ -613,7 +651,7 @@ mod macos {
             .await
             .unwrap()
             .unwrap();
-        let peers = local.peers().await.unwrap();
+        let peers = local.peers().await;
         assert_eq!(peers[0].device_id, *remote_key.device_id());
         assert!(peers[0].online);
         tokio::time::pause();
@@ -623,7 +661,7 @@ mod macos {
             .await
             .unwrap()
             .unwrap();
-        assert!(!local.peers().await.unwrap()[0].online);
+        assert!(!local.peers().await[0].online);
         wait_for(|| memory.announcement()).await;
         assert!(tokio::time::Instant::now() - interrupted < Duration::from_secs(6));
         tokio::time::resume();
@@ -632,14 +670,14 @@ mod macos {
             .await
             .unwrap()
             .unwrap();
-        assert!(local.peers().await.unwrap()[0].online);
+        assert!(local.peers().await[0].online);
 
         memory.resolve("remote-alias", address);
         memory.goodbye("remote");
         assert!(timeout(Duration::from_millis(650), changes.changed())
             .await
             .is_err());
-        assert!(local.peers().await.unwrap()[0].online);
+        assert!(local.peers().await[0].online);
 
         change(&remote, LanChange::Remove(local_key.device_id().clone()))
             .await
@@ -651,7 +689,7 @@ mod macos {
             .await
             .unwrap()
             .unwrap();
-        assert!(!local.peers().await.unwrap()[0].online);
+        assert!(!local.peers().await[0].online);
         assert!(remote.status().await.listening);
 
         let remote_trust = remote
@@ -670,14 +708,14 @@ mod macos {
             .await
             .unwrap()
             .unwrap();
-        assert!(local.peers().await.unwrap()[0].online);
+        assert!(local.peers().await[0].online);
 
         memory.goodbye("remote-alias");
         timeout(TEST_WAIT, changes.changed())
             .await
             .unwrap()
             .unwrap();
-        assert!(!local.peers().await.unwrap()[0].online);
+        assert!(!local.peers().await[0].online);
 
         let pool = db.pool().await;
         assert!(query_items(&pool, &ClipboardItemQuery::default())
@@ -710,7 +748,7 @@ mod macos {
             .await
             .unwrap()
             .unwrap();
-        assert!(local.peers().await.unwrap()[0].online);
+        assert!(local.peers().await[0].online);
         change(&local, LanChange::Enabled(false)).await.unwrap();
         assert_eq!(local.send(&sample.id, id).await, SendResult::Cancelled);
         local.shutdown().await;

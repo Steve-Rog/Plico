@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import type { FC } from "react";
+import type { FC, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   ChangeStorageLocationResult,
@@ -17,6 +17,7 @@ import type {
 } from "../types/preferences";
 import { translatePreferenceSection } from "../utils/preferenceI18n";
 import AutomaticPinboards from "./AutomaticPinboards";
+import LanDevices from "./LanDevices";
 import PreferenceSettingRow from "./PreferenceSettingRow";
 import SourceAppsTransfer from "./SourceAppsTransfer";
 
@@ -24,6 +25,7 @@ interface PreferenceSectionProps {
   highlightedSettingId: string | null;
   highlightToken: number;
   section: PreferenceSectionModel;
+  scrollParent: RefObject<HTMLDivElement | null>;
   settings: Settings;
   shouldReduceMotion: boolean;
   storageLocation: StorageLocation | null;
@@ -46,12 +48,14 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
     highlightedSettingId,
     highlightToken,
     section,
+    scrollParent,
     settings,
     shouldReduceMotion,
     storageLocation,
     onActionComplete,
     onChange,
   } = props;
+  const devices = section.id === "lanSharing" || section.id === "pairedDevices";
   const automaticPinboards = section.id === "automaticPinboards";
   const sourceAppsSettings = resolveSourceAppsSettings(section.settings);
 
@@ -83,10 +87,12 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
         "relative scroll-mt-5 overflow-hidden rounded-2 border border-ant-border-secondary bg-ant-container",
         {
           "ring-1 ring-ant-primary":
-            automaticPinboards &&
-            highlightedSettingId === AUTOMATIC_PINBOARDS_SETTING_ID,
+            (devices && section.settings[0]?.id === highlightedSettingId) ||
+            (automaticPinboards &&
+              highlightedSettingId === AUTOMATIC_PINBOARDS_SETTING_ID),
         },
       )}
+      data-preference-setting-id={devices ? section.settings[0]?.id : void 0}
       id={section.id}
       initial={{ opacity: 0 }}
       transition={{
@@ -94,7 +100,12 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
         ease: "easeOut",
       }}
     >
-      {automaticPinboards ? (
+      {devices ? (
+        <LanDevices
+          scrollParent={scrollParent}
+          showPeers={section.id === "pairedDevices"}
+        />
+      ) : automaticPinboards ? (
         <AutomaticPinboards settingId={AUTOMATIC_PINBOARDS_SETTING_ID} />
       ) : (
         <>
