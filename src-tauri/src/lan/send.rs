@@ -78,16 +78,17 @@ fn channel(result: SendResult, shelf_open: bool) -> Channel {
     }
 }
 
-/// Sends one card and tells the outcome where the user is looking. `name` is the device as the
-/// menu showed it: its pairing can be gone by now.
+/// Sends one card and tells the outcome where the user is looking. `menu_name` is the device as
+/// the menu showed it, used only when its pairing is gone by now.
 pub(crate) async fn send_item(
     app: &AppHandle,
     service: &LanService,
     item_id: &str,
     device_id: &DeviceId,
-    name: &DeviceName,
+    menu_name: &DeviceName,
 ) -> SendReport {
-    let this_device = service.device_name().await;
+    let (this_device, paired_name) = service.names(device_id).await;
+    let name = paired_name.as_ref().unwrap_or(menu_name);
     let result = service.send(item_id, device_id).await;
     let language = crate::i18n::current_language(app);
     let problem = crate::i18n::lan_send::problem(language, result, name.as_str(), &this_device);

@@ -76,7 +76,8 @@ pub(crate) async fn lan_allow_firewall(
     service.allow_firewall(window_handle(&window), app).await
 }
 
-/// Sends a text card to a paired device. `device_name` is only repeated in the outcome text.
+/// Sends a text card to a paired device. `device_name` is only repeated in the outcome text,
+/// when the device is no longer paired.
 #[tauri::command]
 pub(crate) async fn lan_send_item(
     app: AppHandle,

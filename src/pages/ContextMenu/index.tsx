@@ -543,7 +543,9 @@ export const ContextSubmenu: FC = () => {
                 onPointerEnter={
                   group.disabled ? void 0 : handleGroupPointerEnter
                 }
-                onPointerLeave={handleGroupPointerLeave}
+                onPointerLeave={
+                  group.disabled ? void 0 : handleGroupPointerLeave
+                }
                 type="button"
               >
                 {payload.action !== "sendTo" && (

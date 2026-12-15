@@ -2,7 +2,7 @@
 
 Goal: on Windows 11, the closest possible equivalent of Paste for macOS, in looks and behavior.
 Sources: Paste features as publicly documented; OpenPaste (`openwarelabs/open-paste` @ `164115e`) and
-EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-15 (LAN sharing: Devices tab, pairing and Windows Firewall screens; in
+EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-15 (LAN sharing: Devices tab, pairing, Windows Firewall and "Send to"; in
 progress). This file is the only place for per-feature status: ROADMAP points here.
 
 Legend: ✅ done in the shelf · 🟡 exists (backend or old vertical UI) but not yet in the shelf / partial · ❌ missing.

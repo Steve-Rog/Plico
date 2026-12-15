@@ -43,6 +43,7 @@ impl LanService {
         let (endpoint, peers) = {
             let lifecycle = tokio::time::timeout(MENU_WAIT, self.0.lifecycle.lock())
                 .await
+                .inspect_err(|_| log::debug!("LAN send entry hidden: the service is busy"))
                 .ok()?;
             let (endpoint, _) = lifecycle.sender()?;
             (endpoint.clone(), lifecycle.peers())

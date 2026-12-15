@@ -326,9 +326,14 @@ impl LanService {
         .into()
     }
 
-    /// The name other devices show for this one.
-    pub(crate) async fn device_name(&self) -> String {
-        self.0.lifecycle.lock().await.name.clone()
+    /// The name other devices show for this one, and the saved name of a paired device.
+    pub(super) async fn names(&self, peer: &DeviceId) -> (String, Option<DeviceName>) {
+        let lifecycle = self.0.lifecycle.lock().await;
+        let paired = lifecycle
+            .authorization
+            .as_ref()
+            .and_then(|authorization| authorization.find(peer));
+        (lifecycle.name.clone(), paired.map(|record| record.name))
     }
 
     /// The current status, after any edit already in progress.
