@@ -255,6 +255,8 @@ async fn reject_before_accept_preserves_all_attempts_and_confirmation_mismatch_u
     );
     assert!(a.memory.pairing().is_some() && b.memory.pairing().is_some());
 
+    // The responder ignores the source it declined until its window opens again.
+    b.service.pair_cancel().await;
     for remaining in (0..3).rev() {
         begin(&a, &b).await;
         b.service.pair_accept(true);
@@ -344,41 +346,30 @@ async fn first_confirmer_can_cancel_before_the_other_device_confirms() {
 }
 
 #[tokio::test]
-async fn repeated_declines_close_the_responder_window() {
+async fn a_declined_device_is_ignored_while_the_responder_window_stays_open() {
     let a = PairDevice::new("Synthetic Alpha").await;
     let b = PairDevice::new("Synthetic Beta").await;
-    for refusal in 1..=3 {
-        begin(&a, &b).await;
-        b.service.pair_accept(false);
-        a.wait(|state| {
-            matches!(
-                state,
-                PairingState::Failed {
-                    attempts_left: 3,
-                    ..
-                }
-            )
-        })
+    let id = begin(&a, &b).await;
+    b.service.pair_accept(false);
+    let reason = |state: &PairingState, reason: &str| {
+        matches!(
+            state,
+            PairingState::Failed {
+                attempts_left: 3,
+                ..
+            }
+        ) && serde_json::to_value(state).unwrap()["reason"] == reason
+    };
+    a.wait(|state| reason(state, "rejected")).await;
+    b.wait(|state| matches!(state, PairingState::Open { .. }))
         .await;
-        if refusal < 3 {
-            b.wait(|state| matches!(state, PairingState::Open { .. }))
-                .await;
-        }
-    }
-    let limited = b
-        .wait(|state| {
-            matches!(
-                state,
-                PairingState::Failed {
-                    attempts_left: 0,
-                    ..
-                }
-            )
-        })
-        .await;
-    assert_eq!(serde_json::to_value(limited).unwrap()["reason"], "limit");
-    eventually(|| b.memory.pairing().is_none()).await;
-    assert!(b.service.peers().await.is_empty());
+
+    a.open().await;
+    a.find(&b).await;
+    a.service.pair_with(&id);
+    a.wait(|state| reason(state, "interrupted")).await;
+    assert!(matches!(b.service.pair_state(), PairingState::Open { .. }));
+    assert!(b.memory.pairing().is_some());
     a.service.shutdown().await;
     b.service.shutdown().await;
 }

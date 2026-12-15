@@ -32,7 +32,7 @@ The database is a log of passwords, tokens, private messages and documents the u
   - direct connection on the local link: no server, relay, account, Internet lookup or port forwarding;
   - only to a device the user paired on both machines; mutual TLS 1.3 that checks the peer key saved at pairing; discovery records, names and addresses confer no trust;
   - LAN sharing off by default; turning it off stops discovery, listening and transfers; removing a device ends its trust;
-  - LAN works on every network, Public ones too, so a stranger on the same network can reach the port: nothing of the user's may be readable or changeable before the paired-key check, and what runs before it stays small and bounded;
+  - LAN works on every network, Public ones too, so a stranger on the same network can reach the port: nothing of the user's may be readable or changeable before the paired-key check, and what runs before it stays small and bounded. `lan/admission.rs` limits handshakes per source and keeps places for paired devices; `lan/pairing/inbound.rs` keeps strangers from holding or closing the pairing window. Being admitted is never a form of trust;
   - Windows: nothing listens without Plico's own firewall rule (inbound TCP, this program, `LocalSubnet`). The rule changes only from an explicit user action, through UAC; only Windows' firewall object is elevated (`lan/firewall/windows.rs`), never Plico, and no frontend value reaches it;
   - V1 sends UTF-8 plain text only (no images, files, HTML/RTF, notes, app IDs or pinboards), size-capped on both sides;
   - never sensitive cards, password-manager markers, credential-bearing URLs or cards from excluded apps; secret detection runs before sending and again on receive;

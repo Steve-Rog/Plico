@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use ring::rand::{SecureRandom, SystemRandom};
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio_rustls::TlsStream;
 
 use crate::lan::hex_bytes::HexBytes;
 use crate::lan::identity::Spki;
@@ -74,10 +73,28 @@ impl Outcome {
     }
 }
 
-/// Advances through commit, nonce and reveal in TLS role order, then asks for local confirmation.
+/// The initiator's first message. It binds the name and nonce it will reveal later.
+pub(super) struct Commit {
+    commitment: HexBytes<32>,
+    name: DeviceName,
+}
+
+/// Reads the first message of an incoming request. Nothing has been sent to the peer yet.
+pub(super) async fn read_commit(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Commit> {
+    match wire::read_with_timeout(stream, COMMIT_TIMEOUT).await? {
+        Message::Commit { commitment, name } if DeviceName::visible(name.as_str()) => {
+            Ok(Commit { commitment, name })
+        }
+        _ => Err(unexpected_frame()),
+    }
+}
+
+/// Advances through nonce and reveal, then asks for local confirmation. The initiator starts
+/// without a commit; the responder brings the one it has read.
 /// Borrows the window's spent counter so the charge survives cancellation of this future.
 pub(super) async fn run<F, A>(
     connection: &mut PairingConnection,
+    commit: Option<Commit>,
     local_spki: &Spki,
     local_name: &DeviceName,
     spent: &mut u8,
@@ -102,20 +119,19 @@ where
         .fill(&mut nonce.0)
         .map_err(|_| io::Error::other("LAN nonce generation failed"))?;
 
-    let is_initiator = matches!(stream, TlsStream::Client(_));
-    let (peer_name, peer_nonce) = if is_initiator {
-        match exchange_as_initiator(stream, local_spki.as_bytes(), local_name, nonce, spent).await?
-        {
-            Ok(peer) => peer,
-            Err(outcome) => return Ok(outcome),
+    let is_initiator = commit.is_none();
+    let exchange = match commit {
+        None => {
+            exchange_as_initiator(stream, local_spki.as_bytes(), local_name, nonce, spent).await?
         }
-    } else {
-        match exchange_as_responder(stream, peer_spki.as_bytes(), local_name, nonce, spent, ask)
-            .await?
-        {
-            Ok(peer) => peer,
-            Err(outcome) => return Ok(outcome),
+        Some(commit) => {
+            let peer = peer_spki.as_bytes();
+            exchange_as_responder(stream, commit, peer, local_name, nonce, spent, ask).await?
         }
+    };
+    let (peer_name, peer_nonce) = match exchange {
+        Ok(peer) => peer,
+        Err(outcome) => return Ok(outcome),
     };
 
     let local = Participant {
@@ -189,23 +205,17 @@ type Exchange = Result<(DeviceName, HexBytes<32>), Outcome>;
 /// Prompts on the committed name before releasing the responder nonce.
 async fn exchange_as_responder<A: Future<Output = bool>>(
     stream: &mut (impl AsyncRead + AsyncWrite + Unpin),
+    commit: Commit,
     peer_spki: &[u8],
     local_name: &DeviceName,
     nonce: HexBytes<32>,
     spent: &mut u8,
     ask: impl FnOnce(DeviceName) -> A,
 ) -> io::Result<Exchange> {
-    let Message::Commit {
+    let Commit {
         commitment,
         name: requested_name,
-    } = wire::read_with_timeout(stream, COMMIT_TIMEOUT).await?
-    else {
-        return Err(unexpected_frame());
-    };
-
-    if !DeviceName::visible(requested_name.as_str()) {
-        return Err(unexpected_frame());
-    }
+    } = commit;
 
     let (mut reader, mut writer) = tokio::io::split(&mut *stream);
     let accepted = tokio::select! {

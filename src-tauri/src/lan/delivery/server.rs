@@ -7,19 +7,19 @@ use std::time::Duration;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio::sync::OwnedSemaphorePermit;
+use tokio::time::Instant;
 use tokio_rustls::{LazyConfigAcceptor, StartHandshake, TlsStream};
-
-use crate::lan::pairing::Pairing;
 
 use super::wire::{self, Header, Outcome, Reply, TransferId};
 use super::DeliveryEndpoint;
+use crate::lan::admission::Entry;
 use crate::lan::identity::DeviceId;
+use crate::lan::pairing::Pairing;
 use crate::lan::receive::{receive_allowed, receive_text, ReceiveOutcome, RefusalReason};
 use crate::lan::session::{Session, Stage};
 use crate::lan::session_error::DeliveryError;
 use crate::lan::text::MAX_TEXT_BYTES;
 use crate::lan::tls::{peer_spki, DELIVERY_ALPN, PAIRING_ALPN};
-use crate::lan::HANDSHAKE_TIMEOUT;
 
 /// Time for an unauthenticated socket to deliver its ClientHello, inside the handshake deadline.
 const CLIENT_HELLO_TIMEOUT: Duration = Duration::from_secs(2);
@@ -55,7 +55,7 @@ enum Admission {
 )]
 enum Inbound {
     Delivery(TlsStream<TcpStream>, Session),
-    Pairing(StartHandshake<TcpStream>),
+    Pairing(StartHandshake<TcpStream>, Entry),
 }
 
 enum Incoming {
@@ -68,15 +68,16 @@ impl DeliveryEndpoint {
     pub(in crate::lan) async fn dispatch(
         self: &Arc<Self>,
         socket: TcpStream,
+        entry: Entry,
         pairing: Option<&Pairing>,
     ) -> Result<(), DeliveryError> {
-        let (mut stream, session) = match self.accept_inbound(socket).await? {
+        let (mut stream, session) = match self.accept_inbound(socket, entry).await? {
             Inbound::Delivery(stream, session) => (stream, session),
-            Inbound::Pairing(hello) => {
+            Inbound::Pairing(hello, entry) => {
                 let Some(pairing) = pairing else {
                     return Err(DeliveryError::Tls(rustls::Error::NoApplicationProtocol));
                 };
-                pairing.accept(hello).await;
+                pairing.accept(hello, entry).await;
                 return Ok(());
             }
         };
@@ -150,34 +151,38 @@ impl DeliveryEndpoint {
         &self,
         socket: TcpStream,
     ) -> Result<(TlsStream<TcpStream>, Session), DeliveryError> {
-        match self.accept_inbound(socket).await? {
+        let ip = socket.peer_addr().map_err(DeliveryError::from)?.ip();
+        let entry = self.admit(ip).ok_or(DeliveryError::AtCapacity)?;
+        match self.accept_inbound(socket, entry).await? {
             Inbound::Delivery(stream, session) => Ok((stream, session)),
-            Inbound::Pairing(_) => Err(DeliveryError::Tls(rustls::Error::NoApplicationProtocol)),
+            Inbound::Pairing(..) => Err(DeliveryError::Tls(rustls::Error::NoApplicationProtocol)),
         }
     }
 
-    /// Holds the pre-auth slot and one deadline from ClientHello through authorization.
-    async fn accept_inbound(&self, socket: TcpStream) -> Result<Inbound, DeliveryError> {
+    /// Keeps the admitted place and its one deadline from accept through authorization.
+    async fn accept_inbound(
+        &self,
+        socket: TcpStream,
+        entry: Entry,
+    ) -> Result<Inbound, DeliveryError> {
         let mut cancel = self.authorization.subscribe();
-        let _permit = self
-            .handshakes
-            .try_acquire()
-            .map_err(|_| DeliveryError::AtCapacity)?;
         let session_cancel = cancel.clone();
+        let limit = entry.deadline().saturating_duration_since(Instant::now());
 
         tokio::select! {
             biased;
             _ = cancel.changed() => Err(DeliveryError::Revoked),
-            result = Stage::Handshake.run(HANDSHAKE_TIMEOUT, async {
+            result = Stage::Handshake.run(limit, async {
                 let hello = LazyConfigAcceptor::new(rustls::server::Acceptor::default(), socket);
                 let handshake = Stage::ClientHello.run(CLIENT_HELLO_TIMEOUT, hello).await?;
                 if !handshake.client_hello().alpn().is_some_and(use_delivery_tls) {
-                    return Ok::<_, DeliveryError>(Inbound::Pairing(handshake));
+                    return Ok::<_, DeliveryError>(Inbound::Pairing(handshake, entry));
                 }
 
                 let stream = self.tls.accept_started(handshake).await?;
                 let device_id = DeviceId::from_spki(&peer_spki(stream.get_ref().1)?);
                 let session = self.authorization.start_receive(device_id, session_cancel).await?;
+                entry.prove();
                 Ok(Inbound::Delivery(stream, session))
             }) => result,
         }

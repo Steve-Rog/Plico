@@ -87,8 +87,9 @@ async fn pairing_refuses_this_installations_key_before_comparison() -> Result<()
     })
     .await??;
 
+    // The initiator sees its own key and leaves before it sends a request.
     assert!(matches!(sent, Outcome::ProtocolError));
-    assert!(matches!(received, Outcome::ProtocolError));
+    assert!(matches!(received, Outcome::Interrupted));
     assert_eq!((initiator.spent(), responder.spent()), (0, 0));
     device.assert_empty();
     Ok(())

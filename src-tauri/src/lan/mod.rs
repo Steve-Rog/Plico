@@ -4,6 +4,7 @@
 //! explicitly paired by the user. Discovery, device names, and addresses confer no trust.
 //! See the LAN security rules in `.claude/skills/cs-security/SKILL.md`.
 
+mod admission;
 mod authorization;
 mod delivery;
 mod discovery;
@@ -41,7 +42,7 @@ pub(crate) use self::service::preferences_focused;
 pub(crate) use self::service::{init, stop, LanChange, LanService, LanStatus, PairedDevice};
 use crate::core::AppError;
 
-/// Deadline for each side of the mutual TLS handshake.
+/// Deadline for an outbound TLS handshake. `admission` bounds the inbound ones.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub(crate) const LAN_DIR_NAME: &str = "lan";

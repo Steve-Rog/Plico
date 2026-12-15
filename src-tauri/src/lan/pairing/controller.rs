@@ -1,17 +1,22 @@
 //! Coordinates the pairing window, user decisions and snapshots across commands and sockets.
 
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use tokio::net::TcpStream;
 use tokio::sync::{oneshot, watch};
-use tokio::time::{sleep_until, Instant};
+use tokio::time::{sleep_until, timeout, Instant};
 use tokio_rustls::StartHandshake;
 
+use super::inbound::{self, Faults};
 use super::session::{Comparison, Outcome, UserDecision};
+use super::tls::PairingTls;
 use super::window::{PairingSocket, PairingWindow, MAX_ATTEMPTS};
 use crate::core::sync::LockExt;
+use crate::lan::admission::Entry;
 use crate::lan::delivery::DeliveryEndpoint;
 use crate::lan::discovery::{PairingRoute, Routes};
 use crate::lan::identity::DeviceId;
@@ -125,8 +130,8 @@ impl PairingState {
     }
 }
 
-// Separate from the SAS budget: an unaccepted or incomplete connection spends no nonce.
-const MAX_STALLED_INBOUND: u8 = 3;
+/// Time to answer an incoming request. Until then no other device can ask.
+const PROMPT_TIMEOUT: Duration = Duration::from_secs(30);
 
 type Publish = Box<dyn Fn(&PairingState) + Send + Sync>;
 
@@ -146,12 +151,13 @@ struct State {
     publish: Option<Publish>,
     open: Option<Arc<OpenWindow>>,
     busy: bool,
-    stalled_inbound: u8,
     decision: Option<Decision>,
 }
 
 struct OpenWindow {
     window: tokio::sync::Mutex<PairingWindow>,
+    inbound_tls: Arc<PairingTls>,
+    faults: Faults,
     routes: Routes,
     deadline: Instant,
     expires_at: DateTime<Utc>,
@@ -216,6 +222,11 @@ impl State {
         }
     }
 
+    /// Whether an incoming request may take the lane of this window.
+    fn lane_is_free(&self, open: &OpenWindow) -> bool {
+        self.is_current(open) && !self.busy && Instant::now() < open.deadline
+    }
+
     /// Guards against results arriving after cancellation or replacement.
     fn is_current(&self, open: &OpenWindow) -> bool {
         self.open
@@ -263,11 +274,16 @@ impl Pairing {
         if state.open.is_some() {
             return state.snapshot.clone();
         }
+        let Some(inbound_tls) = window.tls() else {
+            return state.snapshot.clone();
+        };
 
         let deadline = window.deadline();
         let expires_at = Utc::now() + deadline.saturating_duration_since(Instant::now());
         let open = Arc::new(OpenWindow {
             window: tokio::sync::Mutex::new(window),
+            inbound_tls,
+            faults: Faults::default(),
             routes,
             deadline,
             expires_at,
@@ -275,7 +291,6 @@ impl Pairing {
             endpoint,
             port,
         });
-        state.stalled_inbound = 0;
         state.publish = Some(publish);
         state.open = Some(open.clone());
         open.routes.advertise_pairing(Some(name));
@@ -360,24 +375,49 @@ impl Pairing {
 
     async fn connect(&self, open: Arc<OpenWindow>, candidate: PairingRoute) {
         let socket = PairingSocket::Discover(candidate, open.routes.clone());
-        self.run(open, socket, false).await;
+        self.run(open, socket, None).await;
     }
 
-    /// Reserves before completing TLS. Additional pairing hellos are dropped without a response.
-    pub(in crate::lan) async fn accept(&self, hello: StartHandshake<TcpStream>) {
+    /// Takes the single lane only for a complete request. Others are dropped without a response.
+    pub(in crate::lan) async fn accept(&self, hello: StartHandshake<TcpStream>, entry: Entry) {
         let open = {
-            let mut state = self.0.lock_or_recover();
-            let Some(open) = state.open.clone() else {
+            let state = self.0.lock_or_recover();
+            match &state.open {
+                Some(open) if state.lane_is_free(open) => open.clone(),
+                _ => return,
+            }
+        };
+        let source = entry.source();
+        if open.faults.ignores(source) {
+            log::debug!("LAN dropped a pairing request from an ignored source");
+            return;
+        }
+
+        let mut cancel = open.cancel.subscribe();
+        let request = tokio::select! {
+            biased;
+            _ = cancel.wait_for(|closed| *closed) => return,
+            _ = sleep_until(open.deadline) => return,
+            request = inbound::receive(&open.inbound_tls, hello, entry) => request,
+        };
+        let request = match request {
+            Ok(request) => request,
+            Err(error) => {
+                log::debug!("LAN pairing request incomplete: {:?}", error.kind());
+                open.faults.add(source);
                 return;
-            };
-            if state.busy || Instant::now() >= open.deadline {
+            }
+        };
+
+        {
+            let mut state = self.0.lock_or_recover();
+            if !state.lane_is_free(&open) {
                 return;
             }
             state.busy = true;
-            open
-        };
-        self.run(open, PairingSocket::Started(Box::new(hello)), true)
-            .await;
+        }
+        let socket = PairingSocket::Requested(Box::new(request));
+        self.run(open, socket, Some(source)).await;
     }
 
     /// Resolves the current incoming request exactly once.
@@ -412,7 +452,9 @@ impl Pairing {
     }
 
     /// Runs one admitted exchange. Stale tasks cannot publish to subsequent windows.
-    async fn run(&self, open: Arc<OpenWindow>, socket: PairingSocket, inbound: bool) {
+    /// Only an incoming one has a source.
+    async fn run(&self, open: Arc<OpenWindow>, socket: PairingSocket, source: Option<IpAddr>) {
+        let inbound = source.is_some();
         let mut window = open.window.lock().await;
         let spent_before = window.spent();
         let mut cancel = open.cancel.subscribe();
@@ -441,15 +483,17 @@ impl Pairing {
         }
 
         let spent = window.spent();
-        if inbound && spent_before == spent {
-            state.stalled_inbound += 1;
+        if let Some(source) = source.filter(|_| spent_before == spent) {
+            match outcome {
+                Outcome::Rejected => open.faults.ignore(source),
+                _ => open.faults.add(source),
+            }
         }
         let snapshot = attempt_snapshot(
             outcome,
             spent,
             inbound,
             Instant::now() >= open.deadline,
-            state.stalled_inbound,
             || open.picker(),
         );
         state.finish_attempt(snapshot, inbound);
@@ -494,7 +538,8 @@ impl Pairing {
         resume
     }
 
-    /// Pauses the responder before a nonce is released or an attempt charged.
+    /// Pauses the responder before a nonce is released or an attempt charged. No answer in time
+    /// counts as a refusal, so a stranger's request cannot hold the lane for long.
     async fn request(&self, open: &OpenWindow, name: DeviceName) -> bool {
         let (answer, response) = oneshot::channel();
         {
@@ -505,7 +550,7 @@ impl Pairing {
             state.decision = Some(Decision::Accept(answer));
             state.set(PairingState::Request { name });
         }
-        response.await.unwrap_or(false)
+        matches!(timeout(PROMPT_TIMEOUT, response).await, Ok(Ok(true)))
     }
 
     /// Publishes the code only via the pairing snapshot and waits for local confirmation.
@@ -540,7 +585,6 @@ fn attempt_snapshot(
     spent: u8,
     inbound: bool,
     expired: bool,
-    stalled_inbound: u8,
     picker: impl FnOnce() -> PairingState,
 ) -> PairingState {
     if matches!(outcome, Outcome::Paired(_)) {
@@ -548,12 +592,6 @@ fn attempt_snapshot(
     }
     if expired {
         return PairingState::expired();
-    }
-    if stalled_inbound >= MAX_STALLED_INBOUND {
-        return PairingState::Failed {
-            reason: Failure::Limit,
-            attempts_left: 0,
-        };
     }
     if inbound && matches!(outcome, Outcome::Rejected) {
         return picker();
@@ -576,45 +614,24 @@ mod tests {
     use crate::lan::tls::tests::identity;
 
     #[test]
-    fn unaccepted_connections_close_the_window_without_spending_sas_attempts() {
+    fn unaccepted_requests_keep_the_window_open_without_spending_sas_attempts() {
         let picker = || PairingState::Open {
             candidates: Vec::new(),
             expires_at: Utc::now(),
         };
         assert!(matches!(
-            attempt_snapshot(Outcome::Rejected, 0, true, false, 1, picker),
+            attempt_snapshot(Outcome::Rejected, 0, true, false, picker),
             PairingState::Open { .. }
         ));
         assert!(matches!(
-            attempt_snapshot(Outcome::Interrupted, 0, true, false, 2, picker),
+            attempt_snapshot(Outcome::Interrupted, 0, true, false, picker),
             PairingState::Failed {
                 reason: Failure::Interrupted,
                 attempts_left: 3
             }
         ));
         assert!(matches!(
-            attempt_snapshot(
-                Outcome::Rejected,
-                0,
-                true,
-                false,
-                MAX_STALLED_INBOUND,
-                picker
-            ),
-            PairingState::Failed {
-                reason: Failure::Limit,
-                ..
-            }
-        ));
-        assert!(matches!(
-            attempt_snapshot(
-                Outcome::Interrupted,
-                0,
-                true,
-                true,
-                MAX_STALLED_INBOUND,
-                picker
-            ),
+            attempt_snapshot(Outcome::Interrupted, 0, true, true, picker),
             PairingState::Failed {
                 reason: Failure::Expired,
                 ..
