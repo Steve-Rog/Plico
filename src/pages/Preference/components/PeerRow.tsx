@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { lanRemovePeer, lanSetReceive } from "@/commands";
 import type { PairedDevice } from "@/types/lan";
 import { getMessageApi } from "@/utils/feedback";
+import { isMac } from "@/utils/is";
 import { useLanDevices } from "./LanDevicesProvider";
 import { needsPairingAgain } from "./lanPresentation";
 
@@ -16,7 +17,7 @@ export const PeerRow: FC<{
   const { t } = useTranslation(["preferences", "common"]);
   const { status, pending, edit } = useLanDevices();
   const enabled = status?.enabled ?? false;
-  const kind = status?.deviceKind ?? "mac";
+  const kind = status?.deviceKind ?? (isMac ? "mac" : "pc");
   const removeLabel = t("lanDevices.remove");
   const cancelLabel = t("common:actions.cancel");
 
@@ -33,10 +34,11 @@ export const PeerRow: FC<{
     const removed = await edit("remove", async () => {
       await lanRemovePeer(peer.deviceId);
     });
-    if (removed)
+    if (removed) {
       void getMessageApi().success(
         t("lanDevices.removed", { name: peer.name }),
       );
+    }
   }
 
   return (

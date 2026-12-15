@@ -1,7 +1,7 @@
 import { Alert, Button, Spin } from "antd";
 import type { FC, RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import { useLanDevices } from "./LanDevicesProvider";
+import { LanDevicesProvider, useLanDevices } from "./LanDevicesProvider";
 import { LanSharing } from "./LanSharing";
 import { PairedDevices } from "./PairedDevices";
 
@@ -11,7 +11,7 @@ interface LanDevicesProps {
 }
 
 /** Selects a Devices section once its required snapshots are available. */
-const LanDevices: FC<LanDevicesProps> = (props) => {
+const LanDevicesContent: FC<LanDevicesProps> = (props) => {
   const { scrollParent, showPeers } = props;
   const { t } = useTranslation("preferences");
   const { status, statusFailed, peers, peersFailed, reload } = useLanDevices();
@@ -45,6 +45,15 @@ const LanDevices: FC<LanDevicesProps> = (props) => {
     <PairedDevices scrollParent={scrollParent} />
   ) : (
     <LanSharing />
+  );
+};
+
+/** One Devices section with its own LAN state; Preferences shows one section at a time. */
+const LanDevices: FC<LanDevicesProps> = (props) => {
+  return (
+    <LanDevicesProvider>
+      <LanDevicesContent {...props} />
+    </LanDevicesProvider>
   );
 };
 

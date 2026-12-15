@@ -5,6 +5,7 @@ import { lanSetEnabled } from "@/commands";
 import { LanAlert } from "./LanAlert";
 import { useLanDevices } from "./LanDevicesProvider";
 
+/** The opt-in switch, this device's visible name and the one network alert. */
 export const LanSharing: FC = () => {
   const { t } = useTranslation("preferences");
   const { status, alert, edit, pending } = useLanDevices();

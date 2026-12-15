@@ -8,10 +8,12 @@ import { LanAlert } from "./LanAlert";
 import { useLanDevices } from "./LanDevicesProvider";
 import { PeerRow } from "./PeerRow";
 
+/** Stable Virtuoso key: the device ID, never the list index. */
 const deviceKey = (_index: number, peer: PairedDevice) => {
   return peer.deviceId;
 };
 
+/** Footer hint with the action that opens the reset-trust confirmation. */
 const ResetFooter: FC = () => {
   const { t } = useTranslation("preferences");
   const { confirmReset, pending, status } = useLanDevices();
@@ -34,6 +36,7 @@ const ResetFooter: FC = () => {
   );
 };
 
+/** Saved pairings: dimmed hint while LAN is off, empty state, virtual list and reset footer. */
 export const PairedDevices: FC<{
   scrollParent: RefObject<HTMLDivElement | null>;
 }> = (props) => {

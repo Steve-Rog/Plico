@@ -20,7 +20,7 @@ const LanDevicesContext = createContext<
   (ReturnType<typeof useLanDevicesState> & { confirmReset: () => void }) | null
 >(null);
 
-/** Shares the snapshots and edit lock across both Devices sections. */
+/** Snapshots, refusal state and the edit lock of the mounted Devices section. */
 function useLanDevicesState() {
   const { t } = useTranslation("preferences");
   const [status, setStatus] = useState<LanStatus | null>(null);
@@ -157,15 +157,25 @@ function useLanDevicesState() {
   };
 }
 
+/**
+ * Reads the LAN snapshots and edit helpers of the enclosing Devices section; throws outside
+ * `LanDevicesProvider`.
+ */
 export function useLanDevices() {
   const state = useContext(LanDevicesContext);
-  if (!state)
-    throw new Error("Devices section rendered outside the Devices tab");
+  if (!state) {
+    throw new Error("Devices section rendered outside LanDevicesProvider");
+  }
 
   return state;
 }
 
-const LanDevicesState: FC<PropsWithChildren> = (props) => {
+/**
+ * Loads LAN status and peers for one mounted Devices section and owns the reset confirmation.
+ * It lives inside the section, so the Preferences tree keeps its shape and an exiting section
+ * keeps its data until its fade-out ends.
+ */
+export const LanDevicesProvider: FC<PropsWithChildren> = (props) => {
   const { children } = props;
   const state = useLanDevicesState();
   const { t } = useTranslation(["preferences", "common"]);
@@ -204,11 +214,4 @@ const LanDevicesState: FC<PropsWithChildren> = (props) => {
       </Modal>
     </LanDevicesContext.Provider>
   );
-};
-
-export const LanDevicesProvider: FC<PropsWithChildren<{ active: boolean }>> = (
-  props,
-) => {
-  const { active, children } = props;
-  return active ? <LanDevicesState>{children}</LanDevicesState> : children;
 };
