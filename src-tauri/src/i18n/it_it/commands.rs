@@ -93,6 +93,7 @@ pub fn label(key: Key) -> &'static str {
         Key::LanFirewallDeclined => "Autorizzazione negata: la regola del Firewall di Windows non è cambiata",
         Key::LanFirewallChangeFailed => "Impossibile modificare la regola del Firewall di Windows",
         Key::LanManaged => "Il firewall è gestito dalla tua organizzazione: gli altri dispositivi potrebbero non raggiungere questo PC",
+        Key::LanInboundBlocked => "Windows blocca tutte le connessioni in entrata: gli altri dispositivi non possono raggiungere questo PC",
         Key::LanElevatedUnsupported => "La condivisione in rete locale non è disponibile quando Plico è avviato come amministratore",
     }
 }

@@ -2,6 +2,7 @@ import { Alert, Button, Spin } from "antd";
 import type { FC, RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { LanDevicesProvider, useLanDevices } from "./LanDevicesProvider";
+import { LanResetModal } from "./LanResetModal";
 import { LanSharing } from "./LanSharing";
 import { PairedDevices } from "./PairedDevices";
 import { PairingModal } from "./PairingModal";
@@ -67,6 +68,7 @@ const LanDevices: FC<LanDevicesProps> = (props) => {
   return (
     <LanDevicesProvider>
       <LanDevicesContent {...props} />
+      <LanResetModal />
     </LanDevicesProvider>
   );
 };

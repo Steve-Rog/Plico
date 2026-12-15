@@ -42,10 +42,10 @@ are not listed here but in "Needs the maintainer".
    no account or server; automatic sharing per device follows the manual release. The network
    exception is approved (rules in `.claude/skills/cs-security/SKILL.md`). The feasibility check
    of discovery, Windows Firewall and macOS Local Network permission is done on both systems. The
-   listener, discovery, manual text delivery, the pairing backend, the Windows firewall rule and
-   the limits for hostile networks (connections and pairing attempts from strangers) run behind
-   opt-in commands and default to off. Left: the pairing dialog, the Windows firewall screens and
-   the card menu.
+   listener, discovery, manual text delivery, pairing, the Windows firewall rule and the limits
+   for hostile networks (connections and pairing attempts from strangers) are in place. The
+   Devices tab turns sharing on, pairs devices and, on Windows, adds or removes the firewall
+   rule; sharing stays off by default. Left: sending from the card menu, then the release.
 2. **P2 fixes.**
    - WebView2 memory while scrolling many images; split `List/index.tsx`; a 24–72 h soak test.
    - A read pool separate from the write pool.

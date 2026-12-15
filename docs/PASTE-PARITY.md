@@ -2,7 +2,7 @@
 
 Goal: on Windows 11, the closest possible equivalent of Paste for macOS, in looks and behavior.
 Sources: Paste features as publicly documented; OpenPaste (`openwarelabs/open-paste` @ `164115e`) and
-EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-11 (updater and macOS build rows brought up to date; LAN sharing in
+EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-15 (LAN sharing: Devices tab, pairing and Windows Firewall screens; in
 progress). This file is the only place for per-feature status: ROADMAP points here.
 
 Legend: ✅ done in the shelf · 🟡 exists (backend or old vertical UI) but not yet in the shelf / partial · ❌ missing.
@@ -76,7 +76,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Secret detection / redaction | ✅ | EcoPaste `secrets.rs` (beyond Paste) | — |
 | Clear history (keep pinboards) | ✅ | | — |
 | Backup / restore | ✅ | encrypted backups (beyond Paste) | — |
-| Sync between devices | ❌ 🔄 | In progress (ROADMAP "Next" 1). Paste uses iCloud. Plico uses local network sharing. The Devices tab manages LAN sharing and saved trust. Pairing and sending from the card menu are still in progress | P2 |
+| Sync between devices | ❌ 🔄 | In progress (ROADMAP "Next" 1). Paste uses iCloud. Plico uses local network sharing. The Devices tab turns LAN sharing on (on Windows with the firewall rule it needs), pairs devices and manages saved trust. Sending from the card menu is still in progress | P2 |
 
 ## Settings and platform
 

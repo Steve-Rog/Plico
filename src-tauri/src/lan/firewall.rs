@@ -19,6 +19,8 @@ pub(super) enum Access {
     Open,
     /// The rule is there, but a company policy decides whether it counts.
     Managed,
+    /// The rule is there, but Windows is set to refuse every incoming connection.
+    InboundBlocked,
     /// Listening now would raise the Windows Firewall prompt, so nothing may bind.
     RuleMissing,
 }

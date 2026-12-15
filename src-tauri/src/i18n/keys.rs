@@ -142,6 +142,7 @@ pub enum CommandKey {
     LanFirewallDeclined,
     LanFirewallChangeFailed,
     LanManaged,
+    LanInboundBlocked,
     LanLocalNetworkDenied,
     #[cfg_attr(
         not(target_os = "windows"),

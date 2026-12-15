@@ -1,5 +1,4 @@
 import { useUnmount } from "ahooks";
-import { Modal } from "antd";
 import {
   createContext,
   type FC,
@@ -9,28 +8,34 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { lanListPeers, lanResetTrust, lanStatus } from "@/commands";
+import { lanAllowFirewall, lanListPeers, lanStatus } from "@/commands";
 import { TAURI_EVENT } from "@/constants/events";
 import { WINDOW_LABEL } from "@/constants/windows";
 import { useTauriListen } from "@/hooks/useTauriListen";
-import type { LanProblem, LanStatus, PairedDevice } from "@/types/lan";
+import type { LanStatus, PairedDevice } from "@/types/lan";
 import { getMessageApi } from "@/utils/feedback";
-import { lanAlert, lanProblemFromError } from "./lanPresentation";
+import {
+  type LanEdit,
+  type LanRefusal,
+  lanAlert,
+  lanProblemFromError,
+  refusalView,
+} from "./lanPresentation";
 import { useLanPairing } from "./useLanPairing";
 
-const LanDevicesContext = createContext<
-  (ReturnType<typeof useLanDevicesState> & { confirmReset: () => void }) | null
->(null);
+const LanDevicesContext = createContext<ReturnType<
+  typeof useLanDevicesState
+> | null>(null);
 
 /** Snapshots, refusal state and the edit lock of the mounted Devices section. */
 function useLanDevicesState() {
   const { t } = useTranslation("preferences");
   const [status, setStatus] = useState<LanStatus | null>(null);
   const [peers, setPeers] = useState<PairedDevice[] | null>(null);
-  const [refused, setRefused] = useState<LanProblem>();
-  const [pending, setPending] = useState<
-    "enable" | "restart" | "receive" | "remove" | "reset" | null
-  >(null);
+  const [refused, setRefused] = useState<LanRefusal>();
+  const [pending, setPending] = useState<LanEdit | null>(null);
+  const [firewallOpen, setFirewallOpen] = useState(false);
+  const [resetOpen, setResetOpen] = useState(false);
   const [statusFailed, setStatusFailed] = useState(false);
   const [peersFailed, setPeersFailed] = useState(false);
   const [pairingReady, setPairingReady] = useState<boolean | null>(null);
@@ -139,11 +144,8 @@ function useLanDevicesState() {
     if (canPair) pairing.open();
   }
 
-  /** Serializes edits from this view and surfaces typed refusals as the network alert. */
-  async function edit(
-    action: NonNullable<typeof pending>,
-    invoke: () => Promise<void>,
-  ) {
+  /** Serializes edits from this view and shows each refusal where `refusalView` says. */
+  async function edit(action: LanEdit, invoke: () => Promise<void>) {
     if (editing.current) return false;
 
     editing.current = true;
@@ -154,7 +156,10 @@ function useLanDevicesState() {
       return true;
     } catch (error) {
       const problem = lanProblemFromError(error);
-      if (problem) {
+      const view = refusalView(action, problem);
+      if (view === "firewallDialog") {
+        setFirewallOpen(true);
+      } else if (view === "alert") {
         setRefused(problem);
       } else {
         showError(error);
@@ -166,6 +171,28 @@ function useLanDevicesState() {
     }
   }
 
+  function explainFirewall() {
+    setFirewallOpen(true);
+  }
+
+  function closeFirewall() {
+    setFirewallOpen(false);
+  }
+
+  /** Raises the administrator prompt, then turns LAN on. Only for a click on an explained action. */
+  async function allowFirewall() {
+    setFirewallOpen(false);
+    await edit("firewall", lanAllowFirewall);
+  }
+
+  function confirmReset() {
+    setResetOpen(true);
+  }
+
+  function closeReset() {
+    setResetOpen(false);
+  }
+
   function reload() {
     void loadStatus();
     void loadPeers();
@@ -173,7 +200,13 @@ function useLanDevicesState() {
 
   return {
     alert: lanAlert(status, refused),
+    allowFirewall,
+    closeFirewall,
+    closeReset,
+    confirmReset,
     edit,
+    explainFirewall,
+    firewallOpen,
     pairing,
     // Not `disabled` while closing: the modal returns focus here. The delay hides brief closes.
     pairingTrigger: {
@@ -188,6 +221,7 @@ function useLanDevicesState() {
     pending,
     refused,
     reload,
+    resetOpen,
     showError,
     status,
     statusFailed,
@@ -208,51 +242,17 @@ export function useLanDevices() {
 }
 
 /**
- * Loads LAN status and peers for one mounted Devices section and owns the reset confirmation.
+ * Loads LAN status and peers for one mounted Devices section and owns which dialog is open.
  * It lives inside the section, so the Preferences tree keeps its shape and an exiting section
  * keeps its data until its fade-out ends.
  */
 export const LanDevicesProvider: FC<PropsWithChildren> = (props) => {
   const { children } = props;
   const state = useLanDevicesState();
-  const { t } = useTranslation(["preferences", "common"]);
-  const [resetOpen, setResetOpen] = useState(false);
-
-  function confirmReset() {
-    setResetOpen(true);
-  }
-
-  function cancelReset() {
-    if (state.pending !== "reset") setResetOpen(false);
-  }
-
-  async function forgetDevices() {
-    await lanResetTrust(false);
-  }
-
-  async function reset() {
-    if (await state.edit("reset", forgetDevices)) setResetOpen(false);
-  }
 
   return (
-    <LanDevicesContext.Provider value={{ ...state, confirmReset }}>
+    <LanDevicesContext.Provider value={state}>
       {children}
-      <Modal
-        cancelButtonProps={{ disabled: state.pending === "reset" }}
-        cancelText={t("common:actions.cancel")}
-        closable={state.pending !== "reset"}
-        confirmLoading={state.pending === "reset"}
-        okButtonProps={{ danger: true }}
-        okText={t("lanDevices.resetOk")}
-        onCancel={cancelReset}
-        onOk={reset}
-        open={resetOpen}
-        title={t("lanDevices.resetTitle")}
-      >
-        {state.peers && state.alert?.code !== "peerStoreUnreadable"
-          ? t("lanDevices.resetBody", { count: state.peers.length })
-          : t("lanDevices.resetUnreadableBody")}
-      </Modal>
     </LanDevicesContext.Provider>
   );
 };

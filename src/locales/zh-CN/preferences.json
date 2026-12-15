@@ -45,9 +45,17 @@
       "elevatedUnsupported": {
         "title": "以管理员身份运行 Plico 时无法使用局域网共享"
       },
+      "firewallDeclined": {
+        "body": "没有防火墙规则，此电脑无法接收，因此共享保持关闭。",
+        "title": "授权已取消"
+      },
       "firewallRuleMissing": {
-        "body": "Windows 防火墙规则将在后续更新中提供。",
+        "body": "缺少 Windows 防火墙规则：添加规则之前，此电脑无法接收，共享保持关闭。",
         "title": "允许 Plico 接收"
+      },
+      "inboundBlocked": {
+        "body": "其他设备无法连接到此电脑。请在「Windows 安全中心 → 防火墙和网络保护」中打开当前网络，取消阻止传入连接，然后点击「重试」。",
+        "title": "Windows 阻止了所有传入连接"
       },
       "keyStoreUnavailable": {
         "title": "此设备的密钥不可用"
@@ -75,6 +83,11 @@
     },
     "emptyBody": "请在此设备和另一台 PC 或 Mac 上打开「添加设备」。",
     "emptyTitle": "没有已配对的设备。",
+    "firewall": {
+      "body": "为了接收其他设备发来的卡片，Plico 会在 Windows 防火墙中添加一条规则：仅限传入连接，且仅限同一网络中的设备。Windows 会请求管理员授权。你可以在此页面通过「重置局域网信任」移除该规则。",
+      "continue": "继续",
+      "title": "允许 Plico 接收"
+    },
     "notRecognized": {
       "mac": "{{name}} 已无法识别此 Mac",
       "pc": "{{name}} 已无法识别此 PC"
@@ -181,6 +194,7 @@
     "repair": "重新配对",
     "reset": "重置局域网信任…",
     "resetBody": "所有设备（{{count}} 台）都需要在此设备和各自的设备上重新配对。已接收的卡片仍会保留在历史记录中。",
+    "resetFirewall": "同时移除 Windows 防火墙规则并关闭共享（需要管理员授权）",
     "resetHint": "配对遇到问题？",
     "resetOk": "清除配对",
     "resetTitle": "清除所有配对？",

@@ -35,7 +35,7 @@ fn never_binds(_: Option<u16>) -> std::io::Result<(tokio::net::TcpListener, u16)
 async fn started(dir: &tempfile::TempDir, firewall: Firewall) -> LanService {
     let bind = match (firewall.check)() {
         Access::RuleMissing => never_binds,
-        Access::Open | Access::Managed => bind_loopback,
+        Access::Open | Access::Managed | Access::InboundBlocked => bind_loopback,
     };
     let service = test_service_with(firewall, bind);
     let loaded = load(
@@ -103,24 +103,23 @@ async fn with_the_rule_lan_listens_stops_and_restarts() {
 }
 
 #[tokio::test]
-async fn a_managed_firewall_is_a_hint_only_while_listening() {
-    let dir = tempfile::tempdir().unwrap();
-    let service = started(
-        &dir,
-        Firewall {
-            check: || Access::Managed,
-            ..ALLOWED
-        },
-    )
-    .await;
+async fn a_rule_without_effect_is_a_hint_only_while_listening() {
+    let cases: [(fn() -> Access, Problem); 2] = [
+        (|| Access::Managed, Problem::Managed),
+        (|| Access::InboundBlocked, Problem::InboundBlocked),
+    ];
+    for (check, hint) in cases {
+        let dir = tempfile::tempdir().unwrap();
+        let service = started(&dir, Firewall { check, ..ALLOWED }).await;
 
-    apply(&service, LanChange::Enabled(true)).await.unwrap();
-    let status = service.status().await;
-    assert!(status.listening);
-    assert_eq!(status.problem, Some(Problem::Managed));
+        apply(&service, LanChange::Enabled(true)).await.unwrap();
+        let status = service.status().await;
+        assert!(status.listening);
+        assert_eq!(status.problem, Some(hint));
 
-    apply(&service, LanChange::Enabled(false)).await.unwrap();
-    assert_eq!(service.status().await.problem, None);
+        apply(&service, LanChange::Enabled(false)).await.unwrap();
+        assert_eq!(service.status().await.problem, None);
+    }
 }
 
 #[tokio::test]

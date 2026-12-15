@@ -45,9 +45,17 @@
       "elevatedUnsupported": {
         "title": "Local network sharing is unavailable while Plico runs as administrator"
       },
+      "firewallDeclined": {
+        "body": "Without the firewall rule this PC can't receive, so sharing stays off.",
+        "title": "Administrator approval canceled"
+      },
       "firewallRuleMissing": {
-        "body": "The Windows Firewall rule will be available in a future update.",
+        "body": "The Windows Firewall rule is missing: until it's there, this PC can't receive and sharing stays off.",
         "title": "Allow Plico to receive"
+      },
+      "inboundBlocked": {
+        "body": "Other devices can't reach this PC. In Windows Security → Firewall & network protection, open the active network and stop blocking incoming connections, then click Try again.",
+        "title": "Windows blocks all incoming connections"
       },
       "keyStoreUnavailable": {
         "title": "This device's key is unavailable"
@@ -75,6 +83,11 @@
     },
     "emptyBody": "Open \"Add device\" here and on the other PC or Mac.",
     "emptyTitle": "No paired devices.",
+    "firewall": {
+      "body": "To receive cards from your other devices, Plico adds a rule to Windows Firewall: incoming connections only, and only from devices on the same network as this PC. Windows will ask for administrator approval. You can remove the rule from this page with \"Reset LAN trust\".",
+      "continue": "Continue",
+      "title": "Allow Plico to receive"
+    },
     "notRecognized": {
       "mac": "{{name}} no longer recognizes this Mac",
       "pc": "{{name}} no longer recognizes this PC"
@@ -181,6 +194,7 @@
     "repair": "Pair again",
     "reset": "Reset LAN trust…",
     "resetBody": "You'll need to pair all devices ({{count}}) again, here and on each device. Cards you've already received stay in your history.",
+    "resetFirewall": "Also remove the Windows Firewall rule and turn sharing off (asks for administrator approval)",
     "resetHint": "Having trouble with a pairing?",
     "resetOk": "Clear pairings",
     "resetTitle": "Clear all pairings?",

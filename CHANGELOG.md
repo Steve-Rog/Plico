@@ -9,8 +9,9 @@ All notable changes to Plico are listed here. The format follows
 ### Added
 
 - Preferences now has a Devices tab for enabling local network sharing and managing saved
-  pairings. On macOS, use Add device on both computers and compare the six-digit code to pair
-  them. Windows sharing remains off until firewall setup is available.
+  pairings. Use Add device on both computers and compare the six-digit code to pair them. On
+  Windows, turning sharing on first explains the Windows Firewall rule it needs, then asks for
+  administrator approval once; "Reset LAN trust" can remove the rule again.
 
 ### Security
 

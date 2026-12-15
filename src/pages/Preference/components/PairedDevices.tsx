@@ -121,9 +121,12 @@ export const PairedDevices: FC<{
               initialItemCount={1}
               itemContent={renderPeer}
             />
-            <ResetFooter />
           </>
         )}
+        {/* On Windows it also removes the firewall rule, with or without pairings. */}
+        {orderedPeers.length > 0 || status?.deviceKind === "pc" ? (
+          <ResetFooter />
+        ) : null}
       </div>
     </>
   );
