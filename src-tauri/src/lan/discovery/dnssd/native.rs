@@ -126,7 +126,7 @@ pub(super) fn wide(text: &str) -> Vec<u16> {
 /// # Safety
 ///
 /// The pointer is null or a NUL-terminated native DNS string.
-unsafe fn read_wide(value: *const u16, max: usize) -> Option<String> {
+pub(super) unsafe fn read_wide(value: *const u16, max: usize) -> Option<String> {
     if value.is_null() {
         return None;
     }

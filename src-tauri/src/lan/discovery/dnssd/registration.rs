@@ -4,6 +4,7 @@ use std::ffi::c_void;
 use std::ptr;
 use std::time::Duration;
 
+use anyhow::Context as _;
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 use windows_sys::Win32::NetworkManagement::Dns::{
@@ -102,7 +103,11 @@ impl Registration {
             IP6Byte: ip.octets(),
         });
         let fullname = wide(&format!("{label}.{SERVICE_NAME}"));
-        let host = wide(&format!("{label}.local"));
+        // The DNS Client answers address queries only for the computer's own name. With any other
+        // host a peer gets the port but no address, and mdns-sd drops the service. So this name is
+        // visible for as long as Plico announces, unlike the pairing name in the TXT record.
+        let computer = whoami::hostname().context("computer name for DNS-SD")?;
+        let host = wide(&format!("{computer}.local"));
         let mut txt = vec![(wide("v"), wide(VERSION))];
         if let Some(name) = pairing {
             txt.extend([(wide("pair"), wide("1")), (wide("n"), wide(name.as_str()))]);
@@ -188,5 +193,34 @@ impl Drop for Registration {
                 std::mem::forget(requests);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::native::read_wide;
+    use super::*;
+
+    #[test]
+    fn announcement_uses_the_computer_name_as_host() {
+        let announcement = Announcement {
+            index: 1,
+            v4: Some("192.0.2.1".parse().unwrap()),
+            v6: None,
+        };
+        let registration =
+            Registration::new("p0123", 4321, announcement, None, ptr::null_mut()).unwrap();
+        let requests = registration.requests.as_ref().unwrap();
+        // SAFETY: The registration owns the instance and its null-terminated names.
+        let (instance, host) = unsafe {
+            let instance = &*requests.start.pServiceInstance;
+            (
+                read_wide(instance.pszInstanceName, 255),
+                read_wide(instance.pszHostName, 255),
+            )
+        };
+
+        assert_eq!(instance, Some(format!("p0123.{SERVICE_NAME}")));
+        assert_eq!(host, Some(format!("{}.local", whoami::hostname().unwrap())));
     }
 }
