@@ -89,6 +89,7 @@ pub fn label(key: Key) -> &'static str {
         Key::LanFirewallDeclined => "Permission denied: the Windows Firewall rule did not change",
         Key::LanFirewallChangeFailed => "Could not change the Windows Firewall rule",
         Key::LanManaged => "Your organization manages the firewall: other devices might not reach this PC",
+        Key::LanInboundBlocked => "Windows blocks every incoming connection: other devices can't reach this PC",
         Key::LanElevatedUnsupported => "Local network sharing is unavailable while Plico runs as administrator",
     }
 }

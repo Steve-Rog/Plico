@@ -48,6 +48,8 @@ enum Problem {
     FirewallRuleMissing,
     /// Only a hint: LAN listens, but a company policy decides who can connect.
     Managed,
+    /// Only a hint: LAN listens, but Windows refuses every incoming connection.
+    InboundBlocked,
     #[cfg(any(target_os = "windows", test))]
     ElevatedUnsupported,
 }
@@ -63,6 +65,7 @@ impl Problem {
             Self::StateUnreadable => "stateUnreadable",
             Self::FirewallRuleMissing => "firewallRuleMissing",
             Self::Managed => "managed",
+            Self::InboundBlocked => "inboundBlocked",
             #[cfg(any(target_os = "windows", test))]
             Self::ElevatedUnsupported => "elevatedUnsupported",
         }
@@ -77,6 +80,7 @@ impl Problem {
             Self::StateUnreadable => Key::LanStateUnreadable,
             Self::FirewallRuleMissing => Key::LanFirewallRuleMissing,
             Self::Managed => Key::LanManaged,
+            Self::InboundBlocked => Key::LanInboundBlocked,
             #[cfg(any(target_os = "windows", test))]
             Self::ElevatedUnsupported => Key::LanElevatedUnsupported,
         }
@@ -681,7 +685,14 @@ impl Lifecycle {
         {
             return Some(Problem::LocalNetworkDenied);
         }
-        (self.listening() && self.access == Access::Managed).then_some(Problem::Managed)
+        if !self.listening() {
+            return None;
+        }
+        match self.access {
+            Access::Managed => Some(Problem::Managed),
+            Access::InboundBlocked => Some(Problem::InboundBlocked),
+            Access::Open | Access::RuleMissing => None,
+        }
     }
 
     fn peers(&self) -> Vec<PairedDevice> {

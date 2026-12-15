@@ -45,9 +45,17 @@
       "elevatedUnsupported": {
         "title": "La condivisione in rete locale non è disponibile quando Plico è avviato come amministratore"
       },
+      "firewallDeclined": {
+        "body": "Senza la regola del firewall questo PC non può ricevere, quindi la condivisione resta spenta.",
+        "title": "Autorizzazione annullata"
+      },
       "firewallRuleMissing": {
-        "body": "La regola del Firewall di Windows arriverà con un prossimo aggiornamento.",
+        "body": "Manca la regola del Firewall di Windows: finché non c'è, questo PC non può ricevere e la condivisione resta spenta.",
         "title": "Consenti a Plico di ricevere"
+      },
+      "inboundBlocked": {
+        "body": "Gli altri dispositivi non possono raggiungere questo PC. In Sicurezza di Windows → Protezione firewall e della rete apri la rete attiva e togli il blocco delle connessioni in entrata, poi premi Riprova.",
+        "title": "Windows blocca tutte le connessioni in entrata"
       },
       "keyStoreUnavailable": {
         "title": "La chiave di questo dispositivo non è disponibile"
@@ -75,6 +83,11 @@
     },
     "emptyBody": "Apri \"Aggiungi dispositivo\" qui e sull'altro PC o Mac.",
     "emptyTitle": "Nessun dispositivo abbinato.",
+    "firewall": {
+      "body": "Per ricevere card dagli altri dispositivi, Plico aggiunge una regola al Firewall di Windows: solo connessioni in entrata, solo da dispositivi della tua stessa rete. Windows chiederà l'autorizzazione di amministratore. Puoi togliere la regola da questa pagina con \"Ripristina fiducia LAN\".",
+      "continue": "Continua",
+      "title": "Consenti a Plico di ricevere"
+    },
     "notRecognized": {
       "mac": "{{name}} non riconosce più questo Mac",
       "pc": "{{name}} non riconosce più questo PC"
@@ -181,6 +194,7 @@
     "repair": "Abbina di nuovo",
     "reset": "Ripristina fiducia LAN…",
     "resetBody": "Tutti i dispositivi ({{count}}) andranno abbinati di nuovo, qui e su ciascuno di loro. Le card già ricevute restano nella cronologia.",
+    "resetFirewall": "Rimuovi anche la regola del Firewall di Windows (chiede l'autorizzazione di amministratore)",
     "resetHint": "Problemi con un abbinamento?",
     "resetOk": "Cancella abbinamenti",
     "resetTitle": "Cancellare tutti gli abbinamenti?",

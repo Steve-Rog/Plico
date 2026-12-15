@@ -8,8 +8,8 @@ use windows::core::{w, ComInterface, BSTR, HRESULT};
 use windows::Win32::Foundation::{ERROR_CANCELLED, HWND, VARIANT_TRUE};
 use windows::Win32::NetworkManagement::WindowsFirewall::{
     INetFwPolicy2, INetFwRule, INetFwRules, NetFwPolicy2, NetFwRule, NET_FW_ACTION_ALLOW,
-    NET_FW_MODIFY_STATE_GP_OVERRIDE, NET_FW_MODIFY_STATE_INBOUND_BLOCKED, NET_FW_PROFILE2_ALL,
-    NET_FW_RULE_DIR_IN,
+    NET_FW_MODIFY_STATE, NET_FW_MODIFY_STATE_GP_OVERRIDE, NET_FW_MODIFY_STATE_INBOUND_BLOCKED,
+    NET_FW_PROFILE2_ALL, NET_FW_RULE_DIR_IN,
 };
 use windows::Win32::System::Com::{
     CoCreateInstance, CoGetObject, BIND_OPTS, BIND_OPTS2, BIND_OPTS3, CLSCTX_INPROC_SERVER,
@@ -44,21 +44,22 @@ pub(super) fn check() -> Access {
             return Ok(Access::RuleMissing);
         }
         // SAFETY: a plain COM call on a live interface.
-        let state = unsafe { policy.LocalPolicyModifyState() }?;
-        if state == NET_FW_MODIFY_STATE_INBOUND_BLOCKED {
-            log::warn!("LAN firewall check: Windows blocks every incoming connection");
-        }
-        Ok(if state == NET_FW_MODIFY_STATE_GP_OVERRIDE {
-            Access::Managed
-        } else {
-            Access::Open
-        })
+        Ok(with_rule(unsafe { policy.LocalPolicyModifyState() }?))
     });
 
     access.unwrap_or_else(|error| {
         log::warn!("LAN firewall check: {error}");
         Access::RuleMissing
     })
+}
+
+/// What the rule is worth, given whether local rules take effect on the active networks.
+fn with_rule(state: NET_FW_MODIFY_STATE) -> Access {
+    match state {
+        NET_FW_MODIFY_STATE_GP_OVERRIDE => Access::Managed,
+        NET_FW_MODIFY_STATE_INBOUND_BLOCKED => Access::InboundBlocked,
+        _ => Access::Open,
+    }
 }
 
 /// Removes the rules Plico's one replaces, then adds it. Prompts only when something must change.

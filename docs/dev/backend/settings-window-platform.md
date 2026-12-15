@@ -710,8 +710,9 @@ and writes through COM, `lan/service/firewall.rs` ties it to the LAN lifecycle.
   A declined prompt returns `firewallDeclined` and changes nothing.
 - COM removes rules by name and names repeat between programs, so a rule gets a unique name before
   it is removed.
-- `managed` is a hint: LAN listens, but a group policy ignores local rules. A firewall that cannot
-  be read counts as a missing rule.
+- `managed` (a group policy ignores local rules) and `inboundBlocked` (Windows is set to refuse every
+  incoming connection) are hints: LAN listens all the same. Both are read at each bind, so "Try
+  again" (`lan_restart`) reads them again. A firewall that cannot be read counts as a missing rule.
 - Tests replace `Firewall` and bind to loopback. The `#[ignore]` tests in
   `lan/firewall/windows/tests.rs` use the real firewall: run them by hand.
 

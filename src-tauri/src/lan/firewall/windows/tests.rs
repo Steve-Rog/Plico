@@ -27,6 +27,18 @@ fn a_declined_prompt_is_not_a_system_error() {
     ));
 }
 
+#[test]
+fn the_rule_is_worth_what_windows_lets_it_do() {
+    use windows::Win32::NetworkManagement::WindowsFirewall::NET_FW_MODIFY_STATE_OK;
+
+    assert_eq!(with_rule(NET_FW_MODIFY_STATE_OK), Access::Open);
+    assert_eq!(with_rule(NET_FW_MODIFY_STATE_GP_OVERRIDE), Access::Managed);
+    assert_eq!(
+        with_rule(NET_FW_MODIFY_STATE_INBOUND_BLOCKED),
+        Access::InboundBlocked
+    );
+}
+
 /// Reads only; needs no elevation and raises no prompt.
 #[test]
 #[ignore = "reads the real Windows Firewall"]

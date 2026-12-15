@@ -87,6 +87,7 @@ pub fn label(key: Key) -> &'static str {
         Key::LanFirewallDeclined => "授权被拒绝：Windows 防火墙规则未更改",
         Key::LanFirewallChangeFailed => "无法更改 Windows 防火墙规则",
         Key::LanManaged => "防火墙由你的组织管理：其他设备可能无法连接到此电脑",
+        Key::LanInboundBlocked => "Windows 阻止了所有传入连接：其他设备无法连接到此电脑",
         Key::LanElevatedUnsupported => "以管理员身份运行 Plico 时无法使用局域网共享",
     }
 }

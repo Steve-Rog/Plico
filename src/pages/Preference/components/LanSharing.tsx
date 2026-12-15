@@ -1,17 +1,21 @@
 import { Badge, Switch } from "antd";
-import type { FC } from "react";
+import { type FC, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { lanSetEnabled } from "@/commands";
 import { LanAlert } from "./LanAlert";
 import { useLanDevices } from "./LanDevicesProvider";
+import { LanFirewallModal } from "./LanFirewallModal";
 
 /** The opt-in switch, this device's visible name and the one network alert. */
 export const LanSharing: FC = () => {
   const { t } = useTranslation("preferences");
   const { status, alert, edit, pending } = useLanDevices();
+  const switchRef = useRef<HTMLButtonElement>(null);
   if (!status) return null;
 
   const enabled = status.enabled;
+  const ruleMissing = status.problem === "firewallRuleMissing";
+  const allowing = pending === "firewall";
   const kind = status.deviceKind;
   const enableLabel = t("schema.settings.lan.enable.title");
   const enableDescription = t("schema.settings.lan.enable.description");
@@ -20,6 +24,11 @@ export const LanSharing: FC = () => {
     await edit("enable", async () => {
       await lanSetEnabled(checked);
     });
+  }
+
+  /** The switch is disabled while the dialog opens, so the dialog cannot return focus to it. */
+  function focusSwitch() {
+    switchRef.current?.focus();
   }
 
   return (
@@ -38,12 +47,13 @@ export const LanSharing: FC = () => {
         <Switch
           aria-describedby="lan-enable-description"
           aria-label={enableLabel}
-          checked={enabled && alert?.code !== "firewallRuleMissing"}
+          checked={allowing || (enabled && !ruleMissing)}
           disabled={
             !status.available || alert?.blocksSwitch || pending !== null
           }
-          loading={pending === "enable"}
+          loading={allowing || pending === "enable"}
           onChange={changeEnabled}
+          ref={switchRef}
         />
       </div>
       {enabled ? (
@@ -61,6 +71,7 @@ export const LanSharing: FC = () => {
           ) : null}
         </div>
       ) : null}
+      <LanFirewallModal onClosed={focusSwitch} />
     </div>
   );
 };
