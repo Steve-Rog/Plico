@@ -56,7 +56,7 @@ export const LanSharing: FC = () => {
               {t("lanDevices.visibleAs", { name: status.deviceName })}
             </div>
           </div>
-          {status.listening && !alert ? (
+          {status.listening && (!alert || alert.type === "info") ? (
             <Badge status="success" text={t("lanDevices.active")} />
           ) : null}
         </div>

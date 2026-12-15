@@ -50,6 +50,7 @@ export const TAURI_COMMAND = {
   IMPORT_LEGACY_DATA: "import_legacy_data",
   INSPECT_HISTORY_BACKUP: "inspect_history_backup",
   INSTALL_AVAILABLE_UPDATE: "install_available_update",
+  LAN_ALLOW_FIREWALL: "lan_allow_firewall",
   LAN_LIST_PEERS: "lan_list_peers",
   LAN_OPEN_LOCAL_NETWORK_SETTINGS: "lan_open_local_network_settings",
   LAN_PAIR_ACCEPT: "lan_pair_accept",

@@ -127,7 +127,7 @@ fn is_trusted(sid: &str) -> bool {
 
 /// The usual form of a path `std::fs::canonicalize` returns on Windows: `\\?\C:\…` becomes
 /// `C:\…` and `\\?\UNC\server\…` becomes `\\server\…`, so the task runs the path a user sees.
-pub(super) fn without_verbatim_prefix(path: &str) -> String {
+pub(crate) fn without_verbatim_prefix(path: &str) -> String {
     if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
         return format!(r"\\{rest}");
     }

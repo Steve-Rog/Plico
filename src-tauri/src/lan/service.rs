@@ -14,6 +14,7 @@ use tokio::sync::{watch, Mutex};
 use super::authorization::{Authorization, ReceivePause};
 use super::delivery::DeliveryEndpoint;
 use super::discovery::{native_factory, DiscoveryRun, Factory};
+use super::firewall::{Access, Firewall};
 use super::identity::{DeviceId, DeviceIdentity};
 use super::interfaces::{is_local, read_snapshot, LocalPeer, Monitor, SnapshotReader};
 use super::listener::Listener;
@@ -28,13 +29,15 @@ use crate::db::DatabaseState;
 use crate::i18n::commands::Key;
 use crate::settings::{Clipboard, SettingsStore};
 
+mod firewall;
+
 const LAN_STATUS_EVENT: &str = "lan://status";
 pub(in crate::lan) const LAN_PAIRING_EVENT: &str = "lan://pairing";
 const LAN_PEERS_EVENT: &str = "lan://peers";
 const EXIT_WAIT: Duration = Duration::from_secs(3);
 
-/// A condition that keeps LAN from starting. Reported in `LanStatus` and, when an edit fails,
-/// as an `AppError::Lan` carrying the same code.
+/// A condition that keeps LAN from starting or from being reached. Reported in `LanStatus` and,
+/// when an edit fails, as an `AppError::Lan` carrying the same code.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Problem {
     LocalNetworkDenied,
@@ -42,9 +45,10 @@ enum Problem {
     PeerStoreUnreadable,
     StateVersionUnsupported,
     StateUnreadable,
-    #[cfg(target_os = "windows")]
     FirewallRuleMissing,
-    #[cfg(target_os = "windows")]
+    /// Only a hint: LAN listens, but a company policy decides who can connect.
+    Managed,
+    #[cfg(any(target_os = "windows", test))]
     ElevatedUnsupported,
 }
 
@@ -57,9 +61,9 @@ impl Problem {
             Self::StateVersionUnsupported => "stateVersionUnsupported",
             Self::LocalNetworkDenied => "localNetworkDenied",
             Self::StateUnreadable => "stateUnreadable",
-            #[cfg(target_os = "windows")]
             Self::FirewallRuleMissing => "firewallRuleMissing",
-            #[cfg(target_os = "windows")]
+            Self::Managed => "managed",
+            #[cfg(any(target_os = "windows", test))]
             Self::ElevatedUnsupported => "elevatedUnsupported",
         }
     }
@@ -71,9 +75,9 @@ impl Problem {
             Self::StateVersionUnsupported => Key::LanStateVersionUnsupported,
             Self::LocalNetworkDenied => Key::LanLocalNetworkDenied,
             Self::StateUnreadable => Key::LanStateUnreadable,
-            #[cfg(target_os = "windows")]
             Self::FirewallRuleMissing => Key::LanFirewallRuleMissing,
-            #[cfg(target_os = "windows")]
+            Self::Managed => Key::LanManaged,
+            #[cfg(any(target_os = "windows", test))]
             Self::ElevatedUnsupported => Key::LanElevatedUnsupported,
         }
     }
@@ -143,8 +147,8 @@ pub(crate) enum LanChange {
     Receive(DeviceId, bool),
     /// Forgets one paired device and ends its sessions.
     Remove(DeviceId),
-    /// Forgets every paired device. LAN keeps its on/off state.
-    Reset,
+    /// Forgets every paired device. LAN keeps its on/off state unless `turn_off`.
+    Reset { turn_off: bool },
 }
 
 /// Events an edit publishes, decided even when the edit fails part way.
@@ -203,8 +207,8 @@ struct Lifecycle {
     invalid_peers: bool,
     /// Why the identity or the whole LAN core is missing.
     unavailable: Option<Problem>,
-    #[cfg(target_os = "windows")]
-    firewall_missing: bool,
+    /// What the last firewall check before a bind found.
+    access: Access,
     listener: Option<Listener>,
     last_port: Option<u16>,
     discovery: Option<DiscoveryRun>,
@@ -224,6 +228,8 @@ struct Inner {
     pairing: Pairing,
     suspension: Arc<AtomicUsize>,
     discovery: DiscoveryConfig,
+    /// Serializes rule changes, whose administrator prompt must not hold `lifecycle`.
+    firewall_change: Mutex<()>,
     initialized: watch::Sender<bool>,
     peers_changed: watch::Sender<()>,
 }
@@ -238,8 +244,10 @@ impl Drop for SendLane<'_> {
 
 type BindListener = fn(Option<u16>) -> std::io::Result<(tokio::net::TcpListener, u16)>;
 
+/// The system services a listener needs, replaceable in tests.
 struct DiscoveryConfig {
     bind: BindListener,
+    firewall: Firewall,
     local: LocalPeer,
     factory: Factory,
     read_interfaces: SnapshotReader,
@@ -251,7 +259,12 @@ struct DiscoveryConfig {
 pub(crate) struct LanService(Arc<Inner>);
 
 impl LanService {
-    fn new(local: LocalPeer, factory: Factory, read_interfaces: SnapshotReader) -> Self {
+    fn new(
+        local: LocalPeer,
+        factory: Factory,
+        read_interfaces: SnapshotReader,
+        firewall: Firewall,
+    ) -> Self {
         let pairing = Pairing::default();
         Self(Arc::new(Inner {
             sending: Default::default(),
@@ -260,11 +273,13 @@ impl LanService {
             suspension: Arc::default(),
             discovery: DiscoveryConfig {
                 bind: Listener::bind,
+                firewall,
                 local,
                 factory,
                 read_interfaces,
                 changed: watch::channel(()).0,
             },
+            firewall_change: Mutex::default(),
             initialized: watch::channel(false).0,
             peers_changed: watch::channel(()).0,
         }))
@@ -359,16 +374,17 @@ impl LanService {
         }
     }
 
+    /// Waits until the saved state is loaded, or the service is closing.
+    async fn initialized(&self) {
+        let mut ready = self.0.initialized.subscribe();
+        let _ = ready.wait_for(|ready| *ready).await;
+    }
+
     /// Owns the edit to completion even if the invoke awaiting it is dropped.
     pub(crate) async fn change(&self, change: LanChange, app: AppHandle) -> Result<()> {
         let service = self.clone();
         tokio::spawn(async move {
-            let _ = service
-                .0
-                .initialized
-                .subscribe()
-                .wait_for(|ready| *ready)
-                .await;
+            service.initialized().await;
             let mut lifecycle = service.0.lifecycle.lock().await;
             if lifecycle.closing {
                 return Err(AppError::user(Key::LanShuttingDown));
@@ -507,8 +523,7 @@ impl Lifecycle {
             state_problem: None,
             invalid_peers: false,
             unavailable: None,
-            #[cfg(target_os = "windows")]
-            firewall_missing: false,
+            access: Access::Open,
             listener: None,
             last_port: None,
             discovery: None,
@@ -624,11 +639,15 @@ impl Lifecycle {
         ))
     }
 
+    /// What keeps LAN from starting, the firewall rule last: adding it would not help the others.
     fn problem(&self) -> Option<Problem> {
-        #[cfg(target_os = "windows")]
-        if self.firewall_missing {
-            return Some(Problem::FirewallRuleMissing);
-        }
+        self.blocking_problem().or_else(|| {
+            (self.access == Access::RuleMissing).then_some(Problem::FirewallRuleMissing)
+        })
+    }
+
+    /// What keeps LAN from starting whatever the firewall says.
+    fn blocking_problem(&self) -> Option<Problem> {
         if let Some(problem) = self.state_problem {
             return Some(problem);
         }
@@ -649,13 +668,20 @@ impl Lifecycle {
             device_name: self.name.clone(),
             device_kind: DEVICE_KIND,
             listening: self.listening(),
-            problem: self.problem().or_else(|| {
-                self.discovery
-                    .as_ref()
-                    .filter(|run| run.routes.network.denied())
-                    .map(|_| Problem::LocalNetworkDenied)
-            }),
+            problem: self.problem().or_else(|| self.hint()),
         }
+    }
+
+    /// What may keep a running listener from being reached.
+    fn hint(&self) -> Option<Problem> {
+        if self
+            .discovery
+            .as_ref()
+            .is_some_and(|run| run.routes.network.denied())
+        {
+            return Some(Problem::LocalNetworkDenied);
+        }
+        (self.listening() && self.access == Access::Managed).then_some(Problem::Managed)
     }
 
     fn peers(&self) -> Vec<PairedDevice> {
@@ -781,16 +807,10 @@ impl Lifecycle {
             .ok_or_else(|| AppError::user(Key::LanAuthorizationUnavailable))
     }
 
-    /// Binds first. A failed bind or persistence error cannot publish an enabled listener.
+    /// Checks the firewall, then binds. Without the rule nothing listens, so Windows never shows
+    /// its own prompt. A failed bind or persistence error cannot publish an enabled listener.
     async fn enable(&mut self, config: &DiscoveryConfig, save: bool) -> Result<()> {
-        #[cfg(target_os = "windows")]
-        {
-            let rule = check_firewall_rule();
-            self.firewall_missing = rule.is_err();
-            rule?;
-        }
-
-        if let Some(problem) = self.problem() {
+        if let Some(problem) = self.blocking_problem() {
             return Err(problem.into());
         }
         if self.listening() {
@@ -801,6 +821,12 @@ impl Lifecycle {
             .endpoint
             .clone()
             .ok_or_else(|| AppError::user(Key::LanServiceUnavailable))?;
+        self.access = tokio::task::spawn_blocking(config.firewall.check)
+            .await
+            .map_err(anyhow::Error::from)?;
+        if self.access == Access::RuleMissing {
+            return Err(Problem::FirewallRuleMissing.into());
+        }
         let (socket, port) = (config.bind)(self.last_port).map_err(|error| {
             log::warn!("LAN listener could not bind: {:?}", error.kind());
             AppError::user(Key::LanBindFailed)
@@ -896,16 +922,23 @@ impl Lifecycle {
                 };
                 Publish::peers_if(changed)
             }
-            LanChange::Reset => (Publish::ALL, self.reset(config).await),
+            LanChange::Reset { turn_off } => (Publish::ALL, self.reset(config, *turn_off).await),
         }
     }
 
     /// Forgets all trust and ends every session through `reset_trust`. The opt-in and a running
-    /// listener stay; a saved opt-in that bad peers kept from starting resumes now.
-    async fn reset(&mut self, config: &DiscoveryConfig) -> Result<()> {
+    /// listener stay unless `turn_off`; a saved opt-in that bad peers kept from starting resumes
+    /// now.
+    async fn reset(&mut self, config: &DiscoveryConfig, turn_off: bool) -> Result<()> {
+        if turn_off {
+            self.stop().await;
+        }
         self.pairing.cancel().await;
         self.authorization()?.reset_trust().await?;
         self.invalid_peers = false;
+        if turn_off {
+            return self.persist(false).await;
+        }
         if self.saved.as_ref().is_some_and(|saved| saved.enabled) && !self.listening() {
             if let Err(error) = self.enable(config, false).await {
                 log::warn!("LAN could not resume listening after reset: {error}");
@@ -933,12 +966,6 @@ fn device_name() -> String {
         .unwrap_or_else(|| FALLBACK_NAME.to_owned())
 }
 
-#[cfg(target_os = "windows")]
-fn check_firewall_rule() -> std::result::Result<(), Problem> {
-    // TODO: Check for Plico's inbound Private/LocalSubnet rule before allowing a bind.
-    Err(Problem::FirewallRuleMissing)
-}
-
 #[cfg(target_os = "macos")]
 fn load_platform_key(bootstrap: &Path) -> anyhow::Result<DeviceIdentity> {
     DeviceIdentity::load_or_create(&super::keystore::macos::MacKeyStore::new(bootstrap)?)
@@ -951,7 +978,7 @@ fn load_platform_key(bootstrap: &Path) -> anyhow::Result<DeviceIdentity> {
 
 /// Starts LAN initialization after DatabaseState is registered, off the app startup path.
 pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
-    let service = LanService::new(is_local, native_factory(), read_snapshot);
+    let service = LanService::new(is_local, native_factory(), read_snapshot, Firewall::SYSTEM);
     app.manage(service.clone());
 
     let mut presence = service.0.discovery.changed.subscribe();

@@ -42,8 +42,17 @@ export const lanRestart = () => {
   return invoke<void>(TAURI_COMMAND.LAN_RESTART);
 };
 
-export const lanResetTrust = () => {
-  return invoke<void>(TAURI_COMMAND.LAN_RESET_TRUST);
+/** Asks Windows for administrator approval, adds the firewall rule and turns LAN on. */
+export const lanAllowFirewall = () => {
+  return invoke<void>(TAURI_COMMAND.LAN_ALLOW_FIREWALL);
+};
+
+/**
+ * Forgets every paired device. With `removeFirewallRule` Windows first asks for administrator
+ * approval, then LAN turns off too; a declined prompt changes nothing.
+ */
+export const lanResetTrust = (removeFirewallRule: boolean) => {
+  return invoke<void>(TAURI_COMMAND.LAN_RESET_TRUST, { removeFirewallRule });
 };
 
 export const lanPairOpen = () => {

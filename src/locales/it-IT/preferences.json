@@ -56,6 +56,10 @@
         "body": "Attiva Plico in Impostazioni di Sistema → Privacy e sicurezza → Rete locale, poi premi Riprova.",
         "title": "Plico non può usare la rete locale"
       },
+      "managed": {
+        "body": "Le regole di Plico potrebbero non valere su questo PC. Se gli altri dispositivi non lo raggiungono, chiedi all'amministratore.",
+        "title": "Firewall gestito dalla tua organizzazione"
+      },
       "notListening": {
         "title": "La condivisione in rete locale non è in ascolto"
       },

@@ -1,7 +1,8 @@
 //! Typed Tauri boundary for the LAN lifecycle and saved trust.
 
-use tauri::{AppHandle, State};
+use tauri::{AppHandle, State, WebviewWindow};
 
+use super::admin::window_handle;
 use crate::core::Result;
 use crate::lan::{
     DeviceId, LanChange, LanService, LanStatus, PairedDevice, PairingState, SendResult,
@@ -48,8 +49,31 @@ pub(crate) async fn lan_remove_peer(
 }
 
 #[tauri::command]
-pub(crate) async fn lan_reset_trust(app: AppHandle, service: State<'_, LanService>) -> Result<()> {
-    service.change(LanChange::Reset, app).await
+pub(crate) async fn lan_reset_trust(
+    app: AppHandle,
+    service: State<'_, LanService>,
+    window: WebviewWindow,
+    remove_firewall_rule: bool,
+) -> Result<()> {
+    if remove_firewall_rule {
+        return service
+            .reset_with_firewall(window_handle(&window), app)
+            .await;
+    }
+    service
+        .change(LanChange::Reset { turn_off: false }, app)
+        .await
+}
+
+/// Adds the Windows Firewall rule, with the administrator prompt over the calling window, and
+/// turns LAN on.
+#[tauri::command]
+pub(crate) async fn lan_allow_firewall(
+    app: AppHandle,
+    service: State<'_, LanService>,
+    window: WebviewWindow,
+) -> Result<()> {
+    service.allow_firewall(window_handle(&window), app).await
 }
 
 #[tauri::command]

@@ -137,11 +137,11 @@ pub enum CommandKey {
     LanPeerStoreUnreadable,
     LanStateVersionUnsupported,
     LanStateUnreadable,
-    #[cfg_attr(
-        not(target_os = "windows"),
-        allow(dead_code, reason = "the firewall rule exists only on Windows")
-    )]
     LanFirewallRuleMissing,
+    /// The user declined the administrator prompt for the firewall rule.
+    LanFirewallDeclined,
+    LanFirewallChangeFailed,
+    LanManaged,
     LanLocalNetworkDenied,
     #[cfg_attr(
         not(target_os = "windows"),

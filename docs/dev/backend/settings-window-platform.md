@@ -692,6 +692,29 @@ const status = await getRunAsAdminStatus();
 const granted = status.runningAsAdmin;
 ```
 
+## Windows Firewall Rule for LAN Sharing
+
+`lan/firewall/` owns the rule: `rules.rs` decides (pure, tested on both systems), `windows.rs` reads
+and writes through COM, `lan/service/firewall.rs` ties it to the LAN lifecycle.
+
+- `Lifecycle::enable` checks the rule before every bind (enable, startup, restart, reset). Without
+  it the bind is refused with `firewallRuleMissing`: listening would raise Windows' own prompt,
+  which adds Block rules when it is cancelled or the user is not an administrator.
+- The rule: inbound Allow, TCP, the full path of this executable, `LocalSubnet`, every profile. An
+  enabled Block rule that keeps the local subnet out of the same executable makes it count as
+  missing.
+- Adding or removing the rule also deletes those Block rules and the ones Windows' prompt created.
+  Narrow rules written by hand (one address, one port, UDP) stay.
+- `lan_allow_firewall` and `lan_reset_trust(removeFirewallRule: true)` are the only callers that
+  elevate, through the COM elevation moniker. They run outside the lifecycle lock, one at a time.
+  A declined prompt returns `firewallDeclined` and changes nothing.
+- COM removes rules by name and names repeat between programs, so a rule gets a unique name before
+  it is removed.
+- `managed` is a hint: LAN listens, but a group policy ignores local rules. A firewall that cannot
+  be read counts as a missing rule.
+- Tests replace `Firewall` and bind to loopback. The `#[ignore]` tests in
+  `lan/firewall/windows/tests.rs` use the real firewall: run them by hand.
+
 ## Scenario: Auto Updater Window
 
 ### 1. Scope / Trigger

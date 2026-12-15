@@ -84,6 +84,9 @@ pub fn label(key: Key) -> &'static str {
         Key::LanStateUnreadable => "无法读取局域网设置",
         Key::LanLocalNetworkDenied => "本地网络访问被拒绝。请在“系统设置”>“隐私与安全性”>“本地网络”中允许 Plico 访问，然后重新启动共享。",
         Key::LanFirewallRuleMissing => "缺少 Plico 的 Windows 防火墙规则",
+        Key::LanFirewallDeclined => "授权被拒绝：Windows 防火墙规则未更改",
+        Key::LanFirewallChangeFailed => "无法更改 Windows 防火墙规则",
+        Key::LanManaged => "防火墙由你的组织管理：其他设备可能无法连接到此电脑",
         Key::LanElevatedUnsupported => "以管理员身份运行 Plico 时无法使用局域网共享",
     }
 }

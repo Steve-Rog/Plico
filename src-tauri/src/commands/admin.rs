@@ -37,12 +37,12 @@ pub async fn remove_stale_admin_tasks(app: AppHandle, window: WebviewWindow) -> 
 
 /// The window's raw `HWND`, for the prompt's owner.
 #[cfg(target_os = "windows")]
-fn window_handle(window: &WebviewWindow) -> Option<isize> {
+pub(super) fn window_handle(window: &WebviewWindow) -> Option<isize> {
     window.hwnd().ok().map(|hwnd| hwnd.0 as isize)
 }
 
 #[cfg(not(target_os = "windows"))]
-fn window_handle(window: &WebviewWindow) -> Option<isize> {
+pub(super) fn window_handle(window: &WebviewWindow) -> Option<isize> {
     let _ = window;
     None
 }

@@ -189,8 +189,12 @@ export const LanDevicesProvider: FC<PropsWithChildren> = (props) => {
     if (state.pending !== "reset") setResetOpen(false);
   }
 
+  async function forgetDevices() {
+    await lanResetTrust(false);
+  }
+
   async function reset() {
-    if (await state.edit("reset", lanResetTrust)) setResetOpen(false);
+    if (await state.edit("reset", forgetDevices)) setResetOpen(false);
   }
 
   return (
