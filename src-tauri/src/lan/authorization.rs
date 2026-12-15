@@ -1,6 +1,6 @@
 //! Shared authorization for pairing and for both directions of delivery.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -30,7 +30,6 @@ pub(super) struct Gate {
     pub(super) enabled: bool,
     transfers: Mutex<HashMap<DeviceId, Arc<PeerTransfers>>>,
     suspension: Arc<AtomicUsize>,
-    one_sided: Mutex<HashSet<DeviceId>>,
 }
 
 /// Keeps inbound History commits suspended until the last overlapping import ends.
@@ -97,17 +96,12 @@ impl Authorization {
                 enabled: false,
                 transfers: Mutex::new(HashMap::new()),
                 suspension,
-                one_sided: Mutex::default(),
             })),
             peers: Arc::new(peers),
             lan_cancel: watch::channel(()).0,
             peers_changed,
             trust_changed: watch::channel(()).0,
         }
-    }
-
-    pub(super) fn list(&self) -> anyhow::Result<Vec<PeerRecord>> {
-        self.peers.list()
     }
 
     /// Waits for active commits, then refuses new History writes until import completes.
@@ -122,7 +116,6 @@ impl Authorization {
         self.with_store_write(move |peers, gate| {
             peers.reset()?;
             trust_changed.send_replace(());
-            gate.one_sided.lock_or_recover().clear();
             for (_, state) in gate.transfers.lock_or_recover().drain() {
                 state.revoke();
             }
@@ -150,29 +143,18 @@ impl Authorization {
     pub(super) async fn save_peer(&self, peer: PeerRecord) -> anyhow::Result<()> {
         let changed = self.peers_changed.clone();
         let trust_changed = self.trust_changed.clone();
-        self.with_store_write(move |peers, gate| {
-            let id = peer.device_id.clone();
+        self.with_store_write(move |peers, _| {
             peers.save(peer)?;
             trust_changed.send_replace(());
-            gate.one_sided.lock_or_recover().remove(&id);
             changed.send_replace(());
             Ok(())
         })
         .await
     }
 
-    /// Returns saved peers and their current recognition hints under the same gate.
-    pub(super) async fn list_with_recognition(&self) -> anyhow::Result<Vec<(PeerRecord, bool)>> {
-        let gate = self.gate.read().await;
-        let one_sided = gate.one_sided.lock_or_recover();
-        Ok(self
-            .list()?
-            .into_iter()
-            .map(|peer| {
-                let recognized = !one_sided.contains(&peer.device_id);
-                (peer, recognized)
-            })
-            .collect())
+    /// Snapshots committed records and recognition hints without queuing behind History writes.
+    pub(super) fn list_with_recognition(&self) -> Vec<(PeerRecord, bool)> {
+        self.peers.list_with_recognition()
     }
 
     /// Captures the trust generation before a connection observes recognition.
@@ -192,13 +174,7 @@ impl Authorization {
             return;
         }
 
-        let mut one_sided = gate.one_sided.lock_or_recover();
-        let changed = if recognized {
-            one_sided.remove(id)
-        } else {
-            one_sided.insert(id.clone())
-        };
-        if changed {
+        if self.peers.set_recognized(id, recognized) {
             self.peers_changed.send_replace(());
         }
     }
@@ -206,6 +182,27 @@ impl Authorization {
     /// Changes LAN state after authorized commits finish. Disabling closes open sessions.
     pub(super) async fn set_enabled(&self, enabled: bool) {
         let mut gate = self.gate.write().await;
+        self.update_enabled(&mut gate, enabled);
+    }
+
+    /// Closes admission atomically with the idle check, so a transfer cannot enter before restart.
+    #[cfg(target_os = "macos")]
+    pub(super) async fn disable_if_idle(&self) -> bool {
+        let mut gate = self.gate.write().await;
+        if gate
+            .transfers
+            .lock_or_recover()
+            .values()
+            .any(|peer| peer.has_live_session())
+        {
+            return false;
+        }
+
+        self.update_enabled(&mut gate, false);
+        true
+    }
+
+    fn update_enabled(&self, gate: &mut Gate, enabled: bool) {
         if gate.enabled && !enabled {
             self.lan_cancel.send_replace(());
             self.trust_changed.send_replace(());
@@ -231,7 +228,6 @@ impl Authorization {
             if removed {
                 trust_changed.send_replace(());
             }
-            gate.one_sided.lock_or_recover().remove(&device_id);
             if let Some(state) = gate.transfers.lock_or_recover().remove(&device_id) {
                 state.revoke();
             }

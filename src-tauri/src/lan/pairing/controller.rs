@@ -229,6 +229,12 @@ impl Pairing {
         self.0.lock_or_recover().snapshot.clone()
     }
 
+    /// Includes retryable failures that still have an open pairing window.
+    #[cfg(target_os = "macos")]
+    pub(in crate::lan) fn has_open_window(&self) -> bool {
+        self.0.lock_or_recover().open.is_some()
+    }
+
     /// Reopens the picker after a retryable result without allocating a fresh attempt budget.
     pub(in crate::lan) fn retry_picker(&self) -> Option<PairingState> {
         let mut state = self.0.lock_or_recover();

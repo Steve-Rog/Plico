@@ -9,6 +9,7 @@ export type PreferenceTabId =
   | "workflow"
   | "shortcuts"
   | "data"
+  | "devices"
   | "about";
 
 export interface RetentionSettingValue {

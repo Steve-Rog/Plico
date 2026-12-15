@@ -39,6 +39,69 @@
       "typePlain": "Unencrypted backup"
     }
   },
+  "lanDevices": {
+    "active": "Active",
+    "alerts": {
+      "elevatedUnsupported": {
+        "title": "Local network sharing is unavailable while Plico runs as administrator"
+      },
+      "firewallRuleMissing": {
+        "body": "The Windows Firewall rule will be available in a future update.",
+        "title": "Allow Plico to receive"
+      },
+      "keyStoreUnavailable": {
+        "title": "This device's key is unavailable"
+      },
+      "localNetworkDenied": {
+        "body": "Enable Plico in System Settings → Privacy & Security → Local Network, then click Try again.",
+        "title": "Plico can't use the local network"
+      },
+      "notListening": {
+        "title": "Local network sharing isn't listening"
+      },
+      "peerStoreUnreadable": {
+        "title": "The paired device list cannot be read"
+      },
+      "stateUnreadable": {
+        "title": "The local network settings cannot be read"
+      },
+      "stateVersionUnsupported": {
+        "title": "The local network settings come from a newer version of Plico"
+      }
+    },
+    "emptyBody": "Open \"Add device\" here and on the other PC or Mac.",
+    "emptyTitle": "No paired devices.",
+    "notRecognized": {
+      "mac": "{{name}} no longer recognizes this Mac",
+      "pc": "{{name}} no longer recognizes this PC"
+    },
+    "offHint": "Turn on sharing to pair a device. Your existing pairings stay saved while sharing is off.",
+    "offline": "Offline",
+    "online": "Online",
+    "openSettings": "Open System Settings",
+    "pairedOn": "paired on {{date}}",
+    "receive": "Receive",
+    "receiveLabel": "Receive from {{name}}",
+    "remove": "Remove",
+    "removeBody": "You'll need to pair this device again to reconnect it. Cards you've already received stay in your history.",
+    "removed": "Removed {{name}}",
+    "removeLabel": "Remove {{name}}",
+    "removeTitle": "Remove {{name}}?",
+    "repair": "Pair again",
+    "reset": "Reset LAN trust…",
+    "resetBody": "You'll need to pair all devices ({{count}}) again, here and on each device. Cards you've already received stay in your history.",
+    "resetHint": "Having trouble with a pairing?",
+    "resetOk": "Clear pairings",
+    "resetTitle": "Clear all pairings?",
+    "resetUnreadableBody": "You'll need to pair every device again, here and on each device. Cards you've already received stay in your history.",
+    "retry": "Try again",
+    "thisDevice": {
+      "mac": "This Mac",
+      "pc": "This PC"
+    },
+    "unavailable": "Local network sharing is unavailable",
+    "visibleAs": "Other devices see it as {{name}}"
+  },
   "pinboardRules": {
     "add": "Add rule",
     "anyType": "Any type",
@@ -124,11 +187,17 @@
       "history": {
         "title": "Retention & Cleanup"
       },
+      "lanSharing": {
+        "title": "Local network sharing"
+      },
       "localData": {
         "title": "Storage Locations"
       },
       "organizing": {
         "title": "Favorites & Notes"
+      },
+      "pairedDevices": {
+        "title": "Paired devices"
       },
       "paste": {
         "title": "Paste Behavior"
@@ -404,6 +473,15 @@
           "title": "Retention Period"
         }
       },
+      "lan": {
+        "add": {
+          "title": "Add device"
+        },
+        "enable": {
+          "description": "Send text cards to your paired PCs and Macs on the same network. No accounts or servers: text goes directly from one device to the other.",
+          "title": "Share over the local network"
+        }
+      },
       "localData": {
         "cleanCache": {
           "confirmContent": "This removes images, thumbnails, and icon cache files that are no longer referenced by history. Resources still in use are kept.",
@@ -638,6 +716,9 @@
       },
       "data": {
         "title": "Data"
+      },
+      "devices": {
+        "title": "Devices"
       },
       "organize": {
         "title": "History"

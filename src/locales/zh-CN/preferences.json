@@ -39,6 +39,69 @@
       "typePlain": "未加密备份"
     }
   },
+  "lanDevices": {
+    "active": "已启用",
+    "alerts": {
+      "elevatedUnsupported": {
+        "title": "以管理员身份运行 Plico 时无法使用局域网共享"
+      },
+      "firewallRuleMissing": {
+        "body": "Windows 防火墙规则将在后续更新中提供。",
+        "title": "允许 Plico 接收"
+      },
+      "keyStoreUnavailable": {
+        "title": "此设备的密钥不可用"
+      },
+      "localNetworkDenied": {
+        "body": "在「系统设置 → 隐私与安全性 → 本地网络」中启用 Plico，然后点击「重试」。",
+        "title": "Plico 无法使用局域网"
+      },
+      "notListening": {
+        "title": "局域网共享未在监听"
+      },
+      "peerStoreUnreadable": {
+        "title": "无法读取已配对设备列表"
+      },
+      "stateUnreadable": {
+        "title": "无法读取局域网设置"
+      },
+      "stateVersionUnsupported": {
+        "title": "局域网设置来自更新版本的 Plico"
+      }
+    },
+    "emptyBody": "请在此设备和另一台 PC 或 Mac 上打开「添加设备」。",
+    "emptyTitle": "没有已配对的设备。",
+    "notRecognized": {
+      "mac": "{{name}} 已无法识别此 Mac",
+      "pc": "{{name}} 已无法识别此 PC"
+    },
+    "offHint": "开启共享即可配对设备。关闭共享后，已有的配对仍会保留。",
+    "offline": "离线",
+    "online": "在线",
+    "openSettings": "打开系统设置",
+    "pairedOn": "配对日期：{{date}}",
+    "receive": "接收",
+    "receiveLabel": "接收来自 {{name}} 的卡片",
+    "remove": "移除",
+    "removeBody": "若要重新连接此设备，需要重新配对。已接收的卡片仍会保留在历史记录中。",
+    "removed": "已移除 {{name}}",
+    "removeLabel": "移除 {{name}}",
+    "removeTitle": "移除 {{name}}？",
+    "repair": "重新配对",
+    "reset": "重置局域网信任…",
+    "resetBody": "所有设备（{{count}} 台）都需要在此设备和各自的设备上重新配对。已接收的卡片仍会保留在历史记录中。",
+    "resetHint": "配对遇到问题？",
+    "resetOk": "清除配对",
+    "resetTitle": "清除所有配对？",
+    "resetUnreadableBody": "所有设备都需要在此设备和各自的设备上重新配对。已接收的卡片仍会保留在历史记录中。",
+    "retry": "重试",
+    "thisDevice": {
+      "mac": "此 Mac",
+      "pc": "此 PC"
+    },
+    "unavailable": "局域网共享不可用",
+    "visibleAs": "其他设备会将其显示为 {{name}}"
+  },
   "pinboardRules": {
     "add": "添加规则",
     "anyType": "任意类型",
@@ -124,11 +187,17 @@
       "history": {
         "title": "保留与清理"
       },
+      "lanSharing": {
+        "title": "局域网共享"
+      },
       "localData": {
         "title": "存储位置"
       },
       "organizing": {
         "title": "收藏与备注"
+      },
+      "pairedDevices": {
+        "title": "已配对设备"
       },
       "paste": {
         "title": "粘贴行为"
@@ -404,6 +473,15 @@
           "title": "保留周期"
         }
       },
+      "lan": {
+        "add": {
+          "title": "添加设备"
+        },
+        "enable": {
+          "description": "向同一网络中已配对的 PC 和 Mac 发送文本卡片。无需账号或服务器，文本直接在设备之间传输。",
+          "title": "通过局域网共享"
+        }
+      },
       "localData": {
         "cleanCache": {
           "confirmContent": "将删除不再被历史记录引用的图片、缩略图和图标缓存。仍在使用的资源会保留。",
@@ -638,6 +716,9 @@
       },
       "data": {
         "title": "数据"
+      },
+      "devices": {
+        "title": "设备"
       },
       "organize": {
         "title": "历史"

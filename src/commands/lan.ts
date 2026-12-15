@@ -34,6 +34,10 @@ export const lanSendItem = (itemId: string, deviceId: DeviceId) => {
   return invoke<SendResult>(TAURI_COMMAND.LAN_SEND_ITEM, { deviceId, itemId });
 };
 
+export const lanOpenLocalNetworkSettings = () => {
+  return invoke<void>(TAURI_COMMAND.LAN_OPEN_LOCAL_NETWORK_SETTINGS);
+};
+
 export const lanRestart = () => {
   return invoke<void>(TAURI_COMMAND.LAN_RESTART);
 };

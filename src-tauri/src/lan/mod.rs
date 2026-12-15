@@ -35,6 +35,8 @@ pub(crate) use self::authorization::ReceivePause;
 pub(crate) use self::identity::DeviceId;
 pub(crate) use self::pairing::PairingState;
 use self::peers::PeerRecord;
+#[cfg(target_os = "macos")]
+pub(crate) use self::service::preferences_focused;
 pub(crate) use self::service::{init, stop, LanChange, LanService, LanStatus, PairedDevice};
 use crate::core::AppError;
 

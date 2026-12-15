@@ -22,6 +22,10 @@ export const PREFERENCE_TAB_META: Record<PreferenceTabId, PreferenceTabMeta> = {
     activeClass: "bg-ant-fill-secondary text-ant-text",
     icon: "i-lucide:database",
   },
+  devices: {
+    activeClass: "bg-ant-fill-secondary text-ant-text",
+    icon: "i-lucide:monitor-smartphone",
+  },
   organize: {
     activeClass: "bg-ant-fill-secondary text-ant-text",
     icon: "i-lucide:history",

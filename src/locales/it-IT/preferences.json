@@ -39,6 +39,69 @@
       "typePlain": "Backup non cifrato"
     }
   },
+  "lanDevices": {
+    "active": "Attiva",
+    "alerts": {
+      "elevatedUnsupported": {
+        "title": "La condivisione in rete locale non è disponibile quando Plico è avviato come amministratore"
+      },
+      "firewallRuleMissing": {
+        "body": "La regola del Firewall di Windows arriverà con un prossimo aggiornamento.",
+        "title": "Consenti a Plico di ricevere"
+      },
+      "keyStoreUnavailable": {
+        "title": "La chiave di questo dispositivo non è disponibile"
+      },
+      "localNetworkDenied": {
+        "body": "Attiva Plico in Impostazioni di Sistema → Privacy e sicurezza → Rete locale, poi premi Riprova.",
+        "title": "Plico non può usare la rete locale"
+      },
+      "notListening": {
+        "title": "La condivisione in rete locale non è in ascolto"
+      },
+      "peerStoreUnreadable": {
+        "title": "L'elenco dei dispositivi abbinati non è leggibile"
+      },
+      "stateUnreadable": {
+        "title": "Le impostazioni della rete locale non sono leggibili"
+      },
+      "stateVersionUnsupported": {
+        "title": "Le impostazioni della rete locale vengono da una versione più recente di Plico"
+      }
+    },
+    "emptyBody": "Apri \"Aggiungi dispositivo\" qui e sull'altro PC o Mac.",
+    "emptyTitle": "Nessun dispositivo abbinato.",
+    "notRecognized": {
+      "mac": "{{name}} non riconosce più questo Mac",
+      "pc": "{{name}} non riconosce più questo PC"
+    },
+    "offHint": "Attiva la condivisione per abbinare un dispositivo. Gli abbinamenti già fatti restano salvati anche a condivisione spenta.",
+    "offline": "Non in linea",
+    "online": "In linea",
+    "openSettings": "Apri Impostazioni di Sistema",
+    "pairedOn": "abbinato il {{date}}",
+    "receive": "Ricevi",
+    "receiveLabel": "Ricevi da {{name}}",
+    "remove": "Rimuovi",
+    "removeBody": "Per ricollegarlo servirà un nuovo abbinamento. Le card già ricevute restano nella cronologia.",
+    "removed": "{{name}} rimosso",
+    "removeLabel": "Rimuovi {{name}}",
+    "removeTitle": "Rimuovere {{name}}?",
+    "repair": "Abbina di nuovo",
+    "reset": "Ripristina fiducia LAN…",
+    "resetBody": "Tutti i dispositivi ({{count}}) andranno abbinati di nuovo, qui e su ciascuno di loro. Le card già ricevute restano nella cronologia.",
+    "resetHint": "Problemi con un abbinamento?",
+    "resetOk": "Cancella abbinamenti",
+    "resetTitle": "Cancellare tutti gli abbinamenti?",
+    "resetUnreadableBody": "Dovrai abbinare di nuovo tutti i dispositivi, qui e su ciascuno di loro. Le card già ricevute restano nella cronologia.",
+    "retry": "Riprova",
+    "thisDevice": {
+      "mac": "Questo Mac",
+      "pc": "Questo PC"
+    },
+    "unavailable": "La condivisione in rete locale non è disponibile",
+    "visibleAs": "Gli altri lo vedono come {{name}}"
+  },
   "pinboardRules": {
     "add": "Aggiungi regola",
     "anyType": "Qualsiasi tipo",
@@ -124,11 +187,17 @@
       "history": {
         "title": "Conservazione"
       },
+      "lanSharing": {
+        "title": "Condivisione in rete locale"
+      },
       "localData": {
         "title": "Archiviazione"
       },
       "organizing": {
         "title": "Preferiti e titoli"
+      },
+      "pairedDevices": {
+        "title": "Dispositivi abbinati"
       },
       "paste": {
         "title": "Comportamento dell'incolla"
@@ -404,6 +473,15 @@
           "title": "Conserva la cronologia per"
         }
       },
+      "lan": {
+        "add": {
+          "title": "Aggiungi dispositivo"
+        },
+        "enable": {
+          "description": "Invia card di testo ai tuoi PC e Mac abbinati sulla stessa rete. Niente account né server: il testo va direttamente da un dispositivo all'altro.",
+          "title": "Condividi sulla rete locale"
+        }
+      },
       "localData": {
         "cleanCache": {
           "confirmContent": "Verranno rimossi immagini, miniature e icone in cache non più usati dalla cronologia. Le risorse ancora in uso vengono conservate.",
@@ -638,6 +716,9 @@
       },
       "data": {
         "title": "Dati"
+      },
+      "devices": {
+        "title": "Dispositivi"
       },
       "organize": {
         "title": "Cronologia"

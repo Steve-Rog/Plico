@@ -122,6 +122,8 @@ pub(super) fn native_factory() -> Factory {
 pub(super) struct DiscoveryRun {
     pub(super) routes: Routes,
     stop: watch::Sender<bool>,
+    #[cfg(target_os = "macos")]
+    pub(super) resolved: Arc<std::sync::atomic::AtomicBool>,
     online: watch::Receiver<HashSet<DeviceId>>,
     task: JoinHandle<()>,
 }
@@ -153,6 +155,10 @@ impl DiscoveryRun {
         };
         let network = routes.network.clone();
         let (presence, online) = watch::channel(HashSet::new());
+        #[cfg(target_os = "macos")]
+        let resolved = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        #[cfg(target_os = "macos")]
+        let observed = resolved.clone();
         let task = tokio::spawn(async move {
             let mut random = [0; 8];
             if SystemRandom::new().fill(&mut random).is_err() {
@@ -187,12 +193,16 @@ impl DiscoveryRun {
                 signal,
                 interfaces,
                 mutual,
+                #[cfg(target_os = "macos")]
+                resolved: observed,
             };
             tokio::join!(driver.restart(), run.process(&instance, incoming, current));
         });
         Self {
             routes,
             stop,
+            #[cfg(target_os = "macos")]
+            resolved,
             online,
             task,
         }
@@ -397,6 +407,8 @@ struct Run {
     signal: watch::Receiver<bool>,
     interfaces: Snapshots,
     mutual: watch::Sender<MutualEndpoints>,
+    #[cfg(target_os = "macos")]
+    resolved: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Run {
@@ -454,6 +466,10 @@ impl Run {
                         continue;
                     }
                     self.apply(event, &mut table, &probes, &mut last_scope);
+                    #[cfg(target_os = "macos")]
+                    if table.addresses().next().is_some() {
+                        self.resolved.store(true, std::sync::atomic::Ordering::Relaxed);
+                    }
                     self.update_mutual(&table, &probes);
                 }
             }

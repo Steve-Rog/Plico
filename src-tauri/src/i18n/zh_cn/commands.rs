@@ -75,6 +75,8 @@ pub fn label(key: Key) -> &'static str {
         Key::LanShuttingDown => "局域网共享正在关闭",
         Key::LanAuthorizationUnavailable => "已配对设备不可用",
         Key::LanServiceUnavailable => "局域网共享不可用",
+        #[cfg(target_os = "macos")]
+        Key::LanOpenNetworkSettingsFailed => "无法打开本地网络设置",
         Key::LanBindFailed => "无法在局域网上打开端口",
         Key::LanKeyStoreUnavailable => "此设备的密钥不可用",
         Key::LanPeerStoreUnreadable => "无法读取已配对设备列表",

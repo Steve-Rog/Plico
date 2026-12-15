@@ -59,6 +59,12 @@ impl PeerTransfers {
         }
     }
 
+    /// Each live delivery session holds a receiver for peer revocation.
+    #[cfg(target_os = "macos")]
+    pub(super) fn has_live_session(&self) -> bool {
+        self.cancel.receiver_count() != 0
+    }
+
     /// Ends every session of this peer, in both directions.
     pub(super) fn revoke(&self) {
         self.cancel.send_replace(());

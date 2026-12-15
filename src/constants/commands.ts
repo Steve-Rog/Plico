@@ -51,6 +51,7 @@ export const TAURI_COMMAND = {
   INSPECT_HISTORY_BACKUP: "inspect_history_backup",
   INSTALL_AVAILABLE_UPDATE: "install_available_update",
   LAN_LIST_PEERS: "lan_list_peers",
+  LAN_OPEN_LOCAL_NETWORK_SETTINGS: "lan_open_local_network_settings",
   LAN_PAIR_ACCEPT: "lan_pair_accept",
   LAN_PAIR_CANCEL: "lan_pair_cancel",
   LAN_PAIR_CONFIRM: "lan_pair_confirm",

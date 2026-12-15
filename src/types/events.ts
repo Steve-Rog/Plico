@@ -14,6 +14,7 @@ import type {
   ClipboardUpdatedPayload,
   PasteStackStatus,
 } from "./clipboard";
+import type { LanStatus, PairedDevice, PairingState } from "./lan";
 import type { Settings } from "./settings";
 
 /** Pointer position during a card drag, in client pixels. */
@@ -68,6 +69,9 @@ export interface TauriEventPayloads {
   [TAURI_EVENT.DRAG_OUT_MOVED]: DragPoint;
   [TAURI_EVENT.KEYBOARD_MENU_NAV]: MenuKeyPayload;
   [TAURI_EVENT.KEYBOARD_NAV]: NavEventPayload;
+  [TAURI_EVENT.LAN_PAIRING]: PairingState;
+  [TAURI_EVENT.LAN_PEERS]: PairedDevice[];
+  [TAURI_EVENT.LAN_STATUS]: LanStatus;
   [TAURI_EVENT.LINK_PREVIEW_UPDATED]: { urlHash: string };
   [TAURI_EVENT.PASTE_STACK_UPDATED]: PasteStackStatus;
   [TAURI_EVENT.PREFERENCE_HIGHLIGHT_SETTING]: { settingId: string };

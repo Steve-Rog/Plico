@@ -209,6 +209,10 @@ struct Lifecycle {
     last_port: Option<u16>,
     discovery: Option<DiscoveryRun>,
     interfaces: Option<Monitor>,
+    #[cfg(target_os = "macos")]
+    permission_timer_used: bool,
+    #[cfg(target_os = "macos")]
+    permission_focus_retry: bool,
     published_denial: bool,
     published_online: HashSet<DeviceId>,
     closing: bool,
@@ -306,8 +310,8 @@ impl LanService {
     }
 
     /// The saved pairings; empty until trust has loaded.
-    pub(crate) async fn peers(&self) -> Result<Vec<PairedDevice>> {
-        self.0.lifecycle.lock().await.peers().await
+    pub(crate) async fn peers(&self) -> Vec<PairedDevice> {
+        self.0.lifecycle.lock().await.peers()
     }
 
     /// Returns the same snapshot used by the pairing event.
@@ -369,20 +373,93 @@ impl LanService {
             if lifecycle.closing {
                 return Err(AppError::user(Key::LanShuttingDown));
             }
+            #[cfg(target_os = "macos")]
+            let first_enable =
+                matches!(change, LanChange::Enabled(true)) && !lifecycle.status().enabled;
             let (publish, result) = lifecycle.apply(&change, &service.0.discovery).await;
+            #[cfg(target_os = "macos")]
+            {
+                if first_enable && result.is_ok() && !lifecycle.permission_timer_used {
+                    lifecycle.permission_focus_retry = true;
+                    service.recheck_local_network(&lifecycle, &app);
+                } else if matches!(change, LanChange::Enabled(false) | LanChange::Restart) {
+                    lifecycle.permission_focus_retry = false;
+                }
+            }
             if publish.status {
                 lifecycle.emit_status(&app);
             }
             if publish.peers {
-                lifecycle.emit_peers(&app).await;
+                lifecycle.emit_peers(&app);
             }
             if publish.presence {
-                lifecycle.emit_presence(&app).await;
+                lifecycle.emit_presence(&app);
             }
             result
         })
         .await
         .map_err(anyhow::Error::from)?
+    }
+
+    /// Only a new explicit opt-in arms a timer for that run. Startup with a saved opt-in
+    /// already opens fresh sockets. A stale or skipped timer leaves the attempt budget intact.
+    #[cfg(target_os = "macos")]
+    fn recheck_local_network(&self, lifecycle: &Lifecycle, app: &AppHandle) {
+        let Some(run) = &lifecycle.discovery else {
+            return;
+        };
+        let original = run.resolved.clone();
+        let service = Arc::downgrade(&self.0);
+        let app = app.clone();
+        tauri::async_runtime::spawn(Self::delayed_permission_recovery(
+            service,
+            original,
+            move |lifecycle| {
+                lifecycle.emit_status(&app);
+                lifecycle.emit_peers(&app);
+            },
+        ));
+    }
+
+    /// Reopens only the run that started the timer, after giving the privacy prompt time to settle.
+    #[cfg(target_os = "macos")]
+    async fn delayed_permission_recovery(
+        service: std::sync::Weak<Inner>,
+        original: Arc<std::sync::atomic::AtomicBool>,
+        publish: impl FnOnce(&mut Lifecycle),
+    ) {
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        let Some(service) = service.upgrade() else {
+            return;
+        };
+        let mut lifecycle = service.lifecycle.lock().await;
+        if lifecycle.permission_timer_used
+            || lifecycle.status().problem == Some(Problem::LocalNetworkDenied)
+            || !lifecycle
+                .discovery
+                .as_ref()
+                .is_some_and(|run| Arc::ptr_eq(&run.resolved, &original))
+        {
+            return;
+        }
+
+        if lifecycle.recover_local_network(&service).await {
+            publish(&mut lifecycle);
+        }
+    }
+
+    /// Focus return may follow a permission change in System Settings, so it can also
+    /// recover from an explicit LocalNetworkDenied status.
+    #[cfg(target_os = "macos")]
+    fn recheck_on_preferences_focus(&self, app: AppHandle) {
+        let service = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let mut lifecycle = service.0.lifecycle.lock().await;
+            if lifecycle.recover_on_focus(&service.0).await {
+                lifecycle.emit_status(&app);
+                lifecycle.emit_peers(&app);
+            }
+        });
     }
 
     /// Installs the loaded state, resumes the listener if opted in, and publishes before edits.
@@ -436,6 +513,10 @@ impl Lifecycle {
             last_port: None,
             discovery: None,
             interfaces: None,
+            #[cfg(target_os = "macos")]
+            permission_timer_used: false,
+            #[cfg(target_os = "macos")]
+            permission_focus_retry: false,
             published_denial: false,
             published_online: HashSet::new(),
             closing: false,
@@ -577,18 +658,17 @@ impl Lifecycle {
         }
     }
 
-    async fn peers(&self) -> Result<Vec<PairedDevice>> {
+    fn peers(&self) -> Vec<PairedDevice> {
         let Some(authorization) = &self.authorization else {
-            return Ok(Vec::new());
+            return Vec::new();
         };
         let online = self
             .discovery
             .as_ref()
             .map(DiscoveryRun::online)
             .unwrap_or_default();
-        Ok(authorization
+        authorization
             .list_with_recognition()
-            .await?
             .into_iter()
             .map(|(record, recognized)| {
                 let mut peer = PairedDevice::from(record);
@@ -596,7 +676,7 @@ impl Lifecycle {
                 peer.online = online.contains(&peer.device_id);
                 peer
             })
-            .collect())
+            .collect()
     }
 
     fn emit_status(&mut self, app: &AppHandle) {
@@ -608,21 +688,16 @@ impl Lifecycle {
     }
 
     /// Publishes saved peer edits and records their associated presence.
-    async fn emit_peers(&mut self, app: &AppHandle) {
-        match self.peers().await {
-            Ok(peers) => self.send_peers(app, peers),
-            Err(error) => log::warn!("LAN peers unavailable: {error}"),
-        }
+    fn emit_peers(&mut self, app: &AppHandle) {
+        let peers = self.peers();
+        self.send_peers(app, peers);
     }
 
     /// Publishes discovery changes only when the online peer set differs.
-    async fn emit_presence(&mut self, app: &AppHandle) {
-        match self.peers().await {
-            Ok(peers) if Self::online_ids(&peers) != self.published_online => {
-                self.send_peers(app, peers)
-            }
-            Ok(_) => {}
-            Err(error) => log::warn!("LAN peers unavailable: {error}"),
+    fn emit_presence(&mut self, app: &AppHandle) {
+        let peers = self.peers();
+        if Self::online_ids(&peers) != self.published_online {
+            self.send_peers(app, peers);
         }
     }
 
@@ -639,6 +714,50 @@ impl Lifecycle {
         if let Err(error) = app.emit(LAN_PEERS_EVENT, peers) {
             log::warn!("LAN peer notification failed: {error}");
         }
+    }
+
+    /// Recovery must leave resolved discovery and every active pairing window alone.
+    #[cfg(target_os = "macos")]
+    fn can_recover_local_network(&self) -> bool {
+        !self.closing
+            && !self.pairing.has_open_window()
+            && self
+                .discovery
+                .as_ref()
+                .is_some_and(|run| !run.resolved.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// Uses the focus retry only when a restart actually begins.
+    #[cfg(target_os = "macos")]
+    async fn recover_on_focus(&mut self, service: &Inner) -> bool {
+        if !self.permission_focus_retry || !self.recover_local_network(service).await {
+            return false;
+        }
+
+        self.permission_focus_retry = false;
+        true
+    }
+
+    /// Prevents new delivery admission before stopping an idle run under the lifecycle lock.
+    #[cfg(target_os = "macos")]
+    async fn recover_local_network(&mut self, service: &Inner) -> bool {
+        if !self.can_recover_local_network() || !service.sending.lock_or_recover().is_empty() {
+            return false;
+        }
+        let Some(authorization) = &self.authorization else {
+            return false;
+        };
+        if !authorization.disable_if_idle().await {
+            return false;
+        }
+
+        self.permission_timer_used = true;
+        let (_, result) = self.apply(&LanChange::Restart, &service.discovery).await;
+        if let Err(error) = result {
+            log::warn!("LAN permission recovery could not restart: {error}");
+        }
+
+        true
     }
 
     /// Updates the saved preference only after the atomic write is complete.
@@ -856,9 +975,9 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
                     lifecycle.emit_status(&presence_app);
                 }
                 if peers_edited {
-                    lifecycle.emit_peers(&presence_app).await;
+                    lifecycle.emit_peers(&presence_app);
                 } else {
-                    lifecycle.emit_presence(&presence_app).await;
+                    lifecycle.emit_presence(&presence_app);
                     lifecycle.pairing.refresh_picker();
                 }
             }
@@ -882,7 +1001,7 @@ pub(crate) fn init(app: &AppHandle, db: DatabaseState) {
         service
             .finish_initialization(loaded, async |lifecycle| {
                 lifecycle.emit_status(&app);
-                lifecycle.emit_peers(&app).await;
+                lifecycle.emit_peers(&app);
             })
             .await;
     });
@@ -916,6 +1035,14 @@ fn load_for_app(app: AppHandle, owner: &Inner, db: DatabaseState) -> Lifecycle {
         },
         move |payload| emit_updated(&app, payload),
     )
+}
+
+/// Resumes an unresolved first opt-in when macOS returns focus to Preferences.
+#[cfg(target_os = "macos")]
+pub(crate) fn preferences_focused(app: &AppHandle) {
+    if let Some(service) = app.try_state::<LanService>() {
+        service.recheck_on_preferences_focus(app.clone());
+    }
 }
 
 /// Stops live LAN work on app exit while retaining the last saved preference.

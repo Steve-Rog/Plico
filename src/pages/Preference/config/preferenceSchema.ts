@@ -2,6 +2,7 @@ import { isDev } from "@/utils/is";
 import type { PreferenceSetting, PreferenceTab } from "../types/preferences";
 import { aboutTab } from "./tabs/about";
 import { dataTab } from "./tabs/data";
+import { devicesTab } from "./tabs/devices";
 import { organizeTab } from "./tabs/organize";
 import { recordTab } from "./tabs/record";
 import { reuseTab } from "./tabs/reuse";
@@ -16,6 +17,7 @@ const PREFERENCE_TABS: PreferenceTab[] = [
   workflowTab,
   shortcutsTab,
   dataTab,
+  devicesTab,
   aboutTab,
 ];
 
