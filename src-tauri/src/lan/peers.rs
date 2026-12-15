@@ -113,7 +113,7 @@ impl PeerStore {
             .collect()
     }
 
-    /// Updates the discovery hint while the caller still holds the authorization read gate.
+    /// Updates the snapshot hint. Authorization validates the observation before calling this.
     pub(super) fn set_recognized(&self, id: &DeviceId, recognized: bool) -> bool {
         let mut snapshot = self.snapshot.write_or_recover();
         if recognized {

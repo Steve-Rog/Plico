@@ -29,6 +29,7 @@ import { cn } from "@/utils/cn";
 import { isMac } from "@/utils/is";
 import { log } from "@/utils/log";
 import BackupImportModal from "./components/BackupImportModal";
+import { LanDevicesProvider } from "./components/LanDevicesProvider";
 import PreferenceHeader from "./components/PreferenceHeader";
 import PreferenceSection from "./components/PreferenceSection";
 import PreferenceSidebar from "./components/PreferenceSidebar";
@@ -426,36 +427,38 @@ const Preference: FC = () => {
             data-tauri-drag-region
             ref={contentRef}
           >
-            <AnimatePresence mode="wait">
-              {activeSection ? (
-                <motion.div
-                  animate={{ opacity: 1 }}
-                  className={cn(
-                    "flex flex-col",
-                    isSourceSection ? "h-full max-w-none" : "max-w-228",
-                  )}
-                  exit={{ opacity: 0 }}
-                  initial={{ opacity: 0 }}
-                  key={`${activeTabId}-${activeSection.id}`}
-                  transition={{
-                    duration: reduceMotion ? 0 : 0.12,
-                    ease: "easeOut",
-                  }}
-                >
-                  <PreferenceSection
-                    highlightedSettingId={highlightTarget?.settingId ?? null}
-                    highlightToken={highlightTarget?.token ?? 0}
-                    onActionComplete={handleActionComplete}
-                    onChange={handleSettingChange}
-                    scrollParent={contentRef}
-                    section={activeSection}
-                    settings={settings}
-                    shouldReduceMotion={reduceMotion}
-                    storageLocation={storageLocation}
-                  />
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
+            <LanDevicesProvider active={activeTabId === "devices"}>
+              <AnimatePresence mode="wait">
+                {activeSection ? (
+                  <motion.div
+                    animate={{ opacity: 1 }}
+                    className={cn(
+                      "flex flex-col",
+                      isSourceSection ? "h-full max-w-none" : "max-w-228",
+                    )}
+                    exit={{ opacity: 0 }}
+                    initial={{ opacity: 0 }}
+                    key={`${activeTabId}-${activeSection.id}`}
+                    transition={{
+                      duration: reduceMotion ? 0 : 0.12,
+                      ease: "easeOut",
+                    }}
+                  >
+                    <PreferenceSection
+                      highlightedSettingId={highlightTarget?.settingId ?? null}
+                      highlightToken={highlightTarget?.token ?? 0}
+                      onActionComplete={handleActionComplete}
+                      onChange={handleSettingChange}
+                      scrollParent={contentRef}
+                      section={activeSection}
+                      settings={settings}
+                      shouldReduceMotion={reduceMotion}
+                      storageLocation={storageLocation}
+                    />
+                  </motion.div>
+                ) : null}
+              </AnimatePresence>
+            </LanDevicesProvider>
           </ScrollArea>
         </main>
       </motion.div>

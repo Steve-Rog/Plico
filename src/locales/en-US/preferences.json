@@ -85,6 +85,7 @@
     "remove": "Remove",
     "removeBody": "You'll need to pair this device again to reconnect it. Cards you've already received stay in your history.",
     "removed": "Removed {{name}}",
+    "removeLabel": "Remove {{name}}",
     "removeTitle": "Remove {{name}}?",
     "repair": "Pair again",
     "reset": "Reset LAN trust…",

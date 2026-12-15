@@ -401,8 +401,8 @@ impl LanService {
         .map_err(anyhow::Error::from)?
     }
 
-    /// macOS can keep the original sockets blocked after the privacy prompt grants access.
-    /// Give that prompt time to settle, then replace the original session once if it is still idle.
+    /// Only a new explicit opt-in arms a timer for that run. Startup with a saved opt-in
+    /// already opens fresh sockets. A stale or skipped timer leaves the attempt budget intact.
     #[cfg(target_os = "macos")]
     fn recheck_local_network(&self, lifecycle: &Lifecycle, app: &AppHandle) {
         let Some(run) = &lifecycle.discovery else {
@@ -411,45 +411,54 @@ impl LanService {
         let original = run.resolved.clone();
         let service = Arc::downgrade(&self.0);
         let app = app.clone();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_secs(8)).await;
-            let Some(service) = service.upgrade() else {
-                return;
-            };
-            let mut lifecycle = service.lifecycle.lock().await;
-            if lifecycle.permission_timer_used
-                || lifecycle.status().problem == Some(Problem::LocalNetworkDenied)
-                || !lifecycle.can_recover_local_network()
-                || !lifecycle
-                    .discovery
-                    .as_ref()
-                    .is_some_and(|run| Arc::ptr_eq(&run.resolved, &original))
-            {
-                return;
-            }
-
-            lifecycle.permission_timer_used = true;
-            lifecycle
-                .recover_local_network(&service.discovery, &app)
-                .await;
-        });
+        tauri::async_runtime::spawn(Self::delayed_permission_recovery(
+            service,
+            original,
+            move |lifecycle| {
+                lifecycle.emit_status(&app);
+                lifecycle.emit_peers(&app);
+            },
+        ));
     }
 
-    /// A later focus return covers users who answered after the delayed attempt.
+    /// Reopens only the run that started the timer, after giving the privacy prompt time to settle.
+    #[cfg(target_os = "macos")]
+    async fn delayed_permission_recovery(
+        service: std::sync::Weak<Inner>,
+        original: Arc<std::sync::atomic::AtomicBool>,
+        publish: impl FnOnce(&mut Lifecycle),
+    ) {
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        let Some(service) = service.upgrade() else {
+            return;
+        };
+        let mut lifecycle = service.lifecycle.lock().await;
+        if lifecycle.permission_timer_used
+            || lifecycle.status().problem == Some(Problem::LocalNetworkDenied)
+            || !lifecycle
+                .discovery
+                .as_ref()
+                .is_some_and(|run| Arc::ptr_eq(&run.resolved, &original))
+        {
+            return;
+        }
+
+        if lifecycle.recover_local_network(&service).await {
+            publish(&mut lifecycle);
+        }
+    }
+
+    /// Focus return may follow a permission change in System Settings, so it can also
+    /// recover from an explicit LocalNetworkDenied status.
     #[cfg(target_os = "macos")]
     fn recheck_on_preferences_focus(&self, app: AppHandle) {
         let service = self.clone();
         tauri::async_runtime::spawn(async move {
             let mut lifecycle = service.0.lifecycle.lock().await;
-            if !lifecycle.permission_focus_retry || !lifecycle.can_recover_local_network() {
-                return;
+            if lifecycle.recover_on_focus(&service.0).await {
+                lifecycle.emit_status(&app);
+                lifecycle.emit_peers(&app);
             }
-
-            lifecycle.permission_focus_retry = false;
-            lifecycle.permission_timer_used = true;
-            lifecycle
-                .recover_local_network(&service.0.discovery, &app)
-                .await;
         });
     }
 
@@ -718,15 +727,37 @@ impl Lifecycle {
                 .is_some_and(|run| !run.resolved.load(std::sync::atomic::Ordering::Relaxed))
     }
 
-    /// Restarts both transports under the same lifecycle lock as ordinary edits.
+    /// Uses the focus retry only when a restart actually begins.
     #[cfg(target_os = "macos")]
-    async fn recover_local_network(&mut self, config: &DiscoveryConfig, app: &AppHandle) {
-        let (_, result) = self.apply(&LanChange::Restart, config).await;
-        self.emit_status(app);
-        self.emit_peers(app);
+    async fn recover_on_focus(&mut self, service: &Inner) -> bool {
+        if !self.permission_focus_retry || !self.recover_local_network(service).await {
+            return false;
+        }
+
+        self.permission_focus_retry = false;
+        true
+    }
+
+    /// Prevents new delivery admission before stopping an idle run under the lifecycle lock.
+    #[cfg(target_os = "macos")]
+    async fn recover_local_network(&mut self, service: &Inner) -> bool {
+        if !self.can_recover_local_network() || !service.sending.lock_or_recover().is_empty() {
+            return false;
+        }
+        let Some(authorization) = &self.authorization else {
+            return false;
+        };
+        if !authorization.disable_if_idle().await {
+            return false;
+        }
+
+        self.permission_timer_used = true;
+        let (_, result) = self.apply(&LanChange::Restart, &service.discovery).await;
         if let Err(error) = result {
             log::warn!("LAN permission recovery could not restart: {error}");
         }
+
+        true
     }
 
     /// Updates the saved preference only after the atomic write is complete.

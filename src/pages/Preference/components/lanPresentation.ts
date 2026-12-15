@@ -47,6 +47,7 @@ export function lanProblemFromError(error: unknown): LanProblem | undefined {
   return void 0;
 }
 
+/** Shows repair when the trusted peer no longer recognizes this installation. */
 export function needsPairingAgain(peer: { recognized: boolean }) {
   return !peer.recognized;
 }

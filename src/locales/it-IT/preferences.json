@@ -85,6 +85,7 @@
     "remove": "Rimuovi",
     "removeBody": "Per ricollegarlo servirà un nuovo abbinamento. Le card già ricevute restano nella cronologia.",
     "removed": "{{name}} rimosso",
+    "removeLabel": "Rimuovi {{name}}",
     "removeTitle": "Rimuovere {{name}}?",
     "repair": "Abbina di nuovo",
     "reset": "Ripristina fiducia LAN…",

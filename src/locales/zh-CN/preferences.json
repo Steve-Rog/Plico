@@ -85,6 +85,7 @@
     "remove": "移除",
     "removeBody": "若要重新连接此设备，需要重新配对。已接收的卡片仍会保留在历史记录中。",
     "removed": "已移除 {{name}}",
+    "removeLabel": "移除 {{name}}",
     "removeTitle": "移除 {{name}}？",
     "repair": "重新配对",
     "reset": "重置局域网信任…",

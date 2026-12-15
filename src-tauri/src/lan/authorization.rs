@@ -182,6 +182,27 @@ impl Authorization {
     /// Changes LAN state after authorized commits finish. Disabling closes open sessions.
     pub(super) async fn set_enabled(&self, enabled: bool) {
         let mut gate = self.gate.write().await;
+        self.update_enabled(&mut gate, enabled);
+    }
+
+    /// Closes admission atomically with the idle check, so a transfer cannot enter before restart.
+    #[cfg(target_os = "macos")]
+    pub(super) async fn disable_if_idle(&self) -> bool {
+        let mut gate = self.gate.write().await;
+        if gate
+            .transfers
+            .lock_or_recover()
+            .values()
+            .any(|peer| peer.has_live_session())
+        {
+            return false;
+        }
+
+        self.update_enabled(&mut gate, false);
+        true
+    }
+
+    fn update_enabled(&self, gate: &mut Gate, enabled: bool) {
         if gate.enabled && !enabled {
             self.lan_cancel.send_replace(());
             self.trust_changed.send_replace(());

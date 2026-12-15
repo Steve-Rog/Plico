@@ -207,6 +207,138 @@ mod macos {
             .1
     }
 
+    /// Creates an opted-in installation with a fresh in-memory discovery run.
+    async fn permission_fixture() -> (tempfile::TempDir, LanService) {
+        let dir = tempfile::tempdir().unwrap();
+        let service = test_service(loopback_only, Memory::default().factory());
+        let pool = DatabaseState::new(memory_pool().await);
+        let key = MemoryKeyStore::default();
+        service
+            .finish_initialization(load(dir.path(), &service, pool, &key), async |_| {})
+            .await;
+        change(&service, LanChange::Enabled(true)).await.unwrap();
+        (dir, service)
+    }
+
+    async fn discovery_run(service: &LanService) -> Arc<std::sync::atomic::AtomicBool> {
+        service
+            .0
+            .lifecycle
+            .lock()
+            .await
+            .discovery
+            .as_ref()
+            .unwrap()
+            .resolved
+            .clone()
+    }
+
+    /// Arms the production timer before moving the paused clock.
+    async fn run_permission_timer(
+        service: &LanService,
+        original: Arc<std::sync::atomic::AtomicBool>,
+    ) -> bool {
+        let mut published = false;
+        let timer =
+            LanService::delayed_permission_recovery(Arc::downgrade(&service.0), original, |_| {
+                published = true
+            });
+        {
+            use std::{future::Future, task::Poll};
+            tokio::pin!(timer);
+            assert!(
+                std::future::poll_fn(|cx| Poll::Ready(timer.as_mut().poll(cx).is_pending())).await
+            );
+            tokio::time::advance(Duration::from_secs(8)).await;
+            timer.await;
+        }
+        published
+    }
+
+    #[tokio::test]
+    async fn permission_timer_and_focus_each_restart_at_most_once() {
+        let (_dir, service) = permission_fixture().await;
+        tokio::time::pause();
+        let original = discovery_run(&service).await;
+        service.0.lifecycle.lock().await.permission_focus_retry = true;
+        assert!(run_permission_timer(&service, original.clone()).await);
+        let after_timer = discovery_run(&service).await;
+        assert!(!Arc::ptr_eq(&original, &after_timer));
+        assert!(!run_permission_timer(&service, after_timer.clone()).await);
+
+        let mut lifecycle = service.0.lifecycle.lock().await;
+        assert!(lifecycle.recover_on_focus(&service.0).await);
+        assert!(!lifecycle.recover_on_focus(&service.0).await);
+        assert!(lifecycle.listening());
+        assert!(!Arc::ptr_eq(
+            &after_timer,
+            &lifecycle.discovery.as_ref().unwrap().resolved
+        ));
+    }
+
+    #[tokio::test]
+    async fn permission_timer_skips_a_stale_run_and_an_open_pairing_window() {
+        let (_dir, service) = permission_fixture().await;
+        tokio::time::pause();
+        let original = discovery_run(&service).await;
+        change(&service, LanChange::Enabled(false)).await.unwrap();
+        change(&service, LanChange::Enabled(true)).await.unwrap();
+        let replacement = discovery_run(&service).await;
+        assert!(!run_permission_timer(&service, original).await);
+        {
+            let lifecycle = service.0.lifecycle.lock().await;
+            lifecycle
+                .open_pairing(&service.0.suspension, |_| {})
+                .unwrap();
+        }
+        assert!(!run_permission_timer(&service, replacement.clone()).await);
+        assert!(Arc::ptr_eq(&replacement, &discovery_run(&service).await));
+        assert!(!service.0.lifecycle.lock().await.permission_timer_used);
+        service.pair_cancel().await;
+        replacement.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(!run_permission_timer(&service, replacement).await);
+    }
+
+    #[tokio::test]
+    async fn permission_timer_leaves_delivery_sessions_and_send_lanes_running() {
+        let (_dir, service) = permission_fixture().await;
+        tokio::time::pause();
+        let original = discovery_run(&service).await;
+        let peer = DeviceIdentity::load_or_create(&MemoryKeyStore::default()).unwrap();
+        let authorization = service
+            .0
+            .lifecycle
+            .lock()
+            .await
+            .authorization()
+            .unwrap()
+            .clone();
+        authorization
+            .save_peer(PeerRecord::paired(
+                *peer.spki(),
+                DeviceName::try_from("Fixture peer".to_owned()).unwrap(),
+            ))
+            .await
+            .unwrap();
+        let session = authorization
+            .start_receive(peer.device_id().clone(), authorization.subscribe())
+            .await
+            .unwrap();
+        assert!(!run_permission_timer(&service, original.clone()).await);
+        assert!(!session.cancelled());
+        drop(session);
+
+        service
+            .0
+            .sending
+            .lock_or_recover()
+            .insert(peer.device_id().clone());
+        let lane = SendLane(&service.0, peer.device_id());
+        assert!(!run_permission_timer(&service, original.clone()).await);
+        drop(lane);
+        assert!(run_permission_timer(&service, original).await);
+    }
+
     #[tokio::test]
     async fn opt_in_survives_exit_and_disable_persists_off() {
         let dir = tempfile::tempdir().unwrap();

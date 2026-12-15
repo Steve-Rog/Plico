@@ -9,7 +9,8 @@ All notable changes to Plico are listed here. The format follows
 ### Added
 
 - Preferences now has a Devices tab for enabling local network sharing and managing saved
-  pairings. Pairing controls will become available with the pairing dialog.
+  pairings. Pairing controls will become available with the pairing dialog. Windows sharing
+  remains off until firewall setup is available.
 
 ### Security
 

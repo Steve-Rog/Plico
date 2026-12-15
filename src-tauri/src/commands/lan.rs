@@ -61,16 +61,20 @@ pub(crate) async fn lan_send_item(
     Ok(service.send(&item_id, &device_id).await)
 }
 
+#[cfg(target_os = "macos")]
+const LOCAL_NETWORK_SETTINGS_URL: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork";
+
 /// Opens the fixed macOS privacy pane for Local Network permission.
 #[cfg(target_os = "macos")]
 #[tauri::command]
 pub(crate) async fn lan_open_local_network_settings(app: AppHandle) -> Result<()> {
     use tauri_plugin_opener::OpenerExt;
 
-    if let Err(error) = app.opener().open_url(
-        "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork",
-        None::<&str>,
-    ) {
+    if let Err(error) = app
+        .opener()
+        .open_url(LOCAL_NETWORK_SETTINGS_URL, None::<&str>)
+    {
         log::warn!("Could not open Local Network settings: {error}");
         return Err(crate::core::AppError::user(
             crate::i18n::commands::Key::LanOpenNetworkSettingsFailed,
@@ -139,6 +143,8 @@ mod tests {
                 )+
             };
         }
+        #[cfg(target_os = "macos")]
+        check_commands!(lan_open_local_network_settings);
         check_commands!(
             lan_pair_open,
             lan_pair_cancel,
