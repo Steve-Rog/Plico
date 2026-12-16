@@ -33,7 +33,7 @@ async fn send_menu_follows_the_lan_state_and_the_card_policy() {
     let db = DatabaseState::new(pool.clone());
     let loaded = load(dir.path(), &service, db, &MemoryKeyStore::default());
     let trust = loaded.authorization().unwrap().clone();
-    for name in ["beta", "Alpha"] {
+    for name in ["beta", "Alpha", "Alpha"] {
         let key = DeviceIdentity::load_or_create(&MemoryKeyStore::default()).unwrap();
         let name = DeviceName::try_from(name.to_owned()).unwrap();
         let peer = PeerRecord::paired(*key.spki(), name);
@@ -71,7 +71,12 @@ async fn send_menu_follows_the_lan_state_and_the_card_policy() {
     let menu = service.send_menu("text").await.unwrap();
     assert_eq!(menu.hint, None);
     let names: Vec<_> = menu.devices.iter().map(|d| d.name.as_str()).collect();
-    assert_eq!(names, ["Alpha", "beta"]);
+    assert_eq!(names, ["Alpha", "Alpha (2)", "beta"]);
+    // The outcome of a send names the device as the menu did.
+    for device in &menu.devices {
+        let (_, name) = service.names(&device.id).await;
+        assert_eq!(name.unwrap().as_str(), device.name.as_str());
+    }
     assert!(menu.devices.iter().all(|device| !device.online));
     for (id, hint) in [
         ("longest", None),
