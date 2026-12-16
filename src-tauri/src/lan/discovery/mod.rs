@@ -730,9 +730,11 @@ fn device(result: &Recognition) -> &DeviceId {
 }
 
 const DENIAL_THRESHOLD: u8 = 3;
+/// Replaces the failure count once a peer authenticated in this run.
+const GRANTED: u8 = u8::MAX;
 
-/// Tracks consecutive unreachable errors within a listener run. Only authenticated
-/// connections prove that the local network is usable.
+/// Counts unreachable errors until the first authenticated connection of a listener run, which
+/// proves the permission: later errors come from peers that went to sleep or left the network.
 #[derive(Clone)]
 pub(super) struct Network {
     failures: Arc<AtomicU8>,
@@ -749,14 +751,19 @@ impl Network {
 
     /// Reports a suspected macOS permission denial after repeated failures.
     pub(super) fn denied(&self) -> bool {
-        self.failures.load(Ordering::Relaxed) >= DENIAL_THRESHOLD
+        self.failures.load(Ordering::Relaxed) == DENIAL_THRESHOLD
     }
 
-    /// Saturate at the threshold so stale addresses cannot repeatedly emit status.
+    /// Counts the errors macOS returns both without the permission and for an absent peer.
     pub(super) fn connect_error(&self, error: std::io::ErrorKind) {
         if !cfg!(target_os = "macos") || error != std::io::ErrorKind::HostUnreachable {
             return;
         }
+        self.unreachable();
+    }
+
+    /// Saturates at the threshold so stale addresses cannot repeatedly emit status.
+    fn unreachable(&self) {
         let previous = self
             .failures
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
@@ -767,9 +774,9 @@ impl Network {
         }
     }
 
-    /// A correlated reply or mutual identification clears even a partial failure count.
+    /// A correlated reply or mutual identification ends the count until the next restart.
     pub(super) fn authenticated(&self) {
-        if self.failures.swap(0, Ordering::Relaxed) >= DENIAL_THRESHOLD {
+        if self.failures.swap(GRANTED, Ordering::Relaxed) == DENIAL_THRESHOLD {
             self.changed.send_replace(());
         }
     }
@@ -1028,6 +1035,33 @@ mod tests {
         let collect = |port| routes.pairing_check_addresses(key.device_id(), addr(90), true, port);
         assert_eq!(collect(None).await, [addr(13), addr(10), addr(12)]);
         assert_eq!(collect(Some(12)).await, [addr(12)]);
+    }
+
+    #[test]
+    fn unreachable_addresses_suggest_a_denial_only_before_the_first_authenticated_peer() {
+        let (changed, mut status) = watch::channel(());
+        let network = Network::new(changed);
+        for _ in 1..DENIAL_THRESHOLD {
+            network.unreachable();
+        }
+        assert!(!network.denied());
+        assert!(!status.has_changed().unwrap());
+        network.unreachable();
+        assert!(network.denied());
+        assert!(status.has_changed().unwrap());
+
+        status.mark_unchanged();
+        network.authenticated();
+        assert!(!network.denied());
+        assert!(status.has_changed().unwrap());
+
+        // A peer that later disappears says nothing about the permission.
+        status.mark_unchanged();
+        for _ in 0..=DENIAL_THRESHOLD {
+            network.unreachable();
+        }
+        assert!(!network.denied());
+        assert!(!status.has_changed().unwrap());
     }
 
     #[test]

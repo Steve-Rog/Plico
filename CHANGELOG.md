@@ -35,6 +35,8 @@ All notable changes to Plico are listed here. The format follows
 - Redacted sensitive text shows less: lines under 12 characters are fully hidden and longer ones
   show at most a quarter of their characters. A 9-character password used to show 8.
 - A copy whose Windows "keep out of clipboard history" flag cannot be read now counts as private.
+- Stripe, GitLab, npm and Google API keys are now recognized as sensitive, like the keys of the
+  other providers: redacted, and never sent to another device unless you allow it.
 - Updated `react-router` for its published advisories; the affected server features are not used.
 - On Windows, "Run as administrator" starts Plico without a User Account Control prompt only
   when Plico is installed in a folder that only administrators can change. With a per-user

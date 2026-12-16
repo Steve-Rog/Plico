@@ -29,6 +29,12 @@ impl DeviceName {
         Self::try_from(name.to_owned()).ok()
     }
 
+    /// Takes this computer's own name, cut to the byte limit instead of rejected.
+    pub(super) fn from_system(name: &str) -> Option<Self> {
+        let name = name.trim();
+        Self::from_pairing(&name[..name.floor_char_boundary(MAX_NAME_BYTES)])
+    }
+
     /// Rejects visually blank characters other than ordinary interior spaces.
     pub(super) fn visible(name: &str) -> bool {
         !name
