@@ -209,7 +209,8 @@ pub async fn copy_clipboard_item_text(
         ));
     };
 
-    crate::clipboard::write_plain_text(guard.inner().as_ref(), &text)?;
+    // Sensitive items have no recognized text to copy (`find_ocr_text`).
+    crate::clipboard::write_plain_text(guard.inner().as_ref(), &text, false)?;
 
     if app
         .state::<SettingsStore>()

@@ -123,6 +123,7 @@ pub async fn delete_with_undo(
             let _history = super::image_edit::lock_history(&app).await;
             let pool = app.state::<DatabaseState>().pool().await;
             finalize(&app, &pool, &expired).await;
+            crate::db::erase::truncate_wal(&pool).await;
         }
     });
 
@@ -170,6 +171,7 @@ pub async fn finalize_pending(app: &AppHandle) {
     for item in &pending {
         finalize(app, &pool, item).await;
     }
+    crate::db::erase::truncate_wal(&pool).await;
 }
 
 /// Restores the most recently deleted item. Returns the id now shown for it, or `None` when

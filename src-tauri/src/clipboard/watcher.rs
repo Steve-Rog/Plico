@@ -566,7 +566,7 @@ impl ClipboardChangeHandler {
         {
             return None;
         }
-        if ignore_concealed && self.reader.concealment() == Some(true) {
+        if ignore_concealed && self.reader.is_concealed() {
             return None;
         }
 
@@ -580,7 +580,7 @@ impl ClipboardChangeHandler {
             }
         };
 
-        let concealed = self.reader.concealment() == Some(true);
+        let concealed = self.reader.is_concealed();
         if !same_copy() || (ignore_concealed && concealed) {
             return None;
         }
@@ -620,8 +620,7 @@ impl ClipboardHandler for ClipboardChangeHandler {
             .map(|store| store.snapshot())
             .unwrap_or_default();
         let ignore_concealed = settings.clipboard.sensitive.ignore_concealed;
-        let initial_concealment = self.reader.concealment();
-        let mut concealed = initial_concealment == Some(true);
+        let mut concealed = self.reader.is_concealed();
         if ignore_concealed && concealed {
             log::debug!("clipboard watcher: skipped concealed content");
             return;
@@ -690,10 +689,10 @@ impl ClipboardHandler for ClipboardChangeHandler {
         let after_read = ClipboardReader::change_count();
         let mut privacy_verified = false;
         if after_read == change_count {
-            let read_concealment = self.reader.concealment();
+            let concealed_after_read = self.reader.is_concealed();
             if ClipboardReader::change_count() == change_count {
-                privacy_verified = initial_concealment.is_some() && read_concealment.is_some();
-                concealed |= read_concealment == Some(true);
+                privacy_verified = true;
+                concealed |= concealed_after_read;
                 if ignore_concealed && concealed {
                     return;
                 }

@@ -108,6 +108,8 @@ pub async fn paste_items_as(
         .map(|item| (item.id.clone(), item.kind))
         .collect();
 
+    let sensitive = items.iter().any(|item| item.is_sensitive);
+
     let converted = transform::transform_in_background(items, format, link_titles)
         .await
         .map_err(transform_error)?;
@@ -117,8 +119,8 @@ pub async fn paste_items_as(
     }
 
     match &converted.html {
-        Some(html) => write_html_text(guard, &converted.text, html)?,
-        None => write_plain_text(guard, &converted.text)?,
+        Some(html) => write_html_text(guard, &converted.text, html, sensitive)?,
+        None => write_plain_text(guard, &converted.text, sensitive)?,
     }
     transform::remember_last_format(format);
     for (id, kind) in &used {
@@ -283,7 +285,8 @@ async fn restore_pinned_shelf(app: &AppHandle) {
 }
 
 /// Joins text items into one plain-text item (one line per item, plain text preferred over
-/// HTML / RTF source) for a single combined paste. `items` must be non-empty.
+/// HTML / RTF source) for a single combined paste, sensitive when any of them is. `items` must be
+/// non-empty.
 fn combine_text_items(items: &[ClipboardItem]) -> ClipboardItem {
     let mut combined = items[0].clone();
     combined.sub_kind = None;
@@ -297,6 +300,7 @@ fn combine_text_items(items: &[ClipboardItem]) -> ClipboardItem {
         .collect::<Vec<_>>()
         .join("\n");
     combined.search_text = None;
+    combined.is_sensitive = items.iter().any(|item| item.is_sensitive);
 
     combined
 }
@@ -341,6 +345,18 @@ mod tests {
         assert_eq!(combined.content, "one\ntwo");
         assert_eq!(combined.sub_kind, None);
         assert_eq!(combined.search_text, None);
+    }
+
+    #[test]
+    fn combine_text_items_is_sensitive_when_any_item_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = ImageStore::for_test(dir.path().join("clipboard-images"));
+        let ordinary = text_item(&store, "one", None);
+        let mut secret = text_item(&store, "two", None);
+        secret.is_sensitive = true;
+
+        assert!(combine_text_items(&[ordinary.clone(), secret]).is_sensitive);
+        assert!(!combine_text_items(&[ordinary.clone(), ordinary]).is_sensitive);
     }
 
     #[test]

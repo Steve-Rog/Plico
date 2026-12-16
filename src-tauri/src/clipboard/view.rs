@@ -307,7 +307,7 @@ fn redact_sensitive_list_item(item: &mut ClipboardItem, redact_sensitive: bool) 
     item.color_preview = None;
 }
 
-/// Masks sensitive text: each line keeps a few characters at both ends, stars in between.
+/// Masks sensitive text line by line (see [`mask_sensitive_line`]).
 pub fn mask_sensitive_text(text: &str) -> String {
     text.split('\n')
         .map(mask_sensitive_line)
@@ -315,9 +315,12 @@ pub fn mask_sensitive_text(text: &str) -> String {
         .join("\n")
 }
 
-/// Masks one line; short text is replaced entirely, longer text keeps 4 characters at each end.
+/// Masks one line by its length: under 12 characters nothing is shown, a longer line keeps at most
+/// a quarter of itself, up to 4 characters at each end. The stars stop at 8, so they do not tell
+/// how long the hidden part is.
 fn mask_sensitive_line(line: &str) -> String {
-    const VISIBLE_EDGE_CHARS: usize = 4;
+    const MIN_PARTIAL_CHARS: usize = 12;
+    const MAX_EDGE_CHARS: usize = 4;
     const MAX_MASK_CHARS: usize = 8;
 
     let chars: Vec<char> = line.chars().collect();
@@ -325,13 +328,14 @@ fn mask_sensitive_line(line: &str) -> String {
     if len == 0 {
         return String::new();
     }
-    if len <= VISIBLE_EDGE_CHARS * 2 {
-        return "*".repeat(len);
+    if len < MIN_PARTIAL_CHARS {
+        return "*".repeat(len.min(MAX_MASK_CHARS));
     }
 
-    let head = chars[..VISIBLE_EDGE_CHARS].iter().collect::<String>();
-    let tail = chars[len - VISIBLE_EDGE_CHARS..].iter().collect::<String>();
-    let mask_len = (len - VISIBLE_EDGE_CHARS * 2).min(MAX_MASK_CHARS);
+    let edge = (len / 8).min(MAX_EDGE_CHARS);
+    let head = chars[..edge].iter().collect::<String>();
+    let tail = chars[len - edge..].iter().collect::<String>();
+    let mask_len = (len - edge * 2).min(MAX_MASK_CHARS);
 
     [head, "*".repeat(mask_len), tail].concat()
 }
@@ -806,9 +810,22 @@ mod tests {
     #[test]
     fn mask_sensitive_text_masks_each_line() {
         assert_eq!(
-            mask_sensitive_text("abcd1234xyz\nshort"),
-            "abcd***4xyz\n*****"
+            mask_sensitive_text("sk-abcdefghijklmnopqrstuvwxyzABCDE1234567890\nshort"),
+            "sk-a********7890\n*****"
         );
+    }
+
+    #[test]
+    fn mask_sensitive_text_shows_at_most_a_quarter_of_a_line() {
+        // A 9-character password used to show 8 of its characters.
+        assert_eq!(mask_sensitive_text("Abcdefg1!"), "********");
+        assert_eq!(mask_sensitive_text("Abcdefghij1!"), "A********!");
+
+        for len in 1..80 {
+            let masked = mask_sensitive_text(&"x".repeat(len));
+            let visible = masked.chars().filter(|c| *c != '*').count();
+            assert!(visible * 4 <= len, "{visible} of {len} characters shown");
+        }
     }
 
     #[test]

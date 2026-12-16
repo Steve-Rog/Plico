@@ -70,6 +70,10 @@ pub(super) async fn overwrite_import(
     // Deleted items waiting for undo belong to the replaced history: an undo must not put them
     // into the imported one. Their files go unless the imported history uses them too.
     crate::clipboard::finalize_pending(app).await;
+    // An old backup brings the residue of its own deletions; the next launch tries again on failure.
+    if let Err(err) = crate::db::erase::clean_residue(&db.pool().await).await {
+        log::warn!("erase the residue of the imported history failed: {err}");
+    }
     refresh_apps_registry(app).await;
     emit_clipboard_imported(app);
     resources_result?;

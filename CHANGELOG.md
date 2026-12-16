@@ -21,6 +21,16 @@ All notable changes to Plico are listed here. The format follows
 
 ### Security
 
+- Sensitive cards copied or pasted from Plico now carry the same privacy markers password managers
+  use: Windows clipboard history (Win+V), its cloud sync and other clipboard managers are told not
+  to keep them. Pasting works as before, also for "Paste as" and several cards at once.
+- Deleted cards no longer stay readable inside the database files, the search index or backups
+  made from now on. What older versions left behind is erased once, in the background, at the
+  first launch.
+- Redacted sensitive text shows less: lines under 12 characters are fully hidden and longer ones
+  show at most a quarter of their characters. A 9-character password used to show 8.
+- A copy whose Windows "keep out of clipboard history" flag cannot be read now counts as private.
+- Updated `react-router` for its published advisories; the affected server features are not used.
 - On Windows, "Run as administrator" starts Plico without a User Account Control prompt only
   when Plico is installed in a folder that only administrators can change. With a per-user
   install, any program of the user could replace Plico and get administrator rights through

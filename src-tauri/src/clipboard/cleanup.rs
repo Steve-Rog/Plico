@@ -82,6 +82,7 @@ async fn sweep_file_thumbnails(app: &AppHandle, pool: &sqlx::SqlitePool, min_age
 /// Starts the history cleanup task: one cleanup right away, then one per configured interval.
 pub fn spawn(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
+        clean_database(&app).await;
         super::image_edit::sweep_expired(&app).await;
         let mut last_edit_sweep = Instant::now();
         sweep_orphan_images(&app).await;
@@ -110,6 +111,26 @@ pub fn spawn(app: AppHandle) {
     });
 }
 
+/// At startup: erases what older versions left behind in the database (once), and what a crash right
+/// after a deletion left in the WAL.
+async fn clean_database(app: &AppHandle) {
+    let Some(db) = app.try_state::<crate::db::DatabaseState>() else {
+        return;
+    };
+    let pool = db.pool().await;
+    let started = Instant::now();
+    match crate::db::erase::clean_residue(&pool).await {
+        Ok(true) => log::info!(
+            "database: erased the residue of old deletions in {} ms",
+            started.elapsed().as_millis()
+        ),
+        Ok(false) => {
+            crate::db::erase::truncate_wal(&pool).await;
+        }
+        Err(err) => log::warn!("database: erasing the residue of old deletions failed: {err}"),
+    }
+}
+
 async fn run_once(app: &AppHandle) {
     let history = match app.try_state::<SettingsStore>() {
         Some(store) => store.snapshot().clipboard.history,
@@ -133,6 +154,7 @@ async fn run_once(app: &AppHandle) {
             drop(history);
             sweep_file_thumbnails(app, &pool, Duration::ZERO).await;
             super::link_preview::prune(app, &pool).await;
+            crate::db::erase::truncate_wal(&pool).await;
             log::info!("history cleanup removed {} item(s)", outcome.removed);
             emit_updated(app, ClipboardUpdated::cleanup(outcome.removed, false));
         }
@@ -157,6 +179,7 @@ pub async fn clear(
     drop(history);
     sweep_file_thumbnails(app, &pool, Duration::ZERO).await;
     super::link_preview::prune(app, &pool).await;
+    crate::db::erase::truncate_wal(&pool).await;
 
     // `cleared` tells the list the user wiped the history (back to the start), unlike a scheduled
     // cleanup that only trims old items.

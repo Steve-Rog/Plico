@@ -720,7 +720,7 @@
           "title": "Ignora i password manager"
         },
         "redactSecrets": {
-          "description": "Mostra i contenuti sensibili salvati con solo il primo e l'ultimo carattere visibili, il resto con *.",
+          "description": "Copre con * i contenuti sensibili salvati. Le righe con meno di 12 caratteri sono nascoste del tutto, le altre mostrano da 1 a 4 caratteri all'inizio e alla fine.",
           "title": "Oscura i contenuti sensibili"
         }
       },
