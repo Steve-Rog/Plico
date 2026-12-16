@@ -33,8 +33,8 @@ const IgnoreAppsStep: FC = () => {
 
   return (
     <OnboardingStepLayout
-      contentClassName="flex-1"
       description={t("ignoreApps.description")}
+      fill
       icon={<i aria-hidden="true" className="i-lucide:ban" />}
       title={t("ignoreApps.title")}
     >

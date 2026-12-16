@@ -6,6 +6,14 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-16
+
+### Fixed
+
+- The first-launch setup window can now be moved: drag it by its top bar or by the step title.
+- Setup steps taller than the window now scroll. In "Set Shortcuts" the last shortcut was cut off
+  under the Previous and Next buttons.
+
 ## [1.4.0] - 2026-12-16
 
 ### Added

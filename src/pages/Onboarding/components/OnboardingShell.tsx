@@ -59,9 +59,11 @@ const OnboardingShell: FC<OnboardingShellProps> = (props) => {
           },
         )}
       >
-        <div className="absolute inset-x-0 top-0 h-12" data-tauri-drag-region />
-
-        <div className="relative z-1 flex shrink-0 items-center justify-between px-5 pt-4">
+        {/* The window has no title bar: the whole top bar drags it, except its controls. */}
+        <div
+          className="relative z-1 flex shrink-0 items-center justify-between px-5 pt-4"
+          data-tauri-drag-region="deep"
+        >
           <div className="flex min-w-0 items-center gap-3">
             <div className="relative overflow-hidden rounded-full">
               <Progress
@@ -91,7 +93,10 @@ const OnboardingShell: FC<OnboardingShellProps> = (props) => {
             </span>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div
+            className="flex items-center gap-1"
+            data-tauri-drag-region="false"
+          >
             <LanguageSwitcher />
             <Button
               aria-label={closeText}
