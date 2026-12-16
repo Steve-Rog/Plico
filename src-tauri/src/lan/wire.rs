@@ -11,6 +11,8 @@ use super::{frame, hex_bytes::HexBytes};
 
 pub(super) const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_BODY: usize = 4 * 1024;
+/// Longest device name, in UTF-8 bytes.
+const MAX_NAME_BYTES: usize = 64;
 static FORBIDDEN_NAME_CHARACTERS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]").expect("valid regex"));
 
@@ -21,7 +23,7 @@ pub(crate) struct DeviceName(String);
 impl DeviceName {
     /// Checks live display names without changing the saved peer-file format.
     pub(super) fn from_pairing(name: &str) -> Option<Self> {
-        if name.len() > 64 || !Self::visible(name) {
+        if name.len() > MAX_NAME_BYTES || !Self::visible(name) {
             return None;
         }
         Self::try_from(name.to_owned()).ok()
@@ -32,6 +34,15 @@ impl DeviceName {
         !name
             .chars()
             .any(|ch| (ch != ' ' && ch.is_whitespace()) || matches!(ch, '\u{3164}' | '\u{2800}'))
+    }
+
+    /// Adds " (n)", cutting the name when both do not fit in the limit.
+    pub(super) fn numbered(&self, number: usize) -> Self {
+        let suffix = format!(" ({number})");
+        let end = self
+            .0
+            .floor_char_boundary(MAX_NAME_BYTES.saturating_sub(suffix.len()));
+        Self(format!("{}{suffix}", self.0[..end].trim_end()))
     }
 
     pub(crate) fn as_str(&self) -> &str {
@@ -49,7 +60,9 @@ impl TryFrom<String> for DeviceName {
     /// Trims surrounding whitespace and validates the UTF-8 byte limit and character rules.
     fn try_from(value: String) -> Result<Self, Self::Error> {
         let trimmed = value.trim();
-        if !(1..=64).contains(&trimmed.len()) || FORBIDDEN_NAME_CHARACTERS.is_match(trimmed) {
+        if !(1..=MAX_NAME_BYTES).contains(&trimmed.len())
+            || FORBIDDEN_NAME_CHARACTERS.is_match(trimmed)
+        {
             return Err("invalid pairing device name");
         }
         Ok(Self(if trimmed.len() == value.len() {

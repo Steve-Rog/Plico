@@ -101,7 +101,7 @@ When adding an event:
 
 ## Network Requests Outside Clipboard Content
 
-Only two features talk to the network: link previews (`clipboard/link_preview/`, triggered by a
+Only two features talk to the internet: link previews (`clipboard/link_preview/`, triggered by a
 copied URL) and self-update (`update_notice/`, a daily `GET` of `updater.json`; the package is
 downloaded only when the user chooses to update, and installed only if its minisign signature
 matches `plugins.updater.pubkey`). Any new
@@ -109,9 +109,9 @@ one follows the update notice's rules: off-switch in settings, disclosed on firs
 User-Agent, no clipboard data or identifiers, HTTPS only, capped body, and any URL it later opens
 validated in Rust (the frontend never passes it).
 
-LAN sharing (planned, M5) is the one approved exception that carries clipboard text: a direct,
-opt-in, authenticated transfer to a device the user paired, on the local link only. Manual send
-ships first, automatic sharing (per-device opt-in) later. It lives in a Rust LAN service that
+LAN sharing is the one approved exception that carries clipboard text: a direct, opt-in,
+authenticated transfer to a device the user paired, on the local link only. Manual send is in
+place, automatic sharing (per-device opt-in) comes later. It lives in a Rust LAN service (`lan/`) that
 owns discovery, pairing, transfers and policy; commands carry only a card ID and a device ID, and
 Rust loads the item itself. The rules are in `.claude/skills/cs-security/SKILL.md` (Network).
 

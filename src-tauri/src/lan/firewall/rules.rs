@@ -139,6 +139,12 @@ mod tests {
     }
 
     #[test]
+    fn the_uninstaller_deletes_the_rule_by_the_same_name() {
+        let hooks = include_str!("../../../windows/hooks.nsh");
+        assert!(hooks.contains(&format!("delete rule name=\"{RULE_NAME}\"")));
+    }
+
+    #[test]
     fn our_rule_allows_the_program_in_any_path_case() {
         assert!(allowed(&[ours()], PROGRAM));
         assert!(allowed(&[ours()], &PROGRAM.to_uppercase()));

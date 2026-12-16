@@ -174,3 +174,24 @@ fn live_pairing_names_reject_blank_characters_without_changing_saved_names() {
     assert!(DeviceName::from_pairing(&"a".repeat(65)).is_none());
     assert!(DeviceName::from_pairing("Alpha Beta").is_some());
 }
+
+#[test]
+fn a_numbered_name_stays_valid_at_the_byte_limit() {
+    for (name, numbered) in [
+        ("Mac".to_owned(), "Mac (2)".to_owned()),
+        ("a".repeat(64), format!("{} (2)", "a".repeat(60))),
+        // The cut falls inside a three-byte character, then on a space.
+        (
+            "\u{4e2d}".repeat(21),
+            format!("{} (2)", "\u{4e2d}".repeat(20)),
+        ),
+        (
+            format!("{} bcde", "a".repeat(59)),
+            format!("{} (2)", "a".repeat(59)),
+        ),
+    ] {
+        let label = DeviceName::try_from(name).unwrap().numbered(2);
+        assert_eq!(label.as_str(), numbered);
+        assert!(DeviceName::try_from(numbered).is_ok());
+    }
+}

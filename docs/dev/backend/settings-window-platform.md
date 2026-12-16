@@ -502,9 +502,9 @@ task. Keep this Rust-owned; React only toggles `general.autoStart`.
   first.
 - The NSIS uninstaller (`src-tauri/windows/hooks.nsh`, `NSIS_HOOK_POSTUNINSTALL`) deletes the
   three `PlicoAdmin*` tasks (asking for elevation once when a per-user uninstall cannot delete a
-  task an elevated Plico made) and the HKCU `StartupApproved\Run` value named `Plico`; Tauri's
-  template deletes the `Run` value. Nothing with `/UPDATE`. Renaming a task or the app name
-  means updating the hook too.
+  task an elevated Plico made), the LAN firewall rule (below) and the HKCU
+  `StartupApproved\Run` value named `Plico`; Tauri's template deletes the `Run` value. Nothing
+  with `/UPDATE`. Renaming a task, the firewall rule or the app name means updating the hook too.
 
 ### 4. Validation & Error Matrix
 
@@ -708,6 +708,9 @@ and writes through COM, `lan/service/firewall.rs` ties it to the LAN lifecycle.
 - `lan_allow_firewall` and `lan_reset_trust(removeFirewallRule: true)` are the only callers that
   elevate, through the COM elevation moniker. They run outside the lifecycle lock, one at a time.
   A declined prompt returns `firewallDeclined` and changes nothing.
+- The uninstaller deletes the rule through `netsh`, by `RULE_NAME` and the path of the executable
+  (`PLICO_DELETE_FIREWALL_RULE` in `windows/hooks.nsh`). Not elevated, it asks once; a declined
+  prompt or a silent run leaves it. Rules the Windows prompt made stay.
 - COM removes rules by name and names repeat between programs, so a rule gets a unique name before
   it is removed.
 - `managed` (a group policy ignores local rules) and `inboundBlocked` (Windows is set to refuse every

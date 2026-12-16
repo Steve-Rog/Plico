@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Feature-level status: [PASTE-PARITY.md](./PASTE-PARITY.md). Released changes:
 [CHANGELOG.md](../CHANGELOG.md). Layer guidelines: [dev/](./dev/README.md).
-Last updated: 2026-12-11.
+Last updated: 2026-12-16.
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintainer.
 
@@ -71,7 +71,8 @@ are not listed here but in "Needs the maintainer".
 - Unsigned builds are flagged by Defender, and macOS builds are not notarized, until code signing.
 - LAN sharing on Windows needs an administrator once, to add the firewall rule: without it LAN
   stays off. A company policy can ignore the rule, and some hotel and café networks keep devices
-  apart; Plico cannot change either. Uninstalling leaves the rule behind for now.
+  apart; Plico cannot change either. Uninstalling removes the rule, unless the user declines the
+  administrator prompt or the uninstall is silent and not elevated.
 - Updater key: losing the minisign key means every installed Plico must be updated by hand once.
 - Windows log-off / shutdown: `RunEvent::ExitRequested` does not fire on `WM_ENDSESSION`, so
   window states are not saved at shutdown; the exit cleanup in `RunEvent::Exit` does run.

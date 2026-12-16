@@ -30,6 +30,7 @@ use crate::i18n::commands::Key;
 use crate::settings::{Clipboard, SettingsStore};
 
 mod firewall;
+mod labels;
 mod menu;
 
 pub(crate) use menu::{SendDevice, SendHint, SendMenu};
@@ -329,14 +330,14 @@ impl LanService {
         .into()
     }
 
-    /// The name other devices show for this one, and the saved name of a paired device.
+    /// The name other devices show for this one, and a paired device's name as the menu shows it.
     pub(super) async fn names(&self, peer: &DeviceId) -> (String, Option<DeviceName>) {
         let lifecycle = self.0.lifecycle.lock().await;
         let paired = lifecycle
-            .authorization
-            .as_ref()
-            .and_then(|authorization| authorization.find(peer));
-        (lifecycle.name.clone(), paired.map(|record| record.name))
+            .peers()
+            .into_iter()
+            .find(|paired| &paired.device_id == peer);
+        (lifecycle.name.clone(), paired.map(|paired| paired.name))
     }
 
     /// The current status, after any edit already in progress.
@@ -739,7 +740,7 @@ impl Lifecycle {
             .as_ref()
             .map(DiscoveryRun::online)
             .unwrap_or_default();
-        authorization
+        let mut peers: Vec<_> = authorization
             .list_with_recognition()
             .into_iter()
             .map(|(record, recognized)| {
@@ -748,7 +749,9 @@ impl Lifecycle {
                 peer.online = online.contains(&peer.device_id);
                 peer
             })
-            .collect()
+            .collect();
+        labels::number_repeated_names(&mut peers);
+        peers
     }
 
     fn emit_status(&mut self, app: &AppHandle) {

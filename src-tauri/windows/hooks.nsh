@@ -33,6 +33,25 @@
   ${EndIf}
 !macroend
 
+; Deletes the firewall rule of LAN sharing (name: `lan/firewall/rules.rs` RULE_NAME), only for the
+; executable of this install: another Plico on this computer keeps its own. Only an administrator
+; can delete it, so an uninstaller that is not elevated asks once (UAC), and only when a rule with
+; that name is there (netsh cannot look for one by program). A silent run cannot ask and leaves it,
+; and so does a declined prompt: the rule then names a program that is gone.
+!macro PLICO_DELETE_FIREWALL_RULE
+  nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="Plico LAN sharing" program="$INSTDIR\${MAINBINARYNAME}.exe"'
+  Pop $0
+  nsExec::Exec '"$SYSDIR\netsh.exe" advfirewall firewall show rule name="Plico LAN sharing"'
+  Pop $1
+  ; String compare: nsExec returns "error" when netsh cannot run. $0 is "0" when the rule of this
+  ; install was deleted and the one left belongs to another Plico.
+  ${If} $1 == "0"
+  ${AndIf} $0 != "0"
+  ${AndIfNot} ${Silent}
+    ExecShellWait "runas" "$SYSDIR\netsh.exe" 'advfirewall firewall delete rule name="Plico LAN sharing" program="$INSTDIR\${MAINBINARYNAME}.exe"' SW_HIDE
+  ${EndIf}
+!macroend
+
 ; After installing for the current user only, delete the tasks of "Run as administrator" an
 ; earlier version left: Plico is then in a folder the user's programs can change, and any of them
 ; could replace it and run a task to get administrator rights without a prompt. Plico does not
@@ -46,10 +65,10 @@
   ${EndIf}
 !macroend
 
-; On uninstall, remove what Plico itself registered outside its install folder: the scheduled
-; tasks of "Run as administrator", the launch-at-login approval value (the template already
-; deletes the `Run` value) and the `plico://` link of the update notification. Names must match
-; `src-tauri/src/admin/task_xml.rs` (TASK_NAME, LOGIN_TASK_NAME) and `admin/windows.rs`
+; On uninstall, remove what Plico itself registered outside its install folder: the firewall rule
+; of LAN sharing, the scheduled tasks of "Run as administrator", the launch-at-login approval
+; value (the template already deletes the `Run` value) and the `plico://` link of the update
+; notification. Names must match `src-tauri/src/admin/task_xml.rs` (TASK_NAME, LOGIN_TASK_NAME) and `admin/windows.rs`
 ; (PREVIOUS_TASK_NAME, LEGACY_TASK_NAME), and the app name the autostart module registers
 ; (`productName`).
 ;
@@ -60,10 +79,12 @@
 ;
 ; The in-app updater installs without running the uninstaller, and an uninstaller started with
 ; /UPDATE removes nothing here. A manual install over Plico runs it when the user picks "uninstall
-; first": Plico registers both again at its next launch (launch at login from the settings, the
-; tasks at the next elevated launch, after one UAC prompt).
+; first": Plico registers launch at login again at its next launch (from the settings) and the tasks
+; at the next elevated launch, after one UAC prompt. LAN sharing does not listen until the user
+; allows the firewall rule again in Preferences.
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
+    !insertmacro PLICO_DELETE_FIREWALL_RULE
     !insertmacro PLICO_DELETE_ADMIN_TASKS
 
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "Plico"
