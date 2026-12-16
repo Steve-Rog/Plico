@@ -25,10 +25,15 @@ import { useTauriListen } from "@/hooks/useTauriListen";
 import { useTauriSnapshot } from "@/hooks/useTauriSnapshot";
 import type { ClipboardAction } from "@/types/clipboard";
 import type { TauriEventPayload } from "@/types/events";
+import type { DeviceId } from "@/types/lan";
 import { cn } from "@/utils/cn";
 import { log } from "@/utils/log";
 import { formatShortcutDisplay } from "@/utils/shortcut";
-import { resolveMenuKey, resolveSubmenuKey } from "./menuKeys";
+import {
+  findEnabledIndex,
+  resolveMenuKey,
+  resolveSubmenuKey,
+} from "./menuKeys";
 
 type MenuKeyPayload = TauriEventPayload<typeof TAURI_EVENT.KEYBOARD_MENU_NAV>;
 
@@ -130,8 +135,8 @@ const ContextMenu: FC = () => {
   };
 
   /**
-   * Opens the submenu of a row from the keyboard; its first pinboard starts highlighted, as in
-   * Windows menus on →.
+   * Opens the submenu of a row from the keyboard; its first row that can be picked starts
+   * highlighted, as in Windows menus on →.
    */
   const openSubmenuFromKeyboard = async (index: number) => {
     const item = items[index];
@@ -372,13 +377,34 @@ const ContextMenuItem: FC<ContextMenuItemProps> = (props) => {
 };
 
 /**
+ * The message a picked submenu row sends to the shelf: its own action ("paste as" format, "add
+ * device"), the device to send to, or the pinboard as the parent action's `groupId`.
+ */
+const toMenuAction = (
+  payload: ShowContextSubmenuInput,
+  row: ContextSubmenuGroupInput,
+): TauriEventPayload<typeof TAURI_EVENT.CLIPBOARD_MENU_ACTION> => {
+  const { action, itemId } = payload;
+
+  if (row.action) return { action: row.action, itemId };
+
+  if (action === "sendTo") {
+    const device = { id: row.id as DeviceId, name: row.label };
+
+    return { action, device, itemId };
+  }
+
+  return { action, groupId: row.id, itemId };
+};
+
+/**
  * Renders the secondary Windows custom context menu window.
  */
 export const ContextSubmenu: FC = () => {
   const [payload, setPayload] = useState<ShowContextSubmenuInput | null>(null);
-  /** Highlighted pinboard (hover or the keys the root menu forwards), -1 for none. */
+  /** Highlighted row (hover or the keys the root menu forwards), -1 for none. */
   const [activeIndex, setActiveIndex] = useState(-1);
-  /** The same pinboard for forwarded keys, which can arrive faster than React renders. */
+  /** The same row for forwarded keys, which can arrive faster than React renders. */
   const activeIndexRef = useRef(-1);
   const payloadRef = useRef<ShowContextSubmenuInput | null>(null);
 
@@ -388,12 +414,18 @@ export const ContextSubmenu: FC = () => {
   };
 
   /**
-   * Shows a payload; one opened from the keyboard starts on its first pinboard.
+   * Shows a payload; one opened from the keyboard starts on its first row that can be picked.
    */
   const applyPayload = (next: ShowContextSubmenuInput | null) => {
     payloadRef.current = next;
     setPayload(next);
-    highlight(next?.highlightFirst ? 0 : -1);
+    highlight(
+      next?.highlightFirst
+        ? findEnabledIndex(0, next.groups.length, 1, (index) => {
+            return next.groups[index].disabled;
+          })
+        : -1,
+    );
   };
 
   useTauriSnapshot(
@@ -415,8 +447,7 @@ export const ContextSubmenu: FC = () => {
   useTauriListen(TAURI_EVENT.WINDOW_BEFORE_DESTROY, handleBeforeDestroy);
 
   /**
-   * Sends the picked row to the shelf and closes the menus: a "paste as" format sends its own
-   * action, a pinboard is the parent action's `groupId`.
+   * Sends the picked row to the shelf and closes the menus.
    */
   const pickGroup = async (groupId: string) => {
     if (!payload) return;
@@ -424,14 +455,12 @@ export const ContextSubmenu: FC = () => {
     const group = payload.groups.find((candidate) => {
       return candidate.id === groupId;
     });
-    const message = group?.action
-      ? { action: group.action, itemId: payload.itemId }
-      : { action: payload.action, groupId, itemId: payload.itemId };
+    if (!group || group.disabled) return;
 
     await emitTo(
       WINDOW_LABEL.CLIPBOARD,
       TAURI_EVENT.CLIPBOARD_MENU_ACTION,
-      message,
+      toMenuAction(payload, group),
     );
 
     await hideContextMenus();
@@ -465,6 +494,9 @@ export const ContextSubmenu: FC = () => {
       shiftKey,
       activeIndexRef.current,
       current.groups.length,
+      (index) => {
+        return current.groups[index].disabled;
+      },
     );
     if (!action) return;
 
@@ -485,26 +517,53 @@ export const ContextSubmenu: FC = () => {
     <MenuSurface>
       {payload.groups.map((group, index) => {
         return (
-          <button
-            className={cn(
-              "flex h-8 w-full cursor-pointer items-center gap-2 rounded-1.5 border-0 bg-transparent px-3 text-left text-sm transition-colors",
-              { "bg-ant-text-hover": activeIndex === index },
+          <Fragment key={group.id}>
+            {group.separatorBefore && (
+              <div className="my-1 h-px bg-ant-split" />
             )}
-            data-group-id={group.id}
-            data-index={index}
-            key={group.id}
-            onClick={handleGroupClick}
-            onPointerEnter={handleGroupPointerEnter}
-            onPointerLeave={handleGroupPointerLeave}
-            type="button"
-          >
-            <span
-              className={cn("size-4 text-ant-primary", {
-                "i-lucide:check": group.checked,
-              })}
-            />
-            <span className="truncate">{group.label}</span>
-          </button>
+            {group.hint ? (
+              <div className="flex h-12 items-center gap-2 px-3 text-ant-secondary text-xs">
+                <span className="i-lucide:lock size-4 shrink-0" />
+                <span className="line-clamp-2">{group.label}</span>
+              </div>
+            ) : (
+              <button
+                className={cn(
+                  "flex h-8 w-full items-center gap-2 rounded-1.5 border-0 bg-transparent px-3 text-left text-sm transition-colors",
+                  {
+                    "bg-ant-text-hover": activeIndex === index,
+                    "cursor-default text-ant-text-disabled": group.disabled,
+                    "cursor-pointer": !group.disabled,
+                  },
+                )}
+                data-group-id={group.id}
+                data-index={index}
+                disabled={group.disabled}
+                onClick={handleGroupClick}
+                onPointerEnter={
+                  group.disabled ? void 0 : handleGroupPointerEnter
+                }
+                onPointerLeave={
+                  group.disabled ? void 0 : handleGroupPointerLeave
+                }
+                type="button"
+              >
+                {payload.action !== "sendTo" && (
+                  <span
+                    className={cn("size-4 text-ant-primary", {
+                      "i-lucide:check": group.checked,
+                    })}
+                  />
+                )}
+                <span className="truncate">{group.label}</span>
+                {group.detail && (
+                  <span className="shrink-0 text-ant-description">
+                    {group.detail}
+                  </span>
+                )}
+              </button>
+            )}
+          </Fragment>
         );
       })}
     </MenuSurface>

@@ -5,6 +5,7 @@
 #[cfg(target_os = "macos")]
 pub mod app_menu;
 pub mod clipboard_item;
+mod send_to;
 
 #[cfg(target_os = "macos")]
 mod macos_placement;

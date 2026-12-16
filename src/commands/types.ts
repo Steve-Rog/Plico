@@ -23,12 +23,21 @@ export interface ContextSubmenuAnchor {
   height: number;
 }
 
-/** A submenu row: a pinboard, or a "paste as" format that sends its own `action`. */
+/**
+ * A submenu row: a pinboard, a device of "send to", or a row that sends its own `action` (a
+ * "paste as" format, "add device").
+ */
 export interface ContextSubmenuGroupInput {
   action?: ClipboardAction;
   checked: boolean;
+  /** Muted text after the label, never truncated. */
+  detail?: string;
+  disabled: boolean;
+  /** An explanation over two lines instead of a normal row. */
+  hint: boolean;
   id: string;
   label: string;
+  separatorBefore: boolean;
 }
 
 export interface ContextMenuItemPayload {
@@ -55,7 +64,7 @@ export interface ShowContextSubmenuInput {
   anchor: ContextSubmenuAnchor;
   groups: ContextSubmenuGroupInput[];
   itemId: string;
-  /** Opened from the keyboard: the first pinboard starts highlighted. */
+  /** Opened from the keyboard: the first row that can be picked starts highlighted. */
   highlightFirst?: boolean;
 }
 

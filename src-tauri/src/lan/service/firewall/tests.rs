@@ -1,9 +1,8 @@
 //! Lifecycle with a replaced firewall, on a loopback socket: nothing here prompts or opens a port.
 
-use std::net::Ipv4Addr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use super::super::tests::{load, test_service_with};
+use super::super::tests::{bind_loopback, load, test_service_with};
 use super::super::{lan_dir, state, Problem};
 use super::*;
 use crate::db::test_support::memory_pool;
@@ -20,13 +19,6 @@ const MISSING: Firewall = Firewall {
     check: || Access::RuleMissing,
     ..ALLOWED
 };
-
-fn bind_loopback(_: Option<u16>) -> std::io::Result<(tokio::net::TcpListener, u16)> {
-    let socket = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
-    socket.set_nonblocking(true)?;
-    let port = socket.local_addr()?.port();
-    Ok((tokio::net::TcpListener::from_std(socket)?, port))
-}
 
 fn never_binds(_: Option<u16>) -> std::io::Result<(tokio::net::TcpListener, u16)> {
     panic!("bound without the firewall rule")

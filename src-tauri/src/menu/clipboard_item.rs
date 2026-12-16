@@ -21,6 +21,7 @@ use tauri::{AppHandle, State};
 use crate::clipboard::transform::{self, FormatOption, PasteFormat};
 use crate::core::Result;
 use crate::db::DatabaseState;
+use crate::lan::{LanService, SendMenu};
 use crate::settings::{Language, ShelfShortcuts};
 
 /// Event the frontend listens to: carries `{action, itemId}`; `List.tsx` dispatches it to the
@@ -56,6 +57,10 @@ pub enum ClipboardMenuAction {
     RevealInFinder,
     RevealInExplorer,
     ShowInHistory,
+    /// Opens the "send to" submenu; its device rows send the picked device along.
+    SendTo,
+    /// Last row of that submenu: opens Preferences on the paired devices.
+    AddDevice,
     ToggleFavorite,
     TogglePinned,
     MoveToGroup,
@@ -101,6 +106,8 @@ impl ClipboardMenuAction {
             Self::RevealInFinder => Key::RevealInFinder,
             Self::RevealInExplorer => Key::RevealInExplorer,
             Self::ShowInHistory => Key::ShowInHistory,
+            Self::SendTo => Key::SendTo,
+            Self::AddDevice => Key::AddDevice,
             Self::ToggleFavorite => {
                 if is_favorite {
                     Key::Unfavorite
@@ -141,7 +148,11 @@ impl ClipboardMenuAction {
             Self::Paste => Some("Enter".into()),
             Self::PasteAsPlainText | Self::PasteAsPath => Some("CmdOrCtrl+Enter".into()),
             Self::Copy => Some("CmdOrCtrl+C".into()),
-            Self::CopyText | Self::SaveImage | Self::ShowInHistory => None,
+            Self::CopyText
+            | Self::SaveImage
+            | Self::ShowInHistory
+            | Self::SendTo
+            | Self::AddDevice => None,
             Self::PasteAs => Some("Alt+Enter".into()),
             Self::PasteAsMarkdown
             | Self::PasteAsMarkdownLink
@@ -264,6 +275,7 @@ pub(super) const ACTION_GROUPS: &[&[ClipboardMenuAction]] = &[
         ClipboardMenuAction::RevealInFinder,
         ClipboardMenuAction::RevealInExplorer,
         ClipboardMenuAction::ShowInHistory,
+        ClipboardMenuAction::SendTo,
     ],
     &[
         ClipboardMenuAction::ToggleFavorite,
@@ -317,7 +329,7 @@ pub struct MenuAnchor {
 }
 
 /// Builds the full context for the menu: the command arguments and the pinboards read live.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub(super) struct ClipboardItemMenuRequest {
     pub item_id: String,
     pub available_actions: Vec<ClipboardMenuAction>,
@@ -331,18 +343,22 @@ pub(super) struct ClipboardItemMenuRequest {
     pub paste_formats: Vec<PasteFormatEntry>,
     /// Show only [`Self::paste_formats`], as the whole menu.
     pub paste_as_only: bool,
+    /// The "send to" submenu; its entry is in `available_actions` only when this is set.
+    pub send: Option<SendMenu>,
 }
 
 /// Payload emitted to the frontend after a menu click. The Windows custom menu window sends the
 /// same structure back to
 /// the shelf, so `List.tsx` listens only once.
 #[cfg(target_os = "macos")]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct MenuActionPayload {
     pub action: ClipboardMenuAction,
     pub item_id: String,
     pub group_id: Option<String>,
+    /// The recipient picked in the "send to" submenu.
+    pub device: Option<crate::lan::SendDevice>,
 }
 
 // ============================================================================
@@ -362,6 +378,8 @@ mod native {
     use tauri::{AppHandle, Emitter, LogicalPosition, Manager, Wry};
 
     use crate::core::{AppError, Result};
+    use crate::lan::{SendDevice, SendMenu};
+    use crate::menu::send_to::{self, SendRow};
     use crate::settings::{Language, ShelfShortcuts};
     use crate::window::CLIPBOARD_WINDOW_LABEL;
 
@@ -374,6 +392,7 @@ mod native {
     /// with the tray menu.
     const MENU_PREFIX: &str = "cim::";
     const MOVE_GROUP_PREFIX: &str = "cim::moveToGroup::";
+    const SEND_TO_PREFIX: &str = "cim::sendTo::";
 
     impl ClipboardMenuAction {
         fn id(self) -> &'static str {
@@ -401,6 +420,8 @@ mod native {
                 Self::RevealInFinder => "cim::revealInFinder",
                 Self::RevealInExplorer => "cim::revealInExplorer",
                 Self::ShowInHistory => "cim::showInHistory",
+                Self::SendTo => "cim::sendTo",
+                Self::AddDevice => "cim::addDevice",
                 Self::ToggleFavorite => "cim::toggleFavorite",
                 Self::TogglePinned => "cim::togglePinned",
                 Self::MoveToGroup => "cim::moveToGroup",
@@ -436,6 +457,8 @@ mod native {
                 ClipboardMenuAction::RevealInFinder,
                 ClipboardMenuAction::RevealInExplorer,
                 ClipboardMenuAction::ShowInHistory,
+                ClipboardMenuAction::SendTo,
+                ClipboardMenuAction::AddDevice,
                 ClipboardMenuAction::ToggleFavorite,
                 ClipboardMenuAction::TogglePinned,
                 ClipboardMenuAction::MoveToGroup,
@@ -448,6 +471,9 @@ mod native {
             if id.starts_with(MOVE_GROUP_PREFIX) {
                 return Some(ClipboardMenuAction::MoveToGroup);
             }
+            if id.starts_with(SEND_TO_PREFIX) {
+                return Some(ClipboardMenuAction::SendTo);
+            }
 
             ALL.iter().copied().find(|a| a.id() == id)
         }
@@ -459,6 +485,26 @@ mod native {
 
     fn group_id_from_menu_id(menu_id: &str) -> Option<String> {
         menu_id.strip_prefix(MOVE_GROUP_PREFIX).map(str::to_owned)
+    }
+
+    fn send_to_id(device_id: &str) -> String {
+        format!("{SEND_TO_PREFIX}{device_id}")
+    }
+
+    /// The device of a "send to" row, among those the open menu was built with.
+    fn device_from_menu_id(menu_id: &str, send: Option<&SendMenu>) -> Option<SendDevice> {
+        let id = menu_id.strip_prefix(SEND_TO_PREFIX)?;
+
+        send?
+            .devices
+            .iter()
+            .find(|device| device.id.as_str() == id)
+            .cloned()
+    }
+
+    /// muda reads `&` as a mnemonic and drops it: a device name must show its own.
+    fn escape_mnemonic(name: &str) -> String {
+        name.replace('&', "&&")
     }
 
     #[cfg(test)]
@@ -506,6 +552,9 @@ mod native {
                 RevealInFinder,
                 RevealInExplorer,
                 ShowInHistory,
+                // The bare ID still decodes, while device rows include a device ID.
+                SendTo,
+                AddDevice,
                 ToggleFavorite,
                 TogglePinned,
                 // The bare ID still decodes, while actual submenu entries include a group ID.
@@ -534,6 +583,30 @@ mod native {
                 None
             );
         }
+
+        #[test]
+        fn device_rows_carry_back_the_device_of_the_open_menu() {
+            let device = SendDevice::fixture("Mac & PC", true);
+            let id = send_to_id(device.id.as_str());
+            let menu = SendMenu {
+                hint: None,
+                devices: vec![device],
+            };
+
+            assert_eq!(
+                ClipboardMenuAction::from_id(&id),
+                Some(ClipboardMenuAction::SendTo)
+            );
+            let picked = device_from_menu_id(&id, Some(&menu)).unwrap();
+            assert_eq!(picked.name.as_str(), "Mac & PC");
+            assert!(device_from_menu_id(&id, None).is_none());
+            assert!(device_from_menu_id(ClipboardMenuAction::SendTo.id(), Some(&menu)).is_none());
+        }
+
+        #[test]
+        fn device_names_keep_their_ampersand() {
+            assert_eq!(escape_mnemonic("Mac & PC"), "Mac && PC");
+        }
     }
 
     /// The active menu + the id of the item it is shown for; the menu lives until the next popup
@@ -543,6 +616,7 @@ mod native {
     pub(super) struct ClipboardItemMenuState {
         current: Mutex<Option<Menu<Wry>>>,
         target_item_id: Mutex<Option<String>>,
+        send: Mutex<Option<SendMenu>>,
     }
 
     pub(super) fn init(app: &AppHandle) {
@@ -558,6 +632,7 @@ mod native {
             AppError::Other(anyhow::anyhow!("ClipboardItemMenuState not managed"))
         })?;
         *state.target_item_id.lock_or_recover() = Some(request.item_id.clone());
+        *state.send.lock_or_recover() = request.send.clone();
 
         let window = app
             .get_webview_window(CLIPBOARD_WINDOW_LABEL)
@@ -677,6 +752,18 @@ mod native {
                     continue;
                 }
 
+                if let (ClipboardMenuAction::SendTo, Some(send)) = (action, &request.send) {
+                    let label = action.label(
+                        lang,
+                        request.is_favorite,
+                        request.is_pinned,
+                        request.has_note,
+                    );
+                    let submenu = build_send_submenu(app, &send_to::rows(send, lang), label)?;
+                    entries.push(Entry::Submenu(submenu));
+                    continue;
+                }
+
                 if action == ClipboardMenuAction::PasteAs {
                     let items = format_items(app, &request.paste_formats)?;
                     let refs: Vec<&dyn IsMenuItem<Wry>> = items
@@ -786,6 +873,47 @@ mod native {
             .map_err(Into::into)
     }
 
+    fn build_send_submenu(app: &AppHandle, rows: &[SendRow], label: &str) -> Result<Submenu<Wry>> {
+        let submenu = Submenu::new(app, label, true).context("build send submenu")?;
+        for row in rows {
+            let item = match row {
+                SendRow::Separator => {
+                    let separator =
+                        PredefinedMenuItem::separator(app).context("build separator")?;
+                    submenu.append(&separator).context("append separator")?;
+                    continue;
+                }
+                SendRow::Hint(text) | SendRow::NoDevices(text) => {
+                    MenuItem::new(app, *text, false, None::<&str>)
+                }
+                SendRow::Device {
+                    id,
+                    name,
+                    offline,
+                    enabled,
+                } => {
+                    let name = escape_mnemonic(name);
+                    let text = match offline {
+                        Some(suffix) => format!("{name} {suffix}"),
+                        None => name,
+                    };
+                    MenuItem::with_id(app, send_to_id(id), text, *enabled, None::<&str>)
+                }
+                SendRow::AddDevice(text) => MenuItem::with_id(
+                    app,
+                    ClipboardMenuAction::AddDevice.id(),
+                    *text,
+                    true,
+                    None::<&str>,
+                ),
+            }
+            .context("build send menu item")?;
+            submenu.append(&item).context("append send menu item")?;
+        }
+
+        Ok(submenu)
+    }
+
     pub(super) fn handle_event(app: &AppHandle, menu_id: &str) {
         if !menu_id.starts_with(MENU_PREFIX) {
             return;
@@ -810,6 +938,7 @@ mod native {
             action,
             item_id,
             group_id: group_id_from_menu_id(menu_id),
+            device: device_from_menu_id(menu_id, state.send.lock_or_recover().as_ref()),
         };
         let Some(main) = app.get_webview_window(CLIPBOARD_WINDOW_LABEL) else {
             log::warn!("clipboard window missing on clipboard menu dispatch");
@@ -843,6 +972,7 @@ pub fn init(app: &AppHandle) {
 pub async fn popup_clipboard_item_menu(
     app: AppHandle,
     db: State<'_, DatabaseState>,
+    lan: State<'_, LanService>,
     input: PopupClipboardItemMenuInput,
 ) -> Result<()> {
     let pool = db.pool().await;
@@ -871,6 +1001,15 @@ pub async fn popup_clipboard_item_menu(
         }
         available_actions.retain(|action| *action != ClipboardMenuAction::PasteAs);
     }
+    let single_card = !input.paste_as_only && input.paste_as_ids.len() <= 1;
+    let send = if single_card {
+        lan.send_menu(&input.item_id).await
+    } else {
+        None
+    };
+    if send.is_some() {
+        available_actions.push(ClipboardMenuAction::SendTo);
+    }
 
     let groups = crate::db::groups::list_groups(&pool)
         .await?
@@ -895,6 +1034,7 @@ pub async fn popup_clipboard_item_menu(
             .filter(|anchor| anchor.x.is_finite() && anchor.y.is_finite()),
         paste_formats,
         paste_as_only: input.paste_as_only,
+        send,
     };
 
     #[cfg(target_os = "macos")]

@@ -34,7 +34,7 @@ impl DeviceName {
             .any(|ch| (ch != ' ' && ch.is_whitespace()) || matches!(ch, '\u{3164}' | '\u{2800}'))
     }
 
-    pub(super) fn as_str(&self) -> &str {
+    pub(crate) fn as_str(&self) -> &str {
         &self.0
     }
 

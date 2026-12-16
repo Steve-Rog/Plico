@@ -26,6 +26,26 @@ export type SendResult =
   | "failed"
   | "cancelled";
 
+/** Localized by Rust, which shows the same text as a system notification. */
+export interface SendOutcomeText {
+  title: string;
+  body: string;
+}
+
+export interface SendReport {
+  result: SendResult;
+  /** Null once delivered. */
+  problem: SendOutcomeText | null;
+  /** False when the shelf closed meanwhile: Rust already told the user what matters. */
+  toast: boolean;
+}
+
+/** A recipient picked in the card menu, named as the menu showed it. */
+export interface SendDevice {
+  id: DeviceId;
+  name: string;
+}
+
 export interface LanStatus {
   enabled: boolean;
   available: boolean;

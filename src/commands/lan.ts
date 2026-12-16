@@ -7,8 +7,10 @@ import type {
   LanStatus,
   PairedDevice,
   PairingState,
-  SendResult,
+  SendDevice,
+  SendReport,
 } from "@/types/lan";
+import { call } from "./core";
 
 export const lanStatus = () => {
   return invoke<LanStatus>(TAURI_COMMAND.LAN_STATUS);
@@ -30,8 +32,13 @@ export const lanRemovePeer = (deviceId: DeviceId) => {
   return invoke<void>(TAURI_COMMAND.LAN_REMOVE_PEER, { deviceId });
 };
 
-export const lanSendItem = (itemId: string, deviceId: DeviceId) => {
-  return invoke<SendResult>(TAURI_COMMAND.LAN_SEND_ITEM, { deviceId, itemId });
+/** Sends a text card; a send that does not deliver is a report, not an error. */
+export const lanSendItem = (itemId: string, device: SendDevice) => {
+  return call<SendReport>(
+    TAURI_COMMAND.LAN_SEND_ITEM,
+    "commands:labels.sendToDevice",
+    { deviceId: device.id, deviceName: device.name, itemId },
+  );
 };
 
 export const lanOpenLocalNetworkSettings = () => {

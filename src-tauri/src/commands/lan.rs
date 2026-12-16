@@ -5,7 +5,7 @@ use tauri::{AppHandle, State, WebviewWindow};
 use super::admin::window_handle;
 use crate::core::Result;
 use crate::lan::{
-    DeviceId, LanChange, LanService, LanStatus, PairedDevice, PairingState, SendResult,
+    DeviceId, DeviceName, LanChange, LanService, LanStatus, PairedDevice, PairingState, SendReport,
 };
 
 #[tauri::command]
@@ -76,13 +76,17 @@ pub(crate) async fn lan_allow_firewall(
     service.allow_firewall(window_handle(&window), app).await
 }
 
+/// Sends a text card to a paired device. `device_name` is only repeated in the outcome text,
+/// when the device is no longer paired.
 #[tauri::command]
 pub(crate) async fn lan_send_item(
+    app: AppHandle,
     service: State<'_, LanService>,
     item_id: String,
     device_id: DeviceId,
-) -> Result<SendResult> {
-    Ok(service.send(&item_id, &device_id).await)
+    device_name: DeviceName,
+) -> Result<SendReport> {
+    Ok(crate::lan::send_item(&app, &service, &item_id, &device_id, &device_name).await)
 }
 
 #[cfg(target_os = "macos")]

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  findEnabledIndex,
   MENU_DISMISS_KEY,
   type MenuKeyContext,
   moveMenuIndex,
@@ -135,5 +136,38 @@ describe("resolveSubmenuKey", () => {
 
   it("ignores Enter with no highlighted pinboard", () => {
     expect(resolveSubmenuKey("Enter", false, -1, 3)).toBeNull();
+  });
+
+  it("skips disabled rows in every direction", () => {
+    // Rows 0 and 2 disabled, 1 and 3 enabled.
+    const disabled = (index: number) => {
+      return index % 2 === 0;
+    };
+    const move = (key: string, from: number) => {
+      return resolveSubmenuKey(key, false, from, 4, disabled);
+    };
+
+    expect(move("ArrowDown", -1)).toEqual({ id: "highlight", index: 1 });
+    expect(move("ArrowDown", 1)).toEqual({ id: "highlight", index: 3 });
+    expect(move("ArrowDown", 3)).toEqual({ id: "highlight", index: 1 });
+    expect(move("ArrowUp", 1)).toEqual({ id: "highlight", index: 3 });
+    expect(move("Home", 3)).toEqual({ id: "highlight", index: 1 });
+    expect(move("End", 1)).toEqual({ id: "highlight", index: 3 });
+    expect(move("Enter", 0)).toBeNull();
+  });
+
+  it("has nothing to highlight or pick when every row is disabled", () => {
+    const disabled = () => {
+      return true;
+    };
+
+    expect(findEnabledIndex(0, 3, 1, disabled)).toBe(-1);
+    for (const key of ["ArrowDown", "ArrowUp", "Home", "End"]) {
+      expect(resolveSubmenuKey(key, false, -1, 3, disabled)).toEqual({
+        id: "highlight",
+        index: -1,
+      });
+    }
+    expect(resolveSubmenuKey("Enter", false, -1, 3, disabled)).toBeNull();
   });
 });

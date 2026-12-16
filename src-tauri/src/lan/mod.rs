@@ -20,7 +20,7 @@ mod peers;
 mod receive;
 mod send;
 mod service;
-pub(crate) use send::SendResult;
+pub(crate) use send::{send_item, SendReport, SendResult};
 mod session;
 mod session_error;
 mod state;
@@ -39,7 +39,10 @@ pub(crate) use self::pairing::PairingState;
 use self::peers::PeerRecord;
 #[cfg(target_os = "macos")]
 pub(crate) use self::service::preferences_focused;
-pub(crate) use self::service::{init, stop, LanChange, LanService, LanStatus, PairedDevice};
+pub(crate) use self::service::{
+    init, stop, LanChange, LanService, LanStatus, PairedDevice, SendDevice, SendHint, SendMenu,
+};
+pub(crate) use self::wire::DeviceName;
 use crate::core::AppError;
 
 /// Deadline for an outbound TLS handshake. `admission` bounds the inbound ones.
