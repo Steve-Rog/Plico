@@ -11,8 +11,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 
 - M1–M4 done: fork cleaned up and rebranded, backend and data migration, the bottom shelf that
   never steals focus, the Paste-style UI. Checked on both platforms.
-- M5 (Paste features) is nearly complete (feature rows in PASTE-PARITY). In progress: LAN
-  sharing between paired computers (manual send first, then automatic sharing).
+- M5 (Paste features) is nearly complete (feature rows in PASTE-PARITY). Sending a text card to
+  a paired computer on the local network shipped in 1.4.0; automatic sharing is next.
 - M7 (release): Plico ships for Windows (unsigned NSIS installer) and macOS (universal
   `.dmg`, self-signed, not notarized). Installs from 1.2.2 on update themselves in the app; a
   check can also be started by hand from Preferences or the tray, and the update notification
@@ -29,7 +29,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 | M2 | Backend | 🔄 | password-manager markers, pinboards N:N, app / date filters, undo delete, link previews, list order index, OCR, code language, copy order, automatic pinboard rules (schema in `src-tauri/migrations/`) | read pool separate from the write pool |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, native material, spring open, tested at 1920×1200 and 3440×1440 | mixed-DPI multi-monitor (M6) |
 | M4 | Paste-style UI | ✅ | square cards tinted by type, pinboard tabs, type-to-search (dead keys / IME on macOS), Space preview, filter chips, keyboard control of shelf dialogs and menus | CJK search on the Windows shelf |
-| M5 | Paste features | 🔄 | every ✅ row in PASTE-PARITY (Paste Stack, OCR, multi-select, "Paste As", link previews, …) | LAN sharing 🔄 (manual send, then automatic sharing), "Paste As" shortcuts per form |
+| M5 | Paste features | 🔄 | every ✅ row in PASTE-PARITY (Paste Stack, OCR, multi-select, "Paste As", link previews, …) | LAN sharing 🔄 (manual send shipped in 1.4.0; automatic sharing left), "Paste As" shortcuts per form |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks, 10k / 50k items measured, thumbnails for every image card (HEIC / AVIF / SVG on both platforms) | WebView memory while scrolling images, mixed-DPI, 24–72 h soak, elevated apps, WebView2 RAM |
 | M7 | Release | 🔄 | unsigned NSIS installer, Italian first; manual `release.yml` (Windows installer + universal `.dmg` signed with a stable self-signed certificate); in-app updates since 1.2.2 (`updater.json`, own minisign key), in-app update to 1.2.6 confirmed; upgrade over 1.1.0 on Windows kept the data; check for updates on demand; elevated launch at login without UAC (1.2.7); installer language, license page, tray update to 1.2.7 checked on Windows; privacy policy, clean uninstall, update from the notification (1.2.8, not yet tried on Windows) | code signing / notarization ⛔, portable build |
 
@@ -38,8 +38,8 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 Item 1 is the work in progress; it stays first until it ships. Items blocked on the maintainer
 are not listed here but in "Needs the maintainer".
 
-1. 🔄 **LAN sharing** (P2). Send a text card to a paired Windows PC or Mac on the local network,
-   no account or server; automatic sharing per device follows the manual release. The network
+1. 🔄 **LAN sharing** (P2). Since 1.4.0: send a text card to a paired Windows PC or Mac on the
+   local network, no account or server. The network
    exception is approved (rules in `.claude/skills/cs-security/SKILL.md`). The feasibility check
    of discovery, Windows Firewall and macOS Local Network permission is done on both systems. The
    listener, discovery, manual text delivery, pairing, the Windows firewall rule and the limits
@@ -47,7 +47,8 @@ are not listed here but in "Needs the maintainer".
    Devices tab turns sharing on, pairs devices and, on Windows, adds or removes the firewall
    rule; "Send to" in the card menu sends a text card, and received cards name their
    device; sharing stays off by default, and so does the choice to send and receive keys, tokens
-   and sign-in links. Left: the live checks between Mac and PC, then the release.
+   and sign-in links. Left: the last live checks between Mac and PC,
+   then automatic sharing per device.
 2. **P2 fixes.**
    - WebView2 memory while scrolling many images; split `List/index.tsx`; a 24–72 h soak test.
    - A read pool separate from the write pool.
