@@ -2,8 +2,8 @@
 
 Goal: on Windows 11, the closest possible equivalent of Paste for macOS, in looks and behavior.
 Sources: Paste features as publicly documented; OpenPaste (`openwarelabs/open-paste` @ `164115e`) and
-EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-16 (LAN sharing complete in code; live
-checks between a Mac and a PC, then the release). This file is the only place for per-feature status: ROADMAP points here.
+EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-16 (manual LAN sharing shipped in 1.4.0;
+automatic sharing left). This file is the only place for per-feature status: ROADMAP points here.
 
 Legend: ✅ done in the shelf · 🟡 exists (backend or old vertical UI) but not yet in the shelf / partial · ❌ missing.
 Priority: **P0** first iteration · **P1** next · **P2** later.
@@ -76,7 +76,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Secret detection / redaction | ✅ | EcoPaste `secrets.rs` (beyond Paste) | — |
 | Clear history (keep pinboards) | ✅ | | — |
 | Backup / restore | ✅ | encrypted backups (beyond Paste) | — |
-| Sync between devices | ❌ 🔄 | In progress (ROADMAP "Next" 1). Paste uses iCloud. Plico uses local network sharing. The Devices tab turns LAN sharing on (on Windows with the firewall rule it needs), pairs devices and manages saved trust; "Send to" in the card menu sends a text card; received cards show their device; keys, tokens and sign-in links travel only with "Allow sensitive content" on at both ends. Left: the live checks between a Mac and a PC, then automatic sharing | P2 |
+| Sync between devices | 🟡 🔄 | Manual send since 1.4.0 (ROADMAP "Next" 1). Paste uses iCloud. Plico uses local network sharing. The Devices tab turns LAN sharing on (on Windows with the firewall rule it needs), pairs devices and manages saved trust; "Send to" in the card menu sends a text card; received cards show their device; keys, tokens and sign-in links travel only with "Allow sensitive content" on at both ends. Left: the last live checks between a Mac and a PC, then automatic sharing | P2 |
 
 ## Settings and platform
 
