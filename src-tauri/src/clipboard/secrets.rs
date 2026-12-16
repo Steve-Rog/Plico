@@ -83,6 +83,11 @@ fn has_known_prefixed_token(text: &str) -> bool {
                   | \bxox[baprs]-[A-Za-z0-9-]{20,}\b
                   | \b(?:api|access|refresh|secret)[_-]?token_[A-Za-z0-9_-]{24,}\b
                 )
+                | \b[sr]k_(?:live|test)_[A-Za-z0-9]{24,}\b
+                | \bglpat-[A-Za-z0-9_-]{20,}
+                | \bnpm_[A-Za-z0-9]{36,}\b
+                # Google: exactly 35 characters, so a longer encoded blob does not match.
+                | \bAIza[A-Za-z0-9_-]{35}(?:[^A-Za-z0-9_-]|$)
                 ",
             )
             .expect("valid regex")
@@ -146,6 +151,38 @@ mod tests {
         assert!(contains_secret(&github_token));
         assert!(contains_secret(&openai_token));
         assert!(contains_secret(&slack_token));
+    }
+
+    #[test]
+    fn detects_tokens_of_other_providers() {
+        // Split, so secret scanning does not take the fixtures for real keys.
+        let stripe_live = ["sk_", "live_", "abcdefghijklmnopqrstuvwx"].concat();
+        let stripe_restricted = ["rk_", "test_", "abcdefghijklmnopqrstuvwx"].concat();
+        let gitlab = ["glpat", "-abcdefghijklmnopqrs-"].concat();
+        let npm = ["npm", "_abcdefghijklmnopqrstuvwxyz0123456789"].concat();
+        let google = ["AIza", "SyabcdefghijklmnopqrstuvwxyzABCDEF-"].concat();
+
+        for token in [stripe_live, stripe_restricted, gitlab, npm, google] {
+            assert!(contains_secret(&token), "{token}");
+            assert!(contains_secret(&format!("key: {token}, then text")));
+        }
+    }
+
+    #[test]
+    fn ignores_lookalikes_of_provider_tokens() {
+        // Part of a longer encoded blob, not a key of its own. Split like the fixtures above.
+        let blob = ["AIza", &"Sy0".repeat(20)].concat();
+        for text in [
+            blob.as_str(),
+            "sk_live_mode",
+            "glpat-docs",
+            "npm_config_registry_and_other_environment_variables",
+            "npm_lifecycle_event",
+            "AIza is how Google keys start",
+            "aizasyabcdefghijklmnopqrstuvwxyzabcdefg",
+        ] {
+            assert!(!contains_secret(text), "{text}");
+        }
     }
 
     #[test]
