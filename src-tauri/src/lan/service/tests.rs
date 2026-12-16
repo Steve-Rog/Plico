@@ -638,6 +638,11 @@ mod macos {
         service.shutdown().await;
     }
 
+    async fn current_network(service: &LanService) -> crate::lan::discovery::Network {
+        let lifecycle = service.0.lifecycle.lock().await;
+        lifecycle.discovery.as_ref().unwrap().routes.network.clone()
+    }
+
     #[tokio::test]
     async fn discovery_announces_the_bound_port_and_withdraws_on_disable_and_exit() {
         let dir = tempfile::tempdir().unwrap();
@@ -674,17 +679,7 @@ mod macos {
         assert_ne!(second.0, first.0);
         assert_ne!(second.1, first.1);
         assert_eq!(second.1, port(&service).await);
-        let network = service
-            .0
-            .lifecycle
-            .lock()
-            .await
-            .discovery
-            .as_ref()
-            .unwrap()
-            .routes
-            .network
-            .clone();
+        let network = current_network(&service).await;
         network.connect_error(std::io::ErrorKind::HostUnreachable);
         network.connect_error(std::io::ErrorKind::HostUnreachable);
         assert!(!network.denied());
@@ -695,15 +690,25 @@ mod macos {
         );
         network.authenticated();
         assert_eq!(service.status().await.problem, None);
-        network.connect_error(std::io::ErrorKind::HostUnreachable);
-        network.connect_error(std::io::ErrorKind::HostUnreachable);
-        assert!(!network.denied());
-        network.connect_error(std::io::ErrorKind::HostUnreachable);
+        for _ in 0..3 {
+            network.connect_error(std::io::ErrorKind::HostUnreachable);
+        }
+        assert_eq!(service.status().await.problem, None);
+
+        // A restart checks the permission again, from a clean count.
         change(&service, LanChange::Restart).await.unwrap();
         let third = wait_for(|| memory.announcement()).await;
         assert_ne!(third.0, second.0);
         assert_ne!(third.1, second.1);
         assert_eq!(service.status().await.problem, None);
+        let network = current_network(&service).await;
+        for _ in 0..3 {
+            network.connect_error(std::io::ErrorKind::HostUnreachable);
+        }
+        assert_eq!(
+            service.status().await.problem,
+            Some(Problem::LocalNetworkDenied)
+        );
         service.shutdown().await;
         assert!(memory.announcement().is_none());
         assert!(TcpStream::connect((Ipv4Addr::LOCALHOST, third.1))
