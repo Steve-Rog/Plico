@@ -12,6 +12,11 @@ export const devicesTab: PreferenceTab = {
           id: "lan.enable",
           keywords: ["lan", "rete", "network", "mac", "pc"],
         },
+        {
+          control: { type: "switch" },
+          id: "lan.allowSensitive",
+          keywords: ["password", "token", "key", "chiave", "segreti", "secret"],
+        },
       ],
     },
     {

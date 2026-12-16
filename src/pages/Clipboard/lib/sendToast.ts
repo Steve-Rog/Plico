@@ -32,6 +32,7 @@ export const resolveSendToastType = (result: SendResult): SendToastType => {
   switch (result) {
     case "delivered":
       return "success";
+    case "protected":
     case "sensitive":
     case "tooLarge":
       return "error";

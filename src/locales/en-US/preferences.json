@@ -582,6 +582,10 @@
         "add": {
           "title": "Add device"
         },
+        "allowSensitive": {
+          "description": "Send and receive keys, tokens and sign-in links. They also stay in the other device's history: turn it on on both, only if they are yours.",
+          "title": "Allow sensitive content"
+        },
         "enable": {
           "description": "Send text cards to your paired PCs and Macs on the same network. No accounts or servers: text goes directly from one device to the other.",
           "title": "Share over the local network"

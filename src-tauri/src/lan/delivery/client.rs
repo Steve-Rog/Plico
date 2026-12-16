@@ -58,8 +58,10 @@ pub(in crate::lan) enum SendOutcome {
     Offline,
     /// The authenticated recipient refused our client key.
     NotPaired,
-    /// The card is ineligible under local privacy policy.
+    /// The card holds a recognized secret and sending those is off.
     Sensitive,
+    /// A password manager's copy or a card from an excluded app: never sent.
+    Protected,
     /// The plaintext exceeds the local delivery byte limit.
     TooLarge,
     /// The card has no usable plaintext representation.
@@ -80,6 +82,7 @@ impl fmt::Display for SendOutcome {
             Self::Offline => f.write_str("offline"),
             Self::NotPaired => f.write_str("not_paired"),
             Self::Sensitive => f.write_str("sensitive"),
+            Self::Protected => f.write_str("protected"),
             Self::TooLarge => f.write_str("too_large"),
             Self::NotText => f.write_str("not_text"),
         }
@@ -108,6 +111,8 @@ enum Attempt {
     InvalidReply,
     /// Local authorization ended before any request could be written.
     CancelledBeforeWrite,
+    /// Sending recognized secrets was turned off before any request could be written.
+    SensitiveOff,
     /// Local authorization ended after entering the write stage, even before its first poll.
     /// A possibly started request is treated as unconfirmed.
     CancelledAfterWrite,
@@ -136,6 +141,8 @@ pub(in crate::lan) async fn send_text(
 
 struct Progress<'a> {
     routes: Option<&'a Routes>,
+    /// The text holds a recognized secret.
+    sensitive: bool,
     writing: bool,
 }
 
@@ -152,6 +159,7 @@ pub(in crate::lan) async fn send_candidates(
     let mut bytes = 0;
     let mut progress = Progress {
         routes,
+        sensitive: false,
         writing: false,
     };
     let send = async {
@@ -170,8 +178,12 @@ pub(in crate::lan) async fn send_candidates(
             }
         };
         let filters = (endpoint.settings)().filters;
-        let text = match eligible_text(&item, &filters) {
-            Ok(text) => text,
+        let allow_sensitive = endpoint.authorization.allows_sensitive();
+        let text = match eligible_text(&item, &filters, allow_sensitive) {
+            Ok(eligible) => {
+                progress.sensitive = eligible.sensitive;
+                eligible.text
+            }
             Err(outcome) => return outcome,
         };
 
@@ -281,7 +293,8 @@ async fn retry_known(first: Attempt, retry: impl std::future::Future<Output = At
 
 impl DeliveryEndpoint {
     /// Runs the send's own card policy without connecting, so the menu cannot disagree with it.
-    pub(in crate::lan) async fn check_item(&self, item_id: &str) -> Result<(), SendOutcome> {
+    /// A card that can leave says whether it holds a recognized secret.
+    pub(in crate::lan) async fn check_item(&self, item_id: &str) -> Result<bool, SendOutcome> {
         let item = match find_item_by_id(&self.db.pool().await, item_id).await {
             Ok(Some(item)) => item,
             Ok(None) => return Err(SendOutcome::LocalError),
@@ -295,23 +308,34 @@ impl DeliveryEndpoint {
         };
         let filters = (self.settings)().filters;
 
-        eligible_text(&item, &filters).map(drop)
+        eligible_text(&item, &filters, self.authorization.allows_sensitive())
+            .map(|eligible| eligible.sensitive)
     }
 }
 
+/// The text of a card that can leave this device.
+struct Eligible<'a> {
+    text: &'a str,
+    sensitive: bool,
+}
+
 /// Reuses capture's source matching and secret detectors on the authoritative History record.
-/// The watcher records recognized password-manager markers in `is_sensitive`.
-fn eligible_text<'a>(item: &'a ClipboardItem, filters: &Filters) -> Result<&'a str, SendOutcome> {
+/// `is_sensitive` does not say why it was set: without a recognizable secret in the text, the
+/// watcher set it for a password manager's marker, and such a copy never leaves.
+fn eligible_text<'a>(
+    item: &'a ClipboardItem,
+    filters: &Filters,
+    allow_sensitive: bool,
+) -> Result<Eligible<'a>, SendOutcome> {
     if item.kind != ClipboardKind::Text {
         return Err(SendOutcome::NotText);
     }
-    if item.is_sensitive
-        || item
-            .source_app_id
-            .as_deref()
-            .is_some_and(|id| is_excluded(item.platform, id, &filters.excluded_app_ids))
+    if item
+        .source_app_id
+        .as_deref()
+        .is_some_and(|id| is_excluded(item.platform, id, &filters.excluded_app_ids))
     {
-        return Err(SendOutcome::Sensitive);
+        return Err(SendOutcome::Protected);
     }
 
     let plain = match item.sub_kind {
@@ -319,12 +343,19 @@ fn eligible_text<'a>(item: &'a ClipboardItem, filters: &Filters) -> Result<&'a s
         _ => Some(item.content.as_str()),
     };
     let text = plain.ok_or(SendOutcome::NotText)?;
-    match text::check(text, MAX_TEXT_BYTES) {
-        Ok(_) => Ok(text),
-        Err(TextRejection::Empty) => Err(SendOutcome::NotText),
-        Err(TextRejection::TooLarge) => Err(SendOutcome::TooLarge),
-        Err(TextRejection::Secret) => Err(SendOutcome::Sensitive),
+    let sensitive = match text::check(text, MAX_TEXT_BYTES) {
+        Ok(checked) => checked.sensitive,
+        Err(TextRejection::Empty) => return Err(SendOutcome::NotText),
+        Err(TextRejection::TooLarge) => return Err(SendOutcome::TooLarge),
+    };
+    if item.is_sensitive && !sensitive {
+        return Err(SendOutcome::Protected);
     }
+    if sensitive && !allow_sensitive {
+        return Err(SendOutcome::Sensitive);
+    }
+
+    Ok(Eligible { text, sensitive })
 }
 
 /// Drives a single connection, preserving which stage failed for retry and reporting.
@@ -383,6 +414,9 @@ async fn send_once(
     };
     if !endpoint.authorization.may_send(session).await {
         return Attempt::CancelledBeforeWrite;
+    }
+    if progress.sensitive && !endpoint.authorization.allows_sensitive() {
+        return Attempt::SensitiveOff;
     }
 
     progress.writing = true;
@@ -472,6 +506,7 @@ impl Attempt {
             Self::IncompatibleHandshake => SendOutcome::Incompatible,
             Self::WrongHost | Self::Offline => SendOutcome::Offline,
             Self::CancelledBeforeWrite => SendOutcome::Cancelled,
+            Self::SensitiveOff => SendOutcome::Sensitive,
             Self::ConnectionLost
             | Self::ReplyTimeout
             | Self::WriteTimeout

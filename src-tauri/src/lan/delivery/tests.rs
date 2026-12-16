@@ -788,7 +788,7 @@ async fn outbound_refusals_do_not_connect() {
                 is_sensitive: true,
                 ..card("masked", FIXTURE_TEXT)
             },
-            SendOutcome::Sensitive,
+            SendOutcome::Protected,
         ),
         (
             ClipboardItem {
@@ -796,7 +796,7 @@ async fn outbound_refusals_do_not_connect() {
                 platform: source.platform,
                 ..card("excluded", FIXTURE_TEXT)
             },
-            SendOutcome::Sensitive,
+            SendOutcome::Protected,
         ),
         (card("oversize", &huge_text), SendOutcome::TooLarge),
         (
@@ -835,6 +835,94 @@ async fn outbound_refusals_do_not_connect() {
     assert!(timeout(Duration::from_millis(50), endpoint.accept())
         .await
         .is_err());
+}
+
+#[tokio::test]
+async fn secrets_travel_only_when_both_devices_allow_them() {
+    let (a, b) = pair(false).await;
+    let secret = ClipboardItem {
+        is_sensitive: true,
+        ..card("secret", "-----BEGIN PRIVATE KEY-----")
+    };
+    insert_item(&a.pool, &secret).await.unwrap();
+    let refused = SendOutcome::Refused {
+        reason: RefusalReason::Secret,
+    };
+
+    a.peers.set_sensitive(true).await;
+    assert_eq!(exchange(&a, &b, &secret).await, refused);
+
+    b.peers.set_sensitive(true).await;
+    b.settings.lock().unwrap().sensitive.collect_secrets = false;
+    assert_eq!(exchange(&a, &b, &secret).await, refused);
+    assert!(b.cards().await.is_empty());
+
+    b.settings.lock().unwrap().sensitive.collect_secrets = true;
+    assert_eq!(exchange(&a, &b, &secret).await, SendOutcome::Delivered);
+    let received = b.cards().await;
+    assert_eq!(received.len(), 1);
+    assert!(received[0].is_sensitive);
+    assert_eq!(received[0].source_device_name.as_deref(), Some(a.name));
+}
+
+#[tokio::test]
+async fn turning_secrets_off_stops_a_send_that_is_still_connecting() {
+    let (a, b) = pair(false).await;
+    a.peers.set_sensitive(true).await;
+    b.peers.set_sensitive(true).await;
+    let secret = card("secret", "-----BEGIN PRIVATE KEY-----");
+    insert_item(&a.pool, &secret).await.unwrap();
+    let endpoint = listener().await;
+    let address = endpoint.local_addr().unwrap();
+
+    // The sender has passed its first check once it connects, and waits for the handshake.
+    let (outcome, _) = tokio::join!(a.send(address, &b, &secret), async {
+        let socket = endpoint.accept().await.unwrap().0;
+        a.peers.set_sensitive(false).await;
+        let entry = b.delivery.admit(next_source()).unwrap();
+        b.delivery.dispatch(socket, entry, None).await
+    });
+
+    assert_eq!(outcome, SendOutcome::Sensitive);
+    assert!(b.cards().await.is_empty());
+}
+
+#[tokio::test]
+async fn protected_cards_stay_even_when_secrets_are_allowed() {
+    let (a, b) = pair(false).await;
+    a.peers.set_sensitive(true).await;
+    let source = ClipboardApp {
+        id: "org.example.private-editor".into(),
+        name: "Synthetic app".into(),
+        icon_file: None,
+        platform: crate::db::models::Platform::Windows,
+        created_at: Utc::now(),
+        updated_at: Utc::now(),
+    };
+    upsert_app(&a.pool, &source).await.unwrap();
+    let filters = Filters {
+        excluded_app_ids: vec![source.id.clone()],
+    };
+    let endpoint = listener().await;
+    let addr = endpoint.local_addr().unwrap();
+
+    for item in [
+        ClipboardItem {
+            is_sensitive: true,
+            ..card("marked", FIXTURE_TEXT)
+        },
+        ClipboardItem {
+            source_app_id: Some(source.id.clone()),
+            platform: source.platform,
+            ..card("excluded", "-----BEGIN PRIVATE KEY-----")
+        },
+    ] {
+        insert_item(&a.pool, &item).await.unwrap();
+        assert_eq!(
+            a.send_with_filters(addr, &b, &item, &filters).await,
+            SendOutcome::Protected
+        );
+    }
 }
 
 #[tokio::test]

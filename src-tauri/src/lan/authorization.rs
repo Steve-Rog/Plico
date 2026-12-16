@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use tokio::sync::{watch, RwLock};
@@ -19,6 +19,8 @@ use crate::lan::tls::TrustedSpkis;
 /// Owns the installation's LAN state, peer trust and cancellation signals.
 pub(super) struct Authorization {
     pub(super) gate: Arc<RwLock<Gate>>,
+    /// Changed only under the write gate, so a commit sees one value; read without waiting on it.
+    allow_sensitive: AtomicBool,
     peers: Arc<PeerStore>,
     lan_cancel: watch::Sender<()>,
     peers_changed: watch::Sender<()>,
@@ -97,6 +99,7 @@ impl Authorization {
                 transfers: Mutex::new(HashMap::new()),
                 suspension,
             })),
+            allow_sensitive: AtomicBool::new(false),
             peers: Arc::new(peers),
             lan_cancel: watch::channel(()).0,
             peers_changed,
@@ -183,6 +186,22 @@ impl Authorization {
     pub(super) async fn set_enabled(&self, enabled: bool) {
         let mut gate = self.gate.write().await;
         self.update_enabled(&mut gate, enabled);
+    }
+
+    /// Restores the saved choice before the owner is shared.
+    pub(super) fn restore_sensitive(&mut self, allow: bool) {
+        *self.allow_sensitive.get_mut() = allow;
+    }
+
+    /// Changes the choice after authorized commits finish. A send checks it again before writing.
+    pub(super) async fn set_sensitive(&self, allow: bool) {
+        let _gate = self.gate.write().await;
+        self.allow_sensitive.store(allow, Ordering::Relaxed);
+    }
+
+    /// Whether the user lets recognized secrets leave and enter this device.
+    pub(super) fn allows_sensitive(&self) -> bool {
+        self.allow_sensitive.load(Ordering::Relaxed)
     }
 
     /// Closes admission atomically with the idle check, so a transfer cannot enter before restart.

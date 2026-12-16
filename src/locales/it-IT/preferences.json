@@ -582,6 +582,10 @@
         "add": {
           "title": "Aggiungi dispositivo"
         },
+        "allowSensitive": {
+          "description": "Invia e ricevi chiavi, token e link di accesso. Resteranno anche nella cronologia dell'altro dispositivo: attivala su entrambi, solo se sono tuoi.",
+          "title": "Consenti contenuti sensibili"
+        },
         "enable": {
           "description": "Invia card di testo ai tuoi PC e Mac abbinati sulla stessa rete. Niente account né server: il testo va direttamente da un dispositivo all'altro.",
           "title": "Condividi sulla rete locale"

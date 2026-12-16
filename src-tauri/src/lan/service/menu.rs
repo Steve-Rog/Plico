@@ -12,11 +12,23 @@ use crate::lan::wire::DeviceName;
 /// Longest wait for a LAN edit in progress: past it the menu opens without "Send to".
 const MENU_WAIT: Duration = Duration::from_millis(100);
 
-/// Why the card cannot leave this device.
+/// What the menu says about the card before the devices.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SendHint {
+    /// A recognized secret the user chose to allow: a warning, the card can leave.
     Sensitive,
+    /// A recognized secret, and sending those is off.
+    SensitiveOff,
+    /// A password manager's copy or a card from an excluded app.
+    Protected,
     TooLarge,
+}
+
+impl SendHint {
+    /// Whether the card stays on this device.
+    pub(crate) fn blocks(self) -> bool {
+        self != Self::Sensitive
+    }
 }
 
 /// A paired device as the menu and the send command name it.
@@ -49,8 +61,9 @@ impl LanService {
             (endpoint.clone(), lifecycle.peers())
         };
         let hint = match endpoint.check_item(item_id).await {
-            Ok(()) => None,
-            Err(SendOutcome::Sensitive) => Some(SendHint::Sensitive),
+            Ok(sensitive) => sensitive.then_some(SendHint::Sensitive),
+            Err(SendOutcome::Sensitive) => Some(SendHint::SensitiveOff),
+            Err(SendOutcome::Protected) => Some(SendHint::Protected),
             Err(SendOutcome::TooLarge) => Some(SendHint::TooLarge),
             Err(_) => return None,
         };

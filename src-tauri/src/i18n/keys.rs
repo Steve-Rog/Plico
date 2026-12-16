@@ -17,6 +17,8 @@ pub enum ClipboardMenuKey {
     NoPairedDevices,
     AddDevice,
     SendHintSensitive,
+    SendHintSensitiveOff,
+    SendHintProtected,
     SendHintTooLarge,
     Favorite,
     Unfavorite,

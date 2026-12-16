@@ -15,12 +15,20 @@ pub fn problem(result: SendResult, device: &str, this_device: &str) -> Option<Ou
         ),
         SendResult::Refused => OutcomeText::new(
             format!("{device} ha rifiutato il testo"),
-            "Sembra contenere una password o una chiave, oppure è troppo lungo.",
+            "È vuoto o troppo lungo per quel dispositivo.",
+        ),
+        SendResult::RefusedSensitive => OutcomeText::new(
+            format!("{device} non accetta contenuti sensibili"),
+            format!("Su {device} attiva \"Consenti contenuti sensibili\" in Preferenze → Dispositivi. Serve anche \"Salva contenuti sensibili\"."),
         ),
         SendResult::Busy => OutcomeText::new(format!("{device} è occupato"), "Riprova tra poco."),
         SendResult::Sensitive => OutcomeText::new(
             "Card riservata",
-            "Plico non invia password e dati sensibili.",
+            "Per inviarla attiva \"Consenti contenuti sensibili\" in Preferenze → Dispositivi.",
+        ),
+        SendResult::Protected => OutcomeText::new(
+            "Card protetta",
+            "Viene da un gestore di password o da un'app esclusa: Plico non la invia.",
         ),
         SendResult::TooLarge => OutcomeText::new(
             "Testo troppo lungo da inviare",

@@ -15,7 +15,9 @@ use super::DeliveryEndpoint;
 use crate::lan::admission::Entry;
 use crate::lan::identity::DeviceId;
 use crate::lan::pairing::Pairing;
-use crate::lan::receive::{receive_allowed, receive_text, ReceiveOutcome, RefusalReason};
+use crate::lan::receive::{
+    receive_allowed, receive_text, ReceiveOutcome, ReceivePolicy, RefusalReason,
+};
 use crate::lan::session::{Session, Stage};
 use crate::lan::session_error::DeliveryError;
 use crate::lan::text::MAX_TEXT_BYTES;
@@ -312,14 +314,21 @@ impl DeliveryEndpoint {
             return Ok(Outcome::Busy);
         }
 
-        let capture = (self.settings)().capture;
+        let settings = (self.settings)();
+        let capture = &settings.capture;
         let outcome = match incoming {
             Incoming::Text(text) => {
-                receive_text(&self.db, &peer, gate.enabled, &capture, &text, &self.notify)
+                let policy = ReceivePolicy {
+                    lan_enabled: gate.enabled,
+                    allow_sensitive: self.authorization.allows_sensitive()
+                        && settings.sensitive.collect_secrets,
+                    capture,
+                };
+                receive_text(&self.db, &peer, &policy, &text, &self.notify)
                     .await
                     .into()
             }
-            Incoming::RateLimited if !receive_allowed(&peer, gate.enabled, &capture) => {
+            Incoming::RateLimited if !receive_allowed(&peer, gate.enabled, capture) => {
                 Outcome::Refused {
                     reason: RefusalReason::ReceiveOff,
                 }

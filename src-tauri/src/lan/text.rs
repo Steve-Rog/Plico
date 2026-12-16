@@ -10,19 +10,26 @@ pub(super) const MAX_TEXT_BYTES: u64 = 256 * 1024;
 pub(super) enum TextRejection {
     Empty,
     TooLarge,
-    Secret,
 }
 
-/// Checks the raw byte limit and returns the normalized text for History on success.
-pub(super) fn check(text: &str, limit: u64) -> Result<&str, TextRejection> {
+/// Text that fits LAN limits. Whether a sensitive one may pass is the caller's policy.
+pub(super) struct CheckedText<'a> {
+    /// The normalized text for History.
+    pub(super) plain: &'a str,
+    /// A recognized key, token or credential link.
+    pub(super) sensitive: bool,
+}
+
+/// Checks the raw byte limit, then normalizes and classifies the text.
+pub(super) fn check(text: &str, limit: u64) -> Result<CheckedText<'_>, TextRejection> {
     if exceeds_limit(text.len(), Some(limit)) {
         return Err(TextRejection::TooLarge);
     }
 
     let plain = normalized_plain_text(text).ok_or(TextRejection::Empty)?;
-    if contains_secret(plain) || has_credential_link(plain) {
-        return Err(TextRejection::Secret);
-    }
 
-    Ok(plain)
+    Ok(CheckedText {
+        plain,
+        sensitive: contains_secret(plain) || has_credential_link(plain),
+    })
 }

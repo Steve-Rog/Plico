@@ -16,8 +16,11 @@ pub(crate) enum SendResult {
     Offline,
     ReceiveOff,
     Refused,
+    /// The other device does not take recognized secrets.
+    RefusedSensitive,
     Busy,
     Sensitive,
+    Protected,
     TooLarge,
     Incompatible,
     Unconfirmed,
@@ -34,6 +37,7 @@ impl From<SendOutcome> for SendResult {
             Offline => Self::Offline,
             Busy => Self::Busy,
             Sensitive => Self::Sensitive,
+            Protected => Self::Protected,
             TooLarge => Self::TooLarge,
             Incompatible => Self::Incompatible,
             Unconfirmed => Self::Unconfirmed,
@@ -44,7 +48,10 @@ impl From<SendOutcome> for SendResult {
                 reason: RefusalReason::ReceiveOff,
             } => Self::ReceiveOff,
             Refused {
-                reason: RefusalReason::Secret | RefusalReason::Empty | RefusalReason::TooLarge,
+                reason: RefusalReason::Secret,
+            } => Self::RefusedSensitive,
+            Refused {
+                reason: RefusalReason::Empty | RefusalReason::TooLarge,
             } => Self::Refused,
         }
     }
@@ -136,6 +143,7 @@ mod tests {
             (Offline, "offline"),
             (Busy, "busy"),
             (Sensitive, "sensitive"),
+            (Protected, "protected"),
             (TooLarge, "tooLarge"),
             (Incompatible, "incompatible"),
             (Unconfirmed, "unconfirmed"),
@@ -154,7 +162,7 @@ mod tests {
                 Refused {
                     reason: RefusalReason::Secret,
                 },
-                "refused",
+                "refusedSensitive",
             ),
             (
                 Refused {
