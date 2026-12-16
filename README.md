@@ -117,6 +117,8 @@ To check a download, run `codesign -dr- /Applications/Plico.app`: the requiremen
 - Link previews are never loaded for sensitive items, local addresses or links that carry tokens.
 - Plico goes online only to check for updates and to load link previews; both can be turned off.
   Read the [privacy policy](./PRIVACY.md).
+- Send a text card to another PC or Mac of yours on the same network: paired with a code, encrypted,
+  no account or server. Off by default.
 - Encrypted `.plicobak` backups. EcoPaste data and `.ecopastebak` backups are imported.
 - Interface in Italian, English and Simplified Chinese; light and dark theme.
 
