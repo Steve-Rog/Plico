@@ -1039,7 +1039,7 @@ const FALLBACK_NAME: &str = "PC";
 fn device_name() -> String {
     whoami::devicename()
         .ok()
-        .and_then(|name| DeviceName::from_pairing(&name))
+        .and_then(|name| DeviceName::from_system(&name))
         .map(DeviceName::into_string)
         .unwrap_or_else(|| FALLBACK_NAME.to_owned())
 }

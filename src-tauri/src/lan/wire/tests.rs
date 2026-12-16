@@ -176,6 +176,24 @@ fn live_pairing_names_reject_blank_characters_without_changing_saved_names() {
 }
 
 #[test]
+fn a_long_computer_name_is_cut_to_the_byte_limit() {
+    for (name, cut) in [
+        (" Caff\u{e8} ".to_owned(), "Caff\u{e8}".to_owned()),
+        ("a".repeat(64), "a".repeat(64)),
+        ("a".repeat(65), "a".repeat(64)),
+        // The cut falls inside a three-byte character, then after a space.
+        ("\u{4e2d}".repeat(22), "\u{4e2d}".repeat(21)),
+        (format!("{} bcde", "a".repeat(63)), "a".repeat(63)),
+    ] {
+        let name = DeviceName::from_system(&name).unwrap();
+        assert_eq!(name.as_str(), cut);
+        assert!(DeviceName::from_pairing(&cut).is_some());
+    }
+    assert!(DeviceName::from_system("   ").is_none());
+    assert!(DeviceName::from_system("Alpha\u{3164}").is_none());
+}
+
+#[test]
 fn a_numbered_name_stays_valid_at_the_byte_limit() {
     for (name, numbered) in [
         ("Mac".to_owned(), "Mac (2)".to_owned()),
