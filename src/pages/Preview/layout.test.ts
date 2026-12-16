@@ -29,6 +29,7 @@ const PAYLOAD: ClipboardPreviewPayload = {
   isSensitive: false,
   kind: "text",
   size: null,
+  sourceDeviceName: null,
   subKind: null,
   text: null,
   totalFiles: 0,

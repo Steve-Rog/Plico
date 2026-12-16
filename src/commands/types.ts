@@ -134,6 +134,8 @@ export interface ClipboardPreviewPayload {
   /** The first lines of `text` as colored code (sanitized before rendering); later lines are
    * plain. */
   codeLines: string[] | null;
+  /** Name of the LAN device when the card was received. */
+  sourceDeviceName: string | null;
 }
 
 export interface StorageUsage {

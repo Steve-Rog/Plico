@@ -21,6 +21,7 @@
     "files_other": "{{count}} 项",
     "unknownSize": "未知尺寸"
   },
+  "receivedFrom": "接收自 {{name}}",
   "title": {
     "files": "{{count}} 个项目",
     "filesMore_one": "{{name}} 及另外 {{count}} 项",

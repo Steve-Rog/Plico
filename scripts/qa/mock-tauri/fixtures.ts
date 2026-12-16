@@ -100,6 +100,19 @@ const base = (
   };
 };
 
+/**
+ * Source of a card received from another device: its name, no app.
+ */
+const receivedFrom = (name: string) => {
+  return {
+    sourceAppIconPath: void 0,
+    sourceAppId: null,
+    sourceAppName: void 0,
+    sourceDeviceId: "ab".repeat(32),
+    sourceDeviceName: name,
+  };
+};
+
 const CODE = `export const useShelfMotion = (ref: RefObject<HTMLDivElement>) => {
   const open = () => {
     ref.current?.animate(
@@ -123,6 +136,25 @@ export const ITEMS: ClipboardItem[] = [
     size: 18,
     subKind: null,
     summary: "Grazie, a domani!",
+  },
+  {
+    ...base("received", "notes", 1),
+    ...receivedFrom("PC-Studio"),
+    content: "",
+    kind: "text",
+    size: 82,
+    subKind: null,
+    summary:
+      "Riunione spostata a giovedì alle 15, sala grande. Porta il preventivo aggiornato.",
+  },
+  {
+    ...base("receivedLink", "notes", 2),
+    ...receivedFrom("Postazione dimostrativa del laboratorio al secondo piano"),
+    content: "https://example.com/docs/guida",
+    kind: "text",
+    size: 30,
+    subKind: "url",
+    summary: "https://example.com/docs/guida",
   },
   {
     ...base("link", "safari", 3),

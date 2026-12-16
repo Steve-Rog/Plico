@@ -97,6 +97,8 @@ pub struct ClipboardPreviewPayload {
     /// The first lines of `text` as colored code (see [`highlight::PREVIEW_HIGHLIGHT_BYTES`]);
     /// the lines after them show as plain text.
     pub code_lines: Option<Vec<String>>,
+    /// Name of the LAN device when the card was received.
+    pub source_device_name: Option<String>,
 }
 
 /// One file in the preview window; keeps more files than the list card and adds the size.
@@ -563,6 +565,7 @@ pub async fn preview_payload(
         total_files,
         code_language_name,
         code_lines,
+        source_device_name: item.source_device_name,
     })
 }
 

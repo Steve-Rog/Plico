@@ -77,6 +77,7 @@ const previewPayload = (id: string) => {
     isSensitive: item.isSensitive,
     kind: item.kind,
     size: item.size,
+    sourceDeviceName: item.sourceDeviceName,
     subKind: item.subKind,
     text: PREVIEW_TEXT[item.id] ?? item.summary ?? item.content,
     totalFiles: item.fileEntries?.length ?? 0,

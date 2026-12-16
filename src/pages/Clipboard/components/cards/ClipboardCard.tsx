@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { popupClipboardItemMenu, startDragClipboardItem } from "@/commands";
 import AssetImage from "@/components/AssetImage";
+import DeviceIcon from "@/components/DeviceIcon";
 import KeyHint from "@/components/KeyHint";
 import type { ItemActionLabels } from "@/constants/itemActions";
 import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
@@ -82,7 +83,7 @@ const ClipboardCard: FC<ClipboardCardProps> = (props) => {
     showOriginalOnHover = true,
     rootRef,
   } = props;
-  const { kind, sourceAppId, subKind, sourceAppIconPath, sourceAppName } = item;
+  const { kind, subKind } = item;
   const { t } = useTranslation("clipboard");
   const [hovered, setHovered] = useState(false);
   const typeKey = subKind ?? kind;
@@ -90,15 +91,10 @@ const ClipboardCard: FC<ClipboardCardProps> = (props) => {
   const body = renderBody(item, isLinkActive, onOpenLink);
   const showSensitiveIndicator = item.isSensitive && item.kind === "text";
   const showStatusIndicators = item.isPinned || showSensitiveIndicator;
-  const sourceAppIcon = sourceAppId ? (
-    <AssetImage
-      alt={sourceAppName}
-      className="size-4"
-      src={sourceAppIconPath}
-    />
-  ) : (
-    <img alt="Plico" className="pointer-events-none size-4" src="/logo.png" />
-  );
+  const from = item.sourceDeviceName
+    ? t("shelf.fromDevice", { name: item.sourceDeviceName })
+    : void 0;
+  const sourceIcon = renderSourceIcon(item, from);
 
   const handleDragStart = async (event: DragEvent) => {
     event.preventDefault();
@@ -162,10 +158,10 @@ const ClipboardCard: FC<ClipboardCardProps> = (props) => {
         <div className="flex min-w-0 items-center gap-1 overflow-hidden">
           {hintKey ? (
             <KeyHint hintKey={hintKey} onKeyPress={onQuickPaste}>
-              {sourceAppIcon}
+              {sourceIcon}
             </KeyHint>
           ) : (
-            sourceAppIcon
+            sourceIcon
           )}
 
           <span className="truncate">{typeLabel}</span>
@@ -196,6 +192,27 @@ const ClipboardCard: FC<ClipboardCardProps> = (props) => {
     </div>
   );
 };
+
+/**
+ * The small icon before the type: the device of a received card, else the source app.
+ */
+function renderSourceIcon(item: ClipboardItem, from?: string) {
+  if (from) return <DeviceIcon className="size-4" label={from} />;
+
+  if (item.sourceAppId) {
+    return (
+      <AssetImage
+        alt={item.sourceAppName}
+        className="size-4"
+        src={item.sourceAppIconPath}
+      />
+    );
+  }
+
+  return (
+    <img alt="Plico" className="pointer-events-none size-4" src="/logo.png" />
+  );
+}
 
 /**
  * Renders the state watermark in the card's bottom-right corner; display only, no interaction.

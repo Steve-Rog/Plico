@@ -149,6 +149,7 @@
     "dropFavorited": "Aggiunto ai preferiti",
     "files_one": "{{count}} file",
     "files_other": "{{count}} file",
+    "fromDevice": "Da {{name}}",
     "justNow": "Adesso",
     "loading": "Caricamento",
     "multiSelected_one": "{{count}} selezionato · Invio incolla",
