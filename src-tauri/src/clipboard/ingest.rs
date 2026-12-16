@@ -373,21 +373,23 @@ pub fn build_item_with_settings(
 }
 
 /// Builds an attributed card from validated LAN text without consulting filesystem paths.
-/// A new received card has zero uses until it is used on this device.
+/// A new received card has zero uses until it is used on this device. A sensitive one is stored
+/// like a captured secret: masked, with no link preview and no code language.
 pub(crate) fn build_received_text(
     plain: &str,
+    is_sensitive: bool,
     received_at: DateTime<Utc>,
     device_id: &str,
     device_name: &str,
 ) -> ClipboardItem {
     let sub_kind = detect_plain_text_sub_kind(plain);
     let draft = draft_plain_text(plain, sub_kind);
-    let item = make_item(
-        draft,
-        false,
-        code_language(plain, None, sub_kind),
-        received_at,
-    );
+    let code_language = if is_sensitive {
+        None
+    } else {
+        code_language(plain, None, sub_kind)
+    };
+    let item = make_item(draft, is_sensitive, code_language, received_at);
     ClipboardItem {
         source_device_id: Some(device_id.to_owned()),
         source_device_name: Some(device_name.to_owned()),

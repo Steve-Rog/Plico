@@ -108,6 +108,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::lan_status,
             commands::lan_set_enabled,
+            commands::lan_set_allow_sensitive,
             commands::lan_list_peers,
             commands::lan_set_receive,
             commands::lan_remove_peer,

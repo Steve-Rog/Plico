@@ -22,6 +22,16 @@ pub(crate) async fn lan_set_enabled(
     service.change(LanChange::Enabled(enabled), app).await
 }
 
+/// Lets recognized keys, tokens and credential links be sent and received by this device.
+#[tauri::command]
+pub(crate) async fn lan_set_allow_sensitive(
+    app: AppHandle,
+    service: State<'_, LanService>,
+    allow: bool,
+) -> Result<()> {
+    service.change(LanChange::AllowSensitive(allow), app).await
+}
+
 #[tauri::command]
 pub(crate) async fn lan_list_peers(service: State<'_, LanService>) -> Result<Vec<PairedDevice>> {
     Ok(service.peers().await)

@@ -8,6 +8,7 @@ import {
 } from "./lanPresentation";
 
 const enabled: LanStatus = {
+  allowSensitive: false,
   available: true,
   deviceKind: "mac",
   deviceName: "Example Mac",

@@ -121,8 +121,10 @@ it.each<[SendResult, string | null, string]>([
   ["cancelled", null, "info"],
   ["receiveOff", null, "warning"],
   ["refused", null, "warning"],
+  ["refusedSensitive", null, "warning"],
   ["incompatible", null, "warning"],
   ["sensitive", null, "error"],
+  ["protected", null, "error"],
   ["tooLarge", null, "error"],
 ])("%s offers %s", async (result, action, type) => {
   commands.lanSendItem.mockResolvedValue(report(result));

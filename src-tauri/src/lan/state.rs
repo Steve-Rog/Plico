@@ -16,6 +16,16 @@ const MAX_STATE_BYTES: u64 = 4 * 1024;
 struct StateFile {
     version: u32,
     enabled: bool,
+    #[serde(default)]
+    allow_sensitive: bool,
+}
+
+/// The saved LAN choices of this device, all off by default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct SavedChoices {
+    pub(super) enabled: bool,
+    /// Whether recognized keys, tokens and credential links can be sent and received.
+    pub(super) allow_sensitive: bool,
 }
 
 /// Why the saved opt-in could not be used.
@@ -31,7 +41,7 @@ pub(super) enum StateError {
 
 /// Missing state is off. Invalid or unknown state must be left on disk as written.
 /// The version is checked before the schema, so a newer file is never reported as corrupt.
-pub(super) fn read(path: &Path) -> std::result::Result<bool, StateError> {
+pub(super) fn read(path: &Path) -> std::result::Result<SavedChoices, StateError> {
     #[derive(Deserialize)]
     struct Header {
         version: u32,
@@ -39,7 +49,7 @@ pub(super) fn read(path: &Path) -> std::result::Result<bool, StateError> {
 
     let Some(bytes) = read_lan_file(path, MAX_STATE_BYTES).context("failed to read LAN state")?
     else {
-        return Ok(false);
+        return Ok(SavedChoices::default());
     };
     let header: Header =
         serde_json::from_slice(&bytes).map_err(|_| anyhow!("invalid LAN state"))?;
@@ -48,11 +58,14 @@ pub(super) fn read(path: &Path) -> std::result::Result<bool, StateError> {
     }
     let state: StateFile =
         serde_json::from_slice(&bytes).map_err(|_| anyhow!("invalid LAN state"))?;
-    Ok(state.enabled)
+    Ok(SavedChoices {
+        enabled: state.enabled,
+        allow_sensitive: state.allow_sensitive,
+    })
 }
 
 /// Stages a complete replacement on the same volume before publishing the new setting.
-pub(super) fn write(path: &Path, enabled: bool) -> Result<()> {
+pub(super) fn write(path: &Path, choices: SavedChoices) -> Result<()> {
     read(path)?;
     let dir = path.parent().context("missing LAN state directory")?;
     std::fs::create_dir_all(dir).context("failed to create LAN state directory")?;
@@ -61,7 +74,8 @@ pub(super) fn write(path: &Path, enabled: bool) -> Result<()> {
         &mut staged,
         &StateFile {
             version: VERSION,
-            enabled,
+            enabled: choices.enabled,
+            allow_sensitive: choices.allow_sensitive,
         },
     )
     .context("failed to write LAN state")?;
@@ -88,8 +102,21 @@ mod tests {
         std::fs::write(&path, &bytes).unwrap();
 
         assert!(matches!(read(&path), Err(StateError::Unreadable(_))));
-        assert!(write(&path, true).is_err());
+        assert!(write(&path, SavedChoices::default()).is_err());
         assert_eq!(std::fs::read(path).unwrap(), bytes);
+    }
+
+    #[test]
+    fn sensitive_text_stays_off_until_it_is_saved_on() {
+        let bootstrap = tempfile::tempdir().unwrap();
+        let path = bootstrap.path().join("state.json");
+        std::fs::write(&path, br#"{"version":1,"enabled":true}"#).unwrap();
+        let mut choices = read(&path).unwrap();
+        assert!(choices.enabled && !choices.allow_sensitive);
+
+        choices.allow_sensitive = true;
+        write(&path, choices).unwrap();
+        assert_eq!(read(&path).unwrap(), choices);
     }
 
     #[test]

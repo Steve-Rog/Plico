@@ -368,7 +368,8 @@ mod macos {
         change(&restarted, LanChange::Enabled(false)).await.unwrap();
         assert!(!restarted.status().await.enabled);
         assert!(TcpStream::connect(addr).await.is_err());
-        assert!(!state::read(&lan_dir(dir.path()).join("state.json")).unwrap());
+        let saved = state::read(&lan_dir(dir.path()).join("state.json")).unwrap();
+        assert!(!saved.enabled);
     }
 
     #[tokio::test]
@@ -503,7 +504,8 @@ mod macos {
         assert!(status.enabled);
         assert!(status.listening);
         assert_eq!(port(&receiver).await, addr.port());
-        assert!(state::read(&lan_dir(receiver_dir.path()).join("state.json")).unwrap());
+        let saved = state::read(&lan_dir(receiver_dir.path()).join("state.json")).unwrap();
+        assert!(saved.enabled);
         let mut byte = [0];
         let closed = timeout(TEST_WAIT, active.read(&mut byte)).await.unwrap();
         assert!(matches!(closed, Ok(0) | Err(_)));
@@ -520,7 +522,11 @@ mod macos {
         let dir = tempfile::tempdir().unwrap();
         let lan = lan_dir(dir.path());
         std::fs::create_dir(&lan).unwrap();
-        state::write(&lan.join("state.json"), true).unwrap();
+        let on = SavedChoices {
+            enabled: true,
+            ..SavedChoices::default()
+        };
+        state::write(&lan.join("state.json"), on).unwrap();
         std::fs::write(lan.join("peers.json"), b"synthetic invalid peer file").unwrap();
         let db = DatabaseState::new(memory_pool().await);
         let key = MemoryKeyStore::default();
@@ -541,7 +547,7 @@ mod macos {
         assert!(status.enabled);
         assert!(status.listening);
         assert!(status.problem.is_none());
-        assert!(state::read(&lan.join("state.json")).unwrap());
+        assert_eq!(state::read(&lan.join("state.json")).unwrap(), on);
     }
 
     #[tokio::test]

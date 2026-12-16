@@ -161,7 +161,14 @@ async fn upsert_item_in(
                 }
                 true
             }
-            ItemMatch::LanReceive => accept_match(conn, &existing.id, used_at).await?,
+            ItemMatch::LanReceive => {
+                let moved = accept_match(conn, &existing.id, used_at, item.is_sensitive).await?;
+                let marks = item.is_sensitive && !existing.is_sensitive;
+                if marks {
+                    mark_item_sensitive(conn, &existing.id).await?;
+                }
+                moved || marks
+            }
         };
         return Ok(UpsertResult {
             id: existing.id,
@@ -179,18 +186,21 @@ async fn upsert_item_in(
 }
 
 /// Moves a received match forward while preserving its attribution, use count and metadata.
-/// A sensitive match is never written, and an older timestamp cannot undo a more recent use.
+/// A sensitive match is written only by text received as sensitive, which the user allowed, and
+/// an older timestamp cannot undo a more recent use.
 async fn accept_match(
     conn: &mut SqliteConnection,
     id: &str,
     received_at: DateTime<Utc>,
+    is_sensitive: bool,
 ) -> Result<bool> {
     let result = sqlx::query(
         "UPDATE clipboard_items SET updated_at = ?1 \
-         WHERE id = ?2 AND is_sensitive = 0 AND updated_at < ?1",
+         WHERE id = ?2 AND (is_sensitive = 0 OR ?3) AND updated_at < ?1",
     )
     .bind(received_at)
     .bind(id)
+    .bind(is_sensitive)
     .execute(conn)
     .await
     .context("failed to accept matching clipboard item")?;

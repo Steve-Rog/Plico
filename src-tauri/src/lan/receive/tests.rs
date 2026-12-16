@@ -1,7 +1,7 @@
 use super::*;
 use crate::clipboard::{build_item, ClipboardPayload, ImageStore, TextPayload};
 use crate::db::items::{find_item_by_id, insert_item, query_items, upsert_item};
-use crate::db::models::{ClipboardItemQuery, ClipboardSubKind};
+use crate::db::models::{ClipboardItemQuery, ClipboardKind, ClipboardSubKind};
 use crate::db::test_support::{file_pool, memory_pool, remove_db_file};
 use crate::lan::tls::tests::identity;
 use std::sync::Arc;
@@ -16,6 +16,15 @@ fn peer(name: &str) -> PeerRecord {
     )
 }
 
+/// The default choices: recognized secrets are refused.
+fn policy(lan_enabled: bool, capture: &Capture) -> ReceivePolicy<'_> {
+    ReceivePolicy {
+        lan_enabled,
+        allow_sensitive: false,
+        capture,
+    }
+}
+
 #[tokio::test]
 async fn new_text_creates_a_history_card_with_provenance_and_refresh() {
     let pool = memory_pool().await;
@@ -27,8 +36,7 @@ async fn new_text_creates_a_history_card_with_provenance_and_refresh() {
     let outcome = receive_text_with(
         &db,
         &peer,
-        true,
-        &Capture::default(),
+        &policy(true, &Capture::default()),
         " \n https://example.test/article \t",
         TEST_WAIT,
         |payload| refresh = Some(payload),
@@ -89,8 +97,7 @@ async fn matched_text_moves_forward_with_its_original_attribution_and_metadata()
     let outcome = receive_text_with(
         &db,
         &sender,
-        true,
-        &Capture::default(),
+        &policy(true, &Capture::default()),
         &original.content,
         TEST_WAIT,
         |payload| refresh = Some(payload),
@@ -139,8 +146,7 @@ async fn sensitive_match_delivers_without_writing_or_refreshing() {
     let outcome = receive_text_with(
         &db,
         &peer("Paired PC"),
-        true,
-        &Capture::default(),
+        &policy(true, &Capture::default()),
         &original.content,
         TEST_WAIT,
         |_| panic!("sensitive match must not emit a refresh"),
@@ -157,6 +163,55 @@ async fn sensitive_match_delivers_without_writing_or_refreshing() {
     assert_eq!(item.updated_at, original.updated_at);
     assert_eq!(item.use_count, original.use_count);
     assert_eq!(item.source_device_id, original.source_device_id);
+}
+
+#[tokio::test]
+async fn allowed_secrets_are_saved_as_sensitive_and_mark_a_match() {
+    let pool = memory_pool().await;
+    let db = DatabaseState::new(pool.clone());
+    let capture = Capture::default();
+    let allowed = ReceivePolicy {
+        allow_sensitive: true,
+        ..policy(true, &capture)
+    };
+    let receive = async |text: &str| {
+        let mut changed = false;
+        let sender = peer("Paired PC");
+        let outcome = receive_text_with(&db, &sender, &allowed, text, TEST_WAIT, |_| {
+            changed = true;
+        })
+        .await;
+        assert_eq!(outcome, ReceiveOutcome::Delivered);
+        changed
+    };
+    let private_key_marker = ["-----BEGIN ", "PRIVATE KEY", "-----"].concat();
+    let link = "https://example.test/?token=sample";
+
+    // Capture does not mark links, so the received one finds an unmarked match.
+    let known = ClipboardItem {
+        content: link.to_owned(),
+        content_hash: crate::db::items::content_hash(ClipboardKind::Text, link),
+        ..ClipboardItem::fixture("known-link")
+    };
+    insert_item(&pool, &known).await.unwrap();
+
+    for text in [private_key_marker.as_str(), link, "ordinary text"] {
+        assert!(receive(text).await, "{text}");
+    }
+    // A key both devices have moves to the front again.
+    assert!(receive(&private_key_marker).await);
+
+    let items = query_items(&pool, &ClipboardItemQuery::default())
+        .await
+        .unwrap();
+    assert_eq!(items.len(), 3);
+    for item in &items {
+        assert_eq!(item.is_sensitive, item.id != items[1].id);
+    }
+    let first = find_item_by_id(&pool, &items[0].id).await.unwrap().unwrap();
+    assert_eq!(first.content, private_key_marker);
+    let known = find_item_by_id(&pool, &known.id).await.unwrap().unwrap();
+    assert!(known.is_sensitive && known.source_device_id.is_none());
 }
 
 #[tokio::test]
@@ -180,9 +235,16 @@ async fn receiver_checks_the_byte_limit_secrets_and_receive_permissions() {
         ),
         (false, "ordinary text", RefusalReason::ReceiveOff),
     ] {
-        let outcome = receive_text_with(&db, &sender, enabled, &capture, text, TEST_WAIT, |_| {
-            panic!("refused text must not emit a refresh");
-        })
+        let outcome = receive_text_with(
+            &db,
+            &sender,
+            &policy(enabled, &capture),
+            text,
+            TEST_WAIT,
+            |_| {
+                panic!("refused text must not emit a refresh");
+            },
+        )
         .await;
         assert_eq!(outcome, ReceiveOutcome::Refused { reason });
     }
@@ -196,8 +258,7 @@ async fn receiver_checks_the_byte_limit_secrets_and_receive_permissions() {
         let outcome = receive_text_with(
             &db,
             &sender,
-            true,
-            &capture,
+            &policy(true, &capture),
             "ordinary text",
             TEST_WAIT,
             |_| panic!("disabled receive must not emit a refresh"),
@@ -230,8 +291,7 @@ async fn concurrent_equal_receives_insert_one_card_on_disk() {
             receive_text_with(
                 &db,
                 &sender,
-                true,
-                &Capture::default(),
+                &policy(true, &Capture::default()),
                 "same text",
                 TEST_WAIT,
                 |_| {},
@@ -265,10 +325,11 @@ async fn local_capture_and_receive_share_the_same_text_row() {
     let local = build_item(&store, &text).unwrap().unwrap();
     let sender = peer("Paired PC");
     let capture = Capture::default();
+    let policy = policy(true, &capture);
 
     let (stored, outcome) = tokio::join!(
         upsert_item(&pool, &local, local.updated_at),
-        receive_text_with(&db, &sender, true, &capture, "same text", TEST_WAIT, |_| {}),
+        receive_text_with(&db, &sender, &policy, "same text", TEST_WAIT, |_| {}),
     );
 
     let items = query_items(&pool, &ClipboardItemQuery::default())
@@ -292,8 +353,7 @@ async fn write_contention_returns_busy_without_saving_or_refreshing() {
     let outcome = receive_text_with(
         &db,
         &peer("Paired PC"),
-        true,
-        &Capture::default(),
+        &policy(true, &Capture::default()),
         "blocked text",
         Duration::from_millis(100),
         |_| panic!("busy receive must not emit a refresh"),
@@ -324,8 +384,7 @@ async fn persistence_error_fails_without_saving_or_refreshing() {
     let outcome = receive_text_with(
         &db,
         &peer("Paired PC"),
-        true,
-        &Capture::default(),
+        &policy(true, &Capture::default()),
         "test text",
         TEST_WAIT,
         |_| panic!("failed receive must not emit a refresh"),

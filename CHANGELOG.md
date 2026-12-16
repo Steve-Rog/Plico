@@ -14,7 +14,11 @@ All notable changes to Plico are listed here. The format follows
   administrator approval once; "Reset LAN trust" can remove the rule again.
 - Send to, in the menu of a text card, sends its plain text to a paired Mac or PC on the same
   network. Plico says when the text arrived, or why it did not: in the clipboard window while it
-  is open, otherwise with a system notification. Sensitive cards and text over 256 KB are never sent.
+  is open, otherwise with a system notification. Text over 256 KB is never sent.
+- "Allow sensitive content", in Preferences › Devices, lets Send to carry keys, tokens and sign-in
+  links between your own devices. It is off by default and must be on at both ends; the other
+  device saves them as sensitive, so they are redacted there too. Copies marked by password
+  managers and cards from excluded apps are still never sent.
 - A card received from another device shows a device icon and its name, in the clipboard window
   and in the preview. When one arrives while the clipboard window is open, the highlighted card
   stays the same, so Enter never pastes a text that just came from the network.

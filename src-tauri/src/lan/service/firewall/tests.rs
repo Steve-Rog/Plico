@@ -3,7 +3,7 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use super::super::tests::{bind_loopback, load, test_service_with};
-use super::super::{lan_dir, state, Problem};
+use super::super::{lan_dir, state, Problem, SavedChoices};
 use super::*;
 use crate::db::test_support::memory_pool;
 use crate::db::DatabaseState;
@@ -70,7 +70,11 @@ async fn a_missing_rule_refuses_enable_before_binding_or_persisting() {
 async fn a_saved_opt_in_without_its_rule_reports_it_and_does_not_bind() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::create_dir(lan_dir(dir.path())).unwrap();
-    state::write(&lan_dir(dir.path()).join("state.json"), true).unwrap();
+    let on = SavedChoices {
+        enabled: true,
+        ..SavedChoices::default()
+    };
+    state::write(&lan_dir(dir.path()).join("state.json"), on).unwrap();
 
     let status = started(&dir, MISSING).await.status().await;
 
@@ -187,5 +191,6 @@ async fn reset_with_the_rule_turns_lan_off_and_a_plain_reset_keeps_it_on() {
         .unwrap();
     let status = service.status().await;
     assert!(!status.enabled && !status.listening);
-    assert!(!state::read(&lan_dir(dir.path()).join("state.json")).unwrap());
+    let saved = state::read(&lan_dir(dir.path()).join("state.json")).unwrap();
+    assert!(!saved.enabled);
 }

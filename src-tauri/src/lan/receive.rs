@@ -40,7 +40,7 @@ pub(super) enum ReceiveOutcome {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum RefusalReason {
-    /// The incoming text contains a secret or credential link.
+    /// The incoming text holds a recognized secret and this device does not take those.
     Secret,
     /// The incoming text has no content after trimming.
     Empty,
@@ -61,6 +61,14 @@ impl fmt::Display for RefusalReason {
     }
 }
 
+/// The receiver's own choices, read once under the authorization gate.
+pub(super) struct ReceivePolicy<'a> {
+    pub(super) lan_enabled: bool,
+    /// Recognized secrets are taken: the LAN choice and "save sensitive content" are both on.
+    pub(super) allow_sensitive: bool,
+    pub(super) capture: &'a Capture,
+}
+
 /// Checks whether LAN and plaintext receiving are enabled for this peer.
 pub(super) fn receive_allowed(peer: &PeerRecord, lan_enabled: bool, capture: &Capture) -> bool {
     lan_enabled && peer.receive_enabled && capture.text
@@ -72,12 +80,11 @@ pub(super) fn receive_allowed(peer: &PeerRecord, lan_enabled: bool, capture: &Ca
 pub(super) async fn receive_text(
     db: &DatabaseState,
     peer: &PeerRecord,
-    lan_enabled: bool,
-    capture: &Capture,
+    policy: &ReceivePolicy<'_>,
     text: &str,
     notify: impl FnOnce(ClipboardUpdated),
 ) -> ReceiveOutcome {
-    receive_text_with(db, peer, lan_enabled, capture, text, DATABASE_WAIT, notify).await
+    receive_text_with(db, peer, policy, text, DATABASE_WAIT, notify).await
 }
 
 /// Applies the local receive policy before looking up any History content. The refresh is local
@@ -85,36 +92,41 @@ pub(super) async fn receive_text(
 async fn receive_text_with(
     db: &DatabaseState,
     peer: &PeerRecord,
-    lan_enabled: bool,
-    capture: &Capture,
+    policy: &ReceivePolicy<'_>,
     text: &str,
     database_wait: Duration,
     notify: impl FnOnce(ClipboardUpdated),
 ) -> ReceiveOutcome {
-    if !receive_allowed(peer, lan_enabled, capture) {
+    if !receive_allowed(peer, policy.lan_enabled, policy.capture) {
         return ReceiveOutcome::Refused {
             reason: RefusalReason::ReceiveOff,
         };
     }
     // Measure the incoming UTF-8 bytes before normalization or classification.
-    let limit = capture
+    let limit = policy
+        .capture
         .max_text_bytes()
         .unwrap_or(MAX_TEXT_BYTES)
         .min(MAX_TEXT_BYTES);
-    let plain = match text::check(text, limit) {
-        Ok(plain) => plain,
+    let checked = match text::check(text, limit) {
+        Ok(checked) => checked,
         Err(rejection) => {
             let reason = match rejection {
                 TextRejection::Empty => RefusalReason::Empty,
                 TextRejection::TooLarge => RefusalReason::TooLarge,
-                TextRejection::Secret => RefusalReason::Secret,
             };
             return ReceiveOutcome::Refused { reason };
         }
     };
+    if checked.sensitive && !policy.allow_sensitive {
+        return ReceiveOutcome::Refused {
+            reason: RefusalReason::Secret,
+        };
+    }
 
     let item = build_received_text(
-        plain,
+        checked.plain,
+        checked.sensitive,
         Utc::now(),
         peer.device_id.as_str(),
         peer.name.as_str(),

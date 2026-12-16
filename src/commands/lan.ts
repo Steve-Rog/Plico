@@ -20,6 +20,11 @@ export const lanSetEnabled = (enabled: boolean) => {
   return invoke<void>(TAURI_COMMAND.LAN_SET_ENABLED, { enabled });
 };
 
+/** Lets keys, tokens and sign-in links be sent and received by this device. */
+export const lanSetAllowSensitive = (allow: boolean) => {
+  return invoke<void>(TAURI_COMMAND.LAN_SET_ALLOW_SENSITIVE, { allow });
+};
+
 export const lanListPeers = () => {
   return invoke<PairedDevice[]>(TAURI_COMMAND.LAN_LIST_PEERS);
 };

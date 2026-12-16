@@ -11,6 +11,7 @@ import { type LanEdit, type LanRefusal, lanAlert } from "./lanPresentation";
 import { PairedDevices } from "./PairedDevices";
 
 const listening: LanStatus = {
+  allowSensitive: false,
   available: true,
   deviceKind: "pc",
   deviceName: "Example PC",

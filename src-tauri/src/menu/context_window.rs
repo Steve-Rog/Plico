@@ -749,7 +749,7 @@ mod tests {
     #[test]
     fn send_submenu_makes_room_for_its_hint_and_separator() {
         let send = SendMenu {
-            hint: Some(SendHint::Sensitive),
+            hint: Some(SendHint::SensitiveOff),
             devices: vec![SendDevice::fixture("A", true)],
         };
         let rows = build_send_items(send_to::rows(&send, Language::ItIT));

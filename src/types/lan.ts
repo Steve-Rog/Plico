@@ -17,8 +17,10 @@ export type SendResult =
   | "offline"
   | "receiveOff"
   | "refused"
+  | "refusedSensitive"
   | "busy"
   | "sensitive"
+  | "protected"
   | "tooLarge"
   | "incompatible"
   | "unconfirmed"
@@ -48,6 +50,7 @@ export interface SendDevice {
 
 export interface LanStatus {
   enabled: boolean;
+  allowSensitive: boolean;
   available: boolean;
   deviceName: string;
   deviceKind: "mac" | "pc";

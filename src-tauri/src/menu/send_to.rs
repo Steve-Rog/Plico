@@ -6,7 +6,7 @@ use crate::settings::Language;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum SendRow {
-    /// Why this card cannot be sent; never picked.
+    /// Why this card cannot be sent, or a warning about its content; never picked.
     Hint(&'static str),
     Separator,
     NoDevices(&'static str),
@@ -21,6 +21,7 @@ pub(super) enum SendRow {
 }
 
 /// A card that cannot leave lists its devices disabled under the reason, with nothing to pick.
+/// An allowed sensitive card keeps a warning above devices that can be picked.
 pub(super) fn rows(menu: &SendMenu, lang: Language) -> Vec<SendRow> {
     if menu.devices.is_empty() {
         return vec![
@@ -30,32 +31,32 @@ pub(super) fn rows(menu: &SendMenu, lang: Language) -> Vec<SendRow> {
         ];
     }
 
+    let blocked = menu.hint.is_some_and(SendHint::blocks);
     let device = |device: &SendDevice| SendRow::Device {
         id: device.id.as_str().to_owned(),
         name: device.name.as_str().to_owned(),
-        offline: (menu.hint.is_none() && !device.online).then(|| label(lang, Key::DeviceOffline)),
-        enabled: menu.hint.is_none(),
+        offline: (!blocked && !device.online).then(|| label(lang, Key::DeviceOffline)),
+        enabled: !blocked,
     };
-    let devices = menu.devices.iter().map(device);
 
-    match menu.hint {
-        Some(hint) => {
-            let key = match hint {
-                SendHint::Sensitive => Key::SendHintSensitive,
-                SendHint::TooLarge => Key::SendHintTooLarge,
-            };
-            [SendRow::Hint(label(lang, key)), SendRow::Separator]
-                .into_iter()
-                .chain(devices)
-                .collect()
-        }
-        None => devices
-            .chain([
-                SendRow::Separator,
-                SendRow::AddDevice(label(lang, Key::AddDevice)),
-            ])
-            .collect(),
+    let mut rows = Vec::new();
+    if let Some(hint) = menu.hint {
+        let key = match hint {
+            SendHint::Sensitive => Key::SendHintSensitive,
+            SendHint::SensitiveOff => Key::SendHintSensitiveOff,
+            SendHint::Protected => Key::SendHintProtected,
+            SendHint::TooLarge => Key::SendHintTooLarge,
+        };
+        rows.extend([SendRow::Hint(label(lang, key)), SendRow::Separator]);
     }
+    rows.extend(menu.devices.iter().map(device));
+    if !blocked {
+        rows.extend([
+            SendRow::Separator,
+            SendRow::AddDevice(label(lang, Key::AddDevice)),
+        ]);
+    }
+    rows
 }
 
 #[cfg(test)]
@@ -100,8 +101,12 @@ mod tests {
     fn a_card_that_cannot_leave_disables_every_device() {
         for (hint, text) in [
             (
-                SendHint::Sensitive,
-                "Card riservata: Plico non invia password e dati sensibili.",
+                SendHint::SensitiveOff,
+                "Per inviarla attiva \"Consenti contenuti sensibili\" in Preferenze → Dispositivi.",
+            ),
+            (
+                SendHint::Protected,
+                "Card protetta: viene da un gestore di password o da un'app esclusa.",
             ),
             (
                 SendHint::TooLarge,
@@ -122,8 +127,29 @@ mod tests {
     }
 
     #[test]
+    fn an_allowed_sensitive_card_warns_above_devices_that_can_be_picked() {
+        let menu = menu(
+            Some(SendHint::Sensitive),
+            vec![SendDevice::fixture("A", true)],
+        );
+
+        assert_eq!(
+            rows(&menu, Language::ItIT),
+            [
+                SendRow::Hint(
+                    "Card riservata: sembra contenere una chiave, un token o un link di accesso."
+                ),
+                SendRow::Separator,
+                device_row("A", None, true),
+                SendRow::Separator,
+                SendRow::AddDevice("Aggiungi dispositivo…"),
+            ]
+        );
+    }
+
+    #[test]
     fn without_devices_only_add_device_can_be_picked() {
-        for hint in [None, Some(SendHint::Sensitive)] {
+        for hint in [None, Some(SendHint::SensitiveOff)] {
             assert_eq!(
                 rows(&menu(hint, Vec::new()), Language::ItIT),
                 [

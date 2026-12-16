@@ -53,8 +53,9 @@ async fn send_menu_follows_the_lan_state_and_the_card_policy() {
         card("too-long", "a ".repeat(limit / 2) + "a"),
         ClipboardItem {
             is_sensitive: true,
-            ..card("sensitive", "synthetic private text".to_owned())
+            ..card("protected", "synthetic private text".to_owned())
         },
+        card("secret", "-----BEGIN PRIVATE KEY-----".to_owned()),
         ClipboardItem {
             kind: ClipboardKind::Image,
             ..card("image", "synthetic.png".to_owned())
@@ -75,9 +76,23 @@ async fn send_menu_follows_the_lan_state_and_the_card_policy() {
     for (id, hint) in [
         ("longest", None),
         ("too-long", Some(SendHint::TooLarge)),
-        ("sensitive", Some(SendHint::Sensitive)),
+        ("protected", Some(SendHint::Protected)),
+        ("secret", Some(SendHint::SensitiveOff)),
     ] {
         assert_eq!(service.send_menu(id).await.unwrap().hint, hint, "{id}");
+    }
+
+    let mut lifecycle = service.0.lifecycle.lock().await;
+    let allow = LanChange::AllowSensitive(true);
+    let (_, saved) = lifecycle.apply(&allow, &service.0.discovery).await;
+    saved.unwrap();
+    assert!(lifecycle.status().allow_sensitive);
+    drop(lifecycle);
+    for (id, hint) in [
+        ("protected", SendHint::Protected),
+        ("secret", SendHint::Sensitive),
+    ] {
+        assert_eq!(service.send_menu(id).await.unwrap().hint, Some(hint));
     }
     for id in ["image", "missing"] {
         assert!(service.send_menu(id).await.is_none(), "{id}");
@@ -89,4 +104,10 @@ async fn send_menu_follows_the_lan_state_and_the_card_policy() {
 
     set_enabled(&service, false).await;
     assert!(service.send_menu("text").await.is_none(), "LAN off again");
+
+    // Turning sharing off and a new launch both keep the choice.
+    let db = DatabaseState::new(pool);
+    let restarted = load(dir.path(), &service, db, &MemoryKeyStore::default());
+    assert!(restarted.status().allow_sensitive && !restarted.status().enabled);
+    assert!(restarted.authorization().unwrap().allows_sensitive());
 }

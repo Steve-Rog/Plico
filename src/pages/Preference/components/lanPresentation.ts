@@ -9,6 +9,7 @@ export type LanEdit =
   | "firewall"
   | "restart"
   | "receive"
+  | "sensitive"
   | "remove"
   | "reset";
 

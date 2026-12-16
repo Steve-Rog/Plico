@@ -15,12 +15,20 @@ pub fn problem(result: SendResult, device: &str, this_device: &str) -> Option<Ou
         ),
         SendResult::Refused => OutcomeText::new(
             format!("{device} refused the text"),
-            "It seems to contain a password or key, or it's too long.",
+            "It's empty or too long for that device.",
+        ),
+        SendResult::RefusedSensitive => OutcomeText::new(
+            format!("{device} doesn't accept sensitive content"),
+            format!("On {device}, turn on \"Allow sensitive content\" in Preferences → Devices. \"Save Sensitive Content\" must be on too."),
         ),
         SendResult::Busy => OutcomeText::new(format!("{device} is busy"), "Try again in a moment."),
         SendResult::Sensitive => OutcomeText::new(
             "Private card",
-            "Plico doesn't send passwords or sensitive data.",
+            "To send it, turn on \"Allow sensitive content\" in Preferences → Devices.",
+        ),
+        SendResult::Protected => OutcomeText::new(
+            "Protected card",
+            "It comes from a password manager or an excluded app: Plico doesn't send it.",
         ),
         SendResult::TooLarge => OutcomeText::new("Text too long to send", "The maximum is 256 KB."),
         SendResult::Incompatible => OutcomeText::new(

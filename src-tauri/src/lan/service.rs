@@ -19,7 +19,7 @@ use super::identity::{DeviceId, DeviceIdentity};
 use super::interfaces::{is_local, read_snapshot, LocalPeer, Monitor, SnapshotReader};
 use super::listener::Listener;
 use super::pairing::{Pairing, PairingState, PairingWindow};
-use super::state::StateError;
+use super::state::{SavedChoices, StateError};
 use super::wire::DeviceName;
 use super::{lan_dir, state, PeerRecord};
 use crate::clipboard::{emit_updated, ClipboardUpdated};
@@ -111,6 +111,7 @@ impl From<Problem> for AppError {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LanStatus {
     enabled: bool,
+    allow_sensitive: bool,
     available: bool,
     device_name: String,
     device_kind: &'static str,
@@ -150,6 +151,8 @@ pub(crate) enum LanChange {
     Restart,
     /// Turns LAN on (bind, then save) or off (end sessions, close, then save).
     Enabled(bool),
+    /// Lets recognized secrets be sent and received, or stops it.
+    AllowSensitive(bool),
     /// Turns receiving from one paired device on or off.
     Receive(DeviceId, bool),
     /// Forgets one paired device and ends its sessions.
@@ -198,7 +201,7 @@ impl Publish {
 
 struct SavedState {
     path: PathBuf,
-    enabled: bool,
+    choices: SavedChoices,
 }
 
 /// Everything the service owns, guarded by one mutex so edits, startup and shutdown serialize.
@@ -507,7 +510,7 @@ impl LanService {
             return;
         }
 
-        if loaded.saved.as_ref().is_some_and(|saved| saved.enabled) {
+        if loaded.choices().enabled {
             if let Err(error) = loaded.enable(&self.0.discovery, false).await {
                 log::warn!("LAN startup could not resume listening: {error:#}");
             }
@@ -575,7 +578,7 @@ impl Lifecycle {
         let mut lifecycle = Self::new(owner.pairing.clone());
         let path = lan_dir(bootstrap).join("state.json");
         match state::read(&path) {
-            Ok(enabled) => lifecycle.saved = Some(SavedState { path, enabled }),
+            Ok(choices) => lifecycle.saved = Some(SavedState { path, choices }),
             Err(error) => {
                 log::warn!("LAN state unavailable: {error:#}");
                 lifecycle.state_problem = Some(match error {
@@ -585,7 +588,7 @@ impl Lifecycle {
             }
         }
 
-        let (authorization, peer_error) = Authorization::open_recoverable(
+        let (mut authorization, peer_error) = Authorization::open_recoverable(
             bootstrap,
             owner.suspension.clone(),
             owner.peers_changed.clone(),
@@ -594,6 +597,7 @@ impl Lifecycle {
             log::warn!("LAN peer store unavailable: {error:#}");
             lifecycle.invalid_peers = true;
         }
+        authorization.restore_sensitive(lifecycle.choices().allow_sensitive);
         let authorization = Arc::new(authorization);
         let endpoint = load_key().and_then(|identity| {
             let endpoint =
@@ -686,9 +690,19 @@ impl Lifecycle {
         self.endpoint.as_ref().zip(self.discovery.as_ref())
     }
 
+    /// The saved choices; all off while they could not be read.
+    fn choices(&self) -> SavedChoices {
+        self.saved
+            .as_ref()
+            .map(|saved| saved.choices)
+            .unwrap_or_default()
+    }
+
     fn status(&self) -> LanStatus {
+        let choices = self.choices();
         LanStatus {
-            enabled: self.saved.as_ref().is_some_and(|saved| saved.enabled),
+            enabled: choices.enabled,
+            allow_sensitive: choices.allow_sensitive,
             available: self.endpoint.is_some() && self.saved.is_some() && !self.invalid_peers,
             device_name: self.name.clone(),
             device_kind: DEVICE_KIND,
@@ -818,18 +832,44 @@ impl Lifecycle {
         true
     }
 
-    /// Updates the saved preference only after the atomic write is complete.
-    async fn persist(&mut self, enabled: bool) -> Result<()> {
+    /// Updates the saved choices only after the atomic write is complete.
+    async fn persist(&mut self, choices: SavedChoices) -> Result<()> {
         let Some(saved) = &mut self.saved else {
             return Ok(());
         };
-        if saved.enabled != enabled {
+        if saved.choices != choices {
             let path = saved.path.clone();
-            tokio::task::spawn_blocking(move || state::write(&path, enabled))
+            tokio::task::spawn_blocking(move || state::write(&path, choices))
                 .await
                 .map_err(anyhow::Error::from)??;
-            saved.enabled = enabled;
+            saved.choices = choices;
         }
+        Ok(())
+    }
+
+    async fn persist_enabled(&mut self, enabled: bool) -> Result<()> {
+        self.persist(SavedChoices {
+            enabled,
+            ..self.choices()
+        })
+        .await
+    }
+
+    /// Saves the choice, then applies it: a failed write leaves the one the user still sees.
+    async fn allow_sensitive(&mut self, allow_sensitive: bool) -> Result<()> {
+        if self.saved.is_none() {
+            return Err(self.problem().map_or_else(
+                || AppError::user(Key::LanServiceUnavailable),
+                AppError::from,
+            ));
+        }
+        let authorization = self.authorization()?.clone();
+        self.persist(SavedChoices {
+            allow_sensitive,
+            ..self.choices()
+        })
+        .await?;
+        authorization.set_sensitive(allow_sensitive).await;
         Ok(())
     }
 
@@ -865,7 +905,7 @@ impl Lifecycle {
         })?;
         let authorization = self.authorization()?.clone();
         if save {
-            self.persist(true).await?;
+            self.persist_enabled(true).await?;
         }
         authorization.set_enabled(true).await;
         let interfaces = Monitor::start(config.read_interfaces);
@@ -932,7 +972,10 @@ impl Lifecycle {
             LanChange::Enabled(true) => (Publish::STATUS, self.enable(config, true).await),
             LanChange::Enabled(false) => {
                 self.stop().await;
-                (Publish::DISABLED, self.persist(false).await)
+                (Publish::DISABLED, self.persist_enabled(false).await)
+            }
+            LanChange::AllowSensitive(allow) => {
+                (Publish::STATUS, self.allow_sensitive(*allow).await)
             }
             LanChange::Receive(device_id, enabled) => {
                 let changed = match self.authorization() {
@@ -969,9 +1012,9 @@ impl Lifecycle {
         self.authorization()?.reset_trust().await?;
         self.invalid_peers = false;
         if turn_off {
-            return self.persist(false).await;
+            return self.persist_enabled(false).await;
         }
-        if self.saved.as_ref().is_some_and(|saved| saved.enabled) && !self.listening() {
+        if self.choices().enabled && !self.listening() {
             if let Err(error) = self.enable(config, false).await {
                 log::warn!("LAN could not resume listening after reset: {error}");
             }

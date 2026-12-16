@@ -15,10 +15,21 @@ pub fn problem(result: SendResult, device: &str, this_device: &str) -> Option<Ou
         ),
         SendResult::Refused => OutcomeText::new(
             format!("{device} 拒绝了该文本"),
-            "文本可能包含密码或密钥，或者过长。",
+            "文本为空，或超出该设备的长度限制。",
+        ),
+        SendResult::RefusedSensitive => OutcomeText::new(
+            format!("{device} 不接收敏感内容"),
+            format!("请在 {device} 的「偏好设置 → 设备」中开启「允许敏感内容」，并确认已开启「收录敏感内容」。"),
         ),
         SendResult::Busy => OutcomeText::new(format!("{device} 正忙"), "请稍后重试。"),
-        SendResult::Sensitive => OutcomeText::new("敏感卡片", "Plico 不会发送密码和敏感数据。"),
+        SendResult::Sensitive => OutcomeText::new(
+            "敏感卡片",
+            "如需发送，请在「偏好设置 → 设备」中开启「允许敏感内容」。",
+        ),
+        SendResult::Protected => OutcomeText::new(
+            "受保护的卡片",
+            "来自密码管理器或已排除的应用，Plico 不会发送。",
+        ),
         SendResult::TooLarge => OutcomeText::new("文本过长，无法发送", "最大为 256 KB。"),
         SendResult::Incompatible => OutcomeText::new(
             "Plico 版本不兼容",

@@ -18,7 +18,15 @@ pub fn label(key: Key) -> &'static str {
         Key::DeviceOffline => "— non in linea",
         Key::NoPairedDevices => "Nessun dispositivo abbinato",
         Key::AddDevice => "Aggiungi dispositivo…",
-        Key::SendHintSensitive => "Card riservata: Plico non invia password e dati sensibili.",
+        Key::SendHintSensitive => {
+            "Card riservata: sembra contenere una chiave, un token o un link di accesso."
+        }
+        Key::SendHintSensitiveOff => {
+            "Per inviarla attiva \"Consenti contenuti sensibili\" in Preferenze → Dispositivi."
+        }
+        Key::SendHintProtected => {
+            "Card protetta: viene da un gestore di password o da un'app esclusa."
+        }
         Key::SendHintTooLarge => "Testo troppo lungo da inviare (massimo 256 KB)",
         Key::Favorite => "Aggiungi ai preferiti",
         Key::Unfavorite => "Rimuovi dai preferiti",

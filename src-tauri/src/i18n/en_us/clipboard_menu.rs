@@ -18,7 +18,15 @@ pub fn label(key: Key) -> &'static str {
         Key::DeviceOffline => "— offline",
         Key::NoPairedDevices => "No paired devices",
         Key::AddDevice => "Add device…",
-        Key::SendHintSensitive => "Private card: Plico doesn't send passwords or sensitive data.",
+        Key::SendHintSensitive => {
+            "Private card: it seems to contain a key, a token or a sign-in link."
+        }
+        Key::SendHintSensitiveOff => {
+            "To send it, turn on \"Allow sensitive content\" in Preferences → Devices."
+        }
+        Key::SendHintProtected => {
+            "Protected card: it comes from a password manager or an excluded app."
+        }
         Key::SendHintTooLarge => "Text too long to send (256 KB maximum)",
         Key::Favorite => "Favorite",
         Key::Unfavorite => "Unfavorite",
