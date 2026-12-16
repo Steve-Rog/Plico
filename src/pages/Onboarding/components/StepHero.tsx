@@ -12,7 +12,10 @@ const StepHero: FC<StepHeroProps> = (props) => {
   const { description, icon, iconClassName, title } = props;
 
   return (
-    <header className="flex shrink-0 flex-col items-center text-center">
+    <header
+      className="flex shrink-0 flex-col items-center text-center"
+      data-tauri-drag-region="deep"
+    >
       <div
         className={cn(
           "mb-3 flex size-12 items-center justify-center overflow-hidden text-4xl text-ant-primary leading-none",
