@@ -305,19 +305,21 @@ mod tests {
     #[tokio::test]
     async fn old_residue_is_cleaned_once() {
         let (pool, path) = file_pool("erase-residue").await;
-        // As before this module: no erasing on the connection or in the index.
-        let mut conn = pool.acquire().await.unwrap();
-        sqlx::query("PRAGMA secure_delete = OFF")
-            .execute(&mut *conn)
+        pool.close().await;
+        // An older version: no erasing on any connection or in the index. Its pool is closed before
+        // the new one opens, so no connection without erasing can do the clean-up.
+        let live = crate::db::init::connect_options(&path);
+        let old = SqlitePool::connect_with(live.clone().pragma("secure_delete", "OFF"))
             .await
             .unwrap();
-        drop(conn);
-        seed(&pool).await;
-        delete_item(&pool, "small").await.unwrap();
-        delete_item(&pool, "long").await.unwrap();
-        truncate_wal(&pool).await;
+        seed(&old).await;
+        delete_item(&old, "small").await.unwrap();
+        delete_item(&old, "long").await.unwrap();
+        truncate_wal(&old).await;
         assert!(!files_holding(&path, "zqx").is_empty());
+        old.close().await;
 
+        let pool = SqlitePool::connect_with(live).await.unwrap();
         enable_index_erase(&pool).await.unwrap();
         assert!(clean_residue(&pool).await.unwrap());
         assert_erased(&pool, &path).await;
