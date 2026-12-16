@@ -21,6 +21,7 @@
     "files_other": "{{count}} elementi",
     "unknownSize": "Dimensione sconosciuta"
   },
+  "receivedFrom": "Ricevuta da {{name}}",
   "title": {
     "files": "{{count}} elementi",
     "filesMore_one": "{{name}} e un altro",

@@ -22,11 +22,15 @@ interface UseListRefreshOptions {
   fileMaxCount: number;
   /** The valtio filter snapshot: a new one (any filter change) resets selection and preview. */
   filterSnapshot: Snapshot<typeof clipboardViewState>;
+  /** Keeps the active card active when a card received from the network goes before it. */
+  holdActive: () => void;
   isHistoryJumpPending: () => boolean;
   loadedInitial: boolean;
   placeRingAfterOpen: () => void;
   /** Display setting that changes the list payload: a change reloads the visible range. */
   redactSecrets: boolean;
+  /** Ends `holdActive`. */
+  releaseActive: () => void;
   reload: () => void;
   reloadCurrentRange: () => void;
   resetModifiers: () => void;
@@ -56,10 +60,12 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     closePreview,
     fileMaxCount,
     filterSnapshot,
+    holdActive,
     isHistoryJumpPending,
     loadedInitial,
     placeRingAfterOpen,
     redactSecrets,
+    releaseActive,
     reload,
     reloadCurrentRange,
     resetModifiers,
@@ -70,6 +76,8 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
   } = options;
   const isAtTopRef = useRef(true);
   const deferredReloadRef = useRef(false);
+  // The last card that arrived while the shelf was open came from the network.
+  const receivedRef = useRef(false);
   // The whole history was cleared or imported while the shelf was hidden: reload from the start
   // on show, wherever the list was.
   const historyReplacedRef = useRef(false);
@@ -120,7 +128,20 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     }
 
     deferredReloadRef.current = false;
+    settleActive();
     reload();
+  };
+
+  /**
+   * Before a new card goes first: a received one must not become the active card by itself, a local
+   * copy does as always.
+   */
+  const settleActive = () => {
+    if (receivedRef.current) {
+      holdActive();
+    } else {
+      releaseActive();
+    }
   };
 
   /**
@@ -220,11 +241,16 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     }
 
     if (clipboardViewState.copyOrder) {
-      if (!isHistoryJumpPending()) reloadCurrentRangeRef.current();
+      if (isHistoryJumpPending()) return;
+
+      if (payload.received) holdActive();
+      reloadCurrentRangeRef.current();
       return;
     }
 
     if (!refreshesView) return;
+
+    receivedRef.current = payload.received === true;
 
     requestReloadAtTop();
   };
@@ -242,6 +268,9 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     if (label !== WINDOW_LABEL.CLIPBOARD) return;
 
     clipboardWindowVisibleRef.current = visible;
+    // What arrived while hidden is in front of the user from the start: nothing to protect.
+    receivedRef.current = false;
+    releaseActive();
     clearMultiSelection();
     // Ctrl+digit pastes and hides the shelf while Ctrl is still down: its keyup may never arrive.
     resetModifiers();

@@ -149,6 +149,7 @@
     "dropFavorited": "已加入收藏",
     "files_one": "{{count}} 个文件",
     "files_other": "{{count}} 个文件",
+    "fromDevice": "来自 {{name}}",
     "justNow": "刚刚",
     "loading": "加载中",
     "multiSelected_one": "已选 {{count}} 项 · 回车粘贴",

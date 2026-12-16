@@ -45,8 +45,9 @@ are not listed here but in "Needs the maintainer".
    listener, discovery, manual text delivery, pairing, the Windows firewall rule and the limits
    for hostile networks (connections and pairing attempts from strangers) are in place. The
    Devices tab turns sharing on, pairs devices and, on Windows, adds or removes the firewall
-   rule; "Send to" in the card menu sends a text card; sharing stays off by default. Left: how
-   received cards look, the live checks between Mac and PC, then the release.
+   rule; "Send to" in the card menu sends a text card, and received cards name their
+   device; sharing stays off by default. Left: an opt-in to send sensitive text, the live checks
+   between Mac and PC, then the release.
 2. **P2 fixes.**
    - WebView2 memory while scrolling many images; split `List/index.tsx`; a 24–72 h soak test.
    - A read pool separate from the write pool.

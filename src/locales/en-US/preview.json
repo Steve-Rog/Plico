@@ -21,6 +21,7 @@
     "files_other": "{{count}} items",
     "unknownSize": "Unknown size"
   },
+  "receivedFrom": "Received from {{name}}",
   "title": {
     "files": "{{count}} items",
     "filesMore_one": "{{name}} and 1 more",

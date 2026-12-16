@@ -1,5 +1,5 @@
 import { useUnmount } from "ahooks";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { shelfSelectionState } from "@/stores/shelfSelection";
 import type { ClipboardItem } from "@/types/clipboard";
 import {
@@ -26,9 +26,11 @@ interface UseShelfSelectionOptions {
  */
 export const useShelfSelection = (options: UseShelfSelectionOptions) => {
   const { findItemById, getItem, getItemIndexById, total } = options;
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedIdState] = useState<string | null>(null);
+  /** The selection was made by `holdActive`, not by the user. */
+  const heldRef = useRef(false);
   const [multiIds, setMultiIds] = useState<string[]>([]);
-  const [firstVisibleIndex, setFirstVisibleIndex] = useState(0);
+  const [firstVisibleIndex, setFirstVisibleIndexState] = useState(0);
 
   useEffect(() => {
     shelfSelectionState.multiCount = multiIds.length;
@@ -37,6 +39,11 @@ export const useShelfSelection = (options: UseShelfSelectionOptions) => {
   useUnmount(() => {
     shelfSelectionState.multiCount = 0;
   });
+
+  const setSelectedId = (id: string | null) => {
+    heldRef.current = false;
+    setSelectedIdState(id);
+  };
 
   /**
    * The selected item. Without an explicit selection, the first item of the visible range.
@@ -60,9 +67,40 @@ export const useShelfSelection = (options: UseShelfSelectionOptions) => {
       : id === selectedId;
   };
 
+  /**
+   * A card is about to arrive from the network: the active card stays active, so Enter never pastes
+   * a text that another device just put first.
+   */
+  const holdActive = () => {
+    if (selectedId !== null) return;
+
+    const active = getActiveItem();
+    if (!active) return;
+
+    heldRef.current = true;
+    setSelectedIdState(active.id);
+  };
+
+  /**
+   * Ends `holdActive`: without a choice of the user the first visible card is active again.
+   */
+  const releaseActive = () => {
+    if (heldRef.current) setSelectedId(null);
+  };
+
+  /**
+   * Scrolling moves the active card, as long as the user did not choose one.
+   */
+  const setFirstVisibleIndex = (index: number) => {
+    if (index !== firstVisibleIndex) releaseActive();
+    setFirstVisibleIndexState(index);
+  };
+
   const toggleMultiSelected = (id: string) => {
+    const anchorId = heldRef.current ? null : selectedId;
+
     setMultiIds((current) => {
-      return toggleMultiId(current, id, selectedId);
+      return toggleMultiId(current, id, anchorId);
     });
   };
 
@@ -128,8 +166,10 @@ export const useShelfSelection = (options: UseShelfSelectionOptions) => {
     firstVisibleIndex,
     forgetMultiId,
     getActiveItem,
+    holdActive,
     isActiveIndex,
     multiIds,
+    releaseActive,
     selectAfterDelete,
     selectedId,
     selectMany,

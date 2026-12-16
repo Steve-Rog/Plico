@@ -9,6 +9,7 @@ import type {
   ClipboardPreviewPayload,
 } from "@/commands";
 import AssetImage from "@/components/AssetImage";
+import ReceivedMeta from "@/components/ReceivedMeta";
 import VirtuosoScroller, {
   type VirtuosoScrollerChildrenProps,
 } from "@/components/VirtuosoScroller";
@@ -74,12 +75,17 @@ export const PreviewHeader: FC<PreviewHeaderProps> = (props) => {
 
   const title = previewTitle(t, payload);
   const meta = previewMeta(t, payload, i18n.language);
+  const from = payload.sourceDeviceName
+    ? t("receivedFrom", { name: payload.sourceDeviceName })
+    : void 0;
 
   return (
     <div className="flex h-12 shrink-0 items-center justify-between gap-3 border-ant-split border-b px-4">
       <div className="min-w-0">
         <div className="truncate font-medium text-sm">{title}</div>
-        <div className="truncate text-ant-secondary text-xs">{meta}</div>
+        <div className="text-ant-secondary text-xs">
+          <ReceivedMeta from={from} meta={meta} />
+        </div>
       </div>
 
       {payload.kind === "text" && (

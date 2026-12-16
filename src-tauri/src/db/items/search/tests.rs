@@ -295,9 +295,10 @@ async fn query_filters_by_app() {
     let mut from_code = ClipboardItem::fixture("from-code");
     from_code.source_app_id = Some("code.exe".to_owned());
     insert_item(&pool, &from_code).await.unwrap();
-    insert_item(&pool, &ClipboardItem::fixture("no-app"))
-        .await
-        .unwrap();
+    // A received card has no source app, even when its device is named like one.
+    let mut received = ClipboardItem::fixture("received");
+    received.source_device_name = Some("Chrome PC".to_owned());
+    insert_item(&pool, &received).await.unwrap();
 
     let query = |keyword: &str| ClipboardItemQuery {
         keyword: Some(keyword.to_owned()),

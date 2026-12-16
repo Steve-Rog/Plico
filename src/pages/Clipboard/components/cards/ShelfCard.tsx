@@ -11,8 +11,10 @@ import { useTranslation } from "react-i18next";
 import { useSnapshot } from "valtio";
 import { popupClipboardItemMenu, startDragClipboardItem } from "@/commands";
 import AssetImage from "@/components/AssetImage";
+import DeviceIcon from "@/components/DeviceIcon";
 import Highlight from "@/components/Highlight";
 import KeyHint from "@/components/KeyHint";
+import ReceivedMeta from "@/components/ReceivedMeta";
 import { TYPE_HEADER_COLORS } from "@/constants/brand";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { dragState } from "@/stores/dragState";
@@ -96,19 +98,10 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     "--card-tint": TYPE_HEADER_COLORS[typeKey] ?? TYPE_HEADER_COLORS.text,
   } as CSSProperties;
 
-  const appIcon = item.sourceAppId ? (
-    <AssetImage
-      alt={item.sourceAppName}
-      className="size-11 drop-shadow-md"
-      src={item.sourceAppIconPath}
-    />
-  ) : (
-    <img
-      alt=""
-      className="pointer-events-none size-11 drop-shadow-md"
-      src="/logo.png"
-    />
-  );
+  const from = item.sourceDeviceName
+    ? t("shelf.fromDevice", { name: item.sourceDeviceName })
+    : void 0;
+  const sourceIcon = renderSourceIcon(item, from);
 
   const handleDragStart = async (event: DragEvent) => {
     event.preventDefault();
@@ -208,10 +201,10 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
               onKeyPress={onQuickPaste}
               placement="corner"
             >
-              {appIcon}
+              {sourceIcon}
             </KeyHint>
           ) : (
-            appIcon
+            sourceIcon
           )}
           {item.isPinned ? (
             // iOS-style badge on the app icon's corner.
@@ -232,11 +225,43 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
       </div>
 
       <div className="flex h-7 shrink-0 items-center px-3 text-ant-secondary text-xs">
-        <span className="truncate">{footerText(item, t)}</span>
+        <ReceivedMeta from={from} meta={footerText(item, t)} />
       </div>
     </div>
   );
 };
+
+/**
+ * The large icon in the header: the device of a received card, else the source app.
+ */
+function renderSourceIcon(item: ClipboardItem, from?: string) {
+  if (from) {
+    return (
+      <DeviceIcon
+        className="size-11 rounded-2.5 bg-ant-elevated p-2.5 shadow-md"
+        label={from}
+      />
+    );
+  }
+
+  if (item.sourceAppId) {
+    return (
+      <AssetImage
+        alt={item.sourceAppName}
+        className="size-11 drop-shadow-md"
+        src={item.sourceAppIconPath}
+      />
+    );
+  }
+
+  return (
+    <img
+      alt=""
+      className="pointer-events-none size-11 drop-shadow-md"
+      src="/logo.png"
+    />
+  );
+}
 
 const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
   const { item } = props;
