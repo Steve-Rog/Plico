@@ -1,4 +1,5 @@
 pub mod apps;
+pub mod erase;
 pub mod file_icons;
 pub mod groups;
 pub mod init;
@@ -51,15 +52,9 @@ pub(crate) mod test_support {
             std::process::id(),
             uuid::Uuid::new_v4()
         ));
-        let options = SqliteConnectOptions::new()
-            .filename(&path)
-            .create_if_missing(true)
-            .journal_mode(sqlx::sqlite::SqliteJournalMode::Wal)
-            .foreign_keys(true);
-
         let pool = SqlitePoolOptions::new()
             .max_connections(4)
-            .connect_with(options)
+            .connect_with(crate::db::init::connect_options(&path))
             .await
             .expect("failed to open file sqlite");
 

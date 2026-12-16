@@ -15,6 +15,8 @@ mod search;
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+pub(crate) use cleanup::BULK_DELETE_ROWS;
 pub use cleanup::{cleanup_history, clear_items};
 pub use ocr::{
     claim_ocr, find_ocr_text, mark_item_sensitive, mark_ocr_skipped, next_ocr_candidate,

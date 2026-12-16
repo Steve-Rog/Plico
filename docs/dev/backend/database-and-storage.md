@@ -44,6 +44,17 @@ of these together:
 `sqlx::query` and `query_as` are the local style. Avoid `query!` macros because
 this project does not maintain offline sqlx metadata.
 
+## Erasing Deleted Content
+
+Deleted content must not stay readable in `clipboard.db`, its WAL or a backup (`db/erase.rs`):
+
+- every connection to the live database uses `db::init::connect_options` (`secure_delete = ON`);
+- the FTS5 `secure-delete` option is on. It is far too slow for many rows: a bulk delete runs
+  between `erase::begin_bulk` and `erase::finish_bulk` in one transaction;
+- call `erase::truncate_wal` once a deletion is final;
+- `erase::clean_residue` cleans a database from before this once (`PRAGMA user_version`), in the
+  background at startup, before a backup export and after an overwrite import.
+
 ## Timestamp Semantics
 
 All tables have `created_at` and `updated_at` as `TEXT NOT NULL`.

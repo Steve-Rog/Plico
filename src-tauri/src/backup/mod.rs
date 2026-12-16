@@ -207,6 +207,8 @@ pub async fn export_history_backup(
     let resource_bytes = crate::core::fs::dir_size(&source_paths.resources_dir)?;
     let manifest = build_manifest(app, exported_at, options.mode, counts, resource_bytes)?;
 
+    // The backup copies the raw file: what old deletions left in it must be gone first.
+    crate::db::erase::clean_residue(pool).await?;
     checkpoint_database(pool).await?;
 
     let payload_file = NamedTempFile::new().context("failed to create temporary backup payload")?;
@@ -513,12 +515,16 @@ fn ensure_backup_extension(path: &Path) -> Result<()> {
     Err(AppError::user(crate::i18n::commands::Key::BackupPickFile))
 }
 
-/// Folds the WAL into the main database file so the copied `clipboard.db` is complete.
+/// Folds the WAL into the main database file so the copied `clipboard.db` is complete; fails when
+/// another connection keeps it from doing so.
 async fn checkpoint_database(pool: &SqlitePool) -> Result<()> {
-    sqlx::query("PRAGMA wal_checkpoint(TRUNCATE)")
-        .execute(pool)
+    let (busy, ..): (i64, i64, i64) = sqlx::query_as("PRAGMA wal_checkpoint(TRUNCATE)")
+        .fetch_one(pool)
         .await
         .context("failed to checkpoint backup database")?;
+    if busy != 0 {
+        return Err(anyhow!("the database is busy, try the backup again").into());
+    }
 
     Ok(())
 }
