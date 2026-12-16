@@ -720,7 +720,7 @@
           "title": "Ignore Password Managers"
         },
         "redactSecrets": {
-          "description": "Show saved sensitive content with only the first and last characters visible, replacing the middle with *.",
+          "description": "Cover saved sensitive content with *. Lines under 12 characters are fully hidden; longer ones show 1 to 4 characters at each end.",
           "title": "Redacted Display"
         }
       },

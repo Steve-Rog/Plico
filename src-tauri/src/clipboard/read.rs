@@ -100,10 +100,8 @@ impl ClipboardReader {
     /// Windows convention used by password managers (KeePass, 1Password, Bitwarden, …) and by
     /// the OS clipboard history itself:
     /// - `ExcludeClipboardContentFromMonitorProcessing` / `Clipboard Viewer Ignore` present → skip;
-    /// - `CanIncludeInClipboardHistory` present with DWORD 0 → skip.
-    ///
-    /// Returns None when a present privacy flag cannot be read as a DWORD.
-    pub(super) fn concealment(&self) -> Option<bool> {
+    /// - `CanIncludeInClipboardHistory` present with DWORD 0, or present but unreadable → skip.
+    pub(super) fn is_concealed(&self) -> bool {
         // Windows registered formats + macOS pasteboard types (nspasteboard.org convention).
         const SKIP_MARKERS: [&str; 6] = [
             "ExcludeClipboardContentFromMonitorProcessing",
@@ -119,15 +117,15 @@ impl ClipboardReader {
             .iter()
             .any(|marker| self.ctx.has(ContentFormat::Other((*marker).to_owned())))
         {
-            return Some(true);
+            return true;
         }
 
         if self.ctx.has(ContentFormat::Other(HISTORY_FLAG.to_owned())) {
-            let buffer = self.ctx.get_buffer(HISTORY_FLAG).ok()?;
-            return history_flag_concealment(&buffer);
+            let buffer = self.ctx.get_buffer(HISTORY_FLAG).unwrap_or_default();
+            return history_flag_conceals(&buffer);
         }
 
-        Some(false)
+        false
     }
 
     /// True when the image is only a picture of text copied from an Office document: Excel
@@ -360,9 +358,10 @@ fn text_contains_kind(text: &TextPayload, kind: CaptureKind) -> bool {
     }
 }
 
-/// `CanIncludeInClipboardHistory` carries a DWORD; 0 means "keep this out of any history".
-fn history_flag_concealment(buffer: &[u8]) -> Option<bool> {
-    Some(buffer.get(..4)? == [0, 0, 0, 0])
+/// `CanIncludeInClipboardHistory` carries a DWORD; 0 means "keep this out of any history". A
+/// value that is not a DWORD counts as 0: an app sets this flag for privacy, so doubt hides.
+fn history_flag_conceals(buffer: &[u8]) -> bool {
+    buffer.get(..4).is_none_or(|value| value == [0, 0, 0, 0])
 }
 
 #[cfg(test)]
@@ -370,11 +369,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn history_flag_zero_means_concealed() {
-        assert_eq!(history_flag_concealment(&[0, 0, 0, 0]), Some(true));
-        assert_eq!(history_flag_concealment(&[1, 0, 0, 0]), Some(false));
-        assert_eq!(history_flag_concealment(&[0, 0]), None);
-        assert_eq!(history_flag_concealment(&[]), None);
+    fn history_flag_zero_or_unreadable_means_concealed() {
+        assert!(history_flag_conceals(&[0, 0, 0, 0]));
+        assert!(!history_flag_conceals(&[1, 0, 0, 0]));
+        assert!(history_flag_conceals(&[0, 0]));
+        assert!(history_flag_conceals(&[]));
     }
 
     // These tests touch the real system clipboard and need a desktop session (they fail on

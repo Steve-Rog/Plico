@@ -16,6 +16,10 @@
 //!   pasteboard keeps the pixels and clipboard-rs re-encodes PNG deterministically. True for
 //!   almost every copy; in rare cases suppression misses once (at most one extra row).
 //!
+//! Sensitive items are written with the privacy markers of password managers
+//! ([`privacy_markers`]): they paste as usual, but Win+V history, its cloud sync and other
+//! clipboard managers leave them out.
+//!
 //! Plain mode (`plain = true`): `sub_kind` is ignored and `search_text` (the OS plain text) is
 //! written, falling back to `content`. Used by "paste as plain text".
 
@@ -47,25 +51,80 @@ pub fn write_to_clipboard(
 }
 
 /// Writes `text` as plain text (no item behind it: "copy text" of an image). The guard keeps the
-/// watcher from storing it as a new item, like any writeback.
-pub fn write_plain_text(guard: &WritebackGuard, text: &str) -> Result<()> {
+/// watcher from storing it as a new item, like any writeback. `sensitive`: the text comes from a
+/// sensitive item.
+pub fn write_plain_text(guard: &WritebackGuard, text: &str, sensitive: bool) -> Result<()> {
     let ctx = ClipboardContext::new().map_err(AppError::clipboard)?;
     suppress_plain(guard, text);
-    ctx.set(vec![ClipboardContent::Text(text.to_owned())])
-        .map_err(AppError::clipboard)
+    set_formats(
+        &ctx,
+        vec![ClipboardContent::Text(text.to_owned())],
+        sensitive,
+    )
 }
 
 /// Writes HTML with its plain-text fallback (no item behind it: "paste as rich text"). Both are
-/// suppressed, like the formats of a stored HTML item.
-pub fn write_html_text(guard: &WritebackGuard, text: &str, html: &str) -> Result<()> {
+/// suppressed, like the formats of a stored HTML item. `sensitive`: see [`write_plain_text`].
+pub fn write_html_text(
+    guard: &WritebackGuard,
+    text: &str,
+    html: &str,
+    sensitive: bool,
+) -> Result<()> {
     let ctx = ClipboardContext::new().map_err(AppError::clipboard)?;
     suppress_html(guard, html);
     suppress_plain(guard, text);
-    ctx.set(vec![
-        ClipboardContent::Text(text.to_owned()),
-        ClipboardContent::Html(html.to_owned()),
-    ])
-    .map_err(AppError::clipboard)
+    set_formats(
+        &ctx,
+        vec![
+            ClipboardContent::Text(text.to_owned()),
+            ClipboardContent::Html(html.to_owned()),
+        ],
+        sensitive,
+    )
+}
+
+/// The formats that tell the system and other programs not to record this clipboard content,
+/// with their data. On Windows each holds a DWORD 0: "no" for the two `Can…` flags, ignored for
+/// the first, whose presence is enough. On macOS the type's presence is enough too.
+fn privacy_markers() -> Vec<(&'static str, Vec<u8>)> {
+    #[cfg(target_os = "windows")]
+    const MARKERS: [&str; 3] = [
+        "ExcludeClipboardContentFromMonitorProcessing",
+        "CanIncludeInClipboardHistory",
+        "CanUploadToCloudClipboard",
+    ];
+    #[cfg(target_os = "macos")]
+    const MARKERS: [&str; 1] = ["org.nspasteboard.ConcealedType"];
+
+    MARKERS
+        .into_iter()
+        .map(|name| (name, vec![0_u8; 4]))
+        .collect()
+}
+
+/// Replaces the clipboard content with `formats` in one change, so no other program can see a
+/// sensitive content before its markers. The markers come last: apps that take the first format
+/// they know still find the content first.
+fn set_formats(
+    ctx: &ClipboardContext,
+    formats: Vec<ClipboardContent>,
+    sensitive: bool,
+) -> Result<()> {
+    ctx.set(with_markers(formats, sensitive))
+        .map_err(AppError::clipboard)
+}
+
+fn with_markers(mut formats: Vec<ClipboardContent>, sensitive: bool) -> Vec<ClipboardContent> {
+    if sensitive {
+        formats.extend(
+            privacy_markers()
+                .into_iter()
+                .map(|(name, data)| ClipboardContent::Other(name.to_owned(), data)),
+        );
+    }
+
+    formats
 }
 
 /// Matches the watcher hash without changing the text written to the clipboard.
@@ -104,8 +163,11 @@ fn write_text(
         // Plain mode writes only the Text flavor, so leftover HTML/RTF is cleared from the clipboard.
         None if plain => {
             suppress_plain(guard, &content);
-            ctx.set(vec![ClipboardContent::Text(content)])
-                .map_err(AppError::clipboard)?;
+            set_formats(
+                ctx,
+                vec![ClipboardContent::Text(content)],
+                item.is_sensitive,
+            )?;
         }
         // HTML / RTF must also write a plain-text fallback: clipboard-rs set_html / set_rich_text
         // clear the contents first, so alone they leave only the rich format and most apps that
@@ -118,26 +180,33 @@ fn write_text(
             // is, they would come back as new content (a duplicate).
             let html = super::cf_html::strip_header(&content).into_owned();
             suppress_html(guard, &html);
-            ctx.set(vec![
-                ClipboardContent::Text(plain),
-                ClipboardContent::Html(html),
-            ])
-            .map_err(AppError::clipboard)?;
+            set_formats(
+                ctx,
+                vec![ClipboardContent::Text(plain), ClipboardContent::Html(html)],
+                item.is_sensitive,
+            )?;
         }
         Some(ClipboardSubKind::Rtf) => {
             guard.suppress(content_hash(ClipboardKind::Text, &content));
             let plain = item.search_text.clone().unwrap_or_else(|| content.clone());
             suppress_plain(guard, &plain);
-            ctx.set(vec![
-                ClipboardContent::Text(plain),
-                ClipboardContent::Rtf(content),
-            ])
-            .map_err(AppError::clipboard)?;
+            set_formats(
+                ctx,
+                vec![
+                    ClipboardContent::Text(plain),
+                    ClipboardContent::Rtf(content),
+                ],
+                item.is_sensitive,
+            )?;
         }
         // url / email / color / path and no sub_kind all use the plain-text channel.
         _ => {
             suppress_plain(guard, &content);
-            ctx.set_text(content).map_err(AppError::clipboard)?;
+            set_formats(
+                ctx,
+                vec![ClipboardContent::Text(content)],
+                item.is_sensitive,
+            )?;
         }
     }
     Ok(())
@@ -174,12 +243,14 @@ fn write_png(
     }
 
     guard.suppress(item.content_hash.clone());
-    ctx.set(vec![ClipboardContent::Other(
-        super::read::PNG_FORMAT.to_owned(),
-        bytes,
-    )])
-    .map_err(AppError::clipboard)?;
-    Ok(())
+    set_formats(
+        ctx,
+        vec![ClipboardContent::Other(
+            super::read::PNG_FORMAT.to_owned(),
+            bytes,
+        )],
+        item.is_sensitive,
+    )
 }
 
 /// Windows: `set_image` writes the bitmap the apps need next to the PNG.
@@ -215,8 +286,62 @@ fn write_reencoded(
     if written != item.content_hash {
         guard.suppress(written);
     }
-    ctx.set_image(image).map_err(AppError::clipboard)?;
-    Ok(())
+
+    #[cfg(target_os = "windows")]
+    if item.is_sensitive {
+        return set_private_image(&image, encoded.get_bytes());
+    }
+
+    #[cfg(target_os = "macos")]
+    if item.is_sensitive {
+        return set_formats(ctx, vec![ClipboardContent::Image(image)], true);
+    }
+
+    ctx.set_image(image).map_err(AppError::clipboard)
+}
+
+/// Writes an image and the privacy markers in one clipboard change. `clipboard_rs` closes the
+/// clipboard after an image, so markers added next to it would be lost. The bitmap is a plain
+/// 24-bit `CF_DIB` on white, from which Windows makes the other bitmap formats; the PNG keeps transparency.
+#[cfg(target_os = "windows")]
+fn set_private_image(image: &clipboard_rs::RustImageData, png: &[u8]) -> Result<()> {
+    use clipboard_rs::common::RustImage;
+    use clipboard_win::{formats, raw, register_format};
+
+    /// A BMP file is this header followed by the DIB.
+    const BMP_FILE_HEADER: usize = 14;
+
+    let register = |name: &str| {
+        register_format(name)
+            .map(|format| format.get())
+            .ok_or_else(|| AppError::Clipboard(format!("cannot register clipboard format {name}")))
+    };
+    let mut bmp = std::io::Cursor::new(Vec::new());
+    let pixels = image
+        .get_dynamic_image()
+        .map_err(AppError::clipboard)?
+        .to_rgba8();
+    let mut flat =
+        image::RgbaImage::from_pixel(pixels.width(), pixels.height(), image::Rgba([255; 4]));
+    image::imageops::overlay(&mut flat, &pixels, 0, 0);
+    image::DynamicImage::ImageRgb8(image::DynamicImage::ImageRgba8(flat).to_rgb8())
+        .write_to(&mut bmp, image::ImageFormat::Bmp)
+        .map_err(AppError::clipboard)?;
+    let png_format = register(super::read::PNG_FORMAT)?;
+    let markers = privacy_markers()
+        .into_iter()
+        .map(|(name, data)| Ok((register(name)?, data)))
+        .collect::<Result<Vec<_>>>()?;
+
+    let _open = clipboard_win::Clipboard::new_attempts(10).map_err(AppError::clipboard)?;
+    raw::empty().map_err(AppError::clipboard)?;
+    // Markers first here: if a later write fails, what is on the clipboard is already private.
+    for (format, data) in &markers {
+        raw::set_without_clear(*format, data).map_err(AppError::clipboard)?;
+    }
+    raw::set_without_clear(png_format, png).map_err(AppError::clipboard)?;
+    raw::set_without_clear(formats::CF_DIB, &bmp.get_ref()[BMP_FILE_HEADER..])
+        .map_err(AppError::clipboard)
 }
 
 /// Writes the files of `item` that still exist. Files moved or deleted since the copy are left
@@ -245,8 +370,10 @@ fn write_files(ctx: &ClipboardContext, guard: &WritebackGuard, item: &ClipboardI
         );
         guard.suppress(content_hash(ClipboardKind::Files, &written));
     }
-    ctx.set_files(paths).map_err(AppError::clipboard)?;
-    Ok(())
+    if item.is_sensitive {
+        return set_formats(ctx, vec![ClipboardContent::Files(paths)], true);
+    }
+    ctx.set_files(paths).map_err(AppError::clipboard)
 }
 
 /// The paths of a files item's `content` (one per line) that exist on disk. A path whose state
@@ -271,8 +398,7 @@ fn write_files_as_text(
     let text = item.content.clone();
 
     suppress_plain(guard, &text);
-    ctx.set_text(text).map_err(AppError::clipboard)?;
-    Ok(())
+    set_formats(ctx, vec![ClipboardContent::Text(text)], item.is_sensitive)
 }
 
 #[cfg(test)]
@@ -296,6 +422,44 @@ mod tests {
 
         assert_eq!(paths, vec![kept.display().to_string()]);
         assert!(existing_paths(&gone.display().to_string()).is_empty());
+    }
+
+    /// Names and data of the formats other than the content itself.
+    fn extra_formats(formats: &[ClipboardContent]) -> Vec<(&str, &[u8])> {
+        formats
+            .iter()
+            .filter_map(|format| match format {
+                ClipboardContent::Other(name, data) => Some((name.as_str(), data.as_slice())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn only_sensitive_content_gets_the_privacy_markers() {
+        let text = || vec![ClipboardContent::Text("synthetic".to_owned())];
+
+        assert!(extra_formats(&with_markers(text(), false)).is_empty());
+
+        let marked = with_markers(text(), true);
+        assert!(matches!(marked[0], ClipboardContent::Text(_)));
+        #[cfg(target_os = "windows")]
+        assert_eq!(
+            extra_formats(&marked),
+            [
+                (
+                    "ExcludeClipboardContentFromMonitorProcessing",
+                    [0; 4].as_slice()
+                ),
+                ("CanIncludeInClipboardHistory", [0; 4].as_slice()),
+                ("CanUploadToCloudClipboard", [0; 4].as_slice()),
+            ]
+        );
+        #[cfg(target_os = "macos")]
+        assert_eq!(
+            extra_formats(&marked)[0].0,
+            "org.nspasteboard.ConcealedType"
+        );
     }
 
     fn text_item(
@@ -432,6 +596,82 @@ mod tests {
         #[cfg(target_os = "macos")]
         assert_eq!(read_item.content_hash, item.content_hash);
         assert!(guard.should_skip(&read_item.content_hash));
+    }
+
+    // Every kind of sensitive item pastes as before and carries the markers Plico itself honors.
+    #[test]
+    #[ignore = "touches the real system clipboard; run with --ignored on a desktop session"]
+    fn sensitive_items_are_written_concealed_and_readable() {
+        let _serial = crate::clipboard::test_lock::serial();
+        let (dir, store) = temp_store();
+        let guard = WritebackGuard::new();
+        let reader = ClipboardReader::new().unwrap();
+
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(48, 32, image::Rgba([4, 5, 6, 255]))
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        let stored = store
+            .store(&ImagePayload {
+                bytes: png.into_inner(),
+                width: 48,
+                height: 32,
+            })
+            .unwrap();
+        let file = dir.path().join("synthetic.txt");
+        std::fs::write(&file, "x").unwrap();
+        let fixture = |kind, content: &str| {
+            ClipboardItem::fixture(&uuid::Uuid::new_v4().to_string()).with_content(kind, content)
+        };
+        let html = text_item(
+            "<b>synthetic</b>",
+            Some(ClipboardSubKind::Html),
+            Some("synthetic"),
+        );
+        let rtf = text_item(
+            r"{\rtf1 synthetic}",
+            Some(ClipboardSubKind::Rtf),
+            Some("synthetic"),
+        );
+        let cases = [
+            (text_item("synthetic", None, None), false),
+            (html.clone(), false),
+            (html, true),
+            (rtf, false),
+            (fixture(ClipboardKind::Image, &stored.file_name), false),
+            (
+                fixture(ClipboardKind::Files, &file.display().to_string()),
+                false,
+            ),
+            (
+                fixture(ClipboardKind::Files, &file.display().to_string()),
+                true,
+            ),
+        ];
+
+        for (mut item, plain) in cases {
+            for sensitive in [true, false] {
+                item.is_sensitive = sensitive;
+                write_to_clipboard(&store, &guard, &item, plain).unwrap();
+
+                let what = format!("{:?} {:?} plain={plain}", item.kind, item.sub_kind);
+                assert_eq!(reader.is_concealed(), sensitive, "{what}");
+                let payload = reader
+                    .read_with_capture(&crate::settings::Capture::default())
+                    .unwrap()
+                    .unwrap_or_else(|| panic!("{what}: nothing to paste"));
+                let back = build_item(&store, &payload).unwrap().unwrap();
+                assert!(guard.should_skip(&back.content_hash), "{what}");
+
+                #[cfg(target_os = "windows")]
+                if item.kind == ClipboardKind::Image {
+                    use clipboard_win::{formats, is_format_avail};
+                    assert!(
+                        is_format_avail(formats::CF_DIB) && is_format_avail(formats::CF_BITMAP)
+                    );
+                }
+            }
+        }
     }
 
     struct TempDir(std::path::PathBuf);
