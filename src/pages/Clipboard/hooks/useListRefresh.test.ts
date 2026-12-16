@@ -212,11 +212,47 @@ describe("active card while the shelf is open", () => {
     expect(activeId()).toBe("a");
   });
 
-  it("stays in copy order", () => {
+  it.each(["list start first", "visible range first"])(
+    "is the first card after a jump back to the start, %s",
+    (order) => {
+      render().selection.setFirstVisibleIndex(2);
+      render().handleAtTopStateChange(false);
+      receive("remote");
+
+      // Virtuoso reports both before the next render.
+      const { handleAtTopStateChange, selection } = render();
+      if (order === "list start first") {
+        handleAtTopStateChange(true);
+        selection.setFirstVisibleIndex(0);
+      } else {
+        selection.setFirstVisibleIndex(0);
+        handleAtTopStateChange(true);
+      }
+
+      expect(loaded[0]).toBe("remote");
+      expect(activeId()).toBe("a");
+    },
+  );
+
+  it("stays in copy order until a local copy", () => {
     enterCopyOrder();
+    render().selection.setFirstVisibleIndex(1);
     receive("remote");
-    expect(loaded[0]).toBe("remote");
+    expect(loaded).toEqual(["remote", "a", "b", "c"]);
+    expect(activeId()).toBe("b");
+
+    copy("local");
+    expect(loaded[1]).toBe("remote");
+    expect(activeId()).toBe("remote");
+  });
+
+  it("still follows the scroll after another card is deleted", () => {
+    receive("remote");
+    render().selection.selectAfterDelete("c");
     expect(activeId()).toBe("a");
+
+    render().selection.setFirstVisibleIndex(2);
+    expect(activeId()).toBe("b");
   });
 
   it("is the received card when there is no other", () => {

@@ -23,7 +23,7 @@ interface UseListRefreshOptions {
   /** The valtio filter snapshot: a new one (any filter change) resets selection and preview. */
   filterSnapshot: Snapshot<typeof clipboardViewState>;
   /** Keeps the active card active when a card received from the network goes before it. */
-  holdActive: () => void;
+  holdActive: (index?: number) => void;
   isHistoryJumpPending: () => boolean;
   loadedInitial: boolean;
   placeRingAfterOpen: () => void;
@@ -119,7 +119,8 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
 
   /**
    * Auto-refresh requests run only at the start of the list; elsewhere they stay pending until
-   * the user is back there.
+   * the user is back there. A received card must not become the active one by itself; a local copy
+   * does as always.
    */
   const requestReloadAtTop = () => {
     if (!isAtTopRef.current) {
@@ -128,20 +129,13 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     }
 
     deferredReloadRef.current = false;
-    settleActive();
-    reload();
-  };
-
-  /**
-   * Before a new card goes first: a received one must not become the active card by itself, a local
-   * copy does as always.
-   */
-  const settleActive = () => {
+    // At the start of the list the first visible card is the first one.
     if (receivedRef.current) {
-      holdActive();
+      holdActive(0);
     } else {
       releaseActive();
     }
+    reload();
   };
 
   /**
@@ -243,7 +237,11 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     if (clipboardViewState.copyOrder) {
       if (isHistoryJumpPending()) return;
 
-      if (payload.received) holdActive();
+      if (payload.received) {
+        holdActive();
+      } else {
+        releaseActive();
+      }
       reloadCurrentRangeRef.current();
       return;
     }
