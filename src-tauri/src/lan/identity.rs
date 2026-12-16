@@ -105,13 +105,8 @@ pub(super) struct DeviceIdentity {
     // The retained PKCS#8 buffer is wiped on drop. Temporary ring values are library-owned.
     pkcs8: Zeroizing<Vec<u8>>,
     spki: Spki,
-    #[cfg_attr(
-        not(test),
-        allow(
-            dead_code,
-            reason = "The local fingerprint is needed by discovery and pairing"
-        )
-    )]
+    /// How peers name this device; the app itself never needs it.
+    #[cfg(test)]
     device_id: DeviceId,
 }
 
@@ -150,12 +145,12 @@ impl DeviceIdentity {
         spki[ED25519_SPKI_PREFIX.len()..].copy_from_slice(key.public_key().as_ref());
 
         let spki = Spki(spki);
-        let device_id = DeviceId::from_spki(&spki);
 
         Ok(Self {
             pkcs8,
             spki,
-            device_id,
+            #[cfg(test)]
+            device_id: DeviceId::from_spki(&spki),
         })
     }
 
@@ -167,13 +162,7 @@ impl DeviceIdentity {
         &self.spki
     }
 
-    #[cfg_attr(
-        not(test),
-        allow(
-            dead_code,
-            reason = "The local fingerprint is needed by discovery and pairing"
-        )
-    )]
+    #[cfg(test)]
     pub(super) fn device_id(&self) -> &DeviceId {
         &self.device_id
     }
