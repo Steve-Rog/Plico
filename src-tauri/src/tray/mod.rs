@@ -41,10 +41,13 @@ use crate::window::{self, PREFERENCE_WINDOW_LABEL};
 
 const TRAY_ID: &str = "app-tray";
 const GITHUB_URL: &str = "https://github.com/Steve-Rog/Plico";
+const WEBSITE_URL: &str = "https://plico-site.vercel.app/";
+const WEBSITE_URL_IT: &str = "https://plico-site.vercel.app/it/";
 
 const MENU_PREFERENCE: &str = "tray::preference";
 const MENU_PASTE_STACK: &str = "tray::paste_stack";
 const MENU_TOGGLE_LISTEN: &str = "tray::toggle_listen";
+const MENU_WEBSITE: &str = "tray::website";
 const MENU_OPEN_SOURCE: &str = "tray::open_source";
 const MENU_RELAUNCH: &str = "tray::relaunch";
 const MENU_EXIT: &str = "tray::exit";
@@ -136,10 +139,7 @@ fn rebuild_menu(app: &AppHandle) -> Result<()> {
     let Some(tray) = app.tray_by_id(TRAY_ID) else {
         return Ok(());
     };
-    let lang = app
-        .try_state::<crate::settings::SettingsStore>()
-        .map(|s| s.snapshot().appearance.language)
-        .unwrap_or_default();
+    let lang = current_language(app);
     let version = app.package_info().version.to_string();
     let paused = app
         .try_state::<WatcherPause>()
@@ -289,6 +289,14 @@ fn build_menu(
         None::<&str>,
     )
     .context("build toggle_listen menu item")?;
+    let website = MenuItem::with_id(
+        app,
+        MENU_WEBSITE,
+        tray_i18n::label(lang, Key::Website),
+        true,
+        None::<&str>,
+    )
+    .context("build website menu item")?;
     let open_source = MenuItem::with_id(
         app,
         MENU_OPEN_SOURCE,
@@ -364,6 +372,7 @@ fn build_menu(
         &preference,
         &toggle_listen,
         &sep1,
+        &website,
         &open_source,
         &sep2,
     ];
@@ -384,6 +393,28 @@ fn build_menu(
         .build()
         .context("build tray menu")
         .map_err(Into::into)
+}
+
+/// The language chosen in Preferences.
+fn current_language(app: &AppHandle) -> Language {
+    app.try_state::<crate::settings::SettingsStore>()
+        .map(|s| s.snapshot().appearance.language)
+        .unwrap_or_default()
+}
+
+/// The page of the website in the app's language; it exists in Italian and English.
+fn website_url(lang: Language) -> &'static str {
+    match lang {
+        Language::ItIT => WEBSITE_URL_IT,
+        Language::EnUS | Language::ZhCN => WEBSITE_URL,
+    }
+}
+
+/// Opens a link of the menu in the default browser.
+fn open_url(app: &AppHandle, url: &str) {
+    if let Err(err) = app.opener().open_url(url, None::<&str>) {
+        log::error!("tray open url failed: {err:?}");
+    }
 }
 
 fn handle_menu_event(app: &AppHandle, id: &str) {
@@ -412,11 +443,8 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
                 }
             }
         }
-        MENU_OPEN_SOURCE => {
-            if let Err(err) = app.opener().open_url(GITHUB_URL, None::<&str>) {
-                log::error!("tray open url failed: {err:?}");
-            }
-        }
+        MENU_WEBSITE => open_url(app, website_url(current_language(app))),
+        MENU_OPEN_SOURCE => open_url(app, GITHUB_URL),
         MENU_INSTALL_UPDATE => crate::update_notice::install_from_tray(app),
         MENU_CHECK_UPDATE => crate::update_notice::check_from_tray(app),
         MENU_RELAUNCH => app.restart(),

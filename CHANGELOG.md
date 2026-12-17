@@ -23,6 +23,7 @@ All notable changes to Plico are listed here. The format follows
   then each pinboard in the order of the bar, around at the end. Tab / Shift+Tab do the same, now
   including History and Favorites. Holding the keys moves one tab only. With text in the search
   box, ⌘←/→ on macOS still move the cursor in the text.
+- The menu of the Plico icon (taskbar on Windows, menu bar on macOS) has a "Website" entry.
 
 ### Changed
 

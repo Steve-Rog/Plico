@@ -8,6 +8,7 @@ pub fn label(key: Key) -> &'static str {
         Key::Preference => "Preference",
         Key::StartListening => "Start Listening",
         Key::StopListening => "Stop Listening",
+        Key::Website => "Website",
         Key::OpenSourceAddress => "Open Source Address",
         Key::Version => "Version",
         Key::InstallUpdate => "Update to Plico",
