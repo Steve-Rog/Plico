@@ -49,6 +49,11 @@ All notable changes to Plico are listed here. The format follows
 - Switching tab, filter or search keeps the current cards on screen until the new ones arrive
   (they no longer react meanwhile); after a tab or filter change the new ones fade in. The loading
   placeholders appear only when the answer takes longer than 150 ms.
+- Cards move when the list changes: a deleted card fades out in place while the others slide over,
+  a new copy, an undone delete or a pinned card slides in among them, and a card pressed with the
+  mouse shrinks a little. The ring travels with a selected card that moves. Scrolling, searching,
+  switching tab and opening the bar do not animate the cards; with reduced motion the cards only
+  fade.
 
 ### Fixed
 

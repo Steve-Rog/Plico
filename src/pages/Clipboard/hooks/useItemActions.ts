@@ -35,6 +35,8 @@ import { useSendToDevice } from "./useSendToDevice";
 interface UseItemActionsOptions {
   canDeleteItem: (item: ClipboardItem) => boolean;
   closePreview: (reason: string) => void;
+  /** Leaves a fading copy of the card in its place; called before the card leaves the data. */
+  fadeOutCard: (id: string) => void;
   findItemById: (id: string) => ClipboardItem | null;
   /** The open pinboard, if any: an item taken out of it leaves the list. */
   groupId: string | null;
@@ -64,6 +66,7 @@ export const useItemActions = (options: UseItemActionsOptions) => {
   const {
     canDeleteItem,
     closePreview,
+    fadeOutCard,
     findItemById,
     groupId,
     inFavoriteRange,
@@ -88,7 +91,11 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     if (previewSession?.itemId === id) closePreview(reason);
   };
 
+  /**
+   * Takes the card out of the list at once; a copy of it fades out in its place.
+   */
   const removeItem = (id: string) => {
+    fadeOutCard(id);
     removeItemById(id);
     onItemRemoved(id);
   };

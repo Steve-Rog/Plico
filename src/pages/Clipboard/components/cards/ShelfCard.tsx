@@ -129,8 +129,9 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     <div
       aria-selected={isSelected || isMultiSelected}
       className={cn(
-        "shelf-card relative flex h-full flex-col overflow-hidden rounded-4 outline-2 outline-solid outline-transparent outline-offset-3 transition-[outline-color,transform,opacity] duration-$motion-press ease-$motion-ease-out motion-reduce:transition-none",
+        "shelf-card relative flex h-full flex-col overflow-hidden rounded-4 outline-2 outline-solid outline-transparent outline-offset-3 transition-[outline-color,transform,scale,opacity] duration-$motion-press ease-$motion-ease-out motion-reduce:transition-none",
         {
+          "motion-safe:active:scale-98": !isDragSource,
           // The highlighted card is marked by the sliding ring in the list; each card of the
           // multi-selection gets a ring of the same size and gap (outline 2 + offset 3 = the
           // ring's 5 px), without its glow, so the moving one still stands out.

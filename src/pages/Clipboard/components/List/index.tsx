@@ -20,6 +20,7 @@ import {
 import { useItemActions } from "../../hooks/useItemActions";
 import { useItemMenu } from "../../hooks/useItemMenu";
 import { useItemMouse } from "../../hooks/useItemMouse";
+import { useListMotion } from "../../hooks/useListMotion";
 import { useListRefresh } from "../../hooks/useListRefresh";
 import { useShelfKeyboard } from "../../hooks/useShelfKeyboard";
 import { useShelfSelection } from "../../hooks/useShelfSelection";
@@ -91,6 +92,7 @@ const List: FC = () => {
     findItemById,
     getItem,
     getItemIndexById,
+    lastChangeRef,
     loadRange,
     loadedInitial,
     patchItemById,
@@ -135,9 +137,18 @@ const List: FC = () => {
     },
   });
   const { closePreview } = preview;
+  const isSettled = useShelfSettled();
+  const listMotion = useListMotion({
+    getItemIndexById,
+    isHistoryJumpPending,
+    isSettled,
+    itemElementMapRef,
+    lastChangeRef,
+  });
   const actions = useItemActions({
     canDeleteItem,
     closePreview,
+    fadeOutCard: listMotion.fadeOutCard,
     findItemById,
     groupId,
     inFavoriteRange: range === "favorite",
@@ -185,7 +196,6 @@ const List: FC = () => {
     middleClick: content.middleClick,
     selection,
   });
-  const isSettled = useShelfSettled();
   const { handleAtTopStateChange } = useListRefresh({
     clearMultiSelection: selection.clearMultiSelection,
     closePreview,
@@ -298,7 +308,13 @@ const List: FC = () => {
         overlay={
           <ShelfOverlay
             activeIndex={selection.activeIndex}
+            activeItemId={
+              selection.activeIndex === null
+                ? null
+                : (getItem(selection.activeIndex)?.id ?? null)
+            }
             isAnimated={isSettled}
+            leavingLayerRef={listMotion.leavingLayerRef}
           />
         }
         wheelToHorizontal
@@ -347,6 +363,7 @@ const List: FC = () => {
         isHistoryJumpPending={isHistoryJumpPending}
         item={item}
         menu={menu}
+        motion={listMotion.gate}
         mouse={mouse}
         preview={preview}
         rootRef={registerItemElement(item.id)}
