@@ -1,6 +1,5 @@
 //! Clipboard commands: list, write back / paste, edit, preview, images and icons, source apps.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use chrono::{DateTime, Local, Utc};
@@ -11,7 +10,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::clipboard::transform::PasteFormat;
 use crate::clipboard::view::{self, ClipboardPreviewPayload, ListView};
 use crate::clipboard::{
-    add_app_from_path, delete_unreferenced_apps, refresh_running_apps, AppIconStore, AppsRegistry,
+    add_app_from_path, delete_unreferenced_apps, list_picker_apps, AppIconStore, AppsRegistry,
     FileIconStore, ImageStore, WritebackGuard,
 };
 use crate::core::{AppError, Result};
@@ -481,19 +480,16 @@ impl Drop for ClipboardAutoHideSuspendGuard {
     }
 }
 
-/// Apps that can be filtered: the ones known to the DB plus the running apps found now.
+/// Apps that can be filtered: the ones known to the DB, the running ones and the excluded ones.
 #[tauri::command]
 pub async fn list_all_apps(
     app_icon_store: State<'_, AppIconStore>,
-    db: State<'_, DatabaseState>,
     registry: State<'_, AppsRegistry>,
+    settings: State<'_, SettingsStore>,
 ) -> Result<Vec<ClipboardAppView>> {
-    let pool = db.pool().await;
-    let running_apps = refresh_running_apps(registry.inner().clone()).await?;
-    let known_apps = crate::db::apps::list_all_apps(&pool).await?;
-    let mut apps = merge_clipboard_apps(known_apps, running_apps);
+    let excluded_ids = settings.snapshot().clipboard.filters.excluded_app_ids;
+    let apps = list_picker_apps(registry.inner().clone(), &excluded_ids).await?;
 
-    sort_clipboard_apps(&mut apps);
     Ok(apps
         .into_iter()
         .map(|app| build_clipboard_app_view(&app_icon_store, app))
@@ -535,38 +531,6 @@ pub async fn delete_unreferenced_clipboard_apps(
     ids: Vec<String>,
 ) -> Result<Vec<String>> {
     delete_unreferenced_apps(registry.inner().clone(), ids).await
-}
-
-/// Merges the apps known to the DB with the running ones; for the same id the DB row wins.
-fn merge_clipboard_apps(
-    known_apps: Vec<ClipboardApp>,
-    running_apps: Vec<ClipboardApp>,
-) -> Vec<ClipboardApp> {
-    let mut merged = HashMap::with_capacity(known_apps.len() + running_apps.len());
-
-    for app in running_apps {
-        merged.insert(app.id.clone(), app);
-    }
-    for mut app in known_apps {
-        if app.icon_file.is_none() {
-            app.icon_file = merged
-                .get(&app.id)
-                .and_then(|running| running.icon_file.clone());
-        }
-        merged.insert(app.id.clone(), app);
-    }
-
-    merged.into_values().collect()
-}
-
-/// Sorts source apps by name, then id (stable).
-fn sort_clipboard_apps(apps: &mut [ClipboardApp]) {
-    apps.sort_by(|left, right| {
-        left.name
-            .to_lowercase()
-            .cmp(&right.name.to_lowercase())
-            .then_with(|| left.id.cmp(&right.id))
-    });
 }
 
 /// Toggles favorite (thin wrapper). The frontend updates optimistically; no new state is returned,

@@ -71,6 +71,17 @@ All notable changes to Plico are listed here. The format follows
 
 ### Fixed
 
+- On Windows an ignored app from the Microsoft Store stays ignored when it updates. Its folder has
+  the version in the name, so after each update Plico took it for a new app and recorded its copies
+  again. The same goes for the automatic pinboard rules made for that app. Choices already saved
+  work again without doing anything.
+- On Windows an ignored app is always in the "Ignored Apps" list, also when it is not running. It
+  could be missing after a restart, and the next change to the list removed it.
+- On Windows cards and filters show an app by its real name, "Microsoft Teams" and not "ms-teams",
+  and Store apps such as Calculator by their own name and icon instead of those of the Windows
+  process that hosts them. Cards already in the history follow at the next copy from that app.
+- On Windows small app icons with wide empty margins fill their space, and an app is listed once in
+  the filters and in Preferences, not once per installed version.
 - With many pinboards, the tabs that do not fit go to the "more" menu instead of being cut off at
   the edge of the bar.
 - In a short Preferences window with an update available, the side bar scrolls instead of hiding the

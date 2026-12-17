@@ -2,12 +2,16 @@
 //! Writing the same id again keeps created_at and refreshes name / icon_file / updated_at,
 //! so a renamed app or a new icon needs no new row and `clipboard_items.source_app_id` follows.
 
+use std::collections::HashSet;
+
 use anyhow::Context;
 use chrono::Utc;
 use sqlx::{QueryBuilder, Sqlite, SqlitePool};
 
 use crate::core::Result;
 use crate::db::models::ClipboardApp;
+#[cfg(any(target_os = "windows", test))]
+use crate::db::pinboard_rules::app_match_key;
 
 const SELECT_APP: &str = "SELECT id, name, icon_file, platform, created_at, updated_at \
      FROM clipboard_apps";
@@ -26,7 +30,8 @@ async fn find_app_by_id(pool: &SqlitePool, id: &str) -> Result<Option<ClipboardA
 }
 
 /// Apps that are the source of at least one history item, most recently used first.
-/// Feeds the app filter in the search bar.
+/// Feeds the app filter in the search bar, which filters by name: apps with the same name (the
+/// versions of a packaged app) select the same cards, so only the most recent one is listed.
 pub async fn list_apps_with_items(pool: &SqlitePool) -> Result<Vec<ClipboardApp>> {
     let rows = sqlx::query_as::<_, ClipboardApp>(
         "SELECT apps.id, apps.name, apps.icon_file, apps.platform, apps.created_at, apps.updated_at \
@@ -39,7 +44,12 @@ pub async fn list_apps_with_items(pool: &SqlitePool) -> Result<Vec<ClipboardApp>
     .fetch_all(pool)
     .await
     .context("failed to list apps with history items")?;
-    Ok(rows)
+
+    let mut names = HashSet::new();
+    Ok(rows
+        .into_iter()
+        .filter(|app| names.insert(app.name.clone()))
+        .collect())
 }
 
 /// Lists every known app (caught while watching, added by hand or excluded by default).
@@ -80,28 +90,14 @@ pub async fn delete_unreferenced_apps(pool: &SqlitePool, ids: &[String]) -> Resu
 }
 
 /// upsert: an existing id only refreshes name / icon_file / updated_at; a new one is inserted.
-/// Two explicit paths instead of `INSERT OR REPLACE`, which would reset created_at and could
-/// trigger foreign-key cascades.
+/// One statement, so two copies of a new app at the same time cannot both insert it. Not
+/// `INSERT OR REPLACE`, which would reset created_at and could trigger foreign-key cascades.
 pub async fn upsert_app(pool: &SqlitePool, app: &ClipboardApp) -> Result<()> {
-    let now = Utc::now();
-    let updated = sqlx::query(
-        "UPDATE clipboard_apps SET name = ?, icon_file = ?, updated_at = ? WHERE id = ?",
-    )
-    .bind(app.name.as_str())
-    .bind(app.icon_file.as_deref())
-    .bind(now)
-    .bind(app.id.as_str())
-    .execute(pool)
-    .await
-    .context("failed to update clipboard app")?;
-
-    if updated.rows_affected() > 0 {
-        return Ok(());
-    }
-
     sqlx::query(
         "INSERT INTO clipboard_apps (id, name, icon_file, platform, created_at, updated_at) \
-         VALUES (?, ?, ?, ?, ?, ?)",
+         VALUES (?, ?, ?, ?, ?, ?) \
+         ON CONFLICT(id) DO UPDATE SET \
+           name = excluded.name, icon_file = excluded.icon_file, updated_at = ?",
     )
     .bind(app.id.as_str())
     .bind(app.name.as_str())
@@ -109,14 +105,45 @@ pub async fn upsert_app(pool: &SqlitePool, app: &ClipboardApp) -> Result<()> {
     .bind(app.platform)
     .bind(app.created_at)
     .bind(app.updated_at)
+    .bind(Utc::now())
     .execute(pool)
     .await
-    .context("failed to insert clipboard app")?;
+    .context("failed to upsert clipboard app")?;
+    Ok(())
+}
+
+/// Gives the name and the icon of `app` to every stored row of the same app, older versions of a
+/// packaged app included. Without an icon the rows keep theirs. `updated_at` stays: it tells which
+/// version was used last.
+#[cfg(any(target_os = "windows", test))]
+pub async fn refresh_same_app(pool: &SqlitePool, app: &ClipboardApp) -> Result<()> {
+    let key = app_match_key(app.platform, &app.id);
+    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM clipboard_apps WHERE platform = ?")
+        .bind(app.platform)
+        .fetch_all(pool)
+        .await
+        .context("failed to list clipboard app ids")?;
+
+    for id in ids {
+        if app_match_key(app.platform, &id) != key {
+            continue;
+        }
+        sqlx::query(
+            "UPDATE clipboard_apps SET name = ?, icon_file = COALESCE(?, icon_file) WHERE id = ?",
+        )
+        .bind(app.name.as_str())
+        .bind(app.icon_file.as_deref())
+        .bind(id)
+        .execute(pool)
+        .await
+        .context("failed to refresh the versions of a clipboard app")?;
+    }
+
     Ok(())
 }
 
 /// Icon file names still used by source apps, for the resource cache clean.
-pub async fn icon_file_names(pool: &SqlitePool) -> Result<std::collections::HashSet<String>> {
+pub async fn icon_file_names(pool: &SqlitePool) -> Result<HashSet<String>> {
     let names: Vec<String> = sqlx::query_scalar(
         "SELECT DISTINCT icon_file FROM clipboard_apps WHERE icon_file IS NOT NULL",
     )
@@ -171,6 +198,54 @@ mod tests {
         let apps = list_apps_with_items(&pool).await.unwrap();
         let ids: Vec<_> = apps.iter().map(|app| app.id.as_str()).collect();
         assert_eq!(ids, ["new", "old"]);
+
+        // Two versions of one app have the same name: the one used last stands for both.
+        sqlx::query("UPDATE clipboard_apps SET name = 'Teams'")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let apps = list_apps_with_items(&pool).await.unwrap();
+        let ids: Vec<_> = apps.iter().map(|app| app.id.as_str()).collect();
+        assert_eq!(ids, ["new"]);
+    }
+
+    #[tokio::test]
+    async fn a_new_version_renames_the_rows_of_the_older_ones() {
+        let pool = memory_pool().await;
+        let row = |id: &str, name: &str, icon: Option<&str>| ClipboardApp {
+            name: name.to_owned(),
+            icon_file: icon.map(str::to_owned),
+            platform: Platform::Windows,
+            ..sample_app(id)
+        };
+        let old = r"C:\Program Files\WindowsApps\Teams_1.0.0.0_x64__8wekyb3d8bbwe\teams.exe";
+        let new = r"C:\Program Files\WindowsApps\Teams_2.0.0.0_x64__8wekyb3d8bbwe\teams.exe";
+        let other = r"C:\Tools\teams.exe";
+        for id in [old, other] {
+            upsert_app(&pool, &row(id, "teams", Some("old.png")))
+                .await
+                .unwrap();
+        }
+        let before = find_app_by_id(&pool, old).await.unwrap().unwrap();
+
+        refresh_same_app(&pool, &row(new, "Microsoft Teams", Some("new.png")))
+            .await
+            .unwrap();
+        let after = find_app_by_id(&pool, old).await.unwrap().unwrap();
+        assert_eq!(after.name, "Microsoft Teams");
+        assert_eq!(after.icon_file.as_deref(), Some("new.png"));
+        assert_eq!(after.updated_at, before.updated_at);
+        let untouched = find_app_by_id(&pool, other).await.unwrap().unwrap();
+        assert_eq!(untouched.name, "teams");
+        // Only rows that exist are refreshed: a running app is not stored for being seen.
+        assert!(find_app_by_id(&pool, new).await.unwrap().is_none());
+
+        refresh_same_app(&pool, &row(new, "Teams", None))
+            .await
+            .unwrap();
+        let after = find_app_by_id(&pool, old).await.unwrap().unwrap();
+        assert_eq!(after.name, "Teams");
+        assert_eq!(after.icon_file.as_deref(), Some("new.png"));
     }
 
     #[tokio::test]
@@ -183,6 +258,17 @@ mod tests {
         assert_eq!(got.id, app.id);
         assert_eq!(got.name, "name-com.example.foo");
         assert_eq!(got.icon_file.as_deref(), Some("com.example.foo.png"));
+    }
+
+    #[tokio::test]
+    async fn two_copies_of_a_new_app_at_once_both_keep_their_source() {
+        let pool = memory_pool().await;
+        let app = sample_app("com.example.new");
+
+        let (first, second) = tokio::join!(upsert_app(&pool, &app), upsert_app(&pool, &app));
+
+        assert!(first.is_ok(), "{first:?}");
+        assert!(second.is_ok(), "{second:?}");
     }
 
     #[tokio::test]

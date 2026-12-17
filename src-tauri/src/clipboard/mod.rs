@@ -1,3 +1,4 @@
+pub(crate) mod app_identity;
 mod app_store;
 mod apps_registry;
 mod blob;
@@ -31,7 +32,7 @@ mod write;
 
 pub use app_store::AppIconStore;
 pub use apps_registry::{
-    add_app_from_path, delete_unreferenced_apps, refresh_running_apps, AppsRegistry,
+    add_app_from_path, delete_unreferenced_apps, list_picker_apps, AppsRegistry,
 };
 pub use blob::is_hash_png_name;
 pub use capture_boundary::WatcherPause;

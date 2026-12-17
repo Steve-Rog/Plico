@@ -3,12 +3,12 @@
 
 use std::path::Path;
 
-use image::{codecs::png::PngEncoder, ColorType, ImageEncoder};
+use image::{codecs::png::PngEncoder, ExtendedColorType, ImageEncoder, RgbaImage};
 
 /// Default pixel size for app icons and file-type icons.
 /// 256 covers ~96–128 pt on Retina (list cards and drag previews use the same file);
 /// one PNG is ~20–60 KB and they are cached per file type (usually a few dozen in total).
-const DEFAULT_ICON_PIXEL_SIZE: u32 = 256;
+pub(super) const DEFAULT_ICON_PIXEL_SIZE: u32 = 256;
 
 /// Icon cache key for folders. `<>` cannot appear in macOS/Windows file names, so no clash.
 pub const DIR_CACHE_KEY: &str = "<dir>";
@@ -50,28 +50,38 @@ pub fn get_icon_cache_key(path: &Path) -> String {
 /// Extracts the icon of a path as PNG bytes. `size` `None` uses the built-in default.
 /// Any failure returns `None`; the caller decides the fallback.
 pub fn icon_png(path: &Path, size: Option<u32>) -> Option<Vec<u8>> {
-    let size = size.unwrap_or(DEFAULT_ICON_PIXEL_SIZE);
+    let icon = read_icon(path, size.unwrap_or(DEFAULT_ICON_PIXEL_SIZE))?;
+
+    encode_png(&icon)
+}
+
+/// Reads the icon of a path as RGBA pixels; `None` (logged) when the system has none.
+pub(super) fn read_icon(path: &Path, size: u32) -> Option<RgbaImage> {
     let icon = match file_icon_provider::get_file_icon(path, size as u16) {
-        Ok(i) => i,
+        Ok(icon) => icon,
         Err(err) => {
-            log::warn!(
-                "icon_png: get_file_icon failed for {}: {err:?}",
-                path.display()
-            );
+            log::warn!("icon: get_file_icon failed for {}: {err:?}", path.display());
             return None;
         }
     };
-    let mut out = Vec::with_capacity((size * size * 4) as usize / 2);
+
+    RgbaImage::from_raw(icon.width, icon.height, icon.pixels)
+}
+
+/// Encodes icon pixels as PNG bytes; `None` (logged) on failure.
+pub(super) fn encode_png(icon: &RgbaImage) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(icon.as_raw().len() / 2);
     let encoder = PngEncoder::new(&mut out);
     if let Err(err) = encoder.write_image(
-        &icon.pixels,
-        icon.width,
-        icon.height,
-        ColorType::Rgba8.into(),
+        icon.as_raw(),
+        icon.width(),
+        icon.height(),
+        ExtendedColorType::Rgba8,
     ) {
-        log::warn!("icon_png: encode PNG failed for {}: {err}", path.display());
+        log::warn!("icon: encode PNG failed: {err}");
         return None;
     }
+
     Some(out)
 }
 
