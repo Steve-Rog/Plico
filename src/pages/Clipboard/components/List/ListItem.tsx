@@ -1,14 +1,17 @@
-import type {
-  FC,
-  MouseEvent as ReactMouseEvent,
-  PointerEvent as ReactPointerEvent,
-  Ref,
+import {
+  type FC,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+  type Ref,
+  useRef,
 } from "react";
 import type { ClipboardGroupRecord, ClipboardItem } from "@/types/clipboard";
+import { useCardMotion } from "../../hooks/useCardMotion";
 import type { useClipboardPreviewController } from "../../hooks/useClipboardPreviewController";
 import type { useItemActions } from "../../hooks/useItemActions";
 import type { useItemMenu } from "../../hooks/useItemMenu";
 import type { useItemMouse } from "../../hooks/useItemMouse";
+import type { CardMotionGate } from "../../hooks/useListMotion";
 import type { useShelfSelection } from "../../hooks/useShelfSelection";
 import { getSlotClass } from "../../lib/cardLayout";
 import { getItemPinboards } from "../../lib/itemActions";
@@ -29,6 +32,8 @@ interface ListItemProps {
     ReturnType<typeof useItemMenu>,
     "getMenuActions" | "getPasteAsIds"
   >;
+  /** Whether list changes may move this card, from `useListMotion`. */
+  motion: CardMotionGate;
   mouse: ReturnType<typeof useItemMouse>;
   preview: Pick<
     ReturnType<typeof useClipboardPreviewController>,
@@ -56,11 +61,13 @@ const ListItem: FC<ListItemProps> = (props) => {
     isHistoryJumpPending,
     item,
     menu,
+    motion,
     mouse,
     preview,
     rootRef,
     selection,
   } = props;
+  const slotRef = useRef<HTMLDivElement>(null);
   const relativeIndex = index - selection.firstVisibleIndex;
   const hintKey =
     relativeIndex >= 0 && relativeIndex < 10
@@ -68,6 +75,8 @@ const ListItem: FC<ListItemProps> = (props) => {
       : void 0;
   const availableActions = menu.getMenuActions(item, deletable);
   const pasteAsIds = menu.getPasteAsIds(item.id);
+
+  useCardMotion({ gate: motion, id: item.id, index, slotRef });
 
   const handlePointerEnter = (event: ReactPointerEvent<HTMLDivElement>) => {
     preview.handleItemPointerEnter(item, event);
@@ -102,7 +111,7 @@ const ListItem: FC<ListItemProps> = (props) => {
   };
 
   return (
-    <div className={getSlotClass(index)}>
+    <div className={getSlotClass(index)} ref={slotRef}>
       <ShelfCard
         availableActions={availableActions}
         hintKey={hintKey}

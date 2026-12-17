@@ -18,6 +18,17 @@ export const prefersReducedMotion = () => {
 };
 
 /**
+ * Horizontal offset an element is drawn at right now by its `transform`, running animations
+ * included, in px.
+ */
+export const readTranslateX = (element: Element) => {
+  const { transform } = getComputedStyle(element);
+  if (transform === "none") return 0;
+
+  return new DOMMatrixReadOnly(transform).m41;
+};
+
+/**
  * CSS `cubic-bezier(…)` of a named curve; `linear` stays `linear`.
  */
 export const cssEasing = (ease: MotionEasing) => {

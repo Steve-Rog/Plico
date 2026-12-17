@@ -28,6 +28,11 @@ In the clipboard list hooks (`useListRefresh`, `useShelfSettled`), refs store
 scroll position, pending reload state, the current reload function and preview
 close callbacks so event handlers can make decisions without re-subscribing.
 
+Card motion uses the Web Animations API on refs, never a remount: `useListMotion`
+(once in `List`) decides whether a list change may move cards and fades the copy
+of a leaving card in `ShelfOverlay`; `useCardMotion` (in `ListItem`) animates the
+card's slot, never Virtuoso's measured wrapper.
+
 ## Data Fetching
 
 Use backend commands as the data source. `useClipboardItems` wraps

@@ -8,9 +8,16 @@
  * - `empty=1`: no items (empty state); `slow=1`: items and preview payload arrive after 3 s.
  * - `adminPrompt=1`: Plico in a folder users can change, so "Run as administrator" asks UAC,
  *   with stale tasks left to remove.
+ * - `confirm=0`: deleting an ordinary card asks no confirmation.
+ * - `copies=N`: the fixture cards repeated N times (fresh ids), for paging and scrolling.
+ *
+ * The list keeps state: delete, pin and favorite change it, and `window.__mockShelf` (`copy()`,
+ * `restore()`, `show()`, `hide()`) plays a new copy, an undo-delete and the shelf's visibility.
  */
 import type { InvokeArgs } from "@tauri-apps/api/core";
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
 import {
   CODE_FULL,
   GROUPS,
@@ -46,8 +53,75 @@ const label = params.get("label") ?? ROUTE_LABELS[route] ?? "clipboard";
 const settings = structuredClone(SETTINGS) as typeof SETTINGS;
 settings.appearance.theme = theme;
 settings.appearance.language = lang;
+if (params.get("confirm") === "0") {
+  settings.clipboard.content.deleteConfirm = false;
+}
 
-const items = empty ? [] : ITEMS;
+const copies = Math.max(1, Number(params.get("copies") ?? 1));
+const items: ClipboardItem[] = empty
+  ? []
+  : Array.from({ length: copies }, (_value, round) => {
+      return ITEMS.map((item) => {
+        return round === 0 ? item : { ...item, id: `${item.id}-${round}` };
+      });
+    }).flat();
+/** The last deleted card and its index, for `__mockShelf.restore()`. */
+let lastDeleted: { index: number; item: ClipboardItem } | null = null;
+let copyCount = 0;
+
+/**
+ * Index of the card `id` in the mocked history, or -1.
+ */
+const indexOfItem = (id: unknown) => {
+  return items.findIndex((item) => {
+    return item.id === id;
+  });
+};
+
+/**
+ * One page of the mocked history, as Rust lists it (only the favorites filter is applied).
+ */
+const listPage = (query: ClipboardItemQuery | undefined) => {
+  const list = query?.favorite
+    ? items.filter((item) => {
+        return item.isFavorite;
+      })
+    : items;
+  const offset = query?.offset ?? 0;
+  const limit = query?.limit ?? list.length;
+
+  return {
+    hasMore: offset + limit < list.length,
+    list: list.slice(offset, offset + limit),
+    total: list.length,
+  };
+};
+
+(window as unknown as Record<string, unknown>).__mockShelf = {
+  /** A new copy goes first, as the watcher would add it. */
+  copy: () => {
+    copyCount += 1;
+    const template = ITEMS[copyCount % ITEMS.length];
+    const id = `copy-${copyCount}`;
+    items.unshift({ ...template, id, isPinned: false });
+    return emit("clipboard://updated", { id, kind: template.kind });
+  },
+  hide: () => {
+    return emit("window://visibility", { label, visible: false });
+  },
+  /** Undo of the last delete: the card goes back to its old place. */
+  restore: () => {
+    if (!lastDeleted) return;
+
+    const { index, item } = lastDeleted;
+    lastDeleted = null;
+    items.splice(index, 0, item);
+    return emit("clipboard://updated", { kind: item.kind, restored: item.id });
+  },
+  show: () => {
+    return emit("window://visibility", { label, visible: true });
+  },
+};
 
 const groups = Array.from({ length: groupCount }, (_value, index) => {
   const fixture = GROUPS[index % GROUPS.length];
@@ -169,7 +243,36 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
     case "reset_settings":
       return settings;
     case "list_clipboard_items":
-      return { hasMore: false, list: items, total: items.length };
+      return listPage(args?.query as ClipboardItemQuery | undefined);
+    case "delete_clipboard_item": {
+      const index = indexOfItem(args?.id);
+      if (index < 0) return false;
+
+      lastDeleted = { index, item: items[index] };
+      items.splice(index, 1);
+      return true;
+    }
+    case "toggle_clipboard_item_pinned": {
+      const index = indexOfItem(args?.id);
+      if (index < 0) return false;
+
+      const [item] = items.splice(index, 1);
+      const pinned = !item.isPinned;
+      const pinnedCount = items.filter((entry) => {
+        return entry.isPinned;
+      }).length;
+      items.splice(pinned ? 0 : pinnedCount, 0, { ...item, isPinned: pinned });
+      return pinned;
+    }
+    case "toggle_clipboard_item_favorite": {
+      const index = indexOfItem(args?.id);
+      if (index < 0) return false;
+
+      items[index] = { ...items[index], isFavorite: !items[index].isFavorite };
+      return items[index].isFavorite;
+    }
+    case "plugin:window|is_visible":
+      return true;
     case "list_clipboard_groups":
       return groups;
     case "list_history_apps":

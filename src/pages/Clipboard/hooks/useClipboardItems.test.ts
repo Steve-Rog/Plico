@@ -148,4 +148,80 @@ describe("useClipboardItems", () => {
     await settle();
     expect(render().viewEpoch).toBe(2);
   });
+
+  describe("lastChangeRef", () => {
+    /** The last change as the list reads it. */
+    const lastChange = () => {
+      return render().lastChangeRef.current;
+    };
+
+    it("marks a reload of the view as a list change, with the new copy arriving", async () => {
+      render().reload();
+      await settle();
+      expect(lastChange().kind).toBe("list");
+      expect(lastChange().arrivals.size).toBe(0);
+
+      stored = ["new-copy", ...stored];
+      render().reload();
+      await settle();
+      expect(lastChange()).toEqual({
+        arrivals: new Set(["new-copy"]),
+        kind: "list",
+      });
+    });
+
+    it("keeps a list change when a page that moves no card loads before it renders", async () => {
+      render().reload();
+      await settle();
+      render().loadRange(0, 5);
+      await settle();
+
+      stored = stored.filter((id) => {
+        return id !== "item-2";
+      });
+      render().removeItemById("item-2");
+      // The removal refetches the view; the answer agrees with the cache.
+      await settle();
+      expect(lastChange().kind).toBe("list");
+
+      render().loadRange(60, 70);
+      await settle();
+      expect(lastChange().kind).toBe("list");
+    });
+
+    it("marks a page that contradicts the cache as a page change", async () => {
+      render().reload();
+      await settle();
+      render().loadRange(0, 29);
+      await settle();
+
+      // A copy arrived while scrolled away; the next page moves every card by one.
+      stored = ["new-copy", ...stored];
+      render().loadRange(60, 70);
+      await settle();
+      expect(lastChange().kind).toBe("page");
+    });
+
+    it("marks a removed card as a list change before the refetch", async () => {
+      render().reload();
+      await settle();
+      render().loadRange(0, 5);
+      await settle();
+
+      stored = stored.filter((id) => {
+        return id !== "item-2";
+      });
+      render().removeItemById("item-2");
+      expect(lastChange().kind).toBe("list");
+    });
+
+    it("leaves the last change alone on a patch", async () => {
+      render().reload();
+      await settle();
+      const before = lastChange();
+
+      render().patchItemById("item-1", { note: "patched" });
+      expect(lastChange()).toBe(before);
+    });
+  });
 });
