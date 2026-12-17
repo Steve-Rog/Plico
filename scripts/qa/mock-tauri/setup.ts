@@ -192,7 +192,8 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
     case "get_paste_stack_status":
       return { active: false, count: 0 };
     case "get_paste_stack":
-      return [];
+      // A few cards of different types, so the rows show both pictures and type glyphs.
+      return { active: true, items: items.slice(3, 9) };
     case "get_storage_location":
       return {
         currentPath: "~/Library/Application Support/app.plico/prod",
