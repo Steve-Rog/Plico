@@ -1,100 +1,160 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { ClipboardGroupRecord } from "@/types/clipboard";
+import { countFittingTabs } from "../lib/tabOverflow";
 
-const GROUP_BUTTON_WIDTH = 28;
-const GROUP_BUTTON_GAP = 4;
-const GROUP_SEPARATOR_MARGIN = 4;
+interface TabMeasure {
+  /** Ids and names the widths were read for. */
+  key: string;
+  /** Gap between two pinboard tabs. */
+  tabGap: number;
+  widths: number[];
+}
+
+interface OverflowLayout {
+  count: number;
+  key: string;
+}
 
 /**
  * How many custom pinboards fit inline in the tab bar; the rest go to the "more" menu.
  *
  * `toolbarRef` goes on the bar, `customGroupAnchorRef` on the separator the pinboards start
- * after. The count is measured again whenever the bar resizes or `groupCount` changes, and after
- * each pinboard load once the DOM has the new tabs (`scheduleCountUpdate`).
+ * after, `pinboardListRef` on the row of pinboard tabs. When the ids or names change, one render
+ * shows every tab, a layout effect reads their widths and sets the count before paint; a resize of
+ * the bar reuses the widths. A bar without layout (0 px, e.g. a hidden window) measures nothing:
+ * every tab stays shown and the first resize to a real width measures them. `committedCount` is
+ * the count of the last layout, also during that measuring render.
  */
-export const usePinboardOverflow = (groupCount: number) => {
-  const [visibleCount, setVisibleCount] = useState(Number.POSITIVE_INFINITY);
+export const usePinboardOverflow = (
+  groups: readonly ClipboardGroupRecord[],
+) => {
   const toolbarRef = useRef<HTMLDivElement>(null);
   const customGroupAnchorRef = useRef<HTMLSpanElement>(null);
+  const pinboardListRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<TabMeasure | null>(null);
+  const [layout, setLayout] = useState<OverflowLayout | null>(null);
+
+  const tabsKey = JSON.stringify(
+    groups.map((record) => {
+      return [record.id, record.name];
+    }),
+  );
+  const isMeasured = layout?.key === tabsKey;
+  const tabsKeyRef = useRef(tabsKey);
+  tabsKeyRef.current = tabsKey;
+  const visibleCount = isMeasured ? layout.count : groups.length;
+  const committedCount = layout ? layout.count : groups.length;
 
   /**
-   * Writes the visible pinboard count from the width available to the pinboard bar.
+   * Writes the count that fits the bar's current width with the measured tab widths.
    */
-  const commitVisibleCount = (count: number) => {
+  const commitCount = (measure: TabMeasure) => {
     const toolbar = toolbarRef.current;
-    const customAnchor = customGroupAnchorRef.current;
-    const rawCapacity =
-      toolbar && customAnchor
-        ? computeCustomGroupCapacity(toolbar, customAnchor)
-        : count;
-    const nextCount = Math.min(count, rawCapacity);
+    const anchor = customGroupAnchorRef.current;
+    const slot = toolbar?.querySelector<HTMLElement>("[data-tab-slot]");
+    if (!toolbar || !anchor || !slot) return;
 
-    setVisibleCount((current) => {
-      if (current === nextCount) return current;
+    const count = countFittingTabs(
+      measure.widths,
+      readPinboardSpace(toolbar, anchor),
+      measure.tabGap,
+      readColumnGap(toolbar) + slot.offsetWidth,
+    );
 
-      return nextCount;
+    setLayout((current) => {
+      if (current?.key === measure.key && current.count === count) {
+        return current;
+      }
+
+      return { count, key: measure.key };
     });
   };
 
   /**
-   * Measures on the next frame: after pinboard data changes, the DOM must update first.
+   * Reads the widths of the tabs on screen (all of them: the layout of `key` is not committed
+   * yet) and sets the count; with no layout yet it keeps nothing, so the next resize tries again.
    */
-  const scheduleCountUpdate = (count: number) => {
-    requestAnimationFrame(() => {
-      commitVisibleCount(count);
+  const measureTabs = (key: string) => {
+    const toolbar = toolbarRef.current;
+    const list = pinboardListRef.current;
+    const tabs = list
+      ? Array.from(list.querySelectorAll<HTMLElement>("[data-group-id]"))
+      : [];
+    const widths = tabs.map((tab) => {
+      return tab.offsetWidth;
     });
+
+    if (!toolbar?.clientWidth || widths.includes(0)) {
+      measureRef.current = null;
+      return;
+    }
+
+    measureRef.current = {
+      key,
+      tabGap: list ? readColumnGap(list) : 0,
+      widths,
+    };
+    commitCount(measureRef.current);
   };
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measuring reads refs; the count is the trigger
+  // biome-ignore lint/correctness/useExhaustiveDependencies: measuring reads refs; the ids and names are the trigger
+  useLayoutEffect(() => {
+    measureTabs(tabsKey);
+  }, [tabsKey]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the observer lives as long as the bar
   useEffect(() => {
     const toolbar = toolbarRef.current;
-    if (!toolbar || !customGroupAnchorRef.current) return;
+    if (!toolbar) return;
 
-    const updateVisibleCount = () => {
-      commitVisibleCount(groupCount);
-    };
+    const observer = new ResizeObserver(() => {
+      if (measureRef.current) {
+        commitCount(measureRef.current);
+        return;
+      }
 
-    const observer = new ResizeObserver(updateVisibleCount);
+      measureTabs(tabsKeyRef.current);
+    });
     observer.observe(toolbar);
-    updateVisibleCount();
 
     return () => {
       observer.disconnect();
     };
-  }, [groupCount]);
+  }, []);
 
   return {
+    committedCount,
     customGroupAnchorRef,
-    scheduleCountUpdate,
+    pinboardListRef,
     toolbarRef,
     visibleCount,
   };
 };
 
 /**
- * How many custom pinboards fit in the bar's remaining width.
+ * Width left for the pinboard tabs and the button after them: the bar's content box minus
+ * everything up to the separator and the gap after it. Measured from the first button, not the
+ * bar's edge, since the bar centers its content.
  */
-function computeCustomGroupCapacity(
-  toolbar: HTMLDivElement,
-  customAnchor: HTMLSpanElement,
-) {
-  const toolbarRect = toolbar.getBoundingClientRect();
-  const customRect = customAnchor.getBoundingClientRect();
-  const customStart =
-    customRect.right -
-    toolbarRect.left +
-    GROUP_SEPARATOR_MARGIN +
-    GROUP_BUTTON_GAP;
-  const actionSlotWidth = GROUP_BUTTON_GAP + GROUP_BUTTON_WIDTH;
-  const availableWidth = Math.max(
-    0,
-    toolbar.clientWidth - customStart - actionSlotWidth,
-  );
+function readPinboardSpace(toolbar: HTMLElement, anchor: HTMLElement) {
+  const first = toolbar.querySelector<HTMLElement>("[data-pill]");
+  const toolbarStyle = getComputedStyle(toolbar);
+  const contentWidth =
+    toolbar.clientWidth -
+    Number.parseFloat(toolbarStyle.paddingLeft) -
+    Number.parseFloat(toolbarStyle.paddingRight);
+  const anchorEnd =
+    anchor.offsetLeft +
+    anchor.offsetWidth +
+    Number.parseFloat(getComputedStyle(anchor).marginRight);
+  const prefixWidth = anchorEnd - (first?.offsetLeft ?? 0);
 
-  return Math.max(
-    0,
-    Math.floor(
-      (availableWidth + GROUP_BUTTON_GAP) /
-        (GROUP_BUTTON_WIDTH + GROUP_BUTTON_GAP),
-    ),
-  );
+  return Math.max(0, contentWidth - prefixWidth - readColumnGap(toolbar));
+}
+
+/**
+ * The flex gap between an element's children, in px.
+ */
+function readColumnGap(element: HTMLElement) {
+  return Number.parseFloat(getComputedStyle(element).columnGap) || 0;
 }

@@ -44,6 +44,16 @@ All notable changes to Plico are listed here. The format follows
   bar opens, and slides to the next card in the same time however far it goes.
 - Menus, switches and dialogs stop animating when the system asks for reduced motion, also when
   the setting changes while Plico is running.
+- The highlight of the selected tab slides to the next one when you switch, by click or by key.
+  Tabs are round and all the same height, and shrink a little while pressed.
+- Switching tab, filter or search keeps the current cards on screen until the new ones arrive
+  (they no longer react meanwhile); after a tab or filter change the new ones fade in. The loading
+  placeholders appear only when the answer takes longer than 150 ms.
+
+### Fixed
+
+- With many pinboards, the tabs that do not fit go to the "more" menu instead of being cut off at
+  the edge of the bar.
 
 ### Removed
 

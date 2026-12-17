@@ -51,6 +51,7 @@ const PinboardTab: FC<PinboardTabProps> = (props) => {
           getSelectedClasses(selected),
         )}
         data-group-id={record.id}
+        data-pill={`pinboard:${record.id}`}
         {...dropHandlers}
         onClick={onClick}
         onContextMenu={onContextMenu}

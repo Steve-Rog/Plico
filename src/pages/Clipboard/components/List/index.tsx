@@ -24,6 +24,7 @@ import { useListRefresh } from "../../hooks/useListRefresh";
 import { useShelfKeyboard } from "../../hooks/useShelfKeyboard";
 import { useShelfSelection } from "../../hooks/useShelfSelection";
 import { useShelfSettled } from "../../hooks/useShelfSettled";
+import { useShownView, useViewFadeIn } from "../../hooks/useShownView";
 import { CARD_STEP } from "../../lib/cardLayout";
 import { getCurrentGroupName } from "../../lib/emptyDescription";
 import { canDeleteItem as canDeleteItemByRules } from "../../lib/itemActions";
@@ -48,6 +49,7 @@ const List: FC = () => {
   const customGroups = useClipboardGroups();
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const itemElementMapRef = useRef(new Map<string, HTMLDivElement>());
+  const listRootRef = useRef<HTMLDivElement>(null);
 
   const snapshot = useSnapshot(clipboardViewState);
   const settings = useSnapshot(settingsState);
@@ -91,14 +93,33 @@ const List: FC = () => {
     getItemIndexById,
     loadRange,
     loadedInitial,
-    loading,
     patchItemById,
     reload,
     reloadCurrentRange,
     removeItemById,
     seededLocationId,
     total,
+    viewEpoch,
   } = useClipboardItems(itemQuery, jumpLocation);
+  // Only the drawing holds the previous view's cards; everything below reads the live data.
+  const shown = useShownView({ getItem, isReady: loadedInitial, total });
+  const shownGetItem = shown?.getItem ?? getItem;
+  const shownTotal = shown?.total ?? total;
+  const isHeld = shown?.isHeld ?? false;
+  useViewFadeIn(
+    listRootRef,
+    viewEpoch,
+    copyOrder
+      ? null
+      : JSON.stringify([
+          appFilter,
+          category,
+          dateFilter,
+          groupId,
+          range,
+          content.sort,
+        ]),
+  );
   const selection = useShelfSelection({
     findItemById,
     getItem,
@@ -201,9 +222,9 @@ const List: FC = () => {
    */
   const computeItemKey = useCallback(
     (index: number) => {
-      return getItem(index)?.id ?? `placeholder-${index}`;
+      return shownGetItem(index)?.id ?? `placeholder-${index}`;
     },
-    [getItem],
+    [shownGetItem],
   );
 
   useCardDrop({
@@ -234,6 +255,9 @@ const List: FC = () => {
     startIndex: number;
     endIndex: number;
   }) => {
+    // Held cards are the previous view's: their offsets mean nothing to the new query.
+    if (isHeld) return;
+
     selection.setFirstVisibleIndex(startIndex);
     pageSizeRef.current = Math.max(1, endIndex - startIndex);
 
@@ -243,7 +267,7 @@ const List: FC = () => {
     loadRange(startIndex, endIndex);
   };
 
-  if (loading && !loadedInitial) return <ListLoading />;
+  if (!shown) return <ListLoading />;
 
   if (loadedInitial && total === 0) {
     return (
@@ -262,11 +286,15 @@ const List: FC = () => {
   return (
     <div
       className="relative flex-1 overflow-hidden"
+      inert={isHeld}
       onPointerLeave={preview.handlePreviewAreaPointerLeave}
+      ref={listRootRef}
       role="listbox"
     >
       <VirtuosoScroller
         hideScrollbar
+        // A new view starts from its first card.
+        key={viewEpoch}
         overlay={
           <ShelfOverlay
             activeIndex={selection.activeIndex}
@@ -301,13 +329,13 @@ const List: FC = () => {
         rangeChanged={handleRangeChanged}
         ref={virtuosoRef}
         scrollerRef={scrollerRef}
-        totalCount={total}
+        totalCount={shownTotal}
       />
     );
   }
 
   function renderItemContent(index: number) {
-    const item = getItem(index);
+    const item = shownGetItem(index);
     if (!item) return <ListPlaceholder index={index} />;
 
     return (

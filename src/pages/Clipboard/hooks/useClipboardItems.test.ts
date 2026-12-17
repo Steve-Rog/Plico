@@ -5,6 +5,8 @@ import { useClipboardItems } from "./useClipboardItems";
 /** Hook slots of the one component under test. */
 const host = vi.hoisted(() => {
   return {
+    /** Effects of the last render, in call order; never run on their own. */
+    effects: [] as (() => unknown)[],
     refIndex: 0,
     refs: [] as { current: unknown }[],
     state: [] as unknown[],
@@ -18,7 +20,9 @@ vi.mock("react", async (importOriginal) => {
     useCallback<T>(callback: T) {
       return callback;
     },
-    useEffect() {},
+    useEffect(effect: () => unknown) {
+      host.effects.push(effect);
+    },
     useRef<T>(current: T) {
       const index = host.refIndex++;
       host.refs[index] ??= { current };
@@ -66,6 +70,7 @@ vi.mock("@/commands", () => {
 const QUERY: ClipboardItemQuery = {};
 
 const render = () => {
+  host.effects = [];
   host.refIndex = 0;
   host.stateIndex = 0;
 
@@ -76,6 +81,15 @@ const settle = async () => {
   await new Promise((resolve) => {
     setTimeout(resolve, 0);
   });
+};
+
+/**
+ * What a change of view does: the first effect of `useClipboardItems` reacts to the query and
+ * empties the cache before fetching.
+ */
+const changeView = () => {
+  render();
+  host.effects[0]?.();
 };
 
 /** Ids the cache holds, in index order. */
@@ -113,5 +127,25 @@ describe("useClipboardItems", () => {
 
     const ids = cachedIds();
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("grows the view epoch once per new view, never on a reload", async () => {
+    expect(render().viewEpoch).toBe(0);
+
+    changeView();
+    await settle();
+    expect(render().viewEpoch).toBe(1);
+
+    render().reload();
+    await settle();
+    render().reloadCurrentRange();
+    await settle();
+    render().loadRange(40, 60);
+    await settle();
+    expect(render().viewEpoch).toBe(1);
+
+    changeView();
+    await settle();
+    expect(render().viewEpoch).toBe(2);
   });
 });

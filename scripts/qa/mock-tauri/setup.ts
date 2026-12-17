@@ -28,6 +28,10 @@ const platform = params.get("platform") ?? "macos";
 const lang = params.get("lang") ?? "it-IT";
 const empty = params.get("empty") === "1";
 const adminPrompt = params.get("adminPrompt") === "1";
+/** `groups=15`: that many pinboards (the fixtures, then numbered ones), to try the tab overflow. */
+const groupCount = Number(params.get("groups") ?? GROUPS.length);
+/** `listDelay=120`: list pages answer that many ms late, to try a view change under a slow answer. */
+const listDelayMs = Number(params.get("listDelay") ?? 0);
 
 const ROUTE_LABELS: Record<string, string> = {
   "/": "clipboard",
@@ -44,6 +48,18 @@ settings.appearance.theme = theme;
 settings.appearance.language = lang;
 
 const items = empty ? [] : ITEMS;
+
+const groups = Array.from({ length: groupCount }, (_value, index) => {
+  const fixture = GROUPS[index % GROUPS.length];
+  if (index < GROUPS.length) return fixture;
+
+  return {
+    ...fixture,
+    id: `pinboard-${index + 1}`,
+    name: `Pinboard ${index + 1}`,
+    sortOrder: index,
+  };
+});
 
 const previewItemId = params.get("item") ?? "long";
 
@@ -155,7 +171,7 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
     case "list_clipboard_items":
       return { hasMore: false, list: items, total: items.length };
     case "list_clipboard_groups":
-      return GROUPS;
+      return groups;
     case "list_history_apps":
     case "list_all_apps":
       return HISTORY_APPS;
@@ -251,6 +267,12 @@ const handleMaybeSlow = async (cmd: string, payload?: InvokeArgs) => {
     Array.isArray(payload)
       ? void 0
       : payload;
+
+  if (listDelayMs > 0 && cmd === "list_clipboard_items") {
+    await new Promise((resolve) => {
+      setTimeout(resolve, listDelayMs);
+    });
+  }
 
   if (params.get("slow") === "1" && SLOW_COMMANDS.has(cmd)) {
     await new Promise((resolve) => {

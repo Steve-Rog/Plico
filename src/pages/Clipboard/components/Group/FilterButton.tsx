@@ -55,6 +55,7 @@ const FilterButton: FC<FilterButtonProps> = (props) => {
           dropClassName,
           getSelectedClasses(selected),
         )}
+        data-pill={`${type === "range" ? "range" : "type"}:${value}`}
         data-type={type}
         data-value={value}
         {...dropHandlers}

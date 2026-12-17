@@ -45,6 +45,7 @@ export const useClipboardItems = (
   const totalRef = useRef(0);
   const loadingRangesRef = useRef<ClipboardItemsRange[]>([]);
   const loadedInitialRef = useRef(false);
+  const viewEpochRef = useRef(0);
   const viewRangeRef = useRef<ClipboardItemsRange>({
     end: PAGE_SIZE - 1,
     start: 0,
@@ -62,6 +63,7 @@ export const useClipboardItems = (
   const [loadedInitial, setLoadedInitial] = useState(false);
   const [loadingRangeCount, setLoadingRangeCount] = useState(0);
   const [seededLocationId, setSeededLocationId] = useState<string | null>(null);
+  const [viewEpoch, setViewEpoch] = useState(0);
 
   const commitItems = useCallback((nextItems: Map<number, ClipboardItem>) => {
     itemsRef.current = nextItems;
@@ -73,7 +75,16 @@ export const useClipboardItems = (
     setTotal(nextTotal);
   }, []);
 
+  /**
+   * A first page after an empty cache (`false` → `true`) starts a new view: `viewEpoch` grows by
+   * one. A reload of the shown view keeps `loadedInitial`, so it never does.
+   */
   const commitLoadedInitial = useCallback((nextLoadedInitial: boolean) => {
+    if (nextLoadedInitial && !loadedInitialRef.current) {
+      viewEpochRef.current += 1;
+      setViewEpoch(viewEpochRef.current);
+    }
+
     loadedInitialRef.current = nextLoadedInitial;
     setLoadedInitial(nextLoadedInitial);
   }, []);
@@ -482,5 +493,6 @@ export const useClipboardItems = (
     removeItemById,
     seededLocationId,
     total,
+    viewEpoch,
   };
 };
