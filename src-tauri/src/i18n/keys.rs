@@ -181,6 +181,7 @@ pub enum TrayKey {
     Preference,
     StartListening,
     StopListening,
+    Website,
     OpenSourceAddress,
     Version,
     /// Followed by the new version number, e.g. "Aggiorna a Plico 1.2.2".

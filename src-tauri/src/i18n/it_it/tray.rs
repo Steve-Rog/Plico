@@ -8,6 +8,7 @@ pub fn label(key: Key) -> &'static str {
         Key::Preference => "Impostazioni",
         Key::StartListening => "Riprendi registrazione",
         Key::StopListening => "Sospendi registrazione",
+        Key::Website => "Sito web",
         Key::OpenSourceAddress => "Codice sorgente",
         Key::Version => "Versione",
         Key::InstallUpdate => "Aggiorna a Plico",

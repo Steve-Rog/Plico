@@ -19,6 +19,7 @@ All notable changes to Plico are listed here. The format follows
 
   Each form shows only when it changes something. With several cards selected they are converted
   together; the history keeps the originals.
+- The menu of the Plico icon (taskbar on Windows, menu bar on macOS) has a "Website" entry.
 
 ### Changed
 

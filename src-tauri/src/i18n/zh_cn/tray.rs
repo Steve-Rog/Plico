@@ -8,6 +8,7 @@ pub fn label(key: Key) -> &'static str {
         Key::Preference => "偏好设置",
         Key::StartListening => "开启监听",
         Key::StopListening => "停止监听",
+        Key::Website => "官方网站",
         Key::OpenSourceAddress => "开源地址",
         Key::Version => "版本",
         Key::InstallUpdate => "更新到 Plico",
