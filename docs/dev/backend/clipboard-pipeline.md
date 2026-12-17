@@ -170,6 +170,13 @@ compared only through `db::pinboard_rules::app_match_key`, which drops the versi
 Never compare Windows ids with `==` for an exclusion or a rule. A live copy also
 matches an exclusion or a rule made for its host.
 
+An exe the user picks by hand (`add_app_from_path`) gets the id of the exe that owns
+the windows. At the root of a Squirrel app (`Update.exe` next to `app-<version>`
+folders), `<App>.exe` is a stub: it becomes the same file in the newest version folder
+that has it. `Update.exe`, a root exe no version folder has, a version folder that
+leads out of the root through a link, and a root that cannot be listed are refused.
+Ids already stored are never rewritten.
+
 The command layer resolves icon file names into absolute paths for React.
 
 ## Tests

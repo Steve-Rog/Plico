@@ -611,6 +611,10 @@ mod windows {
     use crate::db::apps;
     use crate::db::models::{ClipboardApp, Platform};
     use crate::db::pinboard_rules::app_match_key;
+    use crate::i18n::commands::Key;
+
+    /// The updater Squirrel puts at the root of an app, next to its version folders.
+    const SQUIRREL_UPDATER: &str = "Update.exe";
 
     /// How long a copy waits for the name and the icon of its app. The shell can hang, for example
     /// on an exe in a network folder that is gone; the copy must be stored anyway.
@@ -809,7 +813,8 @@ mod windows {
         Ok(app)
     }
 
-    /// Checks that a path is an exe and returns its id, the resolved absolute path.
+    /// Checks that a path is an exe and returns its id, the resolved absolute path. A Squirrel
+    /// launcher gives the id of the exe it starts ([`squirrel_app_exe`]).
     fn exe_id(path: &Path) -> Result<String> {
         validate_existing_path(path)?;
         let is_exe = path
@@ -821,9 +826,75 @@ mod windows {
             ));
         }
 
+        let path = canonical(path)?;
+        let path = squirrel_app_exe(&path)?.unwrap_or(path);
+
+        Ok(without_verbatim_prefix(&path.to_string_lossy()))
+    }
+
+    fn canonical(path: &Path) -> Result<PathBuf> {
         path.canonicalize()
-            .map(|path| without_verbatim_prefix(&path.to_string_lossy()))
             .map_err(|_| AppError::Clipboard("app path cannot be resolved".to_owned()))
+    }
+
+    /// The exe that really runs when the canonical `exe` is a launcher of an app installed by
+    /// Squirrel, canonical too; `None` keeps `exe` as it is. A launcher never owns a window, so an
+    /// exclusion or a rule on it would never apply.
+    ///
+    /// A folder with `Update.exe` and `app-<version>` folders is the root of such an app. Another
+    /// exe at the root is a stub that starts the same file in the newest version folder, so it
+    /// becomes that file. Which version is picked changes only the name and icon read: every
+    /// version folder gives the same comparison key. `Update.exe` starts the exe its shortcut
+    /// names, which the file alone does not tell; it is refused, like a root exe that no version
+    /// folder has or one that leads out of the root through a link.
+    fn squirrel_app_exe(exe: &Path) -> Result<Option<PathBuf>> {
+        let (Some(root), Some(file)) = (exe.parent(), exe.file_name()) else {
+            return Ok(None);
+        };
+        if !root.join(SQUIRREL_UPDATER).is_file() {
+            return Ok(None);
+        }
+        let versions = squirrel_version_folders(root)?;
+        if versions.is_empty() {
+            return Ok(None);
+        }
+        let refused = || AppError::user(Key::AppPickedLauncher);
+        if file.eq_ignore_ascii_case(SQUIRREL_UPDATER) {
+            return Err(refused());
+        }
+
+        let (_, folder) = versions
+            .iter()
+            .filter(|(_, folder)| folder.join(file).is_file())
+            .max_by(|(a, _), (b, _)| {
+                (app_identity::squirrel_version(a), a).cmp(&(app_identity::squirrel_version(b), b))
+            })
+            .ok_or_else(refused)?;
+        let app_exe = canonical(&folder.join(file))?;
+        if !app_exe.starts_with(root) {
+            return Err(refused());
+        }
+
+        Ok(Some(app_exe))
+    }
+
+    /// The `app-<version>` folders in `root`, with their names. A folder that cannot be listed is
+    /// an error: going on would store the launcher, which silently never applies.
+    fn squirrel_version_folders(root: &Path) -> Result<Vec<(String, PathBuf)>> {
+        let mut folders = Vec::new();
+        for entry in std::fs::read_dir(root).map_err(AppError::clipboard)? {
+            let entry = entry.map_err(AppError::clipboard)?;
+            // Version folder names are ASCII: a name that is not UTF-8 is not one.
+            let Ok(name) = entry.file_name().into_string() else {
+                continue;
+            };
+            let folder = entry.path();
+            if app_identity::squirrel_version(&name).is_some() && folder.is_dir() {
+                folders.push((name, folder));
+            }
+        }
+
+        Ok(folders)
     }
 
     /// Converts Windows verbatim paths back to paths accepted by Shell icon APIs.
@@ -883,6 +954,146 @@ mod windows {
             assert!(id.eq_ignore_ascii_case(r"C:\Windows\explorer.exe"), "{id}");
             assert!(exe_id(Path::new(r"C:\Windows\win.ini")).is_err());
             assert!(exe_id(Path::new(r"C:\no\such.exe")).is_err());
+        }
+
+        /// A new temporary folder holding `entries`: empty files, or folders when they end in `\`.
+        fn layout(entries: &[&str]) -> tempfile::TempDir {
+            let root = tempfile::tempdir().unwrap();
+            for entry in entries {
+                let path = root.path().join(entry.trim_end_matches('\\'));
+                if entry.ends_with('\\') {
+                    std::fs::create_dir_all(&path).unwrap();
+                } else {
+                    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                    std::fs::write(&path, b"").unwrap();
+                }
+            }
+
+            root
+        }
+
+        /// The id of `entry` under `root` as it is, without any launcher resolution.
+        fn plain_id(root: &tempfile::TempDir, entry: &str) -> String {
+            let path = root.path().join(entry).canonicalize().unwrap();
+            without_verbatim_prefix(&path.to_string_lossy())
+        }
+
+        fn is_launcher_error(result: Result<String>) -> bool {
+            let launcher = crate::i18n::text(crate::i18n::commands::Key::AppPickedLauncher);
+            matches!(result, Err(AppError::Clipboard(message)) if message == launcher)
+        }
+
+        #[test]
+        fn a_squirrel_launcher_gets_the_newest_version_of_its_exe() {
+            let root = layout(&[
+                r"Figma\Figma.exe",
+                r"Figma\Update.exe",
+                r"Figma\packages\",
+                r"Figma\app-1.9.0\Figma.exe",
+                r"Figma\app-1.10.0\Figma.exe",
+                r"Figma\app-1.10.0-beta1\Figma.exe",
+                r"Figma\app-1.11.0\squirrel.exe",
+                r"Figma\app-2\Figma.exe",
+            ]);
+
+            let id = exe_id(&root.path().join(r"Figma\Figma.exe")).unwrap();
+
+            assert_eq!(id, plain_id(&root, r"Figma\app-1.10.0\Figma.exe"));
+        }
+
+        #[test]
+        fn a_squirrel_launcher_resolves_whatever_the_case_of_its_name() {
+            let root = layout(&[
+                r"Slack\SLACK.exe",
+                r"Slack\update.EXE",
+                r"Slack\APP-4.41.105\slack.exe",
+            ]);
+
+            let id = exe_id(&root.path().join(r"Slack\SLACK.exe")).unwrap();
+
+            assert_eq!(id, plain_id(&root, r"Slack\APP-4.41.105\slack.exe"));
+        }
+
+        #[test]
+        fn a_version_folder_that_leads_out_of_the_app_is_refused() {
+            let root = layout(&[r"Draw\Draw.exe", r"Draw\Update.exe", r"Elsewhere\Draw.exe"]);
+            let junction = root.path().join(r"Draw\app-1.0.0");
+            let made = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&junction)
+                .arg(root.path().join("Elsewhere"))
+                .output()
+                .unwrap();
+            assert!(made.status.success(), "{made:?}");
+
+            assert!(is_launcher_error(exe_id(
+                &root.path().join(r"Draw\Draw.exe")
+            )));
+        }
+
+        #[test]
+        fn the_squirrel_updater_and_a_launcher_without_its_exe_are_refused() {
+            let root = layout(&[
+                r"Discord\Discord.exe",
+                r"Discord\Update.exe",
+                r"Discord\Helper.exe",
+                r"Discord\app-1.0.9265\Discord.exe",
+            ]);
+
+            assert!(is_launcher_error(exe_id(
+                &root.path().join(r"Discord\Update.exe")
+            )));
+            assert!(is_launcher_error(exe_id(
+                &root.path().join(r"Discord\Helper.exe")
+            )));
+        }
+
+        #[test]
+        fn an_exe_next_to_folders_that_are_not_squirrel_versions_keeps_its_path() {
+            let root = layout(&[
+                r"Tools\tool.exe",
+                r"Tools\app-1.2.3\tool.exe",
+                r"Kit\tool.exe",
+                r"Kit\Update.exe",
+                r"Kit\app\tool.exe",
+                r"Kit\app-2\tool.exe",
+                r"Kit\apps-1.2\tool.exe",
+                r"Kit\app-1.2.3.exe",
+            ]);
+
+            for entry in [r"Tools\tool.exe", r"Kit\tool.exe", r"Kit\Update.exe"] {
+                let id = exe_id(&root.path().join(entry)).unwrap();
+                assert_eq!(id, plain_id(&root, entry), "{entry}");
+            }
+        }
+
+        #[test]
+        fn an_app_with_an_updater_and_no_version_folder_keeps_its_path() {
+            let root = layout(&[
+                r"App\App.exe",
+                r"App\Update.exe",
+                r"App\packages\",
+                r"App\app-1.2.3",
+            ]);
+
+            for entry in [r"App\App.exe", r"App\Update.exe"] {
+                let id = exe_id(&root.path().join(entry)).unwrap();
+                assert_eq!(id, plain_id(&root, entry), "{entry}");
+            }
+        }
+
+        #[test]
+        fn an_exe_inside_a_version_folder_keeps_its_path() {
+            let root = layout(&[
+                r"Discord\Discord.exe",
+                r"Discord\Update.exe",
+                r"Discord\app-1.0.9265\Discord.exe",
+            ]);
+            let entry = r"Discord\app-1.0.9265\Discord.exe";
+
+            let id = exe_id(&root.path().join(entry)).unwrap();
+
+            assert_eq!(id, plain_id(&root, entry));
         }
     }
 }

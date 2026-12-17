@@ -46,6 +46,9 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupVersionUnsupported => "This backup format version is not supported",
         Key::PinboardNameEmpty => "The pinboard name cannot be empty",
         Key::PinboardRuleInvalidApp => "Choose a valid source app",
+        Key::AppPickedLauncher => {
+            "This file starts or updates another app: choose the app’s exe in the app-<version> folder next to it"
+        }
         Key::PinboardRuleMissing => "The automatic rule no longer exists",
         Key::PinboardRuleDuplicate => "An automatic rule with this app, type and pinboard already exists",
         Key::PinboardRuleMissingGroup => "The destination pinboard no longer exists",

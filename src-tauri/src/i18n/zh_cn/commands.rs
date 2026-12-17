@@ -46,6 +46,7 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupVersionUnsupported => "暂不支持该备份格式版本",
         Key::PinboardNameEmpty => "分组名称不能为空",
         Key::PinboardRuleInvalidApp => "请选择有效的来源应用",
+        Key::AppPickedLauncher => "此文件用于启动或更新其他应用：请选择旁边 app-<版本> 文件夹中的应用 exe",
         Key::PinboardRuleMissing => "此自动规则已不存在",
         Key::PinboardRuleDuplicate => "此应用、类型和分组已有自动规则",
         Key::PinboardRuleMissingGroup => "目标分组已不存在",

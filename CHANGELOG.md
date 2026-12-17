@@ -78,6 +78,12 @@ All notable changes to Plico are listed here. The format follows
 - The same on Windows for apps that install each version in a folder of its own, such as Discord and
   Figma (`app-1.2.3`): ignored apps stay ignored and pinboard rules keep working after an update, and
   Preferences lists the app once.
+- On Windows, adding one of these apps by hand in Preferences (Ignored Apps or an automatic pinboard
+  rule) works when you pick the file outside the version folders, such as `Discord\Discord.exe`. That
+  file only starts the app in its newest `app-1.2.3` folder, so the choice was saved and never
+  applied; now Plico saves the app it starts. `Update.exe` is refused with a message that says which
+  file to pick. A choice already saved on one of those files is left as it is and still does not
+  apply: remove it and add the app again.
 - On Windows an ignored app is always in the "Ignored Apps" list, also when it is not running. It
   could be missing after a restart, and the next change to the list removed it.
 - On Windows cards and filters show an app by its real name, "Microsoft Teams" and not "ms-teams",
