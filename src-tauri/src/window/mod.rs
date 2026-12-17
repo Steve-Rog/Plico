@@ -26,7 +26,6 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindo
 
 use crate::core::sync::LockExt;
 use crate::core::Result;
-use crate::settings::{SettingsStore, WindowPosition};
 
 pub const CLIPBOARD_WINDOW_LABEL: &str = "clipboard";
 pub const PREFERENCE_WINDOW_LABEL: &str = "preference";
@@ -145,7 +144,7 @@ pub fn show_window(app_handle: &AppHandle, label: &str) -> Result<()> {
             log::warn!("apply clipboard window layout failed: {err}");
         }
     } else if label == ONBOARDING_WINDOW_LABEL {
-        if let Err(err) = position_window(app_handle, label, WindowPosition::Center) {
+        if let Err(err) = center_window(app_handle, label) {
             log::warn!("center onboarding window failed: {err}");
         }
     } else {
@@ -283,38 +282,24 @@ pub fn show_taskbar_icon(app_handle: &AppHandle, visible: bool) -> Result<()> {
     return windows::show_taskbar_icon(app_handle, visible);
 }
 
-pub fn position_window(app_handle: &AppHandle, label: &str, pos: WindowPosition) -> Result<()> {
-    let window = get_window(app_handle, label)?;
-    position::position_window(&window, pos)
+/// Centers a window on the monitor under the cursor.
+fn center_window(app_handle: &AppHandle, label: &str) -> Result<()> {
+    position::center_on_cursor_monitor(&get_window(app_handle, label)?)
 }
 
-/// Applies the configured positioning before the shelf shows.
-/// `restore_window_state` always runs first to restore size and a valid position (with the
-/// off-screen fallback);
-/// for policies other than Remember, `position_window` then sets the position.
+/// Docks the shelf to the bottom of the cursor monitor before it shows.
+/// `restore_window_state` runs first: it leaves the shelf where it last was when no monitor is
+/// found under the cursor.
 /// The platform `show_window` runs in a main-thread closure, so set_position and show cannot
 /// interleave and flicker.
 fn apply_clipboard_window_layout(app_handle: &AppHandle) -> Result<()> {
-    let Some(store) = app_handle.try_state::<SettingsStore>() else {
-        return Ok(());
-    };
-    let snap = store.snapshot();
-    let position = snap.clipboard.window.position;
-
     let _ = state::restore_window_state(app_handle, CLIPBOARD_WINDOW_LABEL)?;
 
-    if matches!(position, WindowPosition::Remember) {
-        return Ok(());
-    }
-
-    let window = get_window(app_handle, CLIPBOARD_WINDOW_LABEL)?;
-    position::position_window(&window, position)?;
+    position::dock_shelf(&get_window(app_handle, CLIPBOARD_WINDOW_LABEL)?)?;
 
     #[cfg(target_os = "windows")]
-    if matches!(position, WindowPosition::Bottom) {
-        if let Err(err) = windows::apply_shelf_backdrop(app_handle) {
-            log::warn!("apply shelf backdrop failed: {err}");
-        }
+    if let Err(err) = windows::apply_shelf_backdrop(app_handle) {
+        log::warn!("apply shelf backdrop failed: {err}");
     }
 
     Ok(())

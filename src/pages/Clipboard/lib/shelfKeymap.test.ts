@@ -3,7 +3,6 @@ import {
   CLIPBOARD_SHORTCUTS,
   DEFAULT_SHELF_SHORTCUTS,
   findShelfLetterConflict,
-  getClipboardShortcuts,
 } from "@/constants/clipboardShortcuts";
 import {
   buildCommandLetterActions,
@@ -37,7 +36,6 @@ const mac: ListKeyContext = {
   commandLetters: buildCommandLetterActions(DEFAULT_SHELF_SHORTCUTS),
   hasItems: true,
   isMac: true,
-  isShelf: true,
   nativeCopy: false,
   nativeSelectAll: false,
   typingQuery: false,
@@ -78,16 +76,6 @@ describe("resolveListKey", () => {
     });
     expect(resolveListKey(key("d", cmd), win)).toBeNull();
     expect(resolveListKey(key("d", ctrl), mac)).toBeNull();
-  });
-
-  it("leaves ←/→ to the tab bar in the vertical list", () => {
-    const list = { ...mac, isShelf: false };
-
-    expect(resolveListKey(key("ArrowLeft"), list)).toBeNull();
-    expect(resolveListKey(key("ArrowUp"), list)).toEqual({
-      direction: -1,
-      id: "navigate",
-    });
   });
 
   it("keeps Esc and ⌘Z working on an empty list, nothing else", () => {
@@ -186,10 +174,8 @@ describe("resolveListKey", () => {
 
 describe("resolveGroupKey", () => {
   const shelf: GroupKeyContext = {
-    editableTarget: false,
     ignoredTarget: false,
     isMac: true,
-    isShelf: true,
     rangeLetter: "q",
   };
 
@@ -214,17 +200,9 @@ describe("resolveGroupKey", () => {
     });
   });
 
-  it("switches the category with ←/→ only in the vertical list, outside text fields", () => {
-    const list = { ...shelf, isShelf: false };
-
+  it("leaves ←/→ to the cards", () => {
     expect(resolveGroupKey(key("ArrowLeft"), shelf)).toBeNull();
-    expect(resolveGroupKey(key("ArrowLeft"), list)).toEqual({
-      direction: -1,
-      id: "switchCategory",
-    });
-    expect(
-      resolveGroupKey(key("ArrowRight"), { ...list, editableTarget: true }),
-    ).toBeNull();
+    expect(resolveGroupKey(key("ArrowRight"), shelf)).toBeNull();
   });
 
   it("ignores every key in an ignored text field", () => {
@@ -273,10 +251,8 @@ describe("user letters", () => {
 
   it("moves the range toggle and drops it with no letter", () => {
     const group: GroupKeyContext = {
-      editableTarget: false,
       ignoredTarget: false,
       isMac: true,
-      isShelf: true,
       rangeLetter: "r",
     };
 
@@ -303,20 +279,6 @@ describe("user letters", () => {
       findShelfLetterConflict(DEFAULT_SHELF_SHORTCUTS, "favoriteSelected", "G"),
     ).toBeNull();
   });
-
-  it("shows the user's letters in the cheat sheet and leaves out a cleared action", () => {
-    const shortcuts = getClipboardShortcuts("list", remapped);
-    const pin = shortcuts.find((shortcut) => {
-      return shortcut.id === "pinSelected";
-    });
-
-    expect(pin?.keys).toBe("CmdOrCtrl+G");
-    expect(
-      shortcuts.some((shortcut) => {
-        return shortcut.id === "noteSelected";
-      }),
-    ).toBe(false);
-  });
 });
 
 describe("helpers", () => {
@@ -337,7 +299,7 @@ describe("helpers", () => {
 });
 
 describe("shortcut table", () => {
-  it("names every bound shortcut in the cheat sheet", () => {
+  it("lists every bound shortcut", () => {
     const ids = new Set(
       CLIPBOARD_SHORTCUTS.map((shortcut) => {
         return shortcut.id;
@@ -356,7 +318,6 @@ describe("shortcut table", () => {
       "pinSelected",
       "editSelected",
       "noteSelected",
-      "navigate",
       "navigateCards",
       "multiSelect",
       "selectAll",
@@ -365,7 +326,6 @@ describe("shortcut table", () => {
       "openMenu",
       "pasteAsMenu",
       "toggleRange",
-      "switchCategory",
       "switchCustomGroup",
     ];
 

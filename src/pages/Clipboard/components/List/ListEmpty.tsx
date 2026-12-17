@@ -17,8 +17,6 @@ interface ListEmptyProps {
   dateFilter: ClipboardDateFilter | null;
   groupId: string | null;
   groupName: string | null;
-  /** Shelf (glass circle) or the vertical list (filled circle on the opaque window). */
-  isShelf: boolean;
   keyword: string;
   range: ClipboardRange;
 }
@@ -34,7 +32,6 @@ const ListEmpty: FC<ListEmptyProps> = (props) => {
     dateFilter,
     groupId,
     groupName,
-    isShelf,
     keyword,
     range,
   } = props;
@@ -84,15 +81,7 @@ const ListEmpty: FC<ListEmptyProps> = (props) => {
       className="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-4 text-center"
       data-tauri-drag-region
     >
-      <span
-        className={cn(
-          "flex size-12 items-center justify-center rounded-full text-ant-secondary",
-          {
-            "bg-ant-fill-tertiary": !isShelf,
-            "shelf-glass": isShelf,
-          },
-        )}
-      >
+      <span className="shelf-glass flex size-12 items-center justify-center rounded-full text-ant-secondary">
         <i aria-hidden className={cn(icon, "size-6")} />
       </span>
 

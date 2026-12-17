@@ -195,9 +195,9 @@ pub fn set_shelf_letters(mask: u32) {
 }
 
 /// Only the Ctrl shortcuts the frontend uses pass: the fixed A (select all), C (copy), Z (undo
-/// delete), F (search), K (cheat sheet), Enter, Backspace, Delete, comma and digits 0-9, plus the
-/// letters the user gave the editable actions (open, edit text, note, favorite, pin, range, new
-/// pinboard, pin window).
+/// delete), F (search), Enter, Backspace, Delete, comma and digits 0-9, plus the letters the user
+/// gave the editable actions (open, edit text, note, favorite, pin, range, new pinboard, pin
+/// window).
 /// Any other Ctrl+key reaches the app behind.
 fn ctrl_shortcut_key(vk: u32) -> Option<String> {
     if (0x41..=0x5A).contains(&vk)
@@ -211,7 +211,6 @@ fn ctrl_shortcut_key(vk: u32) -> Option<String> {
         0x43 => Some("c".to_string()),
         0x5A => Some("z".to_string()),
         0x46 => Some("f".to_string()),
-        0x4B => Some("k".to_string()),
         0xBC => Some(",".to_string()),
         0x30..=0x39 => Some(((vk as u8) as char).to_string()),
         VK_RETURN => Some("Enter".to_string()),

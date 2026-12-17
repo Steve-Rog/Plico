@@ -9,8 +9,7 @@ Current stores:
 - `settingsState`: mirror of Rust `SettingsStore`, updated only from
   `settings://updated`.
 - `clipboardViewState`: transient filters for the clipboard window.
-- `clipboardStatsState`: small shared display value for the current filtered
-  total.
+- `shelfSelectionState`: small shared display value, how many cards are selected.
 - `sourceAppsState` and `windowLifecycleState`: UI mirrors of command/event
   results.
 
@@ -58,7 +57,7 @@ small UI mirror and Rust remains the source of truth.
 
 Prefer deriving display state from snapshots during render. Use `useEffect` only
 when another store or an external system must be synchronized, such as updating
-`clipboardStatsState.total` from `data.total`.
+`shelfSelectionState.multiCount` from the list's selection.
 
 Do not cache derived copies of `ClipboardItem` arrays in stores. The list already
 handles deferred reloads and mutation through the data hook.

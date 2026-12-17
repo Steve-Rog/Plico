@@ -5,7 +5,6 @@ import { prefersReducedMotion, SHELF_CARDS_ENTER_MS } from "@/utils/motion";
 interface UseSelectionRingOptions {
   firstVisibleIndex: number;
   getActiveItem: () => ClipboardItem | null;
-  isShelf: boolean;
   itemElementMapRef: RefObject<Map<string, HTMLDivElement>>;
   loadedInitial: boolean;
   selectedId: string | null;
@@ -28,7 +27,6 @@ export const useSelectionRing = (options: UseSelectionRingOptions) => {
   const {
     firstVisibleIndex,
     getActiveItem,
-    isShelf,
     itemElementMapRef,
     loadedInitial,
     selectedId,
@@ -74,8 +72,6 @@ export const useSelectionRing = (options: UseSelectionRingOptions) => {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: these values are what moves the ring
   useEffect(() => {
-    if (!isShelf) return;
-
     const frame = requestAnimationFrame(() => {
       updateSelectionRingRef.current(true);
     });
@@ -83,14 +79,14 @@ export const useSelectionRing = (options: UseSelectionRingOptions) => {
     return () => {
       cancelAnimationFrame(frame);
     };
-  }, [isShelf, selectedId, firstVisibleIndex, total, loadedInitial]);
+  }, [selectedId, firstVisibleIndex, total, loadedInitial]);
 
   // Scrolling, a resize, or cards moving in the list (pin / unpin, new items) shift the cards under
   // the ring: follow them, at most once a frame and without sliding.
   // biome-ignore lint/correctness/useExhaustiveDependencies: the list root only exists once loaded
   useEffect(() => {
     const root = rootRef.current;
-    if (!isShelf || !root) return;
+    if (!root) return;
 
     let frame = 0;
     const scheduleRingUpdate = () => {
@@ -114,7 +110,7 @@ export const useSelectionRing = (options: UseSelectionRingOptions) => {
       resizeObserver.disconnect();
       mutationObserver.disconnect();
     };
-  }, [isShelf, loadedInitial, total]);
+  }, [loadedInitial, total]);
 
   return { placeRingAfterOpen, ringRef, rootRef };
 };

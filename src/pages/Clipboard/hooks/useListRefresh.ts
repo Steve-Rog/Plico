@@ -5,7 +5,6 @@ import { TAURI_EVENT } from "@/constants/events";
 import { WINDOW_OPEN_SELECTION_PRESERVE } from "@/constants/windowOpenSelection";
 import { WINDOW_LABEL } from "@/constants/windows";
 import { useTauriListen } from "@/hooks/useTauriListen";
-import { clipboardStatsState } from "@/stores/clipboardStats";
 import {
   applyWindowOpenSelection,
   clipboardViewState,
@@ -25,7 +24,6 @@ interface UseListRefreshOptions {
   /** Keeps the active card active when a card received from the network goes before it. */
   holdActive: (index?: number) => void;
   isHistoryJumpPending: () => boolean;
-  loadedInitial: boolean;
   placeRingAfterOpen: () => void;
   /** Display setting that changes the list payload: a change reloads the visible range. */
   redactSecrets: boolean;
@@ -35,7 +33,6 @@ interface UseListRefreshOptions {
   reloadCurrentRange: () => void;
   resetModifiers: () => void;
   setSelectedId: (id: string | null) => void;
-  total: number;
   virtuosoRef: RefObject<VirtuosoHandle | null>;
   windowSettings: Pick<
     WindowSettings,
@@ -62,7 +59,6 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     filterSnapshot,
     holdActive,
     isHistoryJumpPending,
-    loadedInitial,
     placeRingAfterOpen,
     redactSecrets,
     releaseActive,
@@ -70,7 +66,6 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     reloadCurrentRange,
     resetModifiers,
     setSelectedId,
-    total,
     virtuosoRef,
     windowSettings,
   } = options;
@@ -90,12 +85,6 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
   const clipboardWindowVisibleRef = useRef(false);
   closePreviewRef.current = closePreview;
   reloadCurrentRangeRef.current = reloadCurrentRange;
-
-  // Hand the total under the same filter, returned by Rust, to the footer (shared store), so the
-  // footer needs no count IPC.
-  useEffect(() => {
-    if (loadedInitial) clipboardStatsState.total = total;
-  }, [loadedInitial, total]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: the filter snapshot is the trigger, not read inside
   useEffect(() => {
@@ -199,12 +188,6 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     if (payload.cleanup !== void 0) {
       closePreview("cleanup");
       if (!clipboardViewState.copyOrder) setSelectedId(null);
-      if (clipboardStatsState.total !== null) {
-        clipboardStatsState.total = Math.max(
-          clipboardStatsState.total - payload.cleanup,
-          0,
-        );
-      }
       // The scheduled cleanup trims old items only: like a new copy, it waits for the start.
       if (payload.cleared) {
         reloadFromStart();

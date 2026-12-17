@@ -1,5 +1,5 @@
 import {
-  getClipboardShortcuts,
+  CLIPBOARD_SHORTCUTS,
   isEditableShelfShortcutId,
 } from "@/constants/clipboardShortcuts";
 import type { Settings } from "@/types/settings";
@@ -7,36 +7,36 @@ import { isWin } from "@/utils/is";
 import type { PreferenceSetting, PreferenceTab } from "../../types/preferences";
 
 /**
- * Rows for the keys bound inside the shelf, from the table shared with the cheat sheet: a key
- * field for the editable ⌘ / Ctrl actions, read-only badges for the fixed keys.
+ * Rows for the keys bound inside the shelf: a key field for the editable ⌘ / Ctrl actions,
+ * read-only badges for the fixed keys.
  */
-const SHELF_SHORTCUT_SETTINGS: PreferenceSetting[] = getClipboardShortcuts(
-  "shelf",
-).map((shortcut): PreferenceSetting => {
-  const id = `shelfShortcuts.${shortcut.id}`;
-  const labelKey = `shortcuts.${shortcut.id}`;
-  const keywords = ["shortcut", "keyboard", "shelf"];
+const SHELF_SHORTCUT_SETTINGS: PreferenceSetting[] = CLIPBOARD_SHORTCUTS.map(
+  (shortcut): PreferenceSetting => {
+    const id = `shelfShortcuts.${shortcut.id}`;
+    const labelKey = `shortcuts.${shortcut.id}`;
+    const keywords = ["shortcut", "keyboard", "shelf"];
 
-  if (!isEditableShelfShortcutId(shortcut.id)) {
+    if (!isEditableShelfShortcutId(shortcut.id)) {
+      return {
+        control: { keys: shortcut.keys, labelKey, type: "shortcutTags" },
+        id,
+        keywords,
+      };
+    }
+
+    const shortcutId = shortcut.id;
+
     return {
-      control: { keys: shortcut.keys, labelKey, type: "shortcutTags" },
+      control: { labelKey, shortcutId, type: "shelfShortcutKey" },
       id,
       keywords,
+      path: ["shortcuts", "shelf", shortcutId],
+      value: (settings) => {
+        return settings.shortcuts.shelf[shortcutId];
+      },
     };
-  }
-
-  const shortcutId = shortcut.id;
-
-  return {
-    control: { labelKey, shortcutId, type: "shelfShortcutKey" },
-    id,
-    keywords,
-    path: ["shortcuts", "shelf", shortcutId],
-    value: (settings) => {
-      return settings.shortcuts.shelf[shortcutId];
-    },
-  };
-});
+  },
+);
 
 /** Preferences tab "shortcuts". */
 export const shortcutsTab: PreferenceTab = {

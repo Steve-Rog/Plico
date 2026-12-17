@@ -1,16 +1,10 @@
 import { type FC, useRef } from "react";
-import { useTranslation } from "react-i18next";
-import {
-  type TopItemListProps,
-  Virtuoso,
-  type VirtuosoHandle,
-} from "react-virtuoso";
+import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { useSnapshot } from "valtio";
 import { listClipboardItemIds } from "@/commands";
 import VirtuosoScroller, {
   type VirtuosoScrollerChildrenProps,
 } from "@/components/VirtuosoScroller";
-import { buildItemActionLabels } from "@/constants/itemActions";
 import { useClipboardGroups } from "@/hooks/useClipboardGroups";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
@@ -32,10 +26,7 @@ import { useShelfKeyboard } from "../../hooks/useShelfKeyboard";
 import { useShelfSelection } from "../../hooks/useShelfSelection";
 import { getCurrentGroupName } from "../../lib/emptyDescription";
 import { canDeleteItem as canDeleteItemByRules } from "../../lib/itemActions";
-import {
-  composeSearchKeyword,
-  countLeadingPinnedItems,
-} from "../../lib/listQuery";
+import { composeSearchKeyword } from "../../lib/listQuery";
 import NoteModal from "../NoteModal";
 import ListEmpty from "./ListEmpty";
 import ListItem from "./ListItem";
@@ -46,13 +37,12 @@ import ListPlaceholder from "./ListPlaceholder";
 const SELECT_ALL_LIMIT = 500;
 
 /**
- * Clipboard history list: virtual scrolling + cards per type + paged loading of the visible range,
- * searching by the keyword (already debounced by Header). The behaviour lives in the hooks: data
+ * The strip of history cards: virtual scrolling + paged loading of the visible range, searching
+ * by the keyword (already debounced by Header). The behaviour lives in the hooks: data
  * (`useClipboardItems`), selection, item actions and menu, keyboard, mouse, refresh, history jump,
- * drop and the ring; `ListItem` renders a row.
+ * drop and the ring; `ListItem` renders a card.
  */
 const List: FC = () => {
-  const { t } = useTranslation("clipboard");
   const customGroups = useClipboardGroups();
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const itemElementMapRef = useRef(new Map<string, HTMLDivElement>());
@@ -80,9 +70,6 @@ const List: FC = () => {
     sensitive,
     window: windowSettings,
   } = settings.clipboard;
-  // Paste-style shelf: horizontal card strip docked to the bottom of the screen.
-  const isShelf = windowSettings.position === "bottom";
-  const quickActionLabels = buildItemActionLabels(t);
   /** About the cards in view, for PgUp / PgDn; set from Virtuoso's visible range. */
   const pageSizeRef = useRef(1);
   const itemQuery: ClipboardItemQuery = {
@@ -156,7 +143,6 @@ const List: FC = () => {
       handleKeyboardPreviewMove: preview.handleKeyboardPreviewMove,
       handlePreviewSpaceDown: preview.handlePreviewSpaceDown,
       isHistoryJumpPending,
-      isShelf,
       keyword,
       loadRange,
       loadSelectAllIds,
@@ -179,7 +165,6 @@ const List: FC = () => {
   const { placeRingAfterOpen, ringRef, rootRef } = useSelectionRing({
     firstVisibleIndex,
     getActiveItem,
-    isShelf,
     itemElementMapRef,
     loadedInitial,
     selectedId: selection.selectedId,
@@ -192,7 +177,6 @@ const List: FC = () => {
     filterSnapshot: snapshot,
     holdActive: selection.holdActive,
     isHistoryJumpPending,
-    loadedInitial,
     placeRingAfterOpen,
     redactSecrets: sensitive.redactSecrets,
     releaseActive: selection.releaseActive,
@@ -200,7 +184,6 @@ const List: FC = () => {
     reloadCurrentRange,
     resetModifiers,
     setSelectedId: selection.setSelectedId,
-    total,
     virtuosoRef,
     windowSettings,
   });
@@ -255,7 +238,7 @@ const List: FC = () => {
     loadRange(startIndex, endIndex);
   };
 
-  if (loading && !loadedInitial) return <ListLoading isShelf={isShelf} />;
+  if (loading && !loadedInitial) return <ListLoading />;
 
   if (loadedInitial && total === 0) {
     return (
@@ -265,7 +248,6 @@ const List: FC = () => {
         dateFilter={dateFilter}
         groupId={groupId}
         groupName={getCurrentGroupName(customGroups, groupId)}
-        isShelf={isShelf}
         keyword={keyword}
         range={range}
       />
@@ -279,21 +261,11 @@ const List: FC = () => {
       ref={rootRef}
       role="listbox"
     >
-      <VirtuosoScroller hideScrollbar={isShelf} wheelToHorizontal={isShelf}>
+      <VirtuosoScroller hideScrollbar wheelToHorizontal>
         {renderVirtuoso}
       </VirtuosoScroller>
 
-      {isShelf && <div aria-hidden className="shelf-ring" ref={ringRef} />}
-
-      {/* The shelf shows the count in its top bar; the narrow vertical list keeps it here. */}
-      {!isShelf && multiIds.length > 0 && (
-        <div
-          className="pointer-events-none absolute right-3 bottom-2 z-10 rounded-full bg-ant-primary px-3 py-0.5 text-ant-bg-base text-xs shadow-md"
-          role="status"
-        >
-          {t("shelf.multiSelected", { count: multiIds.length })}
-        </div>
-      )}
+      <div aria-hidden className="shelf-ring" ref={ringRef} />
 
       <NoteModal
         item={actions.noteTarget}
@@ -309,16 +281,12 @@ const List: FC = () => {
     return (
       <Virtuoso
         atTopStateChange={handleAtTopStateChange}
-        components={isShelf ? SHELF_COMPONENTS : LIST_COMPONENTS}
         computeItemKey={computeItemKey}
-        horizontalDirection={isShelf}
+        horizontalDirection
         itemContent={renderItemContent}
         rangeChanged={handleRangeChanged}
         ref={virtuosoRef}
         scrollerRef={scrollerRef}
-        topItemCount={
-          isShelf || copyOrder ? 0 : countLeadingPinnedItems(getItem)
-        }
         totalCount={total}
       />
     );
@@ -326,7 +294,7 @@ const List: FC = () => {
 
   function renderItemContent(index: number) {
     const item = getItem(index);
-    if (!item) return <ListPlaceholder index={index} isShelf={isShelf} />;
+    if (!item) return <ListPlaceholder index={index} />;
 
     return (
       <ListItem
@@ -335,17 +303,12 @@ const List: FC = () => {
         deletable={canDeleteItem(item)}
         index={index}
         isHistoryJumpPending={isHistoryJumpPending}
-        isModifierPressed={isModifierPressed}
-        isShelf={isShelf}
         item={item}
         menu={menu}
         mouse={mouse}
         preview={preview}
-        quickActionLabels={quickActionLabels}
-        quickActions={content.itemActions}
         rootRef={registerItemElement(item.id)}
         selection={selection}
-        showOriginalOnHover={content.showOriginalPreview}
       />
     );
   }
@@ -378,23 +341,5 @@ const List: FC = () => {
 const computeItemKey = (index: number, item?: ClipboardItem) => {
   return item?.id ?? `placeholder-${index}`;
 };
-
-/**
- * Virtuoso's pinned (sticky) items cover the scrolling content; a solid background stops items
- * below from showing through.
- */
-const TopItemList: FC<TopItemListProps> = (props) => {
-  const { children, style } = props;
-
-  return (
-    <div className="relative z-10 bg-ant-container" style={style}>
-      {children}
-    </div>
-  );
-};
-
-// Stable references: Virtuoso reads `components` on every render and must never get `undefined`.
-const LIST_COMPONENTS = { TopItemList };
-const SHELF_COMPONENTS = {};
 
 export default List;

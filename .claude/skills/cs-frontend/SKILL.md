@@ -17,7 +17,7 @@ you touch (start at its `index.md`), and the `docs/PASTE-PARITY.md` row of the f
 - **Cards** (~240×260): header tinted with the source app color holding type label, relative time ("2 min ago") and a large app icon; body is a big preview (text ~9 lines, image fills, color = full swatch with hex chip, link = host + URL, files = icons + names); footer with "123 characters" / "1920 × 1080" / "3 files". Selected card = thick accent outline. Ctrl held → number badges 1–9.
 - **Keyboard**: type to search immediately, ←/→ move, Enter paste, Shift+Enter plain text, Space hold = preview above the shelf, Esc close, Ctrl+1…9 quick paste.
 
-When unsure, prefer Paste's behavior over the original EcoPaste behavior, but keep the old vertical list working when position ≠ `bottom`.
+When unsure, prefer Paste's behavior over the original EcoPaste behavior. The shelf is the only layout: EcoPaste's vertical list is gone.
 
 ## Where things live
 
@@ -25,7 +25,7 @@ When unsure, prefer Paste's behavior over the original EcoPaste behavior, but ke
 |---|---|
 | Shelf layout + entrance animation | `src/pages/Clipboard/index.tsx`, `.shelf-panel` in `src/styles/global.scss` |
 | Cards | `src/pages/Clipboard/components/cards/ShelfCard.tsx`, `TYPE_HEADER_COLORS` in `src/constants/brand.ts` |
-| List / keyboard / paste | `src/pages/Clipboard/components/List/index.tsx` (Virtuoso `horizontalDirection` when shelf) wiring the hooks in `pages/Clipboard/hooks/` (`useShelfKeyboard`, `useItemActions`, `useShelfSelection`, ...); key map in `lib/shelfKeymap.ts` |
+| List / keyboard / paste | `src/pages/Clipboard/components/List/index.tsx` (horizontal Virtuoso) wiring the hooks in `pages/Clipboard/hooks/` (`useShelfKeyboard`, `useItemActions`, `useShelfSelection`, ...); key map in `lib/shelfKeymap.ts` |
 | Search + type-to-search | `Header.tsx`, `SearchInput.tsx` (`typedValue`) |
 | Pinboard tabs | `components/Group/` (`PinboardTab.tsx`, `classes.ts` `SHELF_TAB_CLASS`), `components/ClipboardGroupModal` |
 | Settings UI | `src/pages/Preference/config/preferenceSchema.ts` |

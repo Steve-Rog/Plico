@@ -55,10 +55,6 @@
       "text": "Testo"
     }
   },
-  "footer": {
-    "shortcuts": "Scorciatoie",
-    "total": "{{count}} elementi"
-  },
   "groups": {
     "add": "Nuova raccolta",
     "all": "Cronologia",
@@ -88,7 +84,6 @@
     "endPasteStack": "Chiudi coda di incolla",
     "historyItemUnavailable": "L'elemento non è più disponibile nella cronologia.",
     "historyJumpFailed": "Impossibile mostrare l'elemento nella cronologia.",
-    "logoAlt": "Logo",
     "moreActions": "Altre azioni",
     "openPreference": "Impostazioni",
     "pasteStack": "Avvia coda di incolla",
@@ -116,23 +111,6 @@
     "reverse": "Inverti ordine",
     "reverseShort": "Inverti",
     "title": "Coda di incolla"
-  },
-  "quickActions": {
-    "copy": "Copia",
-    "copyPlain": "Copia come testo semplice",
-    "copySuccess": "Copiato",
-    "delete": "Elimina",
-    "note": "Rinomina",
-    "openLink": "Apri link",
-    "paste": "Incolla",
-    "pastePath": "Incolla come percorso",
-    "pastePlain": "Incolla come testo semplice",
-    "pinItem": "Fissa in cima",
-    "pinItemActive": "Sblocca dalla cima",
-    "reveal": "Mostra in Esplora file",
-    "sendEmail": "Invia email",
-    "star": "Aggiungi ai preferiti",
-    "starActive": "Rimuovi dai preferiti"
   },
   "send": {
     "repair": "Abbina di nuovo",
@@ -166,7 +144,6 @@
     "focusSearch": "Vai alla ricerca",
     "jumpToEdge": "Vai al primo / ultimo elemento",
     "multiSelect": "Seleziona più elementi",
-    "navigate": "Spostati tra gli elementi",
     "navigateCards": "Spostati tra gli elementi",
     "noteSelected": "Rinomina l'elemento",
     "openMenu": "Apri il menu dell'elemento",
@@ -181,8 +158,6 @@
     "pinWindow": "Mantieni aperta / chiudi la finestra",
     "previewSelected": "Tieni premuto per l'anteprima",
     "selectAll": "Seleziona tutti gli elementi",
-    "showShortcuts": "Mostra scorciatoie",
-    "switchCategory": "Cambia categoria",
     "switchCustomGroup": "Cambia raccolta",
     "toggleRange": "Alterna cronologia / preferiti",
     "undoDelete": "Annulla l'ultima eliminazione"

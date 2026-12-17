@@ -1,10 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ClipboardItem } from "@/types/clipboard";
-import {
-  composeSearchKeyword,
-  countLeadingPinnedItems,
-  shouldRefreshCurrentGroup,
-} from "./listQuery";
+import { composeSearchKeyword, shouldRefreshCurrentGroup } from "./listQuery";
 
 describe("composeSearchKeyword", () => {
   it("puts the app token in front and strips quotes", () => {
@@ -45,21 +40,5 @@ describe("shouldRefreshCurrentGroup", () => {
     expect(shouldRefreshCurrentGroup("all", "image", null, "image")).toBe(true);
     expect(shouldRefreshCurrentGroup("all", "image", null, "text")).toBe(false);
     expect(shouldRefreshCurrentGroup("all", "image", null)).toBe(false);
-  });
-});
-
-describe("countLeadingPinnedItems", () => {
-  it("counts pinned items until the first unpinned or missing one", () => {
-    const items = [{ isPinned: true }, { isPinned: true }, { isPinned: false }];
-    const getItem = (index: number) => {
-      return (items[index] as ClipboardItem | undefined) ?? null;
-    };
-
-    expect(countLeadingPinnedItems(getItem)).toBe(2);
-    expect(
-      countLeadingPinnedItems(() => {
-        return null;
-      }),
-    ).toBe(0);
   });
 });

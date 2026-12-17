@@ -4,7 +4,6 @@ import type {
   ClipboardItem,
   PasteFormat,
 } from "@/types/clipboard";
-import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 
 /** The delete protection switches from the settings, plus whether the favorites view is open. */
@@ -70,21 +69,6 @@ export function getAllowedClipboardActions(
   if (deletable) return actions;
 
   return actions?.filter((action) => {
-    return action !== "delete";
-  });
-}
-
-/**
- * Filters the hover quick actions by the protection rules, so protected items show no delete
- * button.
- */
-export function getAllowedItemActions(
-  actions: readonly ItemAction[],
-  deletable: boolean,
-) {
-  if (deletable) return [...actions];
-
-  return actions.filter((action) => {
     return action !== "delete";
   });
 }

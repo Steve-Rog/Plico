@@ -35,7 +35,8 @@ const MORE_ACTION_TRIGGER: AppDropdownProps["trigger"] = ["click"];
 const PREFERENCE_SHORTCUT = formatShortcutDisplay("CmdOrCtrl+,", " ");
 
 /**
- * Top bar of the shelf: logo, search box (⌘F / Ctrl+F to focus), pin window and "more" actions.
+ * Top bar of the shelf, on both sides of the tabs (`Group`): search box (⌘F / Ctrl+F to focus),
+ * Paste Stack, pin window and "more" actions.
  */
 const Header: FC = () => {
   const { t } = useTranslation("clipboard");
@@ -43,10 +44,8 @@ const Header: FC = () => {
   const settings = useSnapshot(settingsState);
   const { multiCount } = useSnapshot(shelfSelectionState);
   const { copyOrder } = useSnapshot(clipboardViewState);
-  // Bottom shelf: header children join the shared top bar (search left, groups center, actions right).
-  const isShelf = settings.clipboard.window.position === "bottom";
   // macOS shelf: keys reach the WebView, and the search box stays (quietly) focused for them.
-  const isMacShelf = isShelf && !isWinClipboardWindow();
+  const isMacShelf = !isWinClipboardWindow();
   const pasteStack = usePasteStackStatus();
   const pasteStackLabel = t(
     pasteStack.active ? "header.endPasteStack" : "header.pasteStack",
@@ -124,117 +123,98 @@ const Header: FC = () => {
   ];
 
   return (
-    <div
-      className={
-        isShelf ? "contents" : "flex items-center justify-between p-3 pb-2"
-      }
-      data-tauri-drag-region
-    >
-      {isShelf ? null : (
-        <img alt={t("header.logoAlt")} className="size-5" src="/logo.png" />
-      )}
+    // No wrapper: the parts join the shared top bar (search left, tabs center, actions right).
+    <>
+      <SearchInput
+        allowClear
+        className="shelf-glass order-1 w-80 shrink-0 rounded-full"
+        filters={<FilterChips />}
+        onBackspaceEmpty={removeLastFilterChip}
+        onChange={handleSearchChange}
+        placeholder={t("header.searchPlaceholder")}
+        ref={inputRef}
+        size="small"
+        typedValue={typedQuery}
+        variant="borderless"
+      />
 
-      <div className={isShelf ? "contents" : "flex items-center gap-1"}>
-        <SearchInput
-          allowClear
-          className={
-            isShelf ? "shelf-glass order-1 w-80 shrink-0 rounded-full" : "w-56"
-          }
-          filters={<FilterChips />}
-          onBackspaceEmpty={removeLastFilterChip}
-          onChange={handleSearchChange}
-          placeholder={t("header.searchPlaceholder")}
-          ref={inputRef}
-          size="small"
-          typedValue={typedQuery}
-          variant={isShelf ? "borderless" : "outlined"}
-        />
-
-        <div
-          className={cn("order-3 flex shrink-0 items-center gap-1", {
-            // Same width as the search field, so the tabs in the middle are truly centered.
-            "w-80 justify-end": isShelf,
-          })}
-        >
-          {copyOrder && (
-            <span
-              className="shrink-0 px-1 text-ant-secondary text-xs"
-              role="status"
-            >
-              {t("header.copyOrder")}
-            </span>
-          )}
-          {isShelf && (
-            // Always mounted, so screen readers announce the first count too.
-            <span
-              className={cn(
-                "mr-1 h-6 min-w-0 truncate rounded-full px-2.5 text-ant-text text-xs leading-6",
-                {
-                  hidden: multiCount === 0,
-                  "shelf-glass shelf-pop-in": multiCount > 0,
-                },
-              )}
-              role="status"
-            >
-              {multiCount > 0 &&
-                t("shelf.multiSelected", { count: multiCount })}
-            </span>
-          )}
-
-          <Tooltip title={pasteStackLabel}>
-            <CustomIconButton
-              aria-label={pasteStackLabel}
-              icon={
-                <span className="relative inline-flex">
-                  <i aria-hidden="true" className="i-lucide:layers size-4" />
-                  {pasteStack.active && pasteStack.count > 0 && (
-                    <span className="absolute -top-1.5 -right-2 min-w-4 rounded-full bg-ant-light-solid px-1 text-center font-semibold text-ant-primary text-xs leading-4">
-                      {pasteStack.count}
-                    </span>
-                  )}
-                </span>
-              }
-              onClick={handleTogglePasteStack}
-              size="small"
-              type={pasteStack.active ? "primary" : "text"}
-            />
-          </Tooltip>
-
-          <Tooltip title={t(pinned ? "header.unpin" : "header.pin")}>
-            <CustomIconButton
-              icon={
-                <KeyHint
-                  hintKey={shelfShortcuts.pinWindow}
-                  iconName="i-lets-icons:pin"
-                  onKeyPress={handleTogglePinned}
-                />
-              }
-              onClick={handleTogglePinned}
-              size="small"
-              type={pinned ? "primary" : "text"}
-            />
-          </Tooltip>
-
-          <Dropdown
-            menu={{ items: moreMenuItems, onClick: handleMoreMenuClick }}
-            tooltip={t("header.moreActions")}
-            trigger={MORE_ACTION_TRIGGER}
+      {/* Same width as the search field, so the tabs in the middle are truly centered. */}
+      <div className="order-3 flex w-80 shrink-0 items-center justify-end gap-1">
+        {copyOrder && (
+          <span
+            className="shrink-0 px-1 text-ant-secondary text-xs"
+            role="status"
           >
-            <CustomIconButton
-              icon={
-                <KeyHint
-                  hintKey=","
-                  iconName="i-lets-icons:meatballs-menu"
-                  onKeyPress={handleOpenPreference}
-                />
-              }
-              size="small"
-              type="text"
-            />
-          </Dropdown>
-        </div>
+            {t("header.copyOrder")}
+          </span>
+        )}
+        {/* Always mounted, so screen readers announce the first count too. */}
+        <span
+          className={cn(
+            "mr-1 h-6 min-w-0 truncate rounded-full px-2.5 text-ant-text text-xs leading-6",
+            {
+              hidden: multiCount === 0,
+              "shelf-glass shelf-pop-in": multiCount > 0,
+            },
+          )}
+          role="status"
+        >
+          {multiCount > 0 && t("shelf.multiSelected", { count: multiCount })}
+        </span>
+
+        <Tooltip title={pasteStackLabel}>
+          <CustomIconButton
+            aria-label={pasteStackLabel}
+            icon={
+              <span className="relative inline-flex">
+                <i aria-hidden="true" className="i-lucide:layers size-4" />
+                {pasteStack.active && pasteStack.count > 0 && (
+                  <span className="absolute -top-1.5 -right-2 min-w-4 rounded-full bg-ant-light-solid px-1 text-center font-semibold text-ant-primary text-xs leading-4">
+                    {pasteStack.count}
+                  </span>
+                )}
+              </span>
+            }
+            onClick={handleTogglePasteStack}
+            size="small"
+            type={pasteStack.active ? "primary" : "text"}
+          />
+        </Tooltip>
+
+        <Tooltip title={t(pinned ? "header.unpin" : "header.pin")}>
+          <CustomIconButton
+            icon={
+              <KeyHint
+                hintKey={shelfShortcuts.pinWindow}
+                iconName="i-lets-icons:pin"
+                onKeyPress={handleTogglePinned}
+              />
+            }
+            onClick={handleTogglePinned}
+            size="small"
+            type={pinned ? "primary" : "text"}
+          />
+        </Tooltip>
+
+        <Dropdown
+          menu={{ items: moreMenuItems, onClick: handleMoreMenuClick }}
+          tooltip={t("header.moreActions")}
+          trigger={MORE_ACTION_TRIGGER}
+        >
+          <CustomIconButton
+            icon={
+              <KeyHint
+                hintKey=","
+                iconName="i-lets-icons:meatballs-menu"
+                onKeyPress={handleOpenPreference}
+              />
+            }
+            size="small"
+            type="text"
+          />
+        </Dropdown>
       </div>
-    </div>
+    </>
   );
 };
 

@@ -5,7 +5,6 @@ import {
 } from "@/constants/windowOpenSelection";
 import { isMac, isWin } from "@/utils/is";
 import type { PreferenceTab } from "../../types/preferences";
-import { isShelfLayout } from "./shared";
 
 /** Preferences tab "workflow". */
 export const workflowTab: PreferenceTab = {
@@ -15,23 +14,6 @@ export const workflowTab: PreferenceTab = {
     {
       id: "window",
       settings: [
-        {
-          control: {
-            options: [
-              { value: "bottom" },
-              { value: "followCursor" },
-              { value: "center" },
-              { value: "remember" },
-            ],
-            type: "segmented",
-          },
-          id: "window.position",
-          keywords: ["window", "position", "cursor"],
-          path: ["clipboard", "window", "position"],
-          value: (settings) => {
-            return settings.clipboard.window.position;
-          },
-        },
         {
           control: { type: "switch" },
           id: "window.scrollToTopOnOpen",
@@ -141,42 +123,12 @@ export const workflowTab: PreferenceTab = {
           },
         },
         {
-          control: { max: 5, min: 1, suffixKey: "lines", type: "number" },
-          disabledWhen: isShelfLayout,
-          id: "appearance.textMaxLines",
-          keywords: ["density", "text", "line", "compact"],
-          path: ["clipboard", "display", "textMaxLines"],
-          value: (settings) => {
-            return settings.clipboard.display.textMaxLines;
-          },
-        },
-        {
-          control: { max: 100, min: 20, suffixKey: "px", type: "number" },
-          disabledWhen: isShelfLayout,
-          id: "appearance.imageMaxHeight",
-          keywords: ["density", "image", "height", "thumbnail"],
-          path: ["clipboard", "display", "imageMaxHeight"],
-          value: (settings) => {
-            return settings.clipboard.display.imageMaxHeight;
-          },
-        },
-        {
           control: { max: 5, min: 1, suffixKey: "files", type: "number" },
           id: "appearance.fileMaxCount",
           keywords: ["density", "file", "count", "array"],
           path: ["clipboard", "display", "fileMaxCount"],
           value: (settings) => {
             return settings.clipboard.display.fileMaxCount;
-          },
-        },
-        {
-          control: { type: "switch" },
-          disabledWhen: isShelfLayout,
-          id: "appearance.showOriginalPreview",
-          keywords: ["note", "hover", "original", "preview"],
-          path: ["clipboard", "content", "showOriginalPreview"],
-          value: (settings) => {
-            return settings.clipboard.content.showOriginalPreview;
           },
         },
       ],

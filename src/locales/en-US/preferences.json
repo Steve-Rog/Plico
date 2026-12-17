@@ -243,9 +243,7 @@
       "files": "files",
       "hours": "hours",
       "items": "items",
-      "lines": "lines",
       "mb": "MB",
-      "px": "px",
       "seconds": "seconds"
     },
     "retentionUnits": {
@@ -259,7 +257,7 @@
         "title": "App Info"
       },
       "actions": {
-        "title": "Quick Actions"
+        "title": "Deletion"
       },
       "appearance": {
         "title": "Appearance & Language"
@@ -359,21 +357,12 @@
         "deletePinnedItems": {
           "description": "Show the delete action on pinned records and let shortcuts delete them.",
           "title": "Allow Pinned Deletes"
-        },
-        "visible": {
-          "controlLabel": "Manage",
-          "description": "Choose which action buttons appear when hovering over a record. Vertical list only (not the bottom bar).",
-          "title": "Visible Quick Actions"
         }
       },
       "appearance": {
         "fileMaxCount": {
           "description": "Limit how many files are shown in each file record card.",
           "title": "Maximum Files Shown"
-        },
-        "imageMaxHeight": {
-          "description": "Limit thumbnail height for image records in the list. Vertical list only (not the bottom bar).",
-          "title": "Maximum Image Height"
         },
         "language": {
           "options": {
@@ -382,14 +371,6 @@
             "zh-CN": "简体中文"
           },
           "title": "Language"
-        },
-        "showOriginalPreview": {
-          "description": "Records with notes show the note by default, then temporarily reveal original content when hovering over the card. Vertical list only (not the bottom bar).",
-          "title": "Show Original on Hover"
-        },
-        "textMaxLines": {
-          "description": "Limit how many lines are shown in each text record card. Vertical list only (not the bottom bar).",
-          "title": "Maximum Text Lines"
         },
         "theme": {
           "options": {
@@ -778,15 +759,6 @@
         "lightweightMode": {
           "description": "Pause unnecessary refresh work after the clipboard window hides, and release secondary rendering resources after they become idle.",
           "title": "Lightweight Mode"
-        },
-        "position": {
-          "options": {
-            "bottom": "Bottom Shelf",
-            "center": "Center of Screen",
-            "followCursor": "Follow Cursor",
-            "remember": "Remember Position"
-          },
-          "title": "Open Position"
         },
         "scrollToTopOnOpen": {
           "title": "Return to Top on Open"

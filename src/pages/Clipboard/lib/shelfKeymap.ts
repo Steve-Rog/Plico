@@ -3,7 +3,7 @@
  * a few facts read from the page. One table for both platforms: on Windows the keys come from the
  * Rust keyboard hook as synthetic events and reach the same resolvers.
  *
- * The ids are the ones of `CLIPBOARD_SHORTCUTS` (cheat sheet and Preferences), so the text there
+ * The ids are the ones of `CLIPBOARD_SHORTCUTS` (listed in Preferences), so the text there
  * and the bindings here can be checked against each other. The order of the checks is the order
  * the list handler always used: earlier keys win.
  */
@@ -23,8 +23,6 @@ export interface ListKeyContext {
   /** The list has at least one item; most keys need one. */
   hasItems: boolean;
   isMac: boolean;
-  /** Paste-style horizontal shelf (←/→ move between cards) instead of the vertical list. */
-  isShelf: boolean;
   /** ⌘C belongs to the browser: a text field or a text selection is the target. */
   nativeCopy: boolean;
   /** ⌘A belongs to a text field with text in it: the native select all. */
@@ -63,15 +61,11 @@ export interface GroupKeyContext {
   rangeLetter: string;
   /** The target is a text field the tab bar never reacts to (any but the shelf search box). */
   ignoredTarget: boolean;
-  /** The target is any text field, the search box included: ←/→ move its caret. */
-  editableTarget: boolean;
   isMac: boolean;
-  isShelf: boolean;
 }
 
 export type GroupKeyAction =
   | { id: "toggleRange" }
-  | { direction: -1 | 1; id: "switchCategory" }
   | { id: "switchCustomGroup"; reverse: boolean };
 
 /**
@@ -158,7 +152,7 @@ export function resolveListKey(
 
   return (
     resolveJump(event.key, context.caretInSearch) ??
-    resolveNavigation(event.key, context.isShelf)
+    resolveNavigation(event.key)
   );
 }
 
@@ -181,18 +175,6 @@ export function resolveGroupKey(
     event.key.toLowerCase() === context.rangeLetter
   ) {
     return { id: "toggleRange" };
-  }
-
-  // In the shelf ←/→ move between cards, so they never switch the category there.
-  if (
-    !context.isShelf &&
-    (event.key === "ArrowLeft" || event.key === "ArrowRight") &&
-    !context.editableTarget
-  ) {
-    return {
-      direction: event.key === "ArrowLeft" ? -1 : 1,
-      id: "switchCategory",
-    };
   }
 
   if (event.key !== "Tab") return null;
@@ -251,17 +233,14 @@ function resolveJump(
 }
 
 /**
- * ↑/↓ move in the list; in the shelf ←/→ do too (↑/↓ keep working there).
+ * ←/→ move between the cards; ↑/↓ do the same.
  */
-function resolveNavigation(
-  key: string,
-  isShelf: boolean,
-): ListKeyAction | null {
-  if (key === "ArrowUp" || (isShelf && key === "ArrowLeft")) {
+function resolveNavigation(key: string): ListKeyAction | null {
+  if (key === "ArrowLeft" || key === "ArrowUp") {
     return { direction: -1, id: "navigate" };
   }
 
-  if (key === "ArrowDown" || (isShelf && key === "ArrowRight")) {
+  if (key === "ArrowRight" || key === "ArrowDown") {
     return { direction: 1, id: "navigate" };
   }
 

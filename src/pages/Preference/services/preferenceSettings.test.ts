@@ -29,12 +29,8 @@ const { commitSettingChange, settingValuesEqual } = await import(
 /**
  * A schema entry with only what `commitSettingChange` reads.
  */
-const setting = (
-  id: string,
-  path: string[] | undefined,
-  control: Record<string, unknown> = { type: "switch" },
-) => {
-  return { control, id, path } as unknown as PreferenceSetting;
+const setting = (id: string, path: string[] | undefined) => {
+  return { control: { type: "switch" }, id, path } as PreferenceSetting;
 };
 
 describe("commitSettingChange", () => {
@@ -50,20 +46,6 @@ describe("commitSettingChange", () => {
 
     expect(mocks.updateSettings).toHaveBeenCalledWith({
       clipboard: { history: { maxCount: 500 } },
-    });
-  });
-
-  it("saves selection and order of a sortable checkbox tree in one merged patch", async () => {
-    await commitSettingChange(
-      setting("capture.order", ["clipboard", "capture", "kinds"], {
-        orderPath: ["clipboard", "capture", "order"],
-        type: "sortableCheckboxTree",
-      }),
-      { order: ["image", "text"], selected: ["text"] },
-    );
-
-    expect(mocks.updateSettings).toHaveBeenCalledWith({
-      clipboard: { capture: { kinds: ["text"], order: ["image", "text"] } },
     });
   });
 
@@ -129,14 +111,14 @@ describe("settingValuesEqual", () => {
   it("compares objects by content", () => {
     expect(
       settingValuesEqual(
-        { order: ["a"], selected: ["a"] },
-        { order: ["a"], selected: ["a"] },
+        { unit: "days", value: 3 },
+        { unit: "days", value: 3 },
       ),
     ).toBe(true);
     expect(
       settingValuesEqual(
-        { order: ["a"], selected: [] },
-        { order: ["a"], selected: ["a"] },
+        { unit: "days", value: 3 },
+        { unit: "weeks", value: 3 },
       ),
     ).toBe(false);
   });

@@ -19,7 +19,7 @@ touch: `clipboard-pipeline.md`, `database-and-storage.md`, `commands-and-events.
 | Write back + simulated paste | `clipboard/write.rs`, `keystroke/` (Windows: Shift+Insert via `SendInput`) |
 | DB | `db/` (pool has `max_connections(1)`), `migrations/NNNN_*.sql` |
 | Commands (thin) | `commands/*.rs`, registered in `lib.rs` `generate_handler!` |
-| Shelf window | `window/position.rs` (`apply_bottom`), `window/windows.rs` (`apply_shelf_backdrop`, focusable=false), `window/preview.rs` |
+| Shelf window | `window/position.rs` (`dock_shelf`), `window/windows.rs` (`apply_shelf_backdrop`, focusable=false), `window/preview.rs` |
 | Windows keyboard hook | `keyboard/windows.rs` (nav keys, type-to-search, `SEARCH_TYPING`) |
 | Settings | `settings/model.rs` (+ `src/types/settings.ts`) |
 | User-visible Rust strings | `i18n/{it_it,en_us,zh_cn}/` |

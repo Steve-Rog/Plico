@@ -1,4 +1,4 @@
-/** Square icon button of the tab bar (range, type, pinboard icon, more / new). */
+/** Square icon button of the tab bar (range, type, more / new). */
 export const GROUP_BUTTON_CLASS =
   "flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-2 border-0 bg-transparent p-0 transition-[color,background-color,box-shadow,transform] duration-150 ease-out motion-reduce:transition-none";
 

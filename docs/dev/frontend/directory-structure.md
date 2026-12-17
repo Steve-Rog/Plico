@@ -52,8 +52,7 @@ Cross-layer string literals are centralized:
 - Commands: `src/constants/commands.ts`
 - Events: `src/constants/events.ts`
 - Window labels: `src/constants/windows.ts`
-- Item actions and capture kinds: `src/constants/itemActions.ts`,
-  `src/constants/captureKinds.ts`
+- Capture kinds: `src/constants/captureKinds.ts`
 
 When adding fields returned from Rust, update the nearest TypeScript mirror in
 `src/types/`. `src/types/clipboard.ts` documents which fields are backend

@@ -112,7 +112,7 @@ keymap, hints, context-menu accelerators and the Windows hook all read it.
 
 - A value is one uppercase letter A–Z or `""` (no key). Modifier is always ⌘ (macOS) / Ctrl
   (Windows).
-- Reserved, never stored: A C F K V X Z (copy, undo delete, search, cheat sheet, text editing).
+- Reserved, never stored: A C F V X Z (copy, undo delete, search, text editing).
 - Letters are unique across the 8 actions.
 - The two reserved lists (Rust and TS) and the id lists change together.
 
@@ -160,8 +160,8 @@ Keep raw-label fallback only for unknown or unregistered labels so diagnostics
 remain useful.
 
 Use `window::show_window`, `hide_window`, and `toggle_window` instead of direct
-webview calls. These functions restore/save geometry, apply clipboard-window
-position settings, emit `window://visibility`, update lifecycle state, and
+webview calls. These functions restore/save geometry, dock the shelf to the
+bottom of the cursor's monitor, emit `window://visibility`, update lifecycle state, and
 handle platform-specific show/hide.
 
 `window/lifecycle/mod.rs` tracks phases such as `ready`, `visible`,

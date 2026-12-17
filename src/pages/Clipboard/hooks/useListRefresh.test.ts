@@ -105,7 +105,6 @@ const render = () => {
     isHistoryJumpPending: () => {
       return false;
     },
-    loadedInitial: true,
     placeRingAfterOpen() {},
     redactSecrets: true,
     releaseActive: selection.releaseActive,
@@ -113,7 +112,6 @@ const render = () => {
     reloadCurrentRange: load,
     resetModifiers() {},
     setSelectedId: selection.setSelectedId,
-    total: loaded.length,
     virtuosoRef: { current: null },
     windowSettings: {
       scrollToTopOnOpen: false,

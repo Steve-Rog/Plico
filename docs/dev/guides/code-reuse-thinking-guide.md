@@ -8,7 +8,7 @@ key, search for the existing pattern:
 ```bash
 rg "clipboard://updated" src src-tauri/src
 rg "open_preference_with_highlight" src src-tauri/src
-rg "itemActions" src src-tauri/src
+rg "availableActions" src src-tauri/src
 ```
 
 Use `rg --files` to find nearby modules quickly. Prefer extending the existing
@@ -21,7 +21,7 @@ module that already owns the concept.
 | Tauri command names | Rust command function names, `src/constants/commands.ts`, `src/commands/index.ts` |
 | Tauri event names | Rust constants near emitters, `src/constants/events.ts` |
 | Window labels | `src-tauri/src/window/mod.rs`, `src/constants/windows.ts` |
-| Clipboard item actions | `db::models::ClipboardAction`, `clipboard::view::compute_available_actions`, `src/constants/itemActions.ts` |
+| Clipboard item actions | `db::models::ClipboardAction`, `clipboard::view::compute_available_actions`, `ClipboardAction` in `src/types/clipboard.ts` |
 | Capture kinds | `settings::CaptureKind`, `src/constants/captureKinds.ts` |
 | Settings defaults | `src-tauri/src/settings/model.rs` |
 | Settings persistence/validation | `src-tauri/src/settings/store.rs` |

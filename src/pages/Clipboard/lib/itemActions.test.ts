@@ -4,7 +4,6 @@ import {
   canDeleteItem,
   type DeleteRules,
   getAllowedClipboardActions,
-  getAllowedItemActions,
   getItemPinboards,
   getOpenClipboardAction,
   getPasteFormat,
@@ -80,9 +79,6 @@ describe("action filters", () => {
       "copy",
     ]);
     expect(getAllowedClipboardActions(void 0, false)).toBeUndefined();
-    expect(getAllowedItemActions(["paste", "delete"], false)).toEqual([
-      "paste",
-    ]);
   });
 
   it("finds the first open action", () => {

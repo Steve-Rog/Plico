@@ -1,6 +1,4 @@
-import { ITEM_ACTION_OPTIONS } from "@/constants/itemActions";
 import type { PreferenceTab } from "../../types/preferences";
-import { isShelfLayout } from "./shared";
 
 const CLICK_ACTION_OPTIONS = [
   { value: "disabled" },
@@ -139,23 +137,6 @@ export const reuseTab: PreferenceTab = {
     {
       id: "actions",
       settings: [
-        {
-          control: {
-            options: ITEM_ACTION_OPTIONS,
-            orderPath: ["clipboard", "content", "itemActionOrder"],
-            type: "sortableCheckboxTree",
-          },
-          disabledWhen: isShelfLayout,
-          id: "actions.visible",
-          keywords: ["action", "hover", "buttons"],
-          path: ["clipboard", "content", "itemActions"],
-          value: (settings) => {
-            return {
-              order: settings.clipboard.content.itemActionOrder,
-              selected: settings.clipboard.content.itemActions,
-            };
-          },
-        },
         {
           control: { type: "switch" },
           id: "actions.deleteConfirm",

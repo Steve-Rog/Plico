@@ -5,13 +5,12 @@
 //! One `SetWindowPos` per composition frame (`DwmFlush`), with the position computed from the
 //! elapsed time so a late frame does not slow the slide down. No slide when Windows animation
 //! effects are off (Settings → Accessibility → Visual effects), when another monitor lies below
-//! the shelf, for other shelf positions, or while the shelf has keyboard focus (a paste must not
-//! reach a still visible shelf).
+//! the shelf, or while the shelf has keyboard focus (a paste must not reach a still visible shelf).
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri::{AppHandle, WebviewWindow};
 use windows::Win32::Foundation::{BOOL, HWND, RECT};
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::{
@@ -26,7 +25,6 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use super::slide::{CubicBezier, SlideState, CLOSE_CURVE, OPEN_CURVE};
 use crate::core::sync::LockExt;
 use crate::core::Result;
-use crate::settings::{SettingsStore, WindowPosition};
 
 const OPEN_DURATION: Duration = Duration::from_millis(260);
 const CLOSE_DURATION: Duration = Duration::from_millis(180);
@@ -83,12 +81,6 @@ fn animations_enabled() -> bool {
     read.is_err() || enabled.as_bool()
 }
 
-fn shelf_is_bottom(app: &AppHandle) -> bool {
-    app.try_state::<SettingsStore>()
-        .map(|store| store.snapshot().clipboard.window.position)
-        .is_some_and(|position| matches!(position, WindowPosition::Bottom))
-}
-
 /// Whether one of `others` (monitor rects) starts below `monitor` within one shelf height and
 /// overlaps the shelf horizontally: the shelf parked below its monitor would show there.
 fn monitor_below(others: &[RECT], monitor: &RECT, shelf: &RECT) -> bool {
@@ -121,7 +113,7 @@ fn monitor_rects(app: &AppHandle) -> Vec<RECT> {
 /// queued; `window.hwnd()` is a getter that runs on the main thread after it, so the
 /// `GetWindowRect` below sees the laid-out position.
 fn track(app: &AppHandle, window: &WebviewWindow, rest: Option<(i32, i32)>) -> Option<Track> {
-    if !shelf_is_bottom(app) || !animations_enabled() {
+    if !animations_enabled() {
         return None;
     }
 

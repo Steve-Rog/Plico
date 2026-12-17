@@ -243,9 +243,7 @@
       "files": "file",
       "hours": "ore",
       "items": "elementi",
-      "lines": "righe",
       "mb": "MB",
-      "px": "px",
       "seconds": "secondi"
     },
     "retentionUnits": {
@@ -259,7 +257,7 @@
         "title": "Informazioni sull'app"
       },
       "actions": {
-        "title": "Azioni rapide"
+        "title": "Eliminazione"
       },
       "appearance": {
         "title": "Aspetto e lingua"
@@ -359,21 +357,12 @@
         "deletePinnedItems": {
           "description": "Mostra l'azione Elimina sugli elementi fissati e permette di eliminarli con le scorciatoie.",
           "title": "Consenti eliminazione fissati"
-        },
-        "visible": {
-          "controlLabel": "Gestisci",
-          "description": "Scegli quali pulsanti di azione compaiono passando il mouse su un elemento. Solo con la finestra a elenco (non con la barra in basso).",
-          "title": "Azioni rapide visibili"
         }
       },
       "appearance": {
         "fileMaxCount": {
           "description": "Numero massimo di file mostrati in ogni card di tipo file.",
           "title": "File mostrati al massimo"
-        },
-        "imageMaxHeight": {
-          "description": "Altezza massima delle miniature nell'elenco verticale. Solo con la finestra a elenco (non con la barra in basso).",
-          "title": "Altezza massima immagini"
         },
         "language": {
           "options": {
@@ -382,14 +371,6 @@
             "zh-CN": "简体中文"
           },
           "title": "Lingua"
-        },
-        "showOriginalPreview": {
-          "description": "Gli elementi con un titolo mostrano il titolo; passando il mouse sulla card compare il contenuto originale. Solo con la finestra a elenco (non con la barra in basso).",
-          "title": "Mostra l'originale al passaggio del mouse"
-        },
-        "textMaxLines": {
-          "description": "Numero massimo di righe mostrate nelle card di testo dell'elenco verticale. Solo con la finestra a elenco (non con la barra in basso).",
-          "title": "Righe di testo al massimo"
         },
         "theme": {
           "options": {
@@ -778,15 +759,6 @@
         "lightweightMode": {
           "description": "Quando la finestra degli appunti è nascosta, sospende gli aggiornamenti non necessari e rilascia le risorse di rendering secondarie inattive.",
           "title": "Modalità leggera"
-        },
-        "position": {
-          "options": {
-            "bottom": "Barra in basso",
-            "center": "Al centro dello schermo",
-            "followCursor": "Vicino al cursore",
-            "remember": "Ultima posizione"
-          },
-          "title": "Posizione"
         },
         "scrollToTopOnOpen": {
           "title": "Torna all'inizio all'apertura"

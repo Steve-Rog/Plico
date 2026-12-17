@@ -36,7 +36,7 @@ fields, and trusts Rust `total`/`hasMore`.
 
 Do not store command result collections in Valtio as a second database. Keep the
 results local to hooks/components unless another UI surface needs a small
-derived mirror, such as `clipboardStatsState.total` for the Footer.
+derived mirror, such as `shelfSelectionState.multiCount` for the Header.
 
 ## Tauri Events
 

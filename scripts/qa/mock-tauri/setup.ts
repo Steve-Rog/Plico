@@ -43,10 +43,6 @@ const settings = structuredClone(SETTINGS) as typeof SETTINGS;
 settings.appearance.theme = theme;
 settings.appearance.language = lang;
 
-if (params.get("position")) {
-  settings.clipboard.window.position = params.get("position") as string;
-}
-
 const items = empty ? [] : ITEMS;
 
 const previewItemId = params.get("item") ?? "long";
