@@ -19,7 +19,6 @@ import { PreviewContent, PreviewHeader } from "./components/PreviewContent";
 import PreviewContentTransition from "./components/PreviewContentTransition";
 import {
   PREVIEW_CONNECTOR_VARIANTS,
-  PREVIEW_PANEL_TRANSITION,
   PREVIEW_PANEL_VARIANTS,
 } from "./constants";
 import { resolveConnector } from "./geometry";
@@ -29,6 +28,7 @@ import {
   resolveDynamicPanelRect,
   resolveEffectivePanelSize,
   resolveMeasurePanelStyle,
+  resolvePanelOrigin,
 } from "./layout";
 import { hasMeasuredPanelSize, useMeasuredPanelSize } from "./measurement";
 import { usePreviewMotion } from "./motion";
@@ -126,6 +126,10 @@ const Preview: FC = () => {
   const payloadKey = payload ? cacheKey(payload, redactSecrets) : "empty";
   const { layout } = visibleState;
   const svgStyle = rectStyle(layout.overlayRect);
+  const panelStyle = {
+    ...motionLayout.panelStyle,
+    transformOrigin: resolvePanelOrigin(panelRect, connector.target),
+  };
 
   return (
     // "user": with less motion asked, scale and slide transitions are skipped (fades stay short);
@@ -139,7 +143,6 @@ const Preview: FC = () => {
           initial="closed"
           role="presentation"
           style={svgStyle}
-          transition={PREVIEW_PANEL_TRANSITION}
           variants={PREVIEW_CONNECTOR_VARIANTS}
           viewBox={`0 0 ${layout.overlayRect.width} ${layout.overlayRect.height}`}
         >
@@ -185,8 +188,7 @@ const Preview: FC = () => {
           animate={active ? "open" : "closed"}
           className="preview-panel absolute z-5 flex max-h-120 min-w-72 max-w-120 flex-col overflow-hidden rounded-4"
           initial="closed"
-          style={motionLayout.panelStyle}
-          transition={PREVIEW_PANEL_TRANSITION}
+          style={panelStyle}
           variants={PREVIEW_PANEL_VARIANTS}
         >
           <PreviewContentTransition contentKey={payloadKey}>

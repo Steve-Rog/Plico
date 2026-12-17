@@ -101,6 +101,17 @@ export function resolveMeasurePanelStyle(
 }
 
 /**
+ * The panel's `transformOrigin`: the connector's end on the panel, relative to the panel's
+ * top-left corner, so the panel grows out of the line.
+ */
+export function resolvePanelOrigin(
+  panelRect: ClipboardPreviewRect,
+  target: { x: number; y: number },
+) {
+  return `${target.x - panelRect.left}px ${target.y - panelRect.top}px`;
+}
+
+/**
  * Turns a cross-layer rect into a React absolute positioning style.
  */
 export function rectStyle(rect: ClipboardPreviewRect) {

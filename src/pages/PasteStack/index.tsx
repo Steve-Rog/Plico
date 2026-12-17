@@ -17,12 +17,19 @@ import Tooltip from "@/components/Tooltip";
 import { TYPE_HEADER_COLORS } from "@/constants/brand";
 import { TAURI_EVENT } from "@/constants/events";
 import { TYPE_ICONS } from "@/constants/typeIcons";
+import { useSlotShift } from "@/hooks/useSlotShift";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
 import type { ClipboardItem } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
 import { isWin } from "@/utils/is";
 import { formatRecordedShortcut } from "@/utils/shortcut";
+
+/**
+ * Px from one row to the next: the `size-10` picture, the row's `p-1.5` twice and the slot's
+ * `pb-1.5`.
+ */
+const ROW_STEP = 58;
 
 /**
  * Virtuoso row key: the item id, stable across reorders.
@@ -57,11 +64,13 @@ interface StackRowProps {
 
 /**
  * One stacked item: a picture or type icon, one line of text, its type and app, and a remove
- * button. The first row is the next to paste.
+ * button. The first row is the next to paste. A row slides to its new place when the stack
+ * changes (a paste, a remove, a reverse).
  */
 const StackRow: FC<StackRowProps> = (props) => {
   const { index, item, onRemove } = props;
   const { t } = useTranslation("clipboard");
+  const slotRef = useRef<HTMLDivElement>(null);
   // Copied code reads "Code · Rust" and takes the code tint, as on its shelf card.
   const typeKey = item.codeLanguageName ? "code" : (item.subKind ?? item.kind);
   const isNext = index === 0;
@@ -80,12 +89,14 @@ const StackRow: FC<StackRowProps> = (props) => {
     .filter(Boolean)
     .join(" · ");
 
+  useSlotShift({ axis: "y", index, ref: slotRef, step: ROW_STEP });
+
   const remove = () => {
     onRemove(item.id);
   };
 
   return (
-    <div className="px-2 pb-1.5">
+    <div className="px-2 pb-1.5" ref={slotRef}>
       <div
         className={cn(
           "paste-stack-row flex items-center gap-2.5 rounded-2.5 p-1.5 pr-1",

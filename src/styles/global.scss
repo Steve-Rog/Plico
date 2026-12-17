@@ -317,6 +317,46 @@ html body {
   }
 }
 
+// Windows context menu and submenu windows: the surface fades and moves in from 4 px above (the
+// submenu from 4 px to the left) on every show; the page restarts it by remounting the surface.
+// Closing is instant: Rust hides the window.
+.context-menu-in {
+  animation:
+    menu-fade-in var(--motion-fade) linear,
+    menu-move-in-y var(--motion-enter) var(--motion-ease-out);
+}
+
+.context-submenu-in {
+  animation:
+    menu-fade-in var(--motion-fade) linear,
+    menu-move-in-x var(--motion-enter) var(--motion-ease-out);
+}
+
+@keyframes menu-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes menu-move-in-y {
+  from {
+    translate: 0 -4px;
+  }
+}
+
+@keyframes menu-move-in-x {
+  from {
+    translate: -4px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .context-menu-in,
+  .context-submenu-in {
+    animation: menu-fade-in var(--motion-fade) linear;
+  }
+}
+
 // Frosted glass for small controls in the shelf (filter chips, search field).
 .shelf-glass {
   background: rgba(255, 255, 255, 0.45);

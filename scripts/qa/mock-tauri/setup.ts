@@ -13,6 +13,9 @@
  *
  * The list keeps state: delete, pin and favorite change it, and `window.__mockShelf` (`copy()`,
  * `restore()`, `show()`, `hide()`) plays a new copy, an undo-delete and the shelf's visibility.
+ * The Paste Stack keeps state too (remove, reverse, clear; `pasteNext()` pastes its first row);
+ * `menu()` / `submenu()` show the context menus again, `preview(id, index)` points the preview at
+ * the card `id` in slot `index` (`preview(null)` closes it).
  */
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
@@ -43,6 +46,7 @@ const listDelayMs = Number(params.get("listDelay") ?? 0);
 const ROUTE_LABELS: Record<string, string> = {
   "/": "clipboard",
   "/context-menu": "context-menu",
+  "/context-submenu": "context-submenu",
   "/onboarding": "onboarding",
   "/preference": "preference",
   "/preview": "clipboard-preview",
@@ -65,6 +69,9 @@ const items: ClipboardItem[] = empty
         return round === 0 ? item : { ...item, id: `${item.id}-${round}` };
       });
     }).flat();
+/** The Paste Stack: a few cards of different types, so rows show pictures and type glyphs. */
+let pasteStack = items.slice(3, 9);
+let previewRequest = 1;
 /** The last deleted card and its index, for `__mockShelf.restore()`. */
 let lastDeleted: { index: number; item: ClipboardItem } | null = null;
 let copyCount = 0;
@@ -109,6 +116,30 @@ const listPage = (query: ClipboardItemQuery | undefined) => {
   hide: () => {
     return emit("window://visibility", { label, visible: false });
   },
+  menu: () => {
+    return emit("context-menu://show", contextMenuPayload);
+  },
+  /** The first row of the stack is pasted and leaves it. */
+  pasteNext: () => {
+    pasteStack = pasteStack.slice(1);
+    return emit("paste-stack://updated", null);
+  },
+  preview: (id: string | null, index = 0) => {
+    if (id === null) return emit("preview://updated", null);
+
+    previewRequest += 1;
+    const left = 40 + index * 300;
+
+    return emit("preview://updated", {
+      ...previewState,
+      itemId: id,
+      layout: {
+        ...previewState.layout,
+        sourceRect: { ...previewState.layout.sourceRect, left },
+      },
+      requestId: previewRequest,
+    });
+  },
   /** Undo of the last delete: the card goes back to its old place. */
   restore: () => {
     if (!lastDeleted) return;
@@ -120,6 +151,9 @@ const listPage = (query: ClipboardItemQuery | undefined) => {
   },
   show: () => {
     return emit("window://visibility", { label, visible: true });
+  },
+  submenu: (action = "moveToGroup") => {
+    return emit("context-submenu://show", submenuPayload(action));
   },
 };
 
@@ -234,6 +268,22 @@ const contextMenuPayload = {
 };
 
 /**
+ * The submenu of a context menu row with groups, as the root menu asks Rust to show it.
+ */
+const submenuPayload = (action: string) => {
+  const row = contextMenuPayload.groups.flat().find((candidate) => {
+    return candidate.action === action;
+  });
+
+  return {
+    action,
+    anchor: { height: 32, left: 4, top: 4, width: 240 },
+    groups: row && "groups" in row ? row.groups : [],
+    itemId: contextMenuPayload.itemId,
+  };
+};
+
+/**
  * Returns the fixture answer of a Tauri command; unknown ones resolve to null and are logged.
  */
 const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
@@ -288,6 +338,8 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
       return LONG_TEXT_FULL;
     case "get_context_menu_payload":
       return contextMenuPayload;
+    case "get_context_submenu_payload":
+      return submenuPayload("moveToGroup");
     case "get_storage_usage":
       return {
         databaseBytes: 48_000_000,
@@ -311,8 +363,18 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
     case "get_paste_stack_status":
       return { active: false, count: 0 };
     case "get_paste_stack":
-      // A few cards of different types, so the rows show both pictures and type glyphs.
-      return { active: true, items: items.slice(3, 9) };
+      return { active: true, items: pasteStack };
+    case "remove_from_paste_stack":
+      pasteStack = pasteStack.filter((item) => {
+        return item.id !== args?.id;
+      });
+      return emit("paste-stack://updated", null);
+    case "reverse_paste_stack":
+      pasteStack = [...pasteStack].reverse();
+      return emit("paste-stack://updated", null);
+    case "clear_paste_stack":
+      pasteStack = [];
+      return emit("paste-stack://updated", null);
     case "get_storage_location":
       return {
         currentPath: "~/Library/Application Support/app.plico/prod",

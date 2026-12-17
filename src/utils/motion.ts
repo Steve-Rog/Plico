@@ -17,15 +17,42 @@ export const prefersReducedMotion = () => {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 };
 
+/** The axis a slot of a list moves on: cards on the shelf go across, Paste Stack rows down. */
+export type SlotAxis = "x" | "y";
+
+/** A slot moving further than this many places jumps instead of sliding. */
+export const MAX_SHIFT_PLACES = 8;
+
 /**
- * Horizontal offset an element is drawn at right now by its `transform`, running animations
+ * Offset an element is drawn at right now on `axis` by its `transform`, running animations
  * included, in px.
  */
-export const readTranslateX = (element: Element) => {
+export const readTranslate = (element: Element, axis: SlotAxis) => {
   const { transform } = getComputedStyle(element);
   if (transform === "none") return 0;
 
-  return new DOMMatrixReadOnly(transform).m41;
+  const matrix = new DOMMatrixReadOnly(transform);
+
+  return axis === "x" ? matrix.m41 : matrix.m42;
+};
+
+/**
+ * Px a slot that moved from index `from` to index `to` starts away from its new place, `step` px
+ * apart, so it can slide there: positive when it moved back (left or up). Null when it did not
+ * move or moved too far to slide.
+ */
+export const resolveShift = (from: number, to: number, step: number) => {
+  const places = from - to;
+  if (places === 0 || Math.abs(places) > MAX_SHIFT_PLACES) return null;
+
+  return places * step;
+};
+
+/**
+ * CSS `translate` function moving `px` on `axis`.
+ */
+export const translateOn = (axis: SlotAxis, px: number) => {
+  return axis === "x" ? `translateX(${px}px)` : `translateY(${px}px)`;
 };
 
 /**

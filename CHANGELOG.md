@@ -54,6 +54,13 @@ All notable changes to Plico are listed here. The format follows
   mouse shrinks a little. The ring travels with a selected card that moves. Scrolling, searching,
   switching tab and opening the bar do not animate the cards; with reduced motion the cards only
   fade.
+- The preview grows out of the end of its connecting line and closes a little faster; moving to
+  another card cross-fades the content in place instead of sliding it.
+- On Windows the item menu and its submenus fade and slide in slightly every time they open.
+- Paste Stack rows slide to their new place when one is pasted or removed and when the order is
+  reversed.
+- Pictures on image, file and link cards fade in when they take a moment to load; pictures already
+  loaded appear at once, as before.
 
 ### Fixed
 
