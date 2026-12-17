@@ -38,9 +38,11 @@ const PreferenceSidebar: FC<PreferenceSidebarProps> = (props) => {
   const appNameLabel = appName.length > 0 ? appName : APP_NAME_PLACEHOLDER;
   const appVersionLabel = appVersion.length > 0 ? `v${appVersion}` : "";
 
+  // The side bar scrolls as a whole when the window is too short for the tabs, the update card and
+  // the storage panel together: the tabs stay on top, the storage panel stays reachable.
   return (
     <aside
-      className="flex w-56 shrink-0 flex-col border-ant-border-secondary border-r bg-ant-container"
+      className="flex w-56 shrink-0 flex-col overflow-y-auto border-ant-border-secondary border-r bg-ant-container"
       data-tauri-drag-region
     >
       <div

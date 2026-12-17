@@ -254,10 +254,13 @@
     },
     "sections": {
       "about": {
-        "title": "App Info"
+        "title": "About"
       },
       "actions": {
         "title": "Deletion"
+      },
+      "afterCopy": {
+        "title": "After Copying"
       },
       "appearance": {
         "title": "Appearance & Language"
@@ -267,25 +270,22 @@
       },
       "backup": {
         "description": "Export or import Plico backup packages.",
-        "title": "Backup & Migration"
+        "title": "Backup"
       },
       "capture": {
         "title": "Content Types"
       },
-      "control": {
-        "title": "System"
-      },
       "copy": {
-        "title": "Copy Feedback"
+        "title": "Copy from History"
       },
       "diagnostics": {
-        "title": "Diagnostics"
+        "title": "Reset"
       },
       "globalShortcuts": {
         "title": "Global Shortcuts"
       },
       "groups": {
-        "title": "Group Management"
+        "title": "Pinboards & Favorites"
       },
       "history": {
         "title": "Retention & Cleanup"
@@ -293,17 +293,20 @@
       "lanSharing": {
         "title": "Local network sharing"
       },
+      "list": {
+        "title": "List"
+      },
       "localData": {
         "title": "Storage Locations"
-      },
-      "organizing": {
-        "title": "Favorites & Notes"
       },
       "pairedDevices": {
         "title": "Paired devices"
       },
       "paste": {
-        "title": "Paste Behavior"
+        "title": "Paste"
+      },
+      "performance": {
+        "title": "Performance"
       },
       "permissions": {
         "title": "Permissions"
@@ -312,7 +315,7 @@
         "title": "Content Preview"
       },
       "search": {
-        "title": "Search & Sort"
+        "title": "Search"
       },
       "sensitive": {
         "title": "Privacy"
@@ -321,10 +324,16 @@
         "title": "In the Bottom Bar"
       },
       "source": {
-        "title": "App Filters"
+        "title": "Ignored Apps"
+      },
+      "startup": {
+        "title": "Startup"
+      },
+      "updates": {
+        "title": "Updates"
       },
       "window": {
-        "title": "Clipboard Window"
+        "title": "When It Opens"
       }
     },
     "settings": {
@@ -332,6 +341,10 @@
         "github": {
           "controlLabel": "Open",
           "title": "GitHub"
+        },
+        "website": {
+          "controlLabel": "Open",
+          "title": "Website"
         }
       },
       "actions": {
@@ -792,29 +805,29 @@
       }
     },
     "tabs": {
-      "about": {
-        "title": "About"
+      "capture": {
+        "title": "Capture"
       },
       "data": {
-        "title": "Data"
+        "title": "Data & Backup"
       },
       "devices": {
         "title": "Devices"
       },
-      "organize": {
+      "general": {
+        "title": "General"
+      },
+      "history": {
         "title": "History"
       },
-      "record": {
-        "title": "Capture"
+      "paste": {
+        "title": "Copy & Paste"
       },
-      "reuse": {
-        "title": "Actions"
+      "shelf": {
+        "title": "Clipboard Bar"
       },
       "shortcuts": {
         "title": "Shortcuts"
-      },
-      "workflow": {
-        "title": "Interface"
       }
     }
   },

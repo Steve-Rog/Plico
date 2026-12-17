@@ -9,13 +9,13 @@ turned off:
 - Update check: once a day, and when you ask, Plico downloads a small file from
   Plico's GitHub releases to see whether a newer version is out. Updates are
   installed only when you choose "Update and restart".
-  Turn off: Preferences > Interface > Check for updates.
+  Turn off: Preferences > General > Check for updates.
 
 - Link previews: for links in your history, Plico loads the title, image and
   icon of that page from the site the link points to (the image and icon may
   come from other sites the page names). Never for items marked sensitive,
   private network addresses or links that look like they carry a token.
-  Turn off: Preferences > Actions > Link previews.
+  Turn off: Preferences > Capture > Link previews.
 
 Full privacy policy: https://github.com/Steve-Rog/Plico/blob/main/PRIVACY.md
 

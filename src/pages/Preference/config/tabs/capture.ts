@@ -1,10 +1,12 @@
 import { CAPTURE_KIND_OPTIONS } from "@/constants/captureKinds";
 import type { PreferenceTab } from "../../types/preferences";
+import { FORMER_PAGE_KEYWORDS } from "../formerPages";
 
-/** Preferences tab "record". */
-export const recordTab: PreferenceTab = {
-  icon: "i-lucide:clipboard-plus",
-  id: "record",
+const ACTIONS = FORMER_PAGE_KEYWORDS.actions;
+
+/** Preferences tab "capture": what is saved when something new is copied. */
+export const captureTab: PreferenceTab = {
+  id: "capture",
   sections: [
     {
       id: "capture",
@@ -82,6 +84,53 @@ export const recordTab: PreferenceTab = {
           path: ["clipboard", "capture", "order"],
           value: (settings) => {
             return settings.clipboard.capture.order;
+          },
+        },
+      ],
+    },
+    {
+      id: "afterCopy",
+      settings: [
+        {
+          control: { type: "switch" },
+          id: "copy.linkPreview",
+          keywords: [
+            "link",
+            "preview",
+            "url",
+            "network",
+            "privacy",
+            ...ACTIONS,
+          ],
+          path: ["clipboard", "linkPreview", "enabled"],
+          value: (settings) => {
+            return settings.clipboard.linkPreview.enabled;
+          },
+        },
+        {
+          control: { type: "switch" },
+          id: "copy.ocr",
+          keywords: [
+            "ocr",
+            "text",
+            "image",
+            "recognize",
+            "search",
+            "screenshot",
+            ...ACTIONS,
+          ],
+          path: ["clipboard", "ocr", "enabled"],
+          value: (settings) => {
+            return settings.clipboard.ocr.enabled;
+          },
+        },
+        {
+          control: { type: "switch" },
+          id: "copy.sound",
+          keywords: ["sound", "feedback", "copy", ...ACTIONS],
+          path: ["clipboard", "feedback", "copySound"],
+          value: (settings) => {
+            return settings.clipboard.feedback.copySound;
           },
         },
       ],

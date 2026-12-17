@@ -254,10 +254,13 @@
     },
     "sections": {
       "about": {
-        "title": "Informazioni sull'app"
+        "title": "Informazioni"
       },
       "actions": {
         "title": "Eliminazione"
+      },
+      "afterCopy": {
+        "title": "Dopo la copia"
       },
       "appearance": {
         "title": "Aspetto e lingua"
@@ -267,25 +270,22 @@
       },
       "backup": {
         "description": "Esporta o importa pacchetti di backup.",
-        "title": "Backup e migrazione"
+        "title": "Backup"
       },
       "capture": {
         "title": "Tipi di contenuto"
       },
-      "control": {
-        "title": "Sistema"
-      },
       "copy": {
-        "title": "Dopo la copia"
+        "title": "Copia dalla cronologia"
       },
       "diagnostics": {
-        "title": "Diagnostica"
+        "title": "Ripristino"
       },
       "globalShortcuts": {
         "title": "Scorciatoie globali"
       },
       "groups": {
-        "title": "Gestione raccolte"
+        "title": "Raccolte e preferiti"
       },
       "history": {
         "title": "Conservazione"
@@ -293,17 +293,20 @@
       "lanSharing": {
         "title": "Condivisione in rete locale"
       },
+      "list": {
+        "title": "Elenco"
+      },
       "localData": {
         "title": "Archiviazione"
-      },
-      "organizing": {
-        "title": "Preferiti e titoli"
       },
       "pairedDevices": {
         "title": "Dispositivi abbinati"
       },
       "paste": {
-        "title": "Comportamento dell'incolla"
+        "title": "Incolla"
+      },
+      "performance": {
+        "title": "Prestazioni"
       },
       "permissions": {
         "title": "Permessi"
@@ -312,7 +315,7 @@
         "title": "Anteprima"
       },
       "search": {
-        "title": "Ricerca e ordine"
+        "title": "Ricerca"
       },
       "sensitive": {
         "title": "Privacy"
@@ -321,10 +324,16 @@
         "title": "Nella barra in basso"
       },
       "source": {
-        "title": "Filtri per app"
+        "title": "App ignorate"
+      },
+      "startup": {
+        "title": "Avvio"
+      },
+      "updates": {
+        "title": "Aggiornamenti"
       },
       "window": {
-        "title": "Finestra degli appunti"
+        "title": "All'apertura"
       }
     },
     "settings": {
@@ -332,6 +341,10 @@
         "github": {
           "controlLabel": "Apri",
           "title": "GitHub"
+        },
+        "website": {
+          "controlLabel": "Apri",
+          "title": "Sito web"
         }
       },
       "actions": {
@@ -792,29 +805,29 @@
       }
     },
     "tabs": {
-      "about": {
-        "title": "Info"
+      "capture": {
+        "title": "Cattura"
       },
       "data": {
-        "title": "Dati"
+        "title": "Dati e backup"
       },
       "devices": {
         "title": "Dispositivi"
       },
-      "organize": {
+      "general": {
+        "title": "Generali"
+      },
+      "history": {
         "title": "Cronologia"
       },
-      "record": {
-        "title": "Cattura"
+      "paste": {
+        "title": "Copia e incolla"
       },
-      "reuse": {
-        "title": "Azioni"
+      "shelf": {
+        "title": "Barra degli appunti"
       },
       "shortcuts": {
         "title": "Scorciatoie"
-      },
-      "workflow": {
-        "title": "Interfaccia"
       }
     }
   },

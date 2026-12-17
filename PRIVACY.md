@@ -34,7 +34,7 @@ whose [privacy statement](https://docs.github.com/site-policy/privacy-policies/g
 applies. An update is downloaded only when you choose **Update and restart**, and installed only
 if its signature matches the key built into Plico.
 
-Turn it off: Preferences → Interface → **Check for updates**.
+Turn it off: Preferences → General → **Check for updates**.
 
 ### Link previews
 
@@ -47,7 +47,7 @@ after a day. Plico never does this for items marked sensitive, for local or priv
 addresses, or for links that look like they carry a token, a code or a signature. Those sites'
 own privacy policies apply to these requests.
 
-Turn it off: Preferences → Actions → **Link previews**.
+Turn it off: Preferences → Capture → **Link previews**.
 
 ## Sharing on the local network
 

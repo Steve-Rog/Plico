@@ -40,7 +40,6 @@ const SHELF_SHORTCUT_SETTINGS: PreferenceSetting[] = CLIPBOARD_SHORTCUTS.map(
 
 /** Preferences tab "shortcuts". */
 export const shortcutsTab: PreferenceTab = {
-  icon: "i-lucide:keyboard",
   id: "shortcuts",
   sections: [
     {

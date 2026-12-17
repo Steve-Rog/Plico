@@ -77,8 +77,12 @@ const Preference: FC = () => {
   const storageRequestRef = useRef(0);
   /** When the shown storage size was last measured (ms), for the focus cooldown. */
   const storageMeasuredAtRef = useRef(0);
-  const [activeTabId, setActiveTabId] = useState<PreferenceTabId>("record");
-  const [activeSectionId, setActiveSectionId] = useState("capture");
+  const [activeTabId, setActiveTabId] = useState<PreferenceTabId>(
+    preferenceTabs[0].id,
+  );
+  const [activeSectionId, setActiveSectionId] = useState(
+    preferenceTabs[0].sections[0]?.id ?? "",
+  );
   const searchInputRef = useRef<GetRef<typeof Input>>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [highlightTarget, setHighlightTarget] =

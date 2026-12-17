@@ -3,14 +3,14 @@ import type { RetentionUnit, Settings } from "@/types/settings";
 import type { ShortcutPattern } from "@/utils/shortcut";
 
 export type PreferenceTabId =
-  | "record"
-  | "organize"
-  | "reuse"
-  | "workflow"
+  | "general"
+  | "shelf"
+  | "capture"
+  | "history"
+  | "paste"
   | "shortcuts"
-  | "data"
   | "devices"
-  | "about";
+  | "data";
 
 export interface RetentionSettingValue {
   unit: RetentionUnit;
@@ -92,7 +92,6 @@ export interface PreferenceSection {
 }
 
 export interface PreferenceTab {
-  icon: string;
   id: PreferenceTabId;
   sections: PreferenceSection[];
 }

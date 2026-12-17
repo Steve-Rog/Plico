@@ -1,8 +1,7 @@
 import type { PreferenceTab } from "../../types/preferences";
 
-/** Preferences tab "data". */
+/** Preferences tab "data": storage, backup and reset. */
 export const dataTab: PreferenceTab = {
-  icon: "i-lucide:database",
   id: "data",
   sections: [
     {

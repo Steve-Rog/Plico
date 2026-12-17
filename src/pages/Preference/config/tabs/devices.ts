@@ -1,7 +1,7 @@
 import type { PreferenceTab } from "../../types/preferences";
 
+/** Preferences tab "devices": sharing over the local network and paired devices. */
 export const devicesTab: PreferenceTab = {
-  icon: "i-lucide:monitor-smartphone",
   id: "devices",
   sections: [
     {

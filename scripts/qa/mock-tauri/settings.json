@@ -51,6 +51,9 @@
     "linkPreview": {
       "enabled": true
     },
+    "ocr": {
+      "enabled": true
+    },
     "preview": {
       "hoverDelayMs": "ms500",
       "hoverEnabled": false,
@@ -95,6 +98,18 @@
   "shortcuts": {
     "openClipboard": "Command+Shift+V",
     "openPreference": "Alt+X",
+    "pasteStack": "Alt+Shift+C",
+    "pasteStackNext": "Alt+Shift+N",
+    "shelf": {
+      "createGroup": "N",
+      "editSelected": "E",
+      "favoriteSelected": "D",
+      "noteSelected": "M",
+      "openSelected": "O",
+      "pinSelected": "T",
+      "pinWindow": "P",
+      "toggleRange": "Q"
+    },
     "winV": false
   }
 }
