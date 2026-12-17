@@ -9,6 +9,7 @@ import type {
 } from "@/commands";
 import type { Settings } from "@/types/settings";
 import { cn } from "@/utils/cn";
+import { INSTANT, motionTransition } from "@/utils/motion";
 import { AUTOMATIC_PINBOARDS_SETTING_ID } from "../constants";
 import type {
   PreferenceSection as PreferenceSectionModel,
@@ -68,10 +69,9 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
         className="relative flex min-h-0 flex-1 scroll-mt-5 flex-col rounded-2 border border-ant-border-secondary bg-ant-container p-4"
         id={section.id}
         initial={{ opacity: 0 }}
-        transition={{
-          duration: shouldReduceMotion ? 0 : 0.12,
-          ease: "easeOut",
-        }}
+        transition={
+          shouldReduceMotion ? INSTANT : motionTransition("press", "linear")
+        }
       >
         <SourceAppsTransfer
           excludedAppsSetting={sourceAppsSettings.excludedApps}
@@ -97,10 +97,9 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
       data-preference-setting-id={devices ? section.settings[0]?.id : void 0}
       id={section.id}
       initial={{ opacity: 0 }}
-      transition={{
-        duration: shouldReduceMotion ? 0 : 0.12,
-        ease: "easeOut",
-      }}
+      transition={
+        shouldReduceMotion ? INSTANT : motionTransition("press", "linear")
+      }
     >
       {devices ? (
         <LanDevices

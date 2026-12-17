@@ -70,6 +70,27 @@ describe("resolveListKey", () => {
     expect(resolveListKey(key(value, modifiers), mac)).toEqual(expected);
   });
 
+  it("leaves ⌘ / Ctrl+←/→ to the tab bar, but extends the selection with Shift", () => {
+    expect(resolveListKey(key("ArrowLeft", cmd), mac)).toBeNull();
+    expect(resolveListKey(key("ArrowRight", cmd), mac)).toBeNull();
+    expect(resolveListKey(key("ArrowRight", ctrl), win)).toBeNull();
+    expect(
+      resolveListKey(key("ArrowRight", { ...cmd, shiftKey: true }), mac),
+    ).toEqual({ direction: 1, id: "navigate" });
+    expect(
+      resolveListKey(key("ArrowLeft", { ...ctrl, shiftKey: true }), win),
+    ).toEqual({ direction: -1, id: "navigate" });
+    // Ctrl on macOS and ⌘ on Windows are not the command modifier: plain moves.
+    expect(resolveListKey(key("ArrowRight", ctrl), mac)).toEqual({
+      direction: 1,
+      id: "navigate",
+    });
+    expect(resolveListKey(key("ArrowDown", cmd), mac)).toEqual({
+      direction: 1,
+      id: "navigate",
+    });
+  });
+
   it("uses Ctrl on Windows and ignores ⌘ there", () => {
     expect(resolveListKey(key("d", ctrl), win)).toEqual({
       id: "favoriteSelected",
@@ -174,6 +195,7 @@ describe("resolveListKey", () => {
 
 describe("resolveGroupKey", () => {
   const shelf: GroupKeyContext = {
+    caretInSearch: false,
     ignoredTarget: false,
     isMac: true,
     rangeLetter: "q",
@@ -189,20 +211,66 @@ describe("resolveGroupKey", () => {
     );
   });
 
-  it("cycles pinboards with Tab / Shift+Tab", () => {
+  it("switches the view with Tab / Shift+Tab", () => {
     expect(resolveGroupKey(key("Tab"), shelf)).toEqual({
-      id: "switchCustomGroup",
-      reverse: false,
+      direction: 1,
+      id: "switchView",
     });
     expect(resolveGroupKey(key("Tab", { shiftKey: true }), shelf)).toEqual({
-      id: "switchCustomGroup",
-      reverse: true,
+      direction: -1,
+      id: "switchView",
     });
   });
 
-  it("leaves ←/→ to the cards", () => {
+  it("switches the view with ⌘←/→ on macOS and Ctrl+←/→ on Windows", () => {
+    const windows = { ...shelf, isMac: false };
+
+    expect(resolveGroupKey(key("ArrowLeft", cmd), shelf)).toEqual({
+      direction: -1,
+      id: "switchView",
+    });
+    expect(resolveGroupKey(key("ArrowRight", cmd), shelf)).toEqual({
+      direction: 1,
+      id: "switchView",
+    });
+    expect(resolveGroupKey(key("ArrowLeft", ctrl), windows)).toEqual({
+      direction: -1,
+      id: "switchView",
+    });
+    expect(resolveGroupKey(key("ArrowRight", ctrl), windows)).toEqual({
+      direction: 1,
+      id: "switchView",
+    });
+    expect(resolveGroupKey(key("ArrowRight", ctrl), shelf)).toBeNull();
+    expect(resolveGroupKey(key("ArrowRight", cmd), windows)).toBeNull();
+  });
+
+  it("leaves plain and Shift arrows, and ⌘↑/↓, to the cards", () => {
     expect(resolveGroupKey(key("ArrowLeft"), shelf)).toBeNull();
     expect(resolveGroupKey(key("ArrowRight"), shelf)).toBeNull();
+    expect(
+      resolveGroupKey(key("ArrowRight", { ...cmd, shiftKey: true }), shelf),
+    ).toBeNull();
+    expect(
+      resolveGroupKey(key("ArrowLeft", { ...ctrl, shiftKey: true }), {
+        ...shelf,
+        isMac: false,
+      }),
+    ).toBeNull();
+    expect(resolveGroupKey(key("ArrowDown", cmd), shelf)).toBeNull();
+  });
+
+  it("leaves ⌘←/→ to the search caret on macOS only", () => {
+    const typed = { ...shelf, caretInSearch: true };
+
+    expect(resolveGroupKey(key("ArrowLeft", cmd), typed)).toBeNull();
+    expect(resolveGroupKey(key("Tab"), typed)).toEqual({
+      direction: 1,
+      id: "switchView",
+    });
+    expect(
+      resolveGroupKey(key("ArrowRight", ctrl), { ...typed, isMac: false }),
+    ).toEqual({ direction: 1, id: "switchView" });
   });
 
   it("ignores every key in an ignored text field", () => {
@@ -251,6 +319,7 @@ describe("user letters", () => {
 
   it("moves the range toggle and drops it with no letter", () => {
     const group: GroupKeyContext = {
+      caretInSearch: false,
       ignoredTarget: false,
       isMac: true,
       rangeLetter: "r",
@@ -326,7 +395,7 @@ describe("shortcut table", () => {
       "openMenu",
       "pasteAsMenu",
       "toggleRange",
-      "switchCustomGroup",
+      "switchView",
     ];
 
     for (const id of bound) {

@@ -243,6 +243,19 @@ fn nav_key(vk: u32, shift_down: bool) -> Option<&'static str> {
     }
 }
 
+/// The `keyboard://nav` key down of a [`nav_key`], read by the frontend as `KeyboardEventInit`:
+/// Ctrl+←/→ switch the view there, and `repeat` makes a held key step once.
+fn nav_payload(key: &str, shift: bool, ctrl: bool, alt: bool, repeat: bool) -> serde_json::Value {
+    json!({
+        "type": "keydown",
+        "key": key,
+        "shiftKey": shift,
+        "ctrlKey": ctrl,
+        "altKey": alt,
+        "repeat": repeat,
+    })
+}
+
 /// The key the open context menu handles, by the frontend's `KeyboardEvent.key` name: arrows move,
 /// Enter / Space pick, → / ← open and close the submenu, Esc closes.
 fn menu_key(vk: u32) -> Option<&'static str> {
@@ -542,6 +555,9 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
         }
 
         if let Some(nav_key) = nav_key {
+            // Remember the KEYDOWN's VK: the paired KEYUP is swallowed too, or the focused app
+            // behind would get a lone KEYUP and act oddly. Already there = auto-repeat.
+            let repeat = !consumed_keys().lock_or_recover().insert(vk);
             if let Some(app) = APP_HANDLE.get() {
                 let shift_down = matches!(
                     nav_key,
@@ -557,21 +573,15 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                     MENU_OPENER_VK.store(vk, Ordering::Relaxed);
                 }
 
+                // AltGr arrives as Ctrl + right Alt: it is no Ctrl for the shelf (Ctrl+←/→).
+                let ctrl = ctrl_down && !alt_gr;
                 if let Err(err) = app.emit(
                     NAV_EVENT,
-                    json!({
-                        "type": "keydown",
-                        "key": nav_key,
-                        "shiftKey": shift_down,
-                        "altKey": alt_enter,
-                    }),
+                    nav_payload(nav_key, shift_down, ctrl, alt_enter, repeat),
                 ) {
                     log::warn!("emit nav event failed: {err:?}");
                 }
             }
-            // Remember the KEYDOWN's VK: the paired KEYUP is swallowed too,
-            // or the focused app behind would get a lone KEYUP and act oddly.
-            consumed_keys().lock_or_recover().insert(vk);
             return 1;
         }
     } else if msg == WM_KEYUP || msg == WM_SYSKEYUP {
@@ -637,6 +647,26 @@ mod tests {
         assert_eq!(nav_key(VK_F10 as u32, true), Some("F10"));
         assert_eq!(nav_key(VK_F10 as u32, false), None);
         assert_eq!(ctrl_shortcut_key(0x41).as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn nav_payload_carries_modifiers_and_repeat() {
+        assert_eq!(
+            nav_payload("ArrowRight", false, true, false, false),
+            json!({
+                "type": "keydown",
+                "key": "ArrowRight",
+                "shiftKey": false,
+                "ctrlKey": true,
+                "altKey": false,
+                "repeat": false,
+            })
+        );
+        let held = nav_payload("Enter", true, false, true, true);
+        assert_eq!(held["shiftKey"], true);
+        assert_eq!(held["altKey"], true);
+        assert_eq!(held["ctrlKey"], false);
+        assert_eq!(held["repeat"], true);
     }
 
     #[test]

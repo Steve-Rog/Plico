@@ -62,6 +62,20 @@ export const useShelfSelection = (options: UseShelfSelectionOptions) => {
   };
 
   /**
+   * Index of the highlighted card, for the ring and the keys: the first visible card without a
+   * selection. Null with no cards, or when that card is not loaded (a placeholder has no ring).
+   */
+  const activeIndex = (() => {
+    if (total === 0) return null;
+
+    const index =
+      selectedId === null ? firstVisibleIndex : getItemIndexById(selectedId);
+    if (index === null || !getItem(index)) return null;
+
+    return index;
+  })();
+
+  /**
    * Whether the card at `index` is the highlighted one.
    */
   const isActiveIndex = (index: number, id: string) => {
@@ -172,6 +186,7 @@ export const useShelfSelection = (options: UseShelfSelectionOptions) => {
   };
 
   return {
+    activeIndex,
     clearMultiSelection,
     extendMultiSelection,
     firstVisibleIndex,

@@ -78,7 +78,7 @@ const SETTING_ICON_MAP: Record<string, string> = {
   "shelfShortcuts.pinSelected": "i-lucide:pin",
   "shelfShortcuts.pinWindow": "i-lucide:app-window",
   "shelfShortcuts.previewSelected": "i-lucide:eye",
-  "shelfShortcuts.switchCustomGroup": "i-lucide:arrow-right-left",
+  "shelfShortcuts.switchView": "i-lucide:arrow-right-left",
   "shelfShortcuts.toggleRange": "i-lucide:list-filter",
   "shelfShortcuts.undoDelete": "i-lucide:undo-2",
   "shortcuts.openClipboard": "i-lucide:clipboard",

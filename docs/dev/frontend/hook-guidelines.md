@@ -24,9 +24,14 @@ resubscribe on every render just to avoid stale closures.
 `useLatest` so Windows `keyboard://nav` events call the newest handler while the
 subscription remains stable.
 
-In the clipboard list hooks (`useListRefresh`, `useSelectionRing`), refs store
+In the clipboard list hooks (`useListRefresh`, `useShelfSettled`), refs store
 scroll position, pending reload state, the current reload function and preview
 close callbacks so event handlers can make decisions without re-subscribing.
+
+Card motion uses the Web Animations API on refs, never a remount: `useListMotion`
+(once in `List`) decides whether a list change may move cards and fades the copy
+of a leaving card in `ShelfOverlay`; `useCardMotion` (in `ListItem`) animates the
+card's slot, never Virtuoso's measured wrapper.
 
 ## Data Fetching
 

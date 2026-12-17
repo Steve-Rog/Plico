@@ -58,6 +58,16 @@ export function getSearchField(target: EventTarget | null) {
 }
 
 /**
+ * Whether the key went to the shelf search box while it holds text, so caret keys (Home / End,
+ * ⌘←/→ on macOS) belong to the text instead of the cards or the tabs.
+ */
+export function isCaretInSearch(event: Pick<KeyboardEvent, "target">) {
+  const field = getSearchField(event.target);
+
+  return Boolean(field && searchFieldHasText(field));
+}
+
+/**
  * Replaces the text of an `<input>` the way typing does, so React and antd's own value state see
  * it. Writing `input.value` alone is undone by antd's next render.
  */

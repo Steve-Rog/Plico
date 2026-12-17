@@ -31,8 +31,11 @@ export function findCachedIndex(items: Map<number, ClipboardItem>, id: string) {
   return null;
 }
 
-/** A changed occupant or an item found at a different index invalidates a copy-order cache. */
-export function copyOrderPositionsChanged(
+/**
+ * Whether a page contradicts the cache: a changed occupant, or an item found at a different index.
+ * Cards are keyed by item id, so such a page replaces the cache instead of leaving an id twice.
+ */
+export function cachedPositionsChanged(
   items: Map<number, ClipboardItem>,
   list: ClipboardItem[],
   start: number,

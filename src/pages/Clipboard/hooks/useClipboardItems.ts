@@ -6,9 +6,10 @@ import type {
   HistoryItemLocation,
 } from "@/types/clipboard";
 
+import { findArrivals, mapIds } from "../lib/cardMotion";
 import {
   type ClipboardItemsRange,
-  copyOrderPositionsChanged,
+  cachedPositionsChanged,
   findCachedIndex,
   hasCoveringLoadingRange,
   hasThumbnailPreview,
@@ -21,6 +22,19 @@ import {
 } from "../lib/itemCache";
 
 const PRELOAD_ROWS = 30;
+
+/**
+ * What the last change of the cached cards was: `"list"` when the list itself changed (a card
+ * removed, a reload of the view), `"page"` when a load put cards in new places (a page that
+ * contradicts the cache, a history jump). Only `"list"` changes move cards; `arrivals` are the ids
+ * that came in among the cards in view (`before` is the view only, so a card pinned from out of view
+ * arrives, and so does the card that enters at the edge after a delete). Pages that only fill the
+ * cache and patches leave it alone.
+ */
+export interface ListChange {
+  arrivals: Set<string>;
+  kind: "list" | "page";
+}
 
 interface FetchRangeOptions {
   force?: boolean;
@@ -45,6 +59,7 @@ export const useClipboardItems = (
   const totalRef = useRef(0);
   const loadingRangesRef = useRef<ClipboardItemsRange[]>([]);
   const loadedInitialRef = useRef(false);
+  const viewEpochRef = useRef(0);
   const viewRangeRef = useRef<ClipboardItemsRange>({
     end: PAGE_SIZE - 1,
     start: 0,
@@ -53,6 +68,10 @@ export const useClipboardItems = (
   const thumbnailQueueRef = useRef<string[]>([]);
   const thumbnailWorkingRef = useRef(false);
   const recoverViewportRef = useRef(false);
+  const lastChangeRef = useRef<ListChange>({
+    arrivals: new Set(),
+    kind: "page",
+  });
 
   const [items, setItems] = useState(() => {
     return new Map<number, ClipboardItem>();
@@ -62,6 +81,7 @@ export const useClipboardItems = (
   const [loadedInitial, setLoadedInitial] = useState(false);
   const [loadingRangeCount, setLoadingRangeCount] = useState(0);
   const [seededLocationId, setSeededLocationId] = useState<string | null>(null);
+  const [viewEpoch, setViewEpoch] = useState(0);
 
   const commitItems = useCallback((nextItems: Map<number, ClipboardItem>) => {
     itemsRef.current = nextItems;
@@ -73,10 +93,37 @@ export const useClipboardItems = (
     setTotal(nextTotal);
   }, []);
 
+  /**
+   * A first page after an empty cache (`false` → `true`) starts a new view: `viewEpoch` grows by
+   * one. A reload of the shown view keeps `loadedInitial`, so it never does.
+   */
   const commitLoadedInitial = useCallback((nextLoadedInitial: boolean) => {
+    if (nextLoadedInitial && !loadedInitialRef.current) {
+      viewEpochRef.current += 1;
+      setViewEpoch(viewEpochRef.current);
+    }
+
     loadedInitialRef.current = nextLoadedInitial;
     setLoadedInitial(nextLoadedInitial);
   }, []);
+
+  /**
+   * Records the kind of the change about to be committed; call it before `commitItems`, while
+   * `itemsRef` still holds the cards before the change.
+   */
+  const noteChange = useCallback(
+    (kind: ListChange["kind"], nextItems: Map<number, ClipboardItem>) => {
+      const arrivals =
+        kind === "list"
+          ? findArrivals(
+              mapIds(itemsRef.current, viewRangeRef.current),
+              mapIds(nextItems),
+            )
+          : new Set<string>();
+      lastChangeRef.current = { arrivals, kind };
+    },
+    [],
+  );
 
   const resetLoadingRanges = useCallback(() => {
     loadingRangesRef.current = [];
@@ -202,14 +249,9 @@ export const useClipboardItems = (
 
         const nextTotal = Math.max(0, page.total);
         const shifted =
-          queryRef.current.copyOrder &&
           !options.replace &&
           (nextTotal !== totalRef.current ||
-            copyOrderPositionsChanged(
-              itemsRef.current,
-              page.list,
-              range.start,
-            ));
+            cachedPositionsChanged(itemsRef.current, page.list, range.start));
 
         if (shifted) {
           requestTokenRef.current += 1;
@@ -227,6 +269,11 @@ export const useClipboardItems = (
         );
 
         trimCache(nextItems, viewRangeRef.current, nextTotal);
+        // A page that only fills the cache moves no card: it leaves the last change alone, so a
+        // removal waiting for its render still moves the cards.
+        if (options.replace || shifted) {
+          noteChange(options.replace ? "list" : "page", nextItems);
+        }
         commitItems(nextItems);
         commitTotal(nextTotal);
         commitLoadedInitial(true);
@@ -254,6 +301,7 @@ export const useClipboardItems = (
       commitItems,
       commitLoadedInitial,
       commitTotal,
+      noteChange,
       removeLoadingRange,
       requestMissingThumbnails,
       resetLoadingRanges,
@@ -384,6 +432,7 @@ export const useClipboardItems = (
 
       const nextTotal = Math.max(0, totalRef.current - 1);
       trimCache(nextItems, viewRangeRef.current, nextTotal);
+      noteChange("list", nextItems);
       commitItems(nextItems);
       commitTotal(nextTotal);
       void fetchRange(
@@ -395,7 +444,7 @@ export const useClipboardItems = (
         },
       );
     },
-    [commitItems, commitTotal, fetchRange, getItemIndexById],
+    [commitItems, commitTotal, fetchRange, getItemIndexById, noteChange],
   );
 
   const patchItemById = useCallback(
@@ -432,7 +481,9 @@ export const useClipboardItems = (
       resetLoadingRanges();
       const { index, page } = location;
       viewRangeRef.current = { end: index, start: index };
-      commitItems(seedLocationItems(location));
+      const seeded = seedLocationItems(location);
+      noteChange("page", seeded);
+      commitItems(seeded);
       setSeededLocationId(location.id);
       commitTotal(page.total);
       commitLoadedInitial(true);
@@ -448,6 +499,7 @@ export const useClipboardItems = (
     commitLoadedInitial,
     commitTotal,
     location,
+    noteChange,
     requestMissingThumbnails,
     resetLoadingRanges,
     resetAndReload,
@@ -477,6 +529,7 @@ export const useClipboardItems = (
     findItemById,
     getItem,
     getItemIndexById,
+    lastChangeRef,
     loadedInitial,
     loading,
     loadingMore: loadingRangeCount > 0 && loadedInitial,
@@ -487,5 +540,6 @@ export const useClipboardItems = (
     removeItemById,
     seededLocationId,
     total,
+    viewEpoch,
   };
 };

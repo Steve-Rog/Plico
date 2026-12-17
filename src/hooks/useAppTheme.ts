@@ -4,6 +4,8 @@ import { useMount, useUnmount } from "ahooks";
 import { type ThemeConfig, theme } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PLICO_COLORS, PLICO_FONT_FAMILY } from "@/constants/brand";
+import { MOTION_MS } from "@/constants/motion";
+import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import type { Theme as SettingsTheme } from "@/types/settings";
 import { log } from "@/utils/log";
 
@@ -13,11 +15,13 @@ type NativeTheme = ResolvedTheme | null;
 /**
  * Ant Design tokens for the Plico identity: coral accent on warm graphite in dark mode, a deeper
  * coral on paper in light mode (the light coral is not readable on white). Primary buttons on coral
- * use ink text, as the brand guidelines require.
+ * use ink text, as the brand guidelines require. Motion durations come from the motion tokens
+ * (antd's curves stay: its out-quint is the same curve); `reducedMotion` turns antd motion off.
  */
 const buildPlicoTheme = (
   resolved: ResolvedTheme,
   algorithm: ThemeConfig["algorithm"],
+  reducedMotion: boolean,
 ): ThemeConfig => {
   const dark = resolved === "dark";
   const accent = dark ? PLICO_COLORS.coral : PLICO_COLORS.accentLight;
@@ -43,6 +47,10 @@ const buildPlicoTheme = (
       colorPrimary: accent,
       colorTextBase: dark ? PLICO_COLORS.paper : PLICO_COLORS.ink,
       fontFamily: PLICO_FONT_FAMILY,
+      motion: !reducedMotion,
+      motionDurationFast: `${MOTION_MS.press / 1000}s`,
+      motionDurationMid: `${MOTION_MS.enter / 1000}s`,
+      motionDurationSlow: `${MOTION_MS.shift / 1000}s`,
     },
   };
 };
@@ -100,12 +108,13 @@ export const useAppTheme = (mode: SettingsTheme): ThemeConfig => {
   const themeUnlistenRef = useRef<UnlistenFn | null>(null);
   const themeMountedRef = useRef(false);
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>("light");
+  const reducedMotion = usePrefersReducedMotion();
   const resolvedTheme = resolveTheme(mode, systemTheme);
   const algorithm =
     resolvedTheme === "dark" ? theme.darkAlgorithm : theme.defaultAlgorithm;
   const antdTheme = useMemo(() => {
-    return buildPlicoTheme(resolvedTheme, algorithm);
-  }, [algorithm, resolvedTheme]);
+    return buildPlicoTheme(resolvedTheme, algorithm, reducedMotion);
+  }, [algorithm, reducedMotion, resolvedTheme]);
 
   /**
    * Receives Tauri system theme changes, which drive the actual theme in `auto` mode.

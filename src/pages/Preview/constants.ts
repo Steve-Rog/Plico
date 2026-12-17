@@ -1,3 +1,6 @@
+import { MOTION_MS } from "@/constants/motion";
+import { motionTransition } from "@/utils/motion";
+
 export const PREVIEW_CACHE_LIMIT = 16;
 export const PREVIEW_PANEL_GAP = 40;
 export const PREVIEW_PANEL_MARGIN = 32;
@@ -29,30 +32,31 @@ export const PREVIEW_SPRING = {
   mass: 0.9,
   stiffness: 420,
 };
-export const PREVIEW_EXIT_ANIMATION_MS = 160;
-export const PREVIEW_PANEL_TRANSITION = {
-  duration: 0.18,
-  ease: [0.22, 1, 0.36, 1],
-} as const;
-export const PREVIEW_CONTENT_TRANSITION = {
-  duration: 0.12,
-  ease: "easeOut",
-} as const;
+/** How long the closed panel stays mounted: its exit (Rust hides the window after 180 ms). */
+export const PREVIEW_EXIT_ANIMATION_MS = MOTION_MS.exit;
+export const PREVIEW_CONTENT_TRANSITION = motionTransition("fade", "linear");
+const PREVIEW_OPEN_TRANSITION = motionTransition("enter", "out");
+const PREVIEW_CLOSE_TRANSITION = motionTransition("exit", "out");
+/** The panel grows from the connector's end (`transformOrigin`) as it opens. */
 export const PREVIEW_PANEL_VARIANTS = {
   closed: {
     opacity: 0,
     scale: 0.96,
+    transition: PREVIEW_CLOSE_TRANSITION,
   },
   open: {
     opacity: 1,
     scale: 1,
+    transition: PREVIEW_OPEN_TRANSITION,
   },
 };
 export const PREVIEW_CONNECTOR_VARIANTS = {
   closed: {
     opacity: 0,
+    transition: PREVIEW_CLOSE_TRANSITION,
   },
   open: {
     opacity: 1,
+    transition: PREVIEW_OPEN_TRANSITION,
   },
 };

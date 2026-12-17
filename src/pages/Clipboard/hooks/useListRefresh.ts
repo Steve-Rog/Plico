@@ -24,7 +24,6 @@ interface UseListRefreshOptions {
   /** Keeps the active card active when a card received from the network goes before it. */
   holdActive: (index?: number) => void;
   isHistoryJumpPending: () => boolean;
-  placeRingAfterOpen: () => void;
   /** Display setting that changes the list payload: a change reloads the visible range. */
   redactSecrets: boolean;
   /** Ends `holdActive`. */
@@ -59,7 +58,6 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     filterSnapshot,
     holdActive,
     isHistoryJumpPending,
-    placeRingAfterOpen,
     redactSecrets,
     releaseActive,
     reload,
@@ -257,7 +255,6 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     resetModifiers();
     if (!visible) return;
 
-    placeRingAfterOpen();
     if (historyReplacedRef.current) {
       historyReplacedRef.current = false;
       closePreview("historyReplaced");

@@ -2,8 +2,8 @@
 
 Goal: on Windows 11, the closest possible equivalent of Paste for macOS, in looks and behavior.
 Sources: Paste features as publicly documented; OpenPaste (`openwarelabs/open-paste` @ `164115e`) and
-EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-17 ("Paste As" forms for ordinary
-text, links and images). This file is the only place for per-feature status: ROADMAP points here.
+EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-17 (one view at a time, ⌘/Ctrl+←/→
+switch it). This file is the only place for per-feature status: ROADMAP points here.
 
 Legend: ✅ done in the shelf · 🟡 exists in the backend but not yet in the shelf / partial · ❌ missing.
 Priority: **P0** first iteration · **P1** next · **P2** later.
@@ -28,6 +28,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Type to search without focusing | ✅ | keyboard hook → search box | — |
 | ←/→ navigate, Enter paste, Esc close | ✅ | | — |
 | Ctrl+1…9 quick paste | ✅ | EcoPaste | — |
+| Switch pinboard with ⌘/Ctrl+←/→ | 🟡 | One view at a time: History, Favorites or one pinboard, for clicks and keys; the type filter still combines. ⌘←/→ on macOS, Ctrl+←/→ on Windows, Tab / Shift+Tab too, in tab-bar order and around, hidden pinboards skipped, a held key steps once; ⌘←/→ still move the caret in a search with text on macOS. macOS checked in the mocked shelf 2026-12-17; Windows hook payload (`ctrlKey`, `repeat`) compiled by CI, not tried on the PC | — |
 | Select all, Home / End, page keys, menu key | 🟡 | ⌘/Ctrl+A selects the view's first 500 cards (`list_clipboard_item_ids`); Home / End, PgUp / PgDn; Shift+F10 / Menu key open the card menu at the card; plain Delete removes the card on Windows. macOS checked 2026-12-03; Windows hook keys compiled by CI, not tried on the PC | — |
 | Paste as plain text (Shift+Enter) | ✅ | hook forwards Shift with Enter; Ctrl+Enter still works | — |
 | Paste as Markdown / code block / link (Plico extra) | ✅ | Not in Paste (closest: Pastebot filters, PowerToys Advanced Paste). Item menu "Incolla come" submenu, ⌥/Alt+Enter opens the formats alone at the card; HTML → GFM with `htmd` (scripts / styles / `data:` images dropped, links only to web / mail, ≤ 2 MB, nesting ≤ 128), code block with a light language guess, inline code, link from the stored preview title, formatted text from Markdown (`pulldown-cmark`, raw HTML as text, links only to web / mail, images as links), indented / compact JSON (re-spaced token by token), colored code (syntect + two-face grammars, inline GitHub-light colors, ≤ 128 KB, not PowerShell), formatted SQL (`sqlformat`), indented XML (`quick-xml`), code without prompts (tidying ≤ 64 KB) / line numbers; for text that is not code: single line, clean spacing, UPPERCASE / lowercase / sentence case (`text.rs`); link without tracking parameters (`link.rs`, fixed list, signed links untouched, no network); text recognized in an image (same rule as "Copy Text"); one fixed menu order, code forms last; a multi-selection is joined then converted; result not stored, counts as a use (`clipboard/transform/`). Code cards: "Code · <language>" header and colored text in card and preview (language from VS Code's `vscode-editor-data` or the guess, column `code_language`, migration 0007). macOS submenu and paste checked 2026-12-04; Windows menu rows, Alt+Enter (one card and a multi-selection) and formatted text / colored code into Word / Outlook checked by the maintainer 2026-12-04. Next: Paste Stack | P2 |

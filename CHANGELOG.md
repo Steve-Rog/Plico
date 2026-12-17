@@ -19,15 +19,54 @@ All notable changes to Plico are listed here. The format follows
 
   Each form shows only when it changes something. With several cards selected they are converted
   together; the history keeps the originals.
+- ⌘←/→ on macOS and Ctrl+←/→ on Windows switch to the previous or next tab: History, Favorites,
+  then each pinboard in the order of the bar, around at the end. Tab / Shift+Tab do the same, now
+  including History and Favorites. Holding the keys moves one tab only. With text in the search
+  box, ⌘←/→ on macOS still move the cursor in the text.
 - The menu of the Plico icon (taskbar on Windows, menu bar on macOS) has a "Website" entry.
 
 ### Changed
 
+- The bar shows one view at a time: History, Favorites or one pinboard, whether you click or use
+  the keys. Choosing a pinboard leaves Favorites and choosing Favorites leaves the pinboard; the
+  type, app and date filters and the search text stay. ⌘/Ctrl+Q goes from Favorites back to
+  History and from anywhere else to Favorites.
 - "Paste As" lists the code forms (colored code, code block, inline code, …) last. Text that is
   not code shows its own forms first; code has none of those, so its menu is the same as before.
 - ⌥/Alt+Enter on an image with recognized text opens the "Paste As" forms, as it does on text.
   Other images and files are still pasted at once.
 - The letter K can now be assigned to a shortcut in Preferences › Shortcuts.
+- On Windows the cards are on the bar as soon as it opens, instead of entering one after another.
+- A card whose app has no icon, or whose icon file no longer loads, shows a tile in the card's
+  color with the content type's symbol, instead of an empty or broken icon. Cards from an unknown
+  source show the same tile instead of the Plico logo.
+- Scrolling with the mouse wheel moves at the same speed on 120 and 144 Hz screens as on 60 Hz.
+- The ring around the selected card scrolls together with the cards, is already in place when the
+  bar opens, and slides to the next card in the same time however far it goes.
+- Menus, switches and dialogs stop animating when the system asks for reduced motion, also when
+  the setting changes while Plico is running.
+- The highlight of the selected tab slides to the next one when you switch, by click or by key.
+  Tabs are round and all the same height, and shrink a little while pressed.
+- Switching tab, filter or search keeps the current cards on screen until the new ones arrive
+  (they no longer react meanwhile); after a tab or filter change the new ones fade in. The loading
+  placeholders appear only when the answer takes longer than 150 ms.
+- Cards move when the list changes: a deleted card fades out in place while the others slide over,
+  a new copy, an undone delete or a pinned card slides in among them, and a card pressed with the
+  mouse shrinks a little. The ring travels with a selected card that moves. Scrolling, searching,
+  switching tab and opening the bar do not animate the cards; with reduced motion the cards only
+  fade.
+- The preview grows out of the end of its connecting line and closes a little faster; moving to
+  another card cross-fades the content in place instead of sliding it.
+- On Windows the item menu and its submenus fade and slide in slightly every time they open.
+- Paste Stack rows slide to their new place when one is pasted or removed and when the order is
+  reversed.
+- Pictures on image, file and link cards fade in when they take a moment to load; pictures already
+  loaded appear at once, as before.
+
+### Fixed
+
+- With many pinboards, the tabs that do not fit go to the "more" menu instead of being cut off at
+  the edge of the bar.
 
 ### Removed
 

@@ -2,6 +2,7 @@ import type { PartialOptions } from "overlayscrollbars";
 import { useOverlayScrollbars } from "overlayscrollbars-react";
 import type { FC, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/utils/cn";
 import { prefersReducedMotion } from "@/utils/motion";
 
@@ -30,12 +31,21 @@ interface VirtuosoScrollerProps {
   wheelToHorizontal?: boolean;
   /** Draws no scrollbar at all. */
   hideScrollbar?: boolean;
+  /** Drawn inside the scroll viewport, after the items, so it scrolls with them. */
+  overlay?: ReactNode;
 }
 
 /** Pixels scrolled sideways per pixel of vertical wheel, so one notch moves about a card. */
 const WHEEL_SPEED = 2.5;
-/** Share of the remaining distance covered per frame by the smooth wheel scroll. */
-const WHEEL_EASING = 0.18;
+/**
+ * Time constant of the smooth wheel scroll, ms: each frame covers `1 - e^(-dt / WHEEL_TIME_MS)`
+ * of the remaining distance, 18% at 60 Hz, at the same speed on 120 / 144 Hz screens.
+ */
+const WHEEL_TIME_MS = 84;
+/** Frame time assumed for the first frame of a run, ms (60 Hz). */
+const WHEEL_FIRST_FRAME_MS = 16.7;
+/** Longest frame time counted, ms: after a stall the scroll does not leap to the end. */
+const WHEEL_MAX_FRAME_MS = 50;
 
 /**
  * Bridges OverlayScrollbars with react-virtuoso while keeping Virtuoso's own
@@ -46,6 +56,7 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
     children,
     className,
     hideScrollbar = false,
+    overlay,
     wheelToHorizontal = false,
   } = props;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -86,6 +97,7 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
 
     let target = scroller.scrollLeft;
     let frame = 0;
+    let lastFrameTime = 0;
 
     const maxScroll = () => {
       return Math.max(0, scroller.scrollWidth - scroller.clientWidth);
@@ -97,7 +109,12 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
     };
 
     // Eases toward the target instead of jumping, so the wheel feels smooth.
-    const animate = () => {
+    const animate = (time: number) => {
+      const elapsed =
+        lastFrameTime === 0 ? WHEEL_FIRST_FRAME_MS : time - lastFrameTime;
+      const frameTime = Math.min(WHEEL_MAX_FRAME_MS, Math.max(0, elapsed));
+      lastFrameTime = time;
+
       // The list can shrink while scrolling (items removed, filter changed).
       target = Math.min(target, maxScroll());
 
@@ -111,7 +128,7 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
       }
 
       // At least 1 px a frame: a smaller step can be rounded away and the loop would never end.
-      const step = distance * WHEEL_EASING;
+      const step = distance * (1 - Math.exp(-frameTime / WHEEL_TIME_MS));
       scroller.scrollLeft =
         before + (Math.abs(step) < 1 ? Math.sign(distance) : step);
 
@@ -145,7 +162,10 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
         return;
       }
 
-      if (frame === 0) frame = requestAnimationFrame(animate);
+      if (frame !== 0) return;
+
+      lastFrameTime = 0;
+      frame = requestAnimationFrame(animate);
     };
 
     // A click or drag takes over from the wheel animation.
@@ -174,6 +194,10 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
       ref={rootRef}
     >
       {children({ scrollerRef: handleScrollerRef })}
+
+      {overlay && scroller instanceof HTMLElement
+        ? createPortal(overlay, scroller)
+        : null}
     </div>
   );
 };

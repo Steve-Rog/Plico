@@ -1,4 +1,4 @@
-import { type FC, useRef } from "react";
+import { type FC, useCallback, useRef } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { useSnapshot } from "valtio";
 import { listClipboardItemIds } from "@/commands";
@@ -20,10 +20,13 @@ import {
 import { useItemActions } from "../../hooks/useItemActions";
 import { useItemMenu } from "../../hooks/useItemMenu";
 import { useItemMouse } from "../../hooks/useItemMouse";
+import { useListMotion } from "../../hooks/useListMotion";
 import { useListRefresh } from "../../hooks/useListRefresh";
-import { useSelectionRing } from "../../hooks/useSelectionRing";
 import { useShelfKeyboard } from "../../hooks/useShelfKeyboard";
 import { useShelfSelection } from "../../hooks/useShelfSelection";
+import { useShelfSettled } from "../../hooks/useShelfSettled";
+import { useShownView, useViewFadeIn } from "../../hooks/useShownView";
+import { CARD_STEP } from "../../lib/cardLayout";
 import { getCurrentGroupName } from "../../lib/emptyDescription";
 import { canDeleteItem as canDeleteItemByRules } from "../../lib/itemActions";
 import { composeSearchKeyword } from "../../lib/listQuery";
@@ -32,6 +35,7 @@ import ListEmpty from "./ListEmpty";
 import ListItem from "./ListItem";
 import ListLoading from "./ListLoading";
 import ListPlaceholder from "./ListPlaceholder";
+import ShelfOverlay from "./ShelfOverlay";
 
 /** ⌘ / Ctrl+A asks for this many ids; Rust caps it at the same number (the Paste Stack size). */
 const SELECT_ALL_LIMIT = 500;
@@ -46,6 +50,7 @@ const List: FC = () => {
   const customGroups = useClipboardGroups();
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const itemElementMapRef = useRef(new Map<string, HTMLDivElement>());
+  const listRootRef = useRef<HTMLDivElement>(null);
 
   const snapshot = useSnapshot(clipboardViewState);
   const settings = useSnapshot(settingsState);
@@ -87,23 +92,43 @@ const List: FC = () => {
     findItemById,
     getItem,
     getItemIndexById,
+    lastChangeRef,
     loadRange,
     loadedInitial,
-    loading,
     patchItemById,
     reload,
     reloadCurrentRange,
     removeItemById,
     seededLocationId,
     total,
+    viewEpoch,
   } = useClipboardItems(itemQuery, jumpLocation);
+  // Only the drawing holds the previous view's cards; everything below reads the live data.
+  const shown = useShownView({ getItem, isReady: loadedInitial, total });
+  const shownGetItem = shown?.getItem ?? getItem;
+  const shownTotal = shown?.total ?? total;
+  const isHeld = shown?.isHeld ?? false;
+  useViewFadeIn(
+    listRootRef,
+    viewEpoch,
+    copyOrder
+      ? null
+      : JSON.stringify([
+          appFilter,
+          category,
+          dateFilter,
+          groupId,
+          range,
+          content.sort,
+        ]),
+  );
   const selection = useShelfSelection({
     findItemById,
     getItem,
     getItemIndexById,
     total,
   });
-  const { firstVisibleIndex, getActiveItem, multiIds } = selection;
+  const { getActiveItem, multiIds } = selection;
   const preview = useClipboardPreviewController({
     getActiveItem,
     itemElementMapRef,
@@ -112,9 +137,18 @@ const List: FC = () => {
     },
   });
   const { closePreview } = preview;
+  const isSettled = useShelfSettled();
+  const listMotion = useListMotion({
+    getItemIndexById,
+    isHistoryJumpPending,
+    isSettled,
+    itemElementMapRef,
+    lastChangeRef,
+  });
   const actions = useItemActions({
     canDeleteItem,
     closePreview,
+    fadeOutCard: listMotion.fadeOutCard,
     findItemById,
     groupId,
     inFavoriteRange: range === "favorite",
@@ -162,14 +196,6 @@ const List: FC = () => {
     middleClick: content.middleClick,
     selection,
   });
-  const { placeRingAfterOpen, ringRef, rootRef } = useSelectionRing({
-    firstVisibleIndex,
-    getActiveItem,
-    itemElementMapRef,
-    loadedInitial,
-    selectedId: selection.selectedId,
-    total,
-  });
   const { handleAtTopStateChange } = useListRefresh({
     clearMultiSelection: selection.clearMultiSelection,
     closePreview,
@@ -177,7 +203,6 @@ const List: FC = () => {
     filterSnapshot: snapshot,
     holdActive: selection.holdActive,
     isHistoryJumpPending,
-    placeRingAfterOpen,
     redactSecrets: sensitive.redactSecrets,
     releaseActive: selection.releaseActive,
     reload,
@@ -200,6 +225,17 @@ const List: FC = () => {
     selection,
     virtuosoRef,
   });
+
+  /**
+   * Keys cards by item id, so a card keeps its DOM node when its position changes; a card still
+   * loading is keyed by its index. Virtuoso passes no item here: the list has no `data`.
+   */
+  const computeItemKey = useCallback(
+    (index: number) => {
+      return shownGetItem(index)?.id ?? `placeholder-${index}`;
+    },
+    [shownGetItem],
+  );
 
   useCardDrop({
     applyFavorite: actions.applyFavorite,
@@ -229,6 +265,9 @@ const List: FC = () => {
     startIndex: number;
     endIndex: number;
   }) => {
+    // Held cards are the previous view's: their offsets mean nothing to the new query.
+    if (isHeld) return;
+
     selection.setFirstVisibleIndex(startIndex);
     pageSizeRef.current = Math.max(1, endIndex - startIndex);
 
@@ -238,7 +277,7 @@ const List: FC = () => {
     loadRange(startIndex, endIndex);
   };
 
-  if (loading && !loadedInitial) return <ListLoading />;
+  if (!shown) return <ListLoading />;
 
   if (loadedInitial && total === 0) {
     return (
@@ -257,15 +296,31 @@ const List: FC = () => {
   return (
     <div
       className="relative flex-1 overflow-hidden"
+      inert={isHeld}
       onPointerLeave={preview.handlePreviewAreaPointerLeave}
-      ref={rootRef}
+      ref={listRootRef}
       role="listbox"
     >
-      <VirtuosoScroller hideScrollbar wheelToHorizontal>
+      <VirtuosoScroller
+        hideScrollbar
+        // A new view starts from its first card.
+        key={viewEpoch}
+        overlay={
+          <ShelfOverlay
+            activeIndex={selection.activeIndex}
+            activeItemId={
+              selection.activeIndex === null
+                ? null
+                : (getItem(selection.activeIndex)?.id ?? null)
+            }
+            isAnimated={isSettled}
+            leavingLayerRef={listMotion.leavingLayerRef}
+          />
+        }
+        wheelToHorizontal
+      >
         {renderVirtuoso}
       </VirtuosoScroller>
-
-      <div aria-hidden className="shelf-ring" ref={ringRef} />
 
       <NoteModal
         item={actions.noteTarget}
@@ -282,18 +337,21 @@ const List: FC = () => {
       <Virtuoso
         atTopStateChange={handleAtTopStateChange}
         computeItemKey={computeItemKey}
+        // Cards not measured yet are one step wide: the ring's place follows from the index,
+        // which holds only if Virtuoso does not estimate them at the wider first slot.
+        defaultItemHeight={CARD_STEP}
         horizontalDirection
         itemContent={renderItemContent}
         rangeChanged={handleRangeChanged}
         ref={virtuosoRef}
         scrollerRef={scrollerRef}
-        totalCount={total}
+        totalCount={shownTotal}
       />
     );
   }
 
   function renderItemContent(index: number) {
-    const item = getItem(index);
+    const item = shownGetItem(index);
     if (!item) return <ListPlaceholder index={index} />;
 
     return (
@@ -305,6 +363,7 @@ const List: FC = () => {
         isHistoryJumpPending={isHistoryJumpPending}
         item={item}
         menu={menu}
+        motion={listMotion.gate}
         mouse={mouse}
         preview={preview}
         rootRef={registerItemElement(item.id)}
@@ -336,10 +395,6 @@ const List: FC = () => {
       inFavoriteRange: range === "favorite",
     });
   }
-};
-
-const computeItemKey = (index: number, item?: ClipboardItem) => {
-  return item?.id ?? `placeholder-${index}`;
 };
 
 export default List;

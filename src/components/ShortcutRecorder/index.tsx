@@ -14,6 +14,7 @@ import { resumeGlobalShortcuts, suspendGlobalShortcuts } from "@/commands";
 import { cn } from "@/utils/cn";
 import { getMessageApi } from "@/utils/feedback";
 import { log } from "@/utils/log";
+import { motionTransition } from "@/utils/motion";
 import {
   buildShortcutFromEvent,
   buildShortcutPreviewFromEvent,
@@ -345,7 +346,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
           exit={{ opacity: 0, scale: 0.98 }}
           initial={{ opacity: 0, scale: 0.98 }}
           key={fieldText}
-          transition={{ duration: 0.1, ease: "easeOut" }}
+          transition={motionTransition("press", "out")}
         >
           {fieldText}
         </motion.span>

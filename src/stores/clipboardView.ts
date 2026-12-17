@@ -25,8 +25,8 @@ interface ClipboardViewState {
 
 /**
  * Temporary UI state of the shelf (not persisted).
- * Shared across components: the Header search box writes `keyword`, Group writes range /
- * category / pinboard, List reacts and queries.
+ * Shared across components: the Header search box writes `keyword`, Group writes the view
+ * (`selectView`: range or pinboard, never both) and the type, List reacts and queries.
  * Note: List passes these fields through with `...rest` as query arguments, so **never** add a
  * field named like one in `ClipboardItemQuery`
  * with another meaning (e.g. "is the window pinned" needs its own store, or it would filter by
@@ -51,7 +51,15 @@ const searchEdit = { revision: 0 };
 export const clipboardSearchEdit: Readonly<typeof searchEdit> = searchEdit;
 
 type ClearableViewFilter = "appFilter" | "category" | "dateFilter" | "groupId";
-type ViewFilter = ClearableViewFilter | "range";
+type ViewFilter = "appFilter" | "category" | "dateFilter";
+
+/**
+ * What the shelf shows: History or Favorites (`range`), or one pinboard. Exactly one at a time;
+ * the type, app, date and search filters combine with any of them.
+ */
+export type ShelfView =
+  | { kind: "range"; range: ClipboardRange }
+  | { kind: "pinboard"; groupId: string };
 
 type WindowOpenSelection = Pick<
   WindowSettings,
@@ -73,6 +81,36 @@ export function enterCopyOrder() {
   viewState.copyOrder = true;
 }
 
+/**
+ * Shows one view and resets the other: a pinboard always comes with the "all" range, so clearing
+ * the pinboard lands on History. Like any explicit selection, it leaves copy order.
+ */
+export function selectView(view: ShelfView) {
+  exitCopyOrder();
+
+  if (view.kind === "pinboard") {
+    viewState.range = "all";
+    viewState.groupId = view.groupId;
+    return;
+  }
+
+  viewState.groupId = null;
+  viewState.range = view.range;
+}
+
+/**
+ * The view on screen; a pinboard wins over the range, which is "all" beside it anyway.
+ */
+export function getActiveView(
+  state: Pick<ClipboardViewState, "groupId" | "range">,
+): ShelfView {
+  if (state.groupId !== null) {
+    return { groupId: state.groupId, kind: "pinboard" };
+  }
+
+  return { kind: "range", range: state.range };
+}
+
 /** An explicit selection returns the shelf to its normal history order. */
 export function selectViewFilter<K extends ViewFilter>(
   filter: K,
@@ -82,10 +120,10 @@ export function selectViewFilter<K extends ViewFilter>(
   viewState[filter] = value;
 }
 
-/** Clicking the selected type or pinboard switches it off. */
-export function toggleViewFilter<K extends "category" | "groupId">(
-  filter: K,
-  value: NonNullable<ClipboardViewState[K]>,
+/** Clicking the selected type switches it off. */
+export function toggleViewFilter(
+  filter: "category",
+  value: NonNullable<ClipboardViewState["category"]>,
 ) {
   selectViewFilter(filter, viewState[filter] === value ? null : value);
 }
@@ -95,14 +133,14 @@ export function clearViewFilter(filter: ClearableViewFilter) {
   viewState[filter] = null;
 }
 
-/** Apply only the filters named by the shelf's on-open preferences. */
+/**
+ * Apply only the filters named by the shelf's on-open preferences, without leaving copy order.
+ * The view follows the first match: a specific pinboard, then a range (which drops the
+ * pinboard), then pinboard "all" (which keeps the range); with both on "preserve" it stays.
+ */
 export function applyWindowOpenSelection(settings: WindowOpenSelection) {
   const { selectRangeOnOpen, selectCategoryOnOpen, selectGroupOnOpen } =
     settings;
-
-  if (selectRangeOnOpen !== WINDOW_OPEN_SELECTION_PRESERVE) {
-    viewState.range = selectRangeOnOpen;
-  }
 
   if (selectCategoryOnOpen === WINDOW_OPEN_SELECTION_ALL) {
     viewState.category = null;
@@ -111,10 +149,20 @@ export function applyWindowOpenSelection(settings: WindowOpenSelection) {
   }
 
   const openGroupId = parseWindowOpenGroupId(selectGroupOnOpen);
+  if (openGroupId) {
+    viewState.range = "all";
+    viewState.groupId = openGroupId;
+    return;
+  }
+
+  if (selectRangeOnOpen !== WINDOW_OPEN_SELECTION_PRESERVE) {
+    viewState.groupId = null;
+    viewState.range = selectRangeOnOpen;
+    return;
+  }
+
   if (selectGroupOnOpen === WINDOW_OPEN_SELECTION_ALL) {
     viewState.groupId = null;
-  } else if (openGroupId) {
-    viewState.groupId = openGroupId;
   }
 }
 

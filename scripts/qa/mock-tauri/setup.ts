@@ -8,9 +8,19 @@
  * - `empty=1`: no items (empty state); `slow=1`: items and preview payload arrive after 3 s.
  * - `adminPrompt=1`: Plico in a folder users can change, so "Run as administrator" asks UAC,
  *   with stale tasks left to remove.
+ * - `confirm=0`: deleting an ordinary card asks no confirmation.
+ * - `copies=N`: the fixture cards repeated N times (fresh ids), for paging and scrolling.
+ *
+ * The list keeps state: delete, pin and favorite change it, and `window.__mockShelf` (`copy()`,
+ * `restore()`, `show()`, `hide()`) plays a new copy, an undo-delete and the shelf's visibility.
+ * The Paste Stack keeps state too (remove, reverse, clear; `pasteNext()` pastes its first row);
+ * `menu()` / `submenu()` show the context menus again, `preview(id, index)` points the preview at
+ * the card `id` in slot `index` (`preview(null)` closes it).
  */
 import type { InvokeArgs } from "@tauri-apps/api/core";
+import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
 import {
   CODE_FULL,
   GROUPS,
@@ -28,10 +38,15 @@ const platform = params.get("platform") ?? "macos";
 const lang = params.get("lang") ?? "it-IT";
 const empty = params.get("empty") === "1";
 const adminPrompt = params.get("adminPrompt") === "1";
+/** `groups=15`: that many pinboards (the fixtures, then numbered ones), to try the tab overflow. */
+const groupCount = Number(params.get("groups") ?? GROUPS.length);
+/** `listDelay=120`: list pages answer that many ms late, to try a view change under a slow answer. */
+const listDelayMs = Number(params.get("listDelay") ?? 0);
 
 const ROUTE_LABELS: Record<string, string> = {
   "/": "clipboard",
   "/context-menu": "context-menu",
+  "/context-submenu": "context-submenu",
   "/onboarding": "onboarding",
   "/preference": "preference",
   "/preview": "clipboard-preview",
@@ -42,8 +57,117 @@ const label = params.get("label") ?? ROUTE_LABELS[route] ?? "clipboard";
 const settings = structuredClone(SETTINGS) as typeof SETTINGS;
 settings.appearance.theme = theme;
 settings.appearance.language = lang;
+if (params.get("confirm") === "0") {
+  settings.clipboard.content.deleteConfirm = false;
+}
 
-const items = empty ? [] : ITEMS;
+const copies = Math.max(1, Number(params.get("copies") ?? 1));
+const items: ClipboardItem[] = empty
+  ? []
+  : Array.from({ length: copies }, (_value, round) => {
+      return ITEMS.map((item) => {
+        return round === 0 ? item : { ...item, id: `${item.id}-${round}` };
+      });
+    }).flat();
+/** The Paste Stack: a few cards of different types, so rows show pictures and type glyphs. */
+let pasteStack = items.slice(3, 9);
+let previewRequest = 1;
+/** The last deleted card and its index, for `__mockShelf.restore()`. */
+let lastDeleted: { index: number; item: ClipboardItem } | null = null;
+let copyCount = 0;
+
+/**
+ * Index of the card `id` in the mocked history, or -1.
+ */
+const indexOfItem = (id: unknown) => {
+  return items.findIndex((item) => {
+    return item.id === id;
+  });
+};
+
+/**
+ * One page of the mocked history, as Rust lists it (only the favorites filter is applied).
+ */
+const listPage = (query: ClipboardItemQuery | undefined) => {
+  const list = query?.favorite
+    ? items.filter((item) => {
+        return item.isFavorite;
+      })
+    : items;
+  const offset = query?.offset ?? 0;
+  const limit = query?.limit ?? list.length;
+
+  return {
+    hasMore: offset + limit < list.length,
+    list: list.slice(offset, offset + limit),
+    total: list.length,
+  };
+};
+
+(window as unknown as Record<string, unknown>).__mockShelf = {
+  /** A new copy goes first, as the watcher would add it. */
+  copy: () => {
+    copyCount += 1;
+    const template = ITEMS[copyCount % ITEMS.length];
+    const id = `copy-${copyCount}`;
+    items.unshift({ ...template, id, isPinned: false });
+    return emit("clipboard://updated", { id, kind: template.kind });
+  },
+  hide: () => {
+    return emit("window://visibility", { label, visible: false });
+  },
+  menu: () => {
+    return emit("context-menu://show", contextMenuPayload);
+  },
+  /** The first row of the stack is pasted and leaves it. */
+  pasteNext: () => {
+    pasteStack = pasteStack.slice(1);
+    return emit("paste-stack://updated", null);
+  },
+  preview: (id: string | null, index = 0) => {
+    if (id === null) return emit("preview://updated", null);
+
+    previewRequest += 1;
+    const left = 40 + index * 300;
+
+    return emit("preview://updated", {
+      ...previewState,
+      itemId: id,
+      layout: {
+        ...previewState.layout,
+        sourceRect: { ...previewState.layout.sourceRect, left },
+      },
+      requestId: previewRequest,
+    });
+  },
+  /** Undo of the last delete: the card goes back to its old place. */
+  restore: () => {
+    if (!lastDeleted) return;
+
+    const { index, item } = lastDeleted;
+    lastDeleted = null;
+    items.splice(index, 0, item);
+    return emit("clipboard://updated", { kind: item.kind, restored: item.id });
+  },
+  show: () => {
+    return emit("window://visibility", { label, visible: true });
+  },
+  submenu: (action = "moveToGroup") => {
+    return emit("context-submenu://show", submenuPayload(action));
+  },
+};
+
+const groups = Array.from({ length: groupCount }, (_value, index) => {
+  const fixture = GROUPS[index % GROUPS.length];
+  if (index < GROUPS.length) return fixture;
+
+  return {
+    ...fixture,
+    id: `pinboard-${index + 1}`,
+    name: `Pinboard ${index + 1}`,
+    sortOrder: index,
+  };
+});
 
 const previewItemId = params.get("item") ?? "long";
 
@@ -144,6 +268,22 @@ const contextMenuPayload = {
 };
 
 /**
+ * The submenu of a context menu row with groups, as the root menu asks Rust to show it.
+ */
+const submenuPayload = (action: string) => {
+  const row = contextMenuPayload.groups.flat().find((candidate) => {
+    return candidate.action === action;
+  });
+
+  return {
+    action,
+    anchor: { height: 32, left: 4, top: 4, width: 240 },
+    groups: row && "groups" in row ? row.groups : [],
+    itemId: contextMenuPayload.itemId,
+  };
+};
+
+/**
  * Returns the fixture answer of a Tauri command; unknown ones resolve to null and are logged.
  */
 const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
@@ -153,9 +293,38 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
     case "reset_settings":
       return settings;
     case "list_clipboard_items":
-      return { hasMore: false, list: items, total: items.length };
+      return listPage(args?.query as ClipboardItemQuery | undefined);
+    case "delete_clipboard_item": {
+      const index = indexOfItem(args?.id);
+      if (index < 0) return false;
+
+      lastDeleted = { index, item: items[index] };
+      items.splice(index, 1);
+      return true;
+    }
+    case "toggle_clipboard_item_pinned": {
+      const index = indexOfItem(args?.id);
+      if (index < 0) return false;
+
+      const [item] = items.splice(index, 1);
+      const pinned = !item.isPinned;
+      const pinnedCount = items.filter((entry) => {
+        return entry.isPinned;
+      }).length;
+      items.splice(pinned ? 0 : pinnedCount, 0, { ...item, isPinned: pinned });
+      return pinned;
+    }
+    case "toggle_clipboard_item_favorite": {
+      const index = indexOfItem(args?.id);
+      if (index < 0) return false;
+
+      items[index] = { ...items[index], isFavorite: !items[index].isFavorite };
+      return items[index].isFavorite;
+    }
+    case "plugin:window|is_visible":
+      return true;
     case "list_clipboard_groups":
-      return GROUPS;
+      return groups;
     case "list_history_apps":
     case "list_all_apps":
       return HISTORY_APPS;
@@ -169,6 +338,8 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
       return LONG_TEXT_FULL;
     case "get_context_menu_payload":
       return contextMenuPayload;
+    case "get_context_submenu_payload":
+      return submenuPayload("moveToGroup");
     case "get_storage_usage":
       return {
         databaseBytes: 48_000_000,
@@ -192,7 +363,18 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
     case "get_paste_stack_status":
       return { active: false, count: 0 };
     case "get_paste_stack":
-      return [];
+      return { active: true, items: pasteStack };
+    case "remove_from_paste_stack":
+      pasteStack = pasteStack.filter((item) => {
+        return item.id !== args?.id;
+      });
+      return emit("paste-stack://updated", null);
+    case "reverse_paste_stack":
+      pasteStack = [...pasteStack].reverse();
+      return emit("paste-stack://updated", null);
+    case "clear_paste_stack":
+      pasteStack = [];
+      return emit("paste-stack://updated", null);
     case "get_storage_location":
       return {
         currentPath: "~/Library/Application Support/app.plico/prod",
@@ -250,6 +432,12 @@ const handleMaybeSlow = async (cmd: string, payload?: InvokeArgs) => {
     Array.isArray(payload)
       ? void 0
       : payload;
+
+  if (listDelayMs > 0 && cmd === "list_clipboard_items") {
+    await new Promise((resolve) => {
+      setTimeout(resolve, listDelayMs);
+    });
+  }
 
   if (params.get("slow") === "1" && SLOW_COMMANDS.has(cmd)) {
     await new Promise((resolve) => {
