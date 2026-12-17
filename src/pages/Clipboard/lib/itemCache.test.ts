@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ClipboardItem } from "@/types/clipboard";
 import {
-  copyOrderPositionsChanged,
+  cachedPositionsChanged,
   findCachedIndex,
   hasCoveringLoadingRange,
   hasThumbnailPreview,
@@ -91,16 +91,14 @@ describe("clipboard item range cache", () => {
     ["different occupant at a known position", [THIRD], 30, true],
     ["known item moved to a cache hole", [OTHER], 31, true],
   ] as const)(
-    "detects a copy-order shift for %s",
+    "detects a cache shift for %s",
     (_label, list, offset, expected) => {
       const cache = new Map([
         [30, ITEM],
         [32, OTHER],
       ]);
 
-      expect(copyOrderPositionsChanged(cache, [...list], offset)).toBe(
-        expected,
-      );
+      expect(cachedPositionsChanged(cache, [...list], offset)).toBe(expected);
     },
   );
 

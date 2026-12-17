@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef } from "react";
 import type { ClipboardItem } from "@/types/clipboard";
-import { prefersReducedMotion, SHELF_CARDS_ENTER_MS } from "@/utils/motion";
+import { prefersReducedMotion } from "@/utils/motion";
+import { RING_GAP } from "../lib/cardLayout";
 
 interface UseSelectionRingOptions {
   firstVisibleIndex: number;
@@ -11,10 +12,8 @@ interface UseSelectionRingOptions {
   total: number;
 }
 
-/** Distance from the card edge to the outer edge of the selection ring (gap + ring width), px. */
-const RING_INFLATE = 5;
-/** A bit longer than the card entrance, before the ring is placed. */
-const RING_SETTLE_MS = SHELF_CARDS_ENTER_MS + 40;
+/** Cards are on the shelf's first frame, so the ring is placed at once after an open. */
+const RING_SETTLE_MS = 0;
 const RING_EASING = "cubic-bezier(0.2, 0.9, 0.25, 1)";
 const RING_TRANSITION = `transform 240ms ${RING_EASING}, width 240ms ${RING_EASING}, height 240ms ${RING_EASING}, opacity 160ms ease-out`;
 
@@ -54,15 +53,15 @@ export const useSelectionRing = (options: UseSelectionRingOptions) => {
     ring.style.transition =
       animate && !prefersReducedMotion() ? RING_TRANSITION : "none";
     ring.style.opacity = "1";
-    ring.style.width = `${cardBox.width + 2 * RING_INFLATE}px`;
-    ring.style.height = `${cardBox.height + 2 * RING_INFLATE}px`;
-    ring.style.transform = `translate(${cardBox.left - rootBox.left - RING_INFLATE}px, ${cardBox.top - rootBox.top - RING_INFLATE}px)`;
+    ring.style.width = `${cardBox.width + 2 * RING_GAP}px`;
+    ring.style.height = `${cardBox.height + 2 * RING_GAP}px`;
+    ring.style.transform = `translate(${cardBox.left - rootBox.left - RING_GAP}px, ${cardBox.top - rootBox.top - RING_GAP}px)`;
   };
   const updateSelectionRingRef = useRef(updateSelectionRing);
   updateSelectionRingRef.current = updateSelectionRing;
 
   /**
-   * The shelf just opened and its cards are still entering: place the ring once they settle.
+   * The shelf just opened: place the ring on the selected card.
    */
   const placeRingAfterOpen = () => {
     window.setTimeout(() => {

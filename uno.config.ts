@@ -7,6 +7,7 @@ import {
   transformerVariantGroup,
 } from "unocss";
 import { presetAntdColors } from "./src/unocss/presetAntdColors";
+import { presetMotion } from "./src/unocss/presetMotion";
 
 /** `src/` of this checkout, as a regex prefix (Vite module ids use forward slashes). */
 const SRC_DIR = fileURLToPath(new URL("./src/", import.meta.url))
@@ -25,7 +26,7 @@ export default defineConfig({
       ],
     },
   },
-  presets: [presetWind4(), presetAntdColors(), presetIcons()],
+  presets: [presetWind4(), presetAntdColors(), presetMotion(), presetIcons()],
   transformers: [
     transformerVariantGroup(),
     transformerDirectives({

@@ -1,4 +1,4 @@
-import { type FC, useRef } from "react";
+import { type FC, useCallback, useRef } from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { useSnapshot } from "valtio";
 import { listClipboardItemIds } from "@/commands";
@@ -201,6 +201,17 @@ const List: FC = () => {
     virtuosoRef,
   });
 
+  /**
+   * Keys cards by item id, so a card keeps its DOM node when its position changes; a card still
+   * loading is keyed by its index. Virtuoso passes no item here: the list has no `data`.
+   */
+  const computeItemKey = useCallback(
+    (index: number) => {
+      return getItem(index)?.id ?? `placeholder-${index}`;
+    },
+    [getItem],
+  );
+
   useCardDrop({
     applyFavorite: actions.applyFavorite,
     customGroups,
@@ -336,10 +347,6 @@ const List: FC = () => {
       inFavoriteRange: range === "favorite",
     });
   }
-};
-
-const computeItemKey = (index: number, item?: ClipboardItem) => {
-  return item?.id ?? `placeholder-${index}`;
 };
 
 export default List;

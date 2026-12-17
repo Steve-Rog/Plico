@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { type FC, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import ScrollArea from "@/components/ScrollArea";
+import { INSTANT, motionTransition } from "@/utils/motion";
 import type { allPreferenceSettings } from "../config/preferenceSchema";
 import {
   translatePreferenceSection,
@@ -40,14 +41,9 @@ const PreferenceSearchResults: FC<PreferenceSearchResultsProps> = (props) => {
   });
   const [panelReady, setPanelReady] = useState(false);
   const offsetY = shouldReduceMotion ? 0 : -4;
-  const transition = {
-    duration: shouldReduceMotion ? 0 : 0.16,
-    ease: "easeOut",
-  } as const;
-  const layoutTransition = {
-    duration: shouldReduceMotion ? 0 : 0.18,
-    ease: "easeOut",
-  } as const;
+  const transition = shouldReduceMotion
+    ? INSTANT
+    : motionTransition("enter", "out");
   const panelContentKey =
     results.length === 0
       ? "empty"
@@ -184,11 +180,7 @@ const PreferenceSearchResults: FC<PreferenceSearchResultsProps> = (props) => {
               y: offsetY,
             }}
             style={{ pointerEvents: panelReady ? "auto" : "none" }}
-            transition={{
-              ...transition,
-              height: layoutTransition,
-              width: layoutTransition,
-            }}
+            transition={transition}
           >
             <AnimatePresence initial={false} mode="popLayout">
               <motion.div

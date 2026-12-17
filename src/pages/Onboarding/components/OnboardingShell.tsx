@@ -4,6 +4,7 @@ import type { FC, ReactNode } from "react";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { cn } from "@/utils/cn";
 import { isMac } from "@/utils/is";
+import { motionTransition } from "@/utils/motion";
 import type { OnboardingStepDefinition } from "../types";
 
 interface OnboardingShellProps {
@@ -81,10 +82,10 @@ const OnboardingShell: FC<OnboardingShellProps> = (props) => {
                   exit={{ opacity: 0, y: direction > 0 ? -10 : 10 }}
                   initial={{ opacity: 0, y: direction > 0 ? 10 : -10 }}
                   key={`${activeIndex}`}
-                  transition={{
-                    duration: reduceMotion ? 0.12 : 0.22,
-                    ease: "easeOut",
-                  }}
+                  transition={motionTransition(
+                    reduceMotion ? "press" : "shift",
+                    "out",
+                  )}
                 >
                   {activeIndex + 1}
                 </motion.span>
@@ -119,14 +120,8 @@ const OnboardingShell: FC<OnboardingShellProps> = (props) => {
               key={activeStepId}
               transition={
                 reduceMotion
-                  ? {
-                      duration: 0.14,
-                      ease: "linear",
-                    }
-                  : {
-                      duration: 0.28,
-                      ease: [0.22, 1, 0.36, 1],
-                    }
+                  ? motionTransition("enter", "linear")
+                  : motionTransition("shift", "out")
               }
             >
               {children}

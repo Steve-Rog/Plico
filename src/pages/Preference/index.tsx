@@ -28,6 +28,7 @@ import type { Settings } from "@/types/settings";
 import { cn } from "@/utils/cn";
 import { isMac } from "@/utils/is";
 import { log } from "@/utils/log";
+import { INSTANT, motionTransition } from "@/utils/motion";
 import BackupImportModal from "./components/BackupImportModal";
 import PreferenceHeader from "./components/PreferenceHeader";
 import PreferenceSection from "./components/PreferenceSection";
@@ -399,7 +400,7 @@ const Preference: FC = () => {
         className="flex h-full overflow-hidden bg-ant-layout"
         data-tauri-drag-region
         initial={{ opacity: 0, y: reduceMotion ? 0 : 6 }}
-        transition={{ duration: reduceMotion ? 0 : 0.18, ease: "easeOut" }}
+        transition={reduceMotion ? INSTANT : motionTransition("enter", "out")}
       >
         <PreferenceSidebar
           activeTabId={activeTabId}
@@ -441,10 +442,9 @@ const Preference: FC = () => {
                   exit={{ opacity: 0 }}
                   initial={{ opacity: 0 }}
                   key={`${activeTabId}-${activeSection.id}`}
-                  transition={{
-                    duration: reduceMotion ? 0 : 0.12,
-                    ease: "easeOut",
-                  }}
+                  transition={
+                    reduceMotion ? INSTANT : motionTransition("press", "linear")
+                  }
                 >
                   <PreferenceSection
                     highlightedSettingId={highlightTarget?.settingId ?? null}

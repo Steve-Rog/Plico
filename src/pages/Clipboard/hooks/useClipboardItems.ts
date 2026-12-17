@@ -8,7 +8,7 @@ import type {
 
 import {
   type ClipboardItemsRange,
-  copyOrderPositionsChanged,
+  cachedPositionsChanged,
   findCachedIndex,
   hasCoveringLoadingRange,
   hasThumbnailPreview,
@@ -202,14 +202,9 @@ export const useClipboardItems = (
 
         const nextTotal = Math.max(0, page.total);
         const shifted =
-          queryRef.current.copyOrder &&
           !options.replace &&
           (nextTotal !== totalRef.current ||
-            copyOrderPositionsChanged(
-              itemsRef.current,
-              page.list,
-              range.start,
-            ));
+            cachedPositionsChanged(itemsRef.current, page.list, range.start));
 
         if (shifted) {
           requestTokenRef.current += 1;

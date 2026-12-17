@@ -27,8 +27,6 @@ import { log } from "@/utils/log";
 
 /** Most pinboard dots shown in the card header; more would overflow the time line. */
 const MAX_PINBOARD_DOTS = 4;
-/** Cards past this position enter together with it, so a long shelf does not take long to appear. */
-const MAX_ENTER_STAGGER = 8;
 /** Paste-like: short texts are shown larger so a card is not mostly empty. */
 const SHORT_TEXT_CHARS = 40;
 const MEDIUM_TEXT_CHARS = 140;
@@ -52,11 +50,6 @@ interface ShelfCardProps {
   pasteAsIds?: string[];
   /** Pinboards the item belongs to, shown as colored dots in the header. */
   pinboards?: Array<{ color: string | null; id: string; name: string }>;
-  /**
-   * Position among the visible cards (0 = first on screen): when the shelf opens they enter one
-   * after another, also when it reopens scrolled.
-   */
-  enterOrder?: number;
   rootRef?: Ref<HTMLDivElement>;
 }
 
@@ -80,7 +73,6 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     availableActions,
     pasteAsIds,
     pinboards = [],
-    enterOrder = 0,
     rootRef,
   } = props;
   const { t, i18n } = useTranslation("clipboard");
@@ -94,7 +86,6 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   const typeLabel = item.note?.trim() || typeName;
   // The card is tinted glass in the color of its type (see `.shelf-card` in global.scss).
   const cardStyle = {
-    "--card-index": Math.min(Math.max(0, enterOrder), MAX_ENTER_STAGGER),
     "--card-tint": TYPE_HEADER_COLORS[typeKey] ?? TYPE_HEADER_COLORS.text,
   } as CSSProperties;
 
@@ -138,7 +129,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     <div
       aria-selected={isSelected || isMultiSelected}
       className={cn(
-        "shelf-card relative flex h-full flex-col overflow-hidden rounded-4 outline-2 outline-solid outline-transparent outline-offset-3 transition-[outline-color,transform,opacity] duration-150 ease-out motion-reduce:transition-none",
+        "shelf-card relative flex h-full flex-col overflow-hidden rounded-4 outline-2 outline-solid outline-transparent outline-offset-3 transition-[outline-color,transform,opacity] duration-$motion-press ease-$motion-ease-out motion-reduce:transition-none",
         {
           // The highlighted card is marked by the sliding ring in the list; each card of the
           // multi-selection gets a ring of the same size and gap (outline 2 + offset 3 = the

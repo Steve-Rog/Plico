@@ -2,6 +2,7 @@ import { useUnmount } from "ahooks";
 import { type DragEvent, useRef, useState } from "react";
 import { useSnapshot } from "valtio";
 import { TAURI_EVENT } from "@/constants/events";
+import { DROP_LANDED_MS } from "@/constants/motion";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { dragState } from "@/stores/dragState";
 import { cn } from "@/utils/cn";
@@ -12,9 +13,6 @@ import {
   dropTargetKey,
   findDropTarget,
 } from "../dropTarget";
-
-/** Length of the bounce played on a tab right after a card is dropped on it (global.scss). */
-const DROP_LANDED_MS = 450;
 
 /**
  * Drop feedback on the tab bar while a card is dragged: a dashed hint on every target, the target
