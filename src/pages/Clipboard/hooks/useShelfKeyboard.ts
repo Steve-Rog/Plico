@@ -231,11 +231,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
    * The index of the highlighted card (the first visible one without a selection).
    */
   const getActiveIndex = () => {
-    const { selectedId } = selection;
-    const selectedIndex =
-      selectedId === null ? null : getItemIndexById(selectedId);
-
-    return selectedIndex ?? selection.firstVisibleIndex;
+    return selection.activeIndex ?? selection.firstVisibleIndex;
   };
 
   /**

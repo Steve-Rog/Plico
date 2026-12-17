@@ -105,7 +105,6 @@ const render = () => {
     isHistoryJumpPending: () => {
       return false;
     },
-    placeRingAfterOpen() {},
     redactSecrets: true,
     releaseActive: selection.releaseActive,
     reload: load,

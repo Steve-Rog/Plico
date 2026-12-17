@@ -2,6 +2,7 @@ import type { PartialOptions } from "overlayscrollbars";
 import { useOverlayScrollbars } from "overlayscrollbars-react";
 import type { FC, ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { cn } from "@/utils/cn";
 import { prefersReducedMotion } from "@/utils/motion";
 
@@ -30,6 +31,8 @@ interface VirtuosoScrollerProps {
   wheelToHorizontal?: boolean;
   /** Draws no scrollbar at all. */
   hideScrollbar?: boolean;
+  /** Drawn inside the scroll viewport, after the items, so it scrolls with them. */
+  overlay?: ReactNode;
 }
 
 /** Pixels scrolled sideways per pixel of vertical wheel, so one notch moves about a card. */
@@ -53,6 +56,7 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
     children,
     className,
     hideScrollbar = false,
+    overlay,
     wheelToHorizontal = false,
   } = props;
   const rootRef = useRef<HTMLDivElement>(null);
@@ -190,6 +194,10 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
       ref={rootRef}
     >
       {children({ scrollerRef: handleScrollerRef })}
+
+      {overlay && scroller instanceof HTMLElement
+        ? createPortal(overlay, scroller)
+        : null}
     </div>
   );
 };

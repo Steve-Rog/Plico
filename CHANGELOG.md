@@ -29,6 +29,8 @@ All notable changes to Plico are listed here. The format follows
 - The letter K can now be assigned to a shortcut in Preferences › Shortcuts.
 - On Windows the cards are on the bar as soon as it opens, instead of entering one after another.
 - Scrolling with the mouse wheel moves at the same speed on 120 and 144 Hz screens as on 60 Hz.
+- The ring around the selected card scrolls together with the cards, is already in place when the
+  bar opens, and slides to the next card in the same time however far it goes.
 - Menus, switches and dialogs stop animating when the system asks for reduced motion, also when
   the setting changes while Plico is running.
 
