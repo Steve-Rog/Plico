@@ -254,10 +254,13 @@
     },
     "sections": {
       "about": {
-        "title": "应用信息"
+        "title": "关于"
       },
       "actions": {
         "title": "删除"
+      },
+      "afterCopy": {
+        "title": "复制后"
       },
       "appearance": {
         "title": "外观与语言"
@@ -267,25 +270,22 @@
       },
       "backup": {
         "description": "导出或导入 Plico 备份包。",
-        "title": "备份迁移"
+        "title": "备份"
       },
       "capture": {
         "title": "内容类型"
       },
-      "control": {
-        "title": "系统入口"
-      },
       "copy": {
-        "title": "复制反馈"
+        "title": "从历史复制"
       },
       "diagnostics": {
-        "title": "诊断恢复"
+        "title": "重置"
       },
       "globalShortcuts": {
         "title": "全局快捷键"
       },
       "groups": {
-        "title": "分组管理"
+        "title": "分组与收藏"
       },
       "history": {
         "title": "保留与清理"
@@ -293,17 +293,20 @@
       "lanSharing": {
         "title": "局域网共享"
       },
+      "list": {
+        "title": "列表"
+      },
       "localData": {
         "title": "存储位置"
-      },
-      "organizing": {
-        "title": "收藏与备注"
       },
       "pairedDevices": {
         "title": "已配对设备"
       },
       "paste": {
-        "title": "粘贴行为"
+        "title": "粘贴"
+      },
+      "performance": {
+        "title": "性能"
       },
       "permissions": {
         "title": "系统权限"
@@ -312,7 +315,7 @@
         "title": "内容预览"
       },
       "search": {
-        "title": "搜索与排序"
+        "title": "搜索"
       },
       "sensitive": {
         "title": "隐私保护"
@@ -321,10 +324,16 @@
         "title": "底部栏内"
       },
       "source": {
-        "title": "应用过滤"
+        "title": "忽略的应用"
+      },
+      "startup": {
+        "title": "启动"
+      },
+      "updates": {
+        "title": "更新"
       },
       "window": {
-        "title": "剪贴板窗口"
+        "title": "打开时"
       }
     },
     "settings": {
@@ -332,6 +341,10 @@
         "github": {
           "controlLabel": "打开",
           "title": "GitHub"
+        },
+        "website": {
+          "controlLabel": "打开",
+          "title": "官方网站"
         }
       },
       "actions": {
@@ -792,29 +805,29 @@
       }
     },
     "tabs": {
-      "about": {
-        "title": "关于"
+      "capture": {
+        "title": "采集"
       },
       "data": {
-        "title": "数据"
+        "title": "数据与备份"
       },
       "devices": {
         "title": "设备"
       },
-      "organize": {
+      "general": {
+        "title": "通用"
+      },
+      "history": {
         "title": "历史"
       },
-      "record": {
-        "title": "采集"
+      "paste": {
+        "title": "复制与粘贴"
       },
-      "reuse": {
-        "title": "操作"
+      "shelf": {
+        "title": "剪贴板窗口"
       },
       "shortcuts": {
         "title": "快捷键"
-      },
-      "workflow": {
-        "title": "界面"
       }
     }
   },

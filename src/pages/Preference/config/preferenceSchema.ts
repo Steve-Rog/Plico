@@ -1,36 +1,30 @@
 import { isDev } from "@/utils/is";
 import type { PreferenceSetting, PreferenceTab } from "../types/preferences";
-import { aboutTab } from "./tabs/about";
+import { captureTab } from "./tabs/capture";
 import { dataTab } from "./tabs/data";
 import { devicesTab } from "./tabs/devices";
-import { organizeTab } from "./tabs/organize";
-import { recordTab } from "./tabs/record";
-import { reuseTab } from "./tabs/reuse";
+import { generalTab } from "./tabs/general";
+import { historyTab } from "./tabs/history";
+import { pasteTab } from "./tabs/paste";
+import { shelfTab } from "./tabs/shelf";
 import { shortcutsTab } from "./tabs/shortcuts";
-import { workflowTab } from "./tabs/workflow";
 
 /** The Preferences tabs in sidebar order; each tab lives in `./tabs/`. */
 const PREFERENCE_TABS: PreferenceTab[] = [
-  recordTab,
-  organizeTab,
-  reuseTab,
-  workflowTab,
+  generalTab,
+  shelfTab,
+  captureTab,
+  historyTab,
+  pasteTab,
   shortcutsTab,
-  dataTab,
   devicesTab,
-  aboutTab,
+  dataTab,
 ];
 
-/**
- * Hidden for now: Plico's repository is private, so the GitHub link would show a 404. The window
- * lifecycle table is a developer tool, shown in dev builds only.
- */
-const HIDDEN_SETTINGS = new Set([
-  "about.github",
-  ...(isDev ? [] : ["diagnostics.windowLifecycle"]),
-]);
+/** The window lifecycle table is a developer tool, shown in dev builds only. */
+const HIDDEN_SETTINGS = new Set(isDev ? [] : ["diagnostics.windowLifecycle"]);
 
-/** Sections and tabs left with no setting are dropped too (the About tab, for now). */
+/** Sections and tabs left with no setting are dropped too. */
 export const preferenceTabs: PreferenceTab[] = PREFERENCE_TABS.map((tab) => {
   const sections = tab.sections
     .map((section) => {

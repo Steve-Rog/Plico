@@ -25,7 +25,7 @@ import {
 } from "@/commands";
 import CustomIconButton from "@/components/CustomIconButton";
 import { BACKUP_EXTENSION, LEGACY_BACKUP_EXTENSION } from "@/constants/backup";
-import { GITHUB_URL } from "@/constants/urls";
+import { GITHUB_URL, getWebsiteUrl } from "@/constants/urls";
 import { resetSettings } from "@/stores/settings";
 import type { ClipboardGroupRecord } from "@/types/clipboard";
 import { getModalApi } from "@/utils/feedback";
@@ -38,6 +38,7 @@ import ControlFrame from "./ControlFrame";
 import WindowLifecycleSnapshotTable from "./WindowLifecycleSnapshotTable";
 
 const ABOUT_GITHUB_SETTING_ID = "about.github";
+const ABOUT_WEBSITE_SETTING_ID = "about.website";
 const CHECK_NOW_SETTING_ID = "control.checkNow";
 const CLEAN_CACHE_SETTING_ID = "localData.cleanCache";
 const CUSTOM_GROUPS_SETTING_ID = "organizing.customGroups";
@@ -72,7 +73,7 @@ interface ActionControlProps {
  * Shows the action button on the right; every action control has the same size.
  */
 const ActionControl: FC<ActionControlProps> = (props) => {
-  const { t } = useTranslation(["preferences", "common"]);
+  const { t, i18n } = useTranslation(["preferences", "common"]);
   const { disabled, setting, storageLocation, onActionComplete } = props;
   const [loading, setLoading] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
@@ -314,6 +315,15 @@ const ActionControl: FC<ActionControlProps> = (props) => {
         "open-github",
         () => {
           return openExternalUrl(GITHUB_URL);
+        },
+        { showLoading: false },
+      );
+    },
+    [ABOUT_WEBSITE_SETTING_ID]: () => {
+      return runAction(
+        "open-website",
+        () => {
+          return openExternalUrl(getWebsiteUrl(i18n.language));
         },
         { showLoading: false },
       );

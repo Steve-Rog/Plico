@@ -14,9 +14,9 @@ interface PreferenceTabMeta {
 }
 
 export const PREFERENCE_TAB_META: Record<PreferenceTabId, PreferenceTabMeta> = {
-  about: {
+  capture: {
     activeClass: "bg-ant-fill-secondary text-ant-text",
-    icon: "i-lucide:info",
+    icon: "i-lucide:clipboard-plus",
   },
   data: {
     activeClass: "bg-ant-fill-secondary text-ant-text",
@@ -26,25 +26,25 @@ export const PREFERENCE_TAB_META: Record<PreferenceTabId, PreferenceTabMeta> = {
     activeClass: "bg-ant-fill-secondary text-ant-text",
     icon: "i-lucide:monitor-smartphone",
   },
-  organize: {
+  general: {
+    activeClass: "bg-ant-fill-secondary text-ant-text",
+    icon: "i-lucide:settings",
+  },
+  history: {
     activeClass: "bg-ant-fill-secondary text-ant-text",
     icon: "i-lucide:history",
   },
-  record: {
+  paste: {
     activeClass: "bg-ant-fill-secondary text-ant-text",
-    icon: "i-lucide:clipboard-plus",
+    icon: "i-lucide:clipboard-paste",
   },
-  reuse: {
+  shelf: {
     activeClass: "bg-ant-fill-secondary text-ant-text",
-    icon: "i-lucide:mouse-pointer-click",
+    icon: "i-lucide:panel-bottom",
   },
   shortcuts: {
     activeClass: "bg-ant-fill-secondary text-ant-text",
     icon: "i-lucide:keyboard",
-  },
-  workflow: {
-    activeClass: "bg-ant-fill-secondary text-ant-text",
-    icon: "i-lucide:panel-top",
   },
 };
 

@@ -24,6 +24,8 @@ All notable changes to Plico are listed here. The format follows
   including History and Favorites. Holding the keys moves one tab only. With text in the search
   box, ⌘←/→ on macOS still move the cursor in the text.
 - The menu of the Plico icon (taskbar on Windows, menu bar on macOS) has a "Website" entry.
+- Preferences › General › About links to Plico's website (the Italian page when Plico is in
+  Italian) and to the source code on GitHub.
 
 ### Changed
 
@@ -62,11 +64,18 @@ All notable changes to Plico are listed here. The format follows
   reversed.
 - Pictures on image, file and link cards fade in when they take a moment to load; pictures already
   loaded appear at once, as before.
+- Preferences in a clearer order, in 8 pages: General (startup, look and language, updates,
+  permissions, performance, about), Clipboard Bar, Capture, History, Copy & Paste, Shortcuts,
+  Devices, Data & Backup. Preferences opens on General. Every setting is still there with its
+  value; the search still finds a setting by the name of its former page, such as "Interface" or
+  "Actions".
 
 ### Fixed
 
 - With many pinboards, the tabs that do not fit go to the "more" menu instead of being cut off at
   the edge of the bar.
+- In a short Preferences window with an update available, the side bar scrolls instead of hiding the
+  space used by Plico below the bottom edge.
 
 ### Removed
 
