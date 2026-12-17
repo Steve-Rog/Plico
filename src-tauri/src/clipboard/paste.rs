@@ -69,8 +69,9 @@ pub async fn paste_item(
     Ok(())
 }
 
-/// "Paste as…": converts text items (one card or a multi-selection, in paste order) to `format`
-/// (see [`super::transform`]) and pastes the result: plain text, plus HTML for rich text. The
+/// "Paste as…": converts text items, or images with recognized text, to `format` (see
+/// [`super::transform`]) and pastes the result: plain text, plus HTML for rich text. `ids` is one
+/// card or a multi-selection, in paste order. The
 /// history keeps the original items; the converted text is a writeback, so it is not stored, and
 /// the paste counts as a use of each original.
 pub async fn paste_items_as(

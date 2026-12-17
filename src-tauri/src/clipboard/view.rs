@@ -398,9 +398,12 @@ pub(crate) fn available_actions(item: &ClipboardItem) -> Vec<ClipboardAction> {
         ClipboardKind::Files => actions.push(ClipboardAction::PasteAsPath),
         ClipboardKind::Image => {}
     }
+    if item.offers_recognized_text() {
+        actions.push(ClipboardAction::PasteAs);
+    }
 
     actions.push(ClipboardAction::Copy);
-    if item.has_ocr_text && item.kind != ClipboardKind::Text {
+    if item.offers_recognized_text() {
         actions.push(ClipboardAction::CopyText);
     }
     if item.kind == ClipboardKind::Image {
@@ -926,15 +929,17 @@ mod tests {
     }
 
     #[test]
-    fn copy_text_follows_recognized_text() {
+    fn text_actions_of_an_image_follow_recognized_text() {
         let mut image = image_item();
         assert!(!available_actions(&image).contains(&ClipboardAction::CopyText));
+        assert!(!available_actions(&image).contains(&ClipboardAction::PasteAs));
 
         image.has_ocr_text = true;
         let actions = available_actions(&image);
         let copy = actions.iter().position(|a| *a == ClipboardAction::Copy);
         let copy_text = actions.iter().position(|a| *a == ClipboardAction::CopyText);
         assert_eq!(copy_text, copy.map(|index| index + 1));
+        assert!(actions.contains(&ClipboardAction::PasteAs));
 
         let mut text = text_item(None, false);
         text.has_ocr_text = true;

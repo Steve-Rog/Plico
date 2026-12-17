@@ -6,8 +6,26 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- "Paste As" gets seven more forms, for text that is not code, links and images:
+  - single line: line breaks become spaces, for text copied from a PDF;
+  - clean text: no surplus spaces, at most one blank line in a row;
+  - UPPERCASE, lowercase and sentence case (a capital letter at the start of each sentence; names
+    and acronyms stay as they are, text all in capitals becomes small first);
+  - clean link: without tracking parameters such as `utm_source` or `fbclid`. Only names from a
+    fixed list are removed, signed links are left alone and nothing is looked up online;
+  - text of the image: the text Plico already recognized in an image, as "Copy Text" does.
+
+  Each form shows only when it changes something. With several cards selected they are converted
+  together; the history keeps the originals.
+
 ### Changed
 
+- "Paste As" lists the code forms (colored code, code block, inline code, …) last. Text that is
+  not code shows its own forms first; code has none of those, so its menu is the same as before.
+- ⌥/Alt+Enter on an image with recognized text opens the "Paste As" forms, as it does on text.
+  Other images and files are still pasted at once.
 - The letter K can now be assigned to a shortcut in Preferences › Shortcuts.
 
 ### Removed

@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, State};
 
 use crate::clipboard::transform::{self, FormatOption, PasteFormat};
-use crate::core::Result;
+use crate::core::{AppError, Result};
 use crate::db::DatabaseState;
 use crate::lan::{LanService, SendMenu};
 use crate::settings::{Language, ShelfShortcuts};
@@ -49,6 +49,13 @@ pub enum ClipboardMenuAction {
     PasteAsSqlFormatted,
     PasteAsXmlIndented,
     PasteAsWithoutPrompts,
+    PasteAsCleanLink,
+    PasteAsImageText,
+    PasteAsSingleLine,
+    PasteAsCleanText,
+    PasteAsUppercase,
+    PasteAsLowercase,
+    PasteAsCapitalized,
     Copy,
     CopyText,
     SaveImage,
@@ -98,6 +105,13 @@ impl ClipboardMenuAction {
             Self::PasteAsSqlFormatted => Key::FormatSqlFormatted,
             Self::PasteAsXmlIndented => Key::FormatXmlIndented,
             Self::PasteAsWithoutPrompts => Key::FormatWithoutPrompts,
+            Self::PasteAsCleanLink => Key::FormatCleanLink,
+            Self::PasteAsImageText => Key::FormatImageText,
+            Self::PasteAsSingleLine => Key::FormatSingleLine,
+            Self::PasteAsCleanText => Key::FormatCleanText,
+            Self::PasteAsUppercase => Key::FormatUppercase,
+            Self::PasteAsLowercase => Key::FormatLowercase,
+            Self::PasteAsCapitalized => Key::FormatCapitalized,
             Self::Copy => Key::Copy,
             Self::CopyText => Key::CopyText,
             Self::SaveImage => Key::SaveImage,
@@ -164,7 +178,14 @@ impl ClipboardMenuAction {
             | Self::PasteAsColoredCode
             | Self::PasteAsSqlFormatted
             | Self::PasteAsXmlIndented
-            | Self::PasteAsWithoutPrompts => None,
+            | Self::PasteAsWithoutPrompts
+            | Self::PasteAsCleanLink
+            | Self::PasteAsImageText
+            | Self::PasteAsSingleLine
+            | Self::PasteAsCleanText
+            | Self::PasteAsUppercase
+            | Self::PasteAsLowercase
+            | Self::PasteAsCapitalized => None,
             Self::OpenLink | Self::SendEmail | Self::RevealInFinder | Self::RevealInExplorer => {
                 letter(&shelf.open_selected)
             }
@@ -194,6 +215,13 @@ impl ClipboardMenuAction {
             PasteFormat::SqlFormatted => Self::PasteAsSqlFormatted,
             PasteFormat::XmlIndented => Self::PasteAsXmlIndented,
             PasteFormat::WithoutPrompts => Self::PasteAsWithoutPrompts,
+            PasteFormat::CleanLink => Self::PasteAsCleanLink,
+            PasteFormat::ImageText => Self::PasteAsImageText,
+            PasteFormat::SingleLine => Self::PasteAsSingleLine,
+            PasteFormat::CleanText => Self::PasteAsCleanText,
+            PasteFormat::Uppercase => Self::PasteAsUppercase,
+            PasteFormat::Lowercase => Self::PasteAsLowercase,
+            PasteFormat::Capitalized => Self::PasteAsCapitalized,
         }
     }
 }
@@ -230,6 +258,13 @@ impl PasteFormatEntry {
             (PasteFormat::SqlFormatted, false) => Key::FormatSqlFormatted,
             (PasteFormat::XmlIndented, false) => Key::FormatXmlIndented,
             (PasteFormat::WithoutPrompts, false) => Key::FormatWithoutPrompts,
+            (PasteFormat::CleanLink, false) => Key::FormatCleanLink,
+            (PasteFormat::ImageText, false) => Key::FormatImageText,
+            (PasteFormat::SingleLine, false) => Key::FormatSingleLine,
+            (PasteFormat::CleanText, false) => Key::FormatCleanText,
+            (PasteFormat::Uppercase, false) => Key::FormatUppercase,
+            (PasteFormat::Lowercase, false) => Key::FormatLowercase,
+            (PasteFormat::Capitalized, false) => Key::FormatCapitalized,
             (PasteFormat::Markdown, true) => Key::PasteAsMarkdown,
             (PasteFormat::MarkdownLink, true) => Key::PasteAsMarkdownLink,
             (PasteFormat::CodeBlock, true) => Key::PasteAsCodeBlock,
@@ -241,6 +276,13 @@ impl PasteFormatEntry {
             (PasteFormat::SqlFormatted, true) => Key::PasteAsSqlFormatted,
             (PasteFormat::XmlIndented, true) => Key::PasteAsXmlIndented,
             (PasteFormat::WithoutPrompts, true) => Key::PasteAsWithoutPrompts,
+            (PasteFormat::CleanLink, true) => Key::PasteAsCleanLink,
+            (PasteFormat::ImageText, true) => Key::PasteAsImageText,
+            (PasteFormat::SingleLine, true) => Key::PasteAsSingleLine,
+            (PasteFormat::CleanText, true) => Key::PasteAsCleanText,
+            (PasteFormat::Uppercase, true) => Key::PasteAsUppercase,
+            (PasteFormat::Lowercase, true) => Key::PasteAsLowercase,
+            (PasteFormat::Capitalized, true) => Key::PasteAsCapitalized,
         };
         let base = crate::i18n::clipboard_menu::label(lang, key);
         let label = match option.language {
@@ -412,6 +454,13 @@ mod native {
                 Self::PasteAsSqlFormatted => "cim::pasteAsSqlFormatted",
                 Self::PasteAsXmlIndented => "cim::pasteAsXmlIndented",
                 Self::PasteAsWithoutPrompts => "cim::pasteAsWithoutPrompts",
+                Self::PasteAsCleanLink => "cim::pasteAsCleanLink",
+                Self::PasteAsImageText => "cim::pasteAsImageText",
+                Self::PasteAsSingleLine => "cim::pasteAsSingleLine",
+                Self::PasteAsCleanText => "cim::pasteAsCleanText",
+                Self::PasteAsUppercase => "cim::pasteAsUppercase",
+                Self::PasteAsLowercase => "cim::pasteAsLowercase",
+                Self::PasteAsCapitalized => "cim::pasteAsCapitalized",
                 Self::Copy => "cim::copy",
                 Self::CopyText => "cim::copyText",
                 Self::SaveImage => "cim::saveImage",
@@ -449,6 +498,13 @@ mod native {
                 ClipboardMenuAction::PasteAsSqlFormatted,
                 ClipboardMenuAction::PasteAsXmlIndented,
                 ClipboardMenuAction::PasteAsWithoutPrompts,
+                ClipboardMenuAction::PasteAsCleanLink,
+                ClipboardMenuAction::PasteAsImageText,
+                ClipboardMenuAction::PasteAsSingleLine,
+                ClipboardMenuAction::PasteAsCleanText,
+                ClipboardMenuAction::PasteAsUppercase,
+                ClipboardMenuAction::PasteAsLowercase,
+                ClipboardMenuAction::PasteAsCapitalized,
                 ClipboardMenuAction::Copy,
                 ClipboardMenuAction::CopyText,
                 ClipboardMenuAction::SaveImage,
@@ -544,6 +600,13 @@ mod native {
                 PasteAsSqlFormatted,
                 PasteAsXmlIndented,
                 PasteAsWithoutPrompts,
+                PasteAsCleanLink,
+                PasteAsImageText,
+                PasteAsSingleLine,
+                PasteAsCleanText,
+                PasteAsUppercase,
+                PasteAsLowercase,
+                PasteAsCapitalized,
                 Copy,
                 CopyText,
                 SaveImage,
@@ -1063,8 +1126,12 @@ async fn paste_format_entries(
         }
     }
     let last = transform::last_format();
+    // Up to 2 MB of text is checked for every form: too long for an async worker.
+    let options = tauri::async_runtime::spawn_blocking(move || transform::options_for(&items))
+        .await
+        .map_err(|err| AppError::Other(anyhow::anyhow!("paste as formats task: {err}")))?;
 
-    Ok(transform::options_for(&items)
+    Ok(options
         .into_iter()
         .map(|option| PasteFormatEntry::new(option, lang, standalone, last))
         .collect())

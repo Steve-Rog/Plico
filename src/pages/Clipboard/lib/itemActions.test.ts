@@ -118,6 +118,13 @@ describe("getPasteFormat", () => {
     expect(getPasteFormat("pasteAsSqlFormatted")).toBe("sqlFormatted");
     expect(getPasteFormat("pasteAsXmlIndented")).toBe("xmlIndented");
     expect(getPasteFormat("pasteAsWithoutPrompts")).toBe("withoutPrompts");
+    expect(getPasteFormat("pasteAsCleanLink")).toBe("cleanLink");
+    expect(getPasteFormat("pasteAsImageText")).toBe("imageText");
+    expect(getPasteFormat("pasteAsSingleLine")).toBe("singleLine");
+    expect(getPasteFormat("pasteAsCleanText")).toBe("cleanText");
+    expect(getPasteFormat("pasteAsUppercase")).toBe("uppercase");
+    expect(getPasteFormat("pasteAsLowercase")).toBe("lowercase");
+    expect(getPasteFormat("pasteAsCapitalized")).toBe("capitalized");
     expect(getPasteFormat("pasteAs")).toBe(void 0);
     expect(getPasteFormat("paste")).toBe(void 0);
   });
