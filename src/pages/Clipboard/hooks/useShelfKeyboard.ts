@@ -165,9 +165,15 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
   /**
    * Arrow keys: select the neighbour card and scroll to it; Shift grows or shrinks the
-   * multi-selection, a plain arrow goes back to a single selection, as in Paste.
+   * multi-selection, a plain arrow goes back to a single selection, as in Paste. A held arrow
+   * scrolls at once: every repeat would restart the smooth scroll before it moves, so the list
+   * would stand still and the ring leave the screen.
    */
-  const navigate = (direction: -1 | 1, shiftKey: boolean) => {
+  const navigate = (
+    direction: -1 | 1,
+    shiftKey: boolean,
+    isRepeat: boolean,
+  ) => {
     const nextIndex = getNextKeyboardIndex(
       getItemIndexById,
       selection.firstVisibleIndex,
@@ -192,7 +198,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
     selection.setSelectedId(next.id);
     virtuosoRef.current?.scrollIntoView({
-      behavior: "smooth",
+      behavior: isRepeat ? "auto" : "smooth",
       index: nextIndex,
     });
 
@@ -343,7 +349,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     }
 
     if (action.id === "navigate") {
-      navigate(action.direction, event.shiftKey);
+      navigate(action.direction, event.shiftKey, event.repeat);
       return;
     }
 

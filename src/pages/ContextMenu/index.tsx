@@ -39,30 +39,17 @@ type MenuKeyPayload = TauriEventPayload<typeof TAURI_EVENT.KEYBOARD_MENU_NAV>;
 
 interface MenuSurfaceProps {
   children: ReactNode;
-  /** The submenu moves in from the left, the root menu from above. */
-  isSubmenu?: boolean;
-  /** Changes on every show, so the entrance plays again in the reused window. */
-  showCount: number;
 }
 
 /**
  * Renders the menu surface flush to the transparent webview bounds.
  */
 const MenuSurface: FC<MenuSurfaceProps> = (props) => {
-  const { children, isSubmenu = false, showCount } = props;
+  const { children } = props;
 
   return (
     <div className="fixed inset-0 box-border overflow-hidden">
-      <div
-        className={cn(
-          "box-border h-full w-full select-none rounded-2 border border-ant-border-secondary bg-ant-elevated p-1 shadow-lg",
-          {
-            "context-menu-in": !isSubmenu,
-            "context-submenu-in": isSubmenu,
-          },
-        )}
-        key={showCount}
-      >
+      <div className="box-border h-full w-full select-none rounded-2 border border-ant-border-secondary bg-ant-elevated p-1 shadow-lg">
         {children}
       </div>
     </div>
@@ -75,7 +62,6 @@ const MenuSurface: FC<MenuSurfaceProps> = (props) => {
  */
 const ContextMenu: FC = () => {
   const [payload, setPayload] = useState<ContextMenuShowPayload | null>(null);
-  const [showCount, setShowCount] = useState(0);
   const [activeSubmenuAction, setActiveSubmenuAction] =
     useState<ClipboardAction | null>(null);
   /** Highlighted row (hover or arrows), -1 for none. */
@@ -110,7 +96,6 @@ const ContextMenu: FC = () => {
       if (!next) return;
 
       setPayload(next);
-      setShowCount(countShow);
       resetHighlight(next);
     },
   );
@@ -138,10 +123,6 @@ const ContextMenu: FC = () => {
   };
 
   const openSubmenu = (input: ShowContextSubmenuInput) => {
-    // The pointer came back to the row whose submenu is open: showing it again would replay its
-    // entrance. A submenu the keys opened is shown again, to hand it to the mouse.
-    if (activeSubmenuAction === input.action && !submenuKeyboard) return;
-
     setActiveSubmenuAction(input.action);
     setSubmenuKeyboard(false);
     void showContextSubmenu(input);
@@ -243,7 +224,7 @@ const ContextMenu: FC = () => {
   let rowIndex = 0;
 
   return (
-    <MenuSurface showCount={showCount}>
+    <MenuSurface>
       {payload.groups.map((group, groupIndex) => {
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: backend-defined group order is stable.
@@ -396,13 +377,6 @@ const ContextMenuItem: FC<ContextMenuItemProps> = (props) => {
 };
 
 /**
- * Next value of a menu's show counter.
- */
-const countShow = (current: number) => {
-  return current + 1;
-};
-
-/**
  * The message a picked submenu row sends to the shelf: its own action ("paste as" format, "add
  * device"), the device to send to, or the pinboard as the parent action's `groupId`.
  */
@@ -428,7 +402,6 @@ const toMenuAction = (
  */
 export const ContextSubmenu: FC = () => {
   const [payload, setPayload] = useState<ShowContextSubmenuInput | null>(null);
-  const [showCount, setShowCount] = useState(0);
   /** Highlighted row (hover or the keys the root menu forwards), -1 for none. */
   const [activeIndex, setActiveIndex] = useState(-1);
   /** The same row for forwarded keys, which can arrive faster than React renders. */
@@ -459,10 +432,7 @@ export const ContextSubmenu: FC = () => {
     TAURI_EVENT.CONTEXT_SUBMENU_SHOW,
     getContextSubmenuPayload,
     (next) => {
-      if (!next) return;
-
-      applyPayload(next);
-      setShowCount(countShow);
+      if (next) applyPayload(next);
     },
   );
 
@@ -543,8 +513,13 @@ export const ContextSubmenu: FC = () => {
 
   if (!payload) return null;
 
+  // Room for the check mark only where a row has one, or the labels look indented for nothing.
+  const hasChecks = payload.groups.some((group) => {
+    return group.checked;
+  });
+
   return (
-    <MenuSurface isSubmenu showCount={showCount}>
+    <MenuSurface>
       {payload.groups.map((group, index) => {
         return (
           <Fragment key={group.id}>
@@ -578,9 +553,9 @@ export const ContextSubmenu: FC = () => {
                 }
                 type="button"
               >
-                {payload.action !== "sendTo" && (
+                {hasChecks && (
                   <span
-                    className={cn("size-4 text-ant-primary", {
+                    className={cn("size-4 shrink-0 text-ant-primary", {
                       "i-lucide:check": group.checked,
                     })}
                   />
