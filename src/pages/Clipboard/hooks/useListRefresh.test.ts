@@ -28,6 +28,9 @@ vi.mock("react", async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import("react")>()),
     useEffect() {},
+    useMemo<T>(factory: () => T) {
+      return factory();
+    },
     useRef<T>(current: T) {
       const index = host.refIndex++;
       host.refs[index] ??= { current };

@@ -1,5 +1,5 @@
 import { useUnmount } from "ahooks";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { shelfSelectionState } from "@/stores/shelfSelection";
 import type { ClipboardItem } from "@/types/clipboard";
 import {
@@ -30,6 +30,9 @@ export const useShelfSelection = (options: UseShelfSelectionOptions) => {
   /** First visible index when `holdActive` made the selection; null when the user did. */
   const heldAtRef = useRef<number | null>(null);
   const [multiIds, setMultiIds] = useState<string[]>([]);
+  const multiIdSet = useMemo(() => {
+    return new Set(multiIds);
+  }, [multiIds]);
   const [firstVisibleIndex, setFirstVisibleIndexState] = useState(0);
 
   useEffect(() => {
@@ -65,6 +68,13 @@ export const useShelfSelection = (options: UseShelfSelectionOptions) => {
     return selectedId === null
       ? index === firstVisibleIndex
       : id === selectedId;
+  };
+
+  /**
+   * Whether the card belongs to the multi-selection.
+   */
+  const isMultiSelected = (id: string) => {
+    return multiIdSet.has(id);
   };
 
   /**
@@ -169,6 +179,7 @@ export const useShelfSelection = (options: UseShelfSelectionOptions) => {
     getActiveItem,
     holdActive,
     isActiveIndex,
+    isMultiSelected,
     multiIds,
     releaseActive,
     selectAfterDelete,
