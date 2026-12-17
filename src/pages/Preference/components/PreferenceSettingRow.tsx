@@ -10,6 +10,7 @@ import type {
 } from "@/commands";
 import type { Settings } from "@/types/settings";
 import { cn } from "@/utils/cn";
+import { INSTANT, motionTransition } from "@/utils/motion";
 import type {
   PreferenceSetting,
   PreferenceSettingChangeHandler,
@@ -63,10 +64,9 @@ const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
   const highlightOpacity = shouldReduceMotion
     ? 0.08
     : [0, 0.1, 0.055, 0.085, 0.045, 0.07, 0.025, 0];
-  const rowTransition = {
-    duration: shouldReduceMotion ? 0 : 0.16,
-    ease: "easeOut",
-  } as const;
+  const rowTransition = shouldReduceMotion
+    ? INSTANT
+    : motionTransition("enter", "out");
 
   return (
     <motion.div

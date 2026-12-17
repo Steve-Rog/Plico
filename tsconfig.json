@@ -27,6 +27,5 @@
     "useDefineForClassFields": true
   },
   "exclude": ["src/unocss"],
-  "include": ["src", "scripts/qa/mock-tauri"],
-  "references": [{ "path": "./tsconfig.node.json" }]
+  "include": ["src", "scripts/qa/mock-tauri"]
 }

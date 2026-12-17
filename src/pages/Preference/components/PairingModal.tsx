@@ -12,6 +12,7 @@ import { useTranslation } from "react-i18next";
 import { lanPairAccept, lanPairConfirm, lanPairWith } from "@/commands";
 import type { LanStatus, PairedDevice } from "@/types/lan";
 import { cn } from "@/utils/cn";
+import { INSTANT, motionTransition } from "@/utils/motion";
 import type { lanAlert } from "./lanPresentation";
 import { PairingCandidates } from "./PairingCandidates";
 import {
@@ -305,7 +306,9 @@ const PairingStep: FC<PairingStepProps> = (props) => {
       initial={{ opacity: shouldReduceMotion ? 1 : 0 }}
       ref={focusTarget}
       tabIndex={-1}
-      transition={{ duration: shouldReduceMotion ? 0 : 0.12, ease: "easeOut" }}
+      transition={
+        shouldReduceMotion ? INSTANT : motionTransition("press", "linear")
+      }
     >
       {renderStep()}
     </motion.div>

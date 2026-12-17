@@ -27,6 +27,10 @@ All notable changes to Plico are listed here. The format follows
 - ⌥/Alt+Enter on an image with recognized text opens the "Paste As" forms, as it does on text.
   Other images and files are still pasted at once.
 - The letter K can now be assigned to a shortcut in Preferences › Shortcuts.
+- On Windows the cards are on the bar as soon as it opens, instead of entering one after another.
+- Scrolling with the mouse wheel moves at the same speed on 120 and 144 Hz screens as on 60 Hz.
+- Menus, switches and dialogs stop animating when the system asks for reduced motion, also when
+  the setting changes while Plico is running.
 
 ### Removed
 

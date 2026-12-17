@@ -5,12 +5,12 @@ import type {
   Ref,
 } from "react";
 import type { ClipboardGroupRecord, ClipboardItem } from "@/types/clipboard";
-import { cn } from "@/utils/cn";
 import type { useClipboardPreviewController } from "../../hooks/useClipboardPreviewController";
 import type { useItemActions } from "../../hooks/useItemActions";
 import type { useItemMenu } from "../../hooks/useItemMenu";
 import type { useItemMouse } from "../../hooks/useItemMouse";
 import type { useShelfSelection } from "../../hooks/useShelfSelection";
+import { getSlotClass } from "../../lib/cardLayout";
 import { getItemPinboards } from "../../lib/itemActions";
 import ShelfCard from "../cards/ShelfCard";
 
@@ -102,18 +102,9 @@ const ListItem: FC<ListItemProps> = (props) => {
   };
 
   return (
-    // Square cards: the width matches the height the 340 px shelf leaves for a card
-    // (`SHELF_HEIGHT_LOGICAL` in Rust). A fixed width keeps the virtual list's measurements stable;
-    // the first slot is wider by its leading inset, so every card has the same size.
-    <div
-      className={cn("h-full py-3 pr-4", {
-        "w-75": index !== 0,
-        "w-80 pl-5": index === 0,
-      })}
-    >
+    <div className={getSlotClass(index)}>
       <ShelfCard
         availableActions={availableActions}
-        enterOrder={relativeIndex}
         hintKey={hintKey}
         isMultiSelected={selection.isMultiSelected(item.id)}
         isSelected={selection.isActiveIndex(index, item.id)}

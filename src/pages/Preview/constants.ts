@@ -1,3 +1,5 @@
+import { motionTransition } from "@/utils/motion";
+
 export const PREVIEW_CACHE_LIMIT = 16;
 export const PREVIEW_PANEL_GAP = 40;
 export const PREVIEW_PANEL_MARGIN = 32;
@@ -30,14 +32,8 @@ export const PREVIEW_SPRING = {
   stiffness: 420,
 };
 export const PREVIEW_EXIT_ANIMATION_MS = 160;
-export const PREVIEW_PANEL_TRANSITION = {
-  duration: 0.18,
-  ease: [0.22, 1, 0.36, 1],
-} as const;
-export const PREVIEW_CONTENT_TRANSITION = {
-  duration: 0.12,
-  ease: "easeOut",
-} as const;
+export const PREVIEW_PANEL_TRANSITION = motionTransition("enter", "out");
+export const PREVIEW_CONTENT_TRANSITION = motionTransition("press", "out");
 export const PREVIEW_PANEL_VARIANTS = {
   closed: {
     opacity: 0,
