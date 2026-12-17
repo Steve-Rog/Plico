@@ -4,8 +4,8 @@
 //! clipboard callback, before the payload: exclusions are checked on it. The name and the icon
 //! ([`describe`]) go through the shell and are read later, on a blocking thread.
 //!
-//! An app's id is the absolute path of its exe. A packaged (Store) app has its version in that
-//! path, so ids are compared through [`package_key`], never as they are.
+//! An app's id is the absolute path of its exe. A packaged (Store) app and one installed by Squirrel
+//! have their version in that path, so ids are compared through [`package_key`], never as they are.
 
 #[cfg(target_os = "windows")]
 pub(crate) use windows_api::{describe, from_window, AppIdentity};
@@ -17,25 +17,69 @@ use image::{imageops, ImageBuffer, Rgba, RgbaImage};
 const PACKAGES_DIR: &str = "WindowsApps";
 /// Length of the publisher hash that ends a package folder name.
 const PUBLISHER_ID_LEN: usize = 13;
+/// Stands for every version folder of a Squirrel app. No real folder can have this name, so the key
+/// is never the path of another app.
+const SQUIRREL_FOLDER_KEY: &str = "app-*";
 
-/// Removes the version and the architecture from the package folder of an exe path, so a packaged
-/// app keeps its key when it updates. Every other path is returned as it is.
+/// Removes the version from the folder of an exe path that has it, so an app keeps its key when it
+/// updates. Every other path is returned as it is. Two kinds of folder have a version:
 ///
-/// Only the folder right after a `WindowsApps` one is looked at, and the folders before it stay: a
-/// folder with the same name somewhere else never gets the key of the real package.
+/// - the package folder of a Store app, right after a `WindowsApps` one (its architecture goes too);
+/// - the `app-<version>` folder of an app installed by Squirrel, which is not always under
+///   `%LOCALAPPDATA%`.
+///
+/// The rest of the path stays, the folders before included: an app with the same name somewhere
+/// else never gets the key of the real one.
 pub(crate) fn package_key(path: &str) -> String {
+    let Some((folders, file)) = path.rsplit_once('\\') else {
+        return path.to_owned();
+    };
+
     let mut in_packages_dir = false;
-    let parts: Vec<String> = path
-        .split('\\')
-        .map(|part| {
-            let unversioned = in_packages_dir.then(|| unversioned_package(part)).flatten();
-            in_packages_dir = part.eq_ignore_ascii_case(PACKAGES_DIR);
+    let mut key = String::with_capacity(path.len());
+    for folder in folders.split('\\') {
+        let package = in_packages_dir
+            .then(|| unversioned_package(folder))
+            .flatten();
+        in_packages_dir = folder.eq_ignore_ascii_case(PACKAGES_DIR);
 
-            unversioned.unwrap_or_else(|| part.to_owned())
+        match package {
+            Some(package) => key.push_str(&package),
+            None if is_squirrel_folder(folder) => key.push_str(SQUIRREL_FOLDER_KEY),
+            None => key.push_str(folder),
+        }
+        key.push('\\');
+    }
+    key.push_str(file);
+
+    key
+}
+
+/// Whether a folder is called `app-<version>` as Squirrel writes it: 2 to 4 numbers, then maybe a
+/// pre-release such as `-beta1` (some forks write `-beta.1`). One number alone can be a numbered
+/// copy, so it is not a version.
+fn is_squirrel_folder(folder: &str) -> bool {
+    let Some((prefix, version)) = folder.split_once('-') else {
+        return false;
+    };
+    let (numbers, pre_release) = match version.split_once('-') {
+        Some((numbers, pre_release)) => (numbers, Some(pre_release)),
+        None => (version, None),
+    };
+
+    prefix.eq_ignore_ascii_case("app")
+        && (2..=4).contains(&numbers.split('.').count())
+        && numbers.split('.').all(is_number)
+        && pre_release.is_none_or(|label| {
+            label.starts_with(|c: char| c.is_ascii_alphabetic())
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.'))
         })
-        .collect();
+}
 
-    parts.join("\\")
+fn is_number(part: &str) -> bool {
+    !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit())
 }
 
 /// `<name>_<a.b.c.d>_<arch>_<resource>_<publisher>` without version and architecture; `None` when
@@ -44,7 +88,6 @@ fn unversioned_package(folder: &str) -> Option<String> {
     let parts: Vec<&str> = folder.split('_').collect();
     let [name, version, arch, resource, publisher] = parts.try_into().ok()?;
 
-    let is_number = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
     let is_word = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric());
     let is_package = !name.is_empty()
         && version.split('.').count() == 4
@@ -627,6 +670,65 @@ mod tests {
         }
         let lookalike = TEAMS.replace(r"C:\Program Files", r"C:\Users\test");
         assert_ne!(package_key(&lookalike), TEAMS_KEY);
+    }
+
+    #[test]
+    fn a_squirrel_app_keeps_its_key_across_versions() {
+        for version in [
+            "126.12.8",
+            "1.0.9265",
+            "1.2",
+            "1.2.3.4",
+            "3.4.10-beta1",
+            "3.4.10-beta.1",
+        ] {
+            let path = format!(r"C:\Users\test\AppData\Local\Draw\app-{version}\Draw.exe");
+            assert_eq!(
+                package_key(&path),
+                r"C:\Users\test\AppData\Local\Draw\app-*\Draw.exe"
+            );
+        }
+        // A helper deeper in the version folder, and the installer's fallback location.
+        assert_eq!(
+            package_key(r"C:\ProgramData\test\Draw\APP-1.2.3\tools\helper.exe"),
+            r"C:\ProgramData\test\Draw\app-*\tools\helper.exe"
+        );
+    }
+
+    #[test]
+    fn lookalikes_of_a_squirrel_folder_are_left_alone() {
+        for path in [
+            r"C:\Local\Draw\Draw.exe",
+            r"C:\Local\Draw\app\Draw.exe",
+            r"C:\Local\Draw\app-\Draw.exe",
+            r"C:\Local\Draw\app-2\Draw.exe",
+            r"C:\Local\Draw\app-1.2.3.4.5\Draw.exe",
+            r"C:\Local\Draw\app-1..3\Draw.exe",
+            r"C:\Local\Draw\app-1.2.x\Draw.exe",
+            r"C:\Local\Draw\app-v1.2.3\Draw.exe",
+            r"C:\Local\Draw\app-1.2.3-\Draw.exe",
+            r"C:\Local\Draw\app-1.2.3-4\Draw.exe",
+            r"C:\Local\Draw\app-1.2.3 (2)\Draw.exe",
+            r"C:\Local\Draw\app-notes-1.2.3\Draw.exe",
+            r"C:\Local\Draw\myapp-1.2.3\Draw.exe",
+            r"C:\Local\Draw\1.2.3\Draw.exe",
+            // The version is in the file name, not in a folder.
+            r"C:\Downloads\app-1.2.3-setup.exe",
+            r"C:\Downloads\app-1.2.3",
+            "app-1.2.3",
+        ] {
+            assert_eq!(package_key(path), path);
+        }
+
+        let key = package_key(r"C:\Local\Draw\app-1.2.3\Draw.exe");
+        for other in [
+            r"C:\Local\Paint\app-1.2.3\Draw.exe",
+            r"D:\Local\Draw\app-1.2.3\Draw.exe",
+            r"C:\Local\Draw\app-1.2.3\Paint.exe",
+            r"C:\Local\Draw\app-1.2.3\tools\Draw.exe",
+        ] {
+            assert_ne!(package_key(other), key);
+        }
     }
 
     #[test]

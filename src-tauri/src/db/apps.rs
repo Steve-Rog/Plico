@@ -31,7 +31,7 @@ async fn find_app_by_id(pool: &SqlitePool, id: &str) -> Result<Option<ClipboardA
 
 /// Apps that are the source of at least one history item, most recently used first.
 /// Feeds the app filter in the search bar, which filters by name: apps with the same name (the
-/// versions of a packaged app) select the same cards, so only the most recent one is listed.
+/// versions of one app) select the same cards, so only the most recent one is listed.
 pub async fn list_apps_with_items(pool: &SqlitePool) -> Result<Vec<ClipboardApp>> {
     let rows = sqlx::query_as::<_, ClipboardApp>(
         "SELECT apps.id, apps.name, apps.icon_file, apps.platform, apps.created_at, apps.updated_at \
@@ -112,8 +112,8 @@ pub async fn upsert_app(pool: &SqlitePool, app: &ClipboardApp) -> Result<()> {
     Ok(())
 }
 
-/// Gives the name and the icon of `app` to every stored row of the same app, older versions of a
-/// packaged app included. Without an icon the rows keep theirs. `updated_at` stays: it tells which
+/// Gives the name and the icon of `app` to every stored row of the same app, its older versions
+/// included. Without an icon the rows keep theirs. `updated_at` stays: it tells which
 /// version was used last.
 #[cfg(any(target_os = "windows", test))]
 pub async fn refresh_same_app(pool: &SqlitePool, app: &ClipboardApp) -> Result<()> {
