@@ -185,7 +185,7 @@ pub(crate) async fn file_capture(
 }
 
 /// The pinboards of the enabled rules for one of `app_keys` (match keys) and this type, each once.
-/// Compared here and not in SQL, which cannot fold the version of a packaged app.
+/// Compared here and not in SQL, which cannot fold the version in the path of an app.
 async fn matching_group_ids<'e>(
     executor: impl SqliteExecutor<'e>,
     platform: Platform,
@@ -231,8 +231,8 @@ fn normalize_app_key(platform: Platform, key: &str) -> String {
 
 /// What two ids of the same app have in common: for auto-filing, the exclusion check and the app
 /// picker. On Windows it ignores ASCII case (as the unique index of the rules does), path syntax
-/// and the version of a packaged app. Only for comparing: published history, rules and settings
-/// keep their ids.
+/// and the version in the path of a Store or Squirrel app. Only for comparing: published history,
+/// rules and settings keep their ids.
 pub(crate) fn app_match_key(platform: Platform, key: &str) -> String {
     let mut key = normalize_app_key(platform, key);
     if platform == Platform::Windows {
@@ -699,6 +699,39 @@ mod tests {
             groups.sort();
             assert_eq!(groups, expected);
         }
+    }
+
+    #[tokio::test]
+    async fn a_rule_follows_an_app_with_a_folder_per_version_after_an_update() {
+        let old = r"C:\Users\test\AppData\Local\Chat\app-1.0.9\Chat.exe";
+        let new = r"C:\Users\test\AppData\Local\Chat\app-1.0.10\Chat.exe";
+        let other = r"C:\Users\test\AppData\Local\ChatBeta\app-1.0.9\Chat.exe";
+        let pool = memory_pool().await;
+        board(&pool, "chat").await;
+        let mut input = rule(old, RuleItemType::Any, "chat");
+        input.platform = Platform::Windows;
+        create_rule(&pool, input).await.unwrap();
+
+        for (app_id, expected) in [(new, vec!["chat"]), (other, vec![])] {
+            let item = item(&format!("synthetic capture from {app_id}"));
+            upsert_item(&pool, &item, item.updated_at).await.unwrap();
+            let filed = file_capture(
+                &pool,
+                &item.id,
+                &item,
+                Platform::Windows,
+                &[app_id],
+                || true,
+                || true,
+            )
+            .await
+            .unwrap();
+
+            assert_eq!(filed, !expected.is_empty());
+            assert_eq!(item_group_ids(&pool, &item.id).await.unwrap(), expected);
+        }
+        // Only the comparison folds the version: the stored rule keeps its path.
+        assert_eq!(list_rules(&pool).await.unwrap()[0].app_key, old);
     }
 
     #[tokio::test]

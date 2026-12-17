@@ -224,7 +224,7 @@ fn merge_apps(known: Vec<ClipboardApp>, running: Vec<ClipboardApp>) -> Vec<Clipb
     merged.into_values().collect()
 }
 
-/// One row per app, where a packaged app can have a row per version.
+/// One row per app, where a Store or Squirrel app can have a row per version.
 ///
 /// An excluded app shows the ids in the settings, all of them and only those: an exclusion is never
 /// hidden, and removing what is shown removes it for good. An id that no row has exactly (another
@@ -930,6 +930,26 @@ mod tests {
         assert_eq!(picked(&[V1], &[]), [V1, OTHER]);
         assert_eq!(picked(&[V2], &[V1]), [V1, OTHER]);
         assert_eq!(picked(&[V2], &[V1, V2]), [V1, V2, OTHER]);
+    }
+
+    #[test]
+    fn the_picker_groups_the_version_folders_of_a_squirrel_app() {
+        let old = r"C:\Users\test\AppData\Local\Draw\app-1.9.0\Draw.exe";
+        let new = r"C:\Users\test\AppData\Local\Draw\app-1.10.0\Draw.exe";
+        let other = r"C:\Users\test\AppData\Local\Paint\app-1.9.0\Draw.exe";
+        let picked = |excluded: &[String]| {
+            let rows = vec![row(old, 1), row(new, 2), row(other, 0)];
+            let mut ids: Vec<String> = pick_rows(rows, &HashSet::new(), excluded)
+                .into_iter()
+                .map(|app| app.id)
+                .collect();
+            ids.sort();
+
+            ids
+        };
+
+        assert_eq!(picked(&[]), [new, other]);
+        assert_eq!(picked(&[old.to_owned()]), [old, other]);
     }
 
     #[test]

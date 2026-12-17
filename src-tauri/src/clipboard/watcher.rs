@@ -816,6 +816,26 @@ mod tests {
         ));
     }
 
+    /// A Squirrel installer puts each version of an app in its own folder, so its id changes too.
+    #[test]
+    fn an_excluded_app_with_a_folder_per_version_stays_excluded_after_an_update() {
+        let excluded = [r"C:\Users\test\AppData\Local\Vault\app-1.2.3\Vault.exe".to_owned()];
+        let is_excluded = |id: &str| is_excluded(Platform::Windows, id, &excluded);
+
+        assert!(is_excluded(
+            r"C:\Users\test\AppData\Local\Vault\app-1.10.0-beta1\Vault.exe"
+        ));
+        assert!(is_excluded(
+            r"\\?\c:\users\test\appdata\local\vault\APP-1.10.0\VAULT.exe"
+        ));
+        assert!(!is_excluded(
+            r"C:\Users\test\AppData\Local\Other\app-1.2.3\Vault.exe"
+        ));
+        assert!(!is_excluded(
+            r"C:\Users\other\AppData\Local\Vault\app-1.2.3\Vault.exe"
+        ));
+    }
+
     /// Before Plico told hosted apps apart, the only app to exclude was their host.
     #[test]
     fn excluding_the_host_still_covers_the_apps_it_hosts() {
