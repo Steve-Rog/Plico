@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  isCaretInSearch,
   isCompositionKey,
   isTypedCharacter,
   searchFieldHasSelection,
@@ -84,5 +85,34 @@ describe("search field state", () => {
 
     expect(searchFieldHasSelection(caret)).toBe(false);
     expect(searchFieldHasSelection(selected)).toBe(true);
+  });
+});
+
+describe("isCaretInSearch", () => {
+  /** Tests run without a DOM: a stand-in for the `<input>` class the helper checks against. */
+  class FakeInput {
+    dataset: Record<string, string> = {};
+    value = "";
+  }
+
+  const input = (value: string, allowGlobalKeyboard: boolean) => {
+    vi.stubGlobal("HTMLInputElement", FakeInput);
+
+    const field = new FakeInput();
+    field.value = value;
+    if (allowGlobalKeyboard) field.dataset.allowGlobalKeyboard = "true";
+
+    return field as unknown as EventTarget;
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("is true only for the shelf search box with text in it", () => {
+    expect(isCaretInSearch({ target: input("abc", true) })).toBe(true);
+    expect(isCaretInSearch({ target: input("", true) })).toBe(false);
+    expect(isCaretInSearch({ target: input("abc", false) })).toBe(false);
+    expect(isCaretInSearch({ target: null })).toBe(false);
   });
 });

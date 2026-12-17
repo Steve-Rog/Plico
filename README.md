@@ -138,7 +138,7 @@ Preferences.
 | Quick paste the nth card | ⌘/Ctrl+1…9 |
 | Preview | Space |
 | Multi-select | Shift+← → |
-| Next / previous pinboard | Tab / Shift+Tab |
+| Next / previous tab (History, Favorites, pinboards) | ⌘/Ctrl+→ / ⌘/Ctrl+← · Tab / Shift+Tab |
 | Favorite · pin to top · edit | ⌘/Ctrl+D · ⌘/Ctrl+T · ⌘/Ctrl+E |
 | Delete / undo delete | ⌘/Ctrl+Backspace / ⌘/Ctrl+Z |
 | Start / end a Paste Stack | ⌥/Alt+Shift+C |

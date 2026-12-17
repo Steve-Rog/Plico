@@ -158,7 +158,7 @@
     "pinWindow": "固定 / 取消固定窗口",
     "previewSelected": "按住预览选中项",
     "selectAll": "全选",
-    "switchCustomGroup": "切换自定义分组",
+    "switchView": "切换标签页",
     "toggleRange": "切换全部 / 收藏",
     "undoDelete": "撤销上次删除"
   },
