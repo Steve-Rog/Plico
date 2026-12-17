@@ -28,6 +28,9 @@ vi.mock("react", async (importOriginal) => {
   return {
     ...(await importOriginal<typeof import("react")>()),
     useEffect() {},
+    useMemo<T>(factory: () => T) {
+      return factory();
+    },
     useRef<T>(current: T) {
       const index = host.refIndex++;
       host.refs[index] ??= { current };
@@ -102,7 +105,6 @@ const render = () => {
     isHistoryJumpPending: () => {
       return false;
     },
-    loadedInitial: true,
     placeRingAfterOpen() {},
     redactSecrets: true,
     releaseActive: selection.releaseActive,
@@ -110,7 +112,6 @@ const render = () => {
     reloadCurrentRange: load,
     resetModifiers() {},
     setSelectedId: selection.setSelectedId,
-    total: loaded.length,
     virtuosoRef: { current: null },
     windowSettings: {
       scrollToTopOnOpen: false,

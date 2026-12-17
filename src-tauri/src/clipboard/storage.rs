@@ -32,8 +32,7 @@ use crate::core::sync::RwLockExt;
 use crate::core::{AppError, Result};
 
 /// Longest thumbnail side in pixels. Only for list previews: sharp enough is enough. Smaller
-/// images are scaled up to it; the vertical list reserves a card's height from this
-/// (`THUMBNAIL_MAX_SIDE` in `src/constants/`).
+/// images are scaled up to it.
 pub(super) const THUMBNAIL_MAX: u32 = 300;
 
 /// Clipboard image folder name, under `core::paths::resources_dir` (next to `app-icons`).

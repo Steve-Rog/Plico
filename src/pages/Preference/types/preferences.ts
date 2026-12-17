@@ -17,17 +17,11 @@ export interface RetentionSettingValue {
   value: number;
 }
 
-export interface SortableCheckboxTreeSettingValue {
-  order: string[];
-  selected: string[];
-}
-
 export type SettingValue =
   | boolean
   | number
   | string
   | string[]
-  | SortableCheckboxTreeSettingValue
   | RetentionSettingValue;
 
 export type PreferenceStorageState = "loading" | "ready" | "error";
@@ -50,11 +44,6 @@ export type PreferenceControl =
       options: PreferenceOption[];
     }
   | {
-      type: "sortableCheckboxTree";
-      options: PreferenceOption[];
-      orderPath: readonly string[];
-    }
-  | {
       type: "number";
       max?: number;
       min?: number;
@@ -70,13 +59,13 @@ export type PreferenceControl =
   | {
       type: "shelfShortcutKey";
       shortcutId: EditableShelfShortcutId;
-      /** Label key in the `clipboard` namespace, shared with the clipboard cheat sheet. */
+      /** Label key in the `clipboard` namespace. */
       labelKey: string;
     }
   | {
       type: "shortcutTags";
       keys: ShortcutPattern;
-      /** Label key in the `clipboard` namespace, shared with the clipboard cheat sheet. */
+      /** Label key in the `clipboard` namespace. */
       labelKey: string;
     };
 

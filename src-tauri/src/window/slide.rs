@@ -35,6 +35,10 @@ impl SlideState {
     }
 
     /// Takes a generation for a hide that happens at once (nothing to wait for).
+    #[cfg_attr(
+        not(target_os = "windows"),
+        allow(dead_code, reason = "used only on Windows")
+    )]
     pub fn hide_now(&self) -> u64 {
         self.generation.fetch_add(1, Ordering::SeqCst) + 1
     }

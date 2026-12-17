@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { ClipboardGroupRecord } from "@/types/clipboard";
 import {
   buildMoreMenuGroupKey,
-  getAdjacentCategory,
   parseMoreMenuGroupId,
   selectAdjacentCustomGroup,
 } from "./groupNavigation";
@@ -24,21 +23,6 @@ describe("selectAdjacentCustomGroup", () => {
     expect(selectAdjacentCustomGroup(groups, null, false)).toBe("a");
     expect(selectAdjacentCustomGroup(groups, null, true)).toBe("c");
     expect(selectAdjacentCustomGroup([], null, false)).toBeNull();
-  });
-});
-
-describe("getAdjacentCategory", () => {
-  const options = ["text", "image", "files"];
-
-  it("cycles and wraps", () => {
-    expect(getAdjacentCategory(options, "text", 1)).toBe("image");
-    expect(getAdjacentCategory(options, "files", 1)).toBe("text");
-    expect(getAdjacentCategory(options, "text", -1)).toBe("files");
-  });
-
-  it("starts at the end the arrow points to", () => {
-    expect(getAdjacentCategory(options, null, 1)).toBe("text");
-    expect(getAdjacentCategory(options, null, -1)).toBe("files");
   });
 });
 

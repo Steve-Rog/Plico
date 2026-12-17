@@ -1,6 +1,5 @@
 import { typeFilterKind } from "@/constants/typeFilters";
 import type {
-  ClipboardItem,
   ClipboardKind,
   ClipboardRange,
   ClipboardTypeFilter,
@@ -38,23 +37,4 @@ export function shouldRefreshCurrentGroup(
 
   // Link / color chips cannot tell from `kind` alone; a reload of a text item is cheap.
   return typeFilterKind(category) === kind;
-}
-
-/**
- * Counts the pinned items in a row at the start of the loaded page, for Virtuoso's sticky top
- * items.
- */
-export function countLeadingPinnedItems(
-  getItem: (index: number) => ClipboardItem | null,
-) {
-  let count = 0;
-
-  while (true) {
-    const item = getItem(count);
-    if (!item?.isPinned) break;
-
-    count += 1;
-  }
-
-  return count;
 }

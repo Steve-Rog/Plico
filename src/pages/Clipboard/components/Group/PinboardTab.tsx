@@ -1,13 +1,8 @@
 import type { CSSProperties, DOMAttributes, FC, MouseEvent } from "react";
-import ClipboardGroupIcon from "@/components/ClipboardGroupIcon";
 import Dropdown, { type DropdownMenuItems } from "@/components/Dropdown";
 import type { ClipboardGroupRecord } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
-import {
-  GROUP_BUTTON_CLASS,
-  getSelectedClasses,
-  SHELF_TAB_CLASS,
-} from "./classes";
+import { getSelectedClasses, SHELF_TAB_CLASS } from "./classes";
 
 interface PinboardTabProps {
   dropClassName: string;
@@ -16,7 +11,6 @@ interface PinboardTabProps {
     DOMAttributes<HTMLElement>,
     "onDragEnter" | "onDragLeave" | "onDragOver" | "onDrop"
   >;
-  isShelf: boolean;
   menuItems: DropdownMenuItems;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   onContextMenu: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -26,14 +20,13 @@ interface PinboardTabProps {
 }
 
 /**
- * One custom pinboard in the tab bar: a color dot and the name in the shelf, its icon in the
- * vertical list. Right click opens the pinboard menu; the click reads `data-group-id`.
+ * One custom pinboard in the tab bar: a color dot and the name. Right click opens the pinboard
+ * menu; the click reads `data-group-id`.
  */
 const PinboardTab: FC<PinboardTabProps> = (props) => {
   const {
     dropClassName,
     dropHandlers,
-    isShelf,
     menuItems,
     onClick,
     onContextMenu,
@@ -53,7 +46,7 @@ const PinboardTab: FC<PinboardTabProps> = (props) => {
     >
       <button
         className={cn(
-          isShelf ? SHELF_TAB_CLASS : GROUP_BUTTON_CLASS,
+          SHELF_TAB_CLASS,
           dropClassName,
           getSelectedClasses(selected),
         )}
@@ -64,17 +57,11 @@ const PinboardTab: FC<PinboardTabProps> = (props) => {
         style={getDropColorStyle(record.color)}
         type="button"
       >
-        {isShelf ? (
-          <>
-            <span
-              className="size-3 shrink-0 rounded-full bg-ant-fill"
-              style={record.color ? { background: record.color } : void 0}
-            />
-            <span className="max-w-32 truncate">{record.name}</span>
-          </>
-        ) : (
-          <ClipboardGroupIcon icon={record.icon} selected={selected} />
-        )}
+        <span
+          className="size-3 shrink-0 rounded-full bg-ant-fill"
+          style={record.color ? { background: record.color } : void 0}
+        />
+        <span className="max-w-32 truncate">{record.name}</span>
       </button>
     </Dropdown>
   );

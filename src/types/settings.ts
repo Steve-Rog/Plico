@@ -35,25 +35,9 @@ export type MiddleClickAction =
   | "singleClickCopy"
   | "singleClickCopyPlain";
 
-export type ItemAction =
-  | "paste"
-  | "pastePlain"
-  | "pastePath"
-  | "copy"
-  | "copyPlain"
-  | "openLink"
-  | "sendEmail"
-  | "reveal"
-  | "note"
-  | "star"
-  | "pinItem"
-  | "delete";
-
 export type CaptureKind = "files" | "image" | "html" | "rtf" | "text";
 
 export type RetentionUnit = "hours" | "days" | "weeks" | "months" | "forever";
-
-export type WindowPosition = "remember" | "followCursor" | "center" | "bottom";
 
 export type WindowOpenRangeSelection = "preserve" | ClipboardRange;
 
@@ -112,7 +96,6 @@ export interface Content {
   copyThenHideWindow: boolean;
   pastePlain: boolean;
   pasteFilesAsPath: boolean;
-  showOriginalPreview: boolean;
   deleteConfirm: boolean;
   deleteFavoriteItems: boolean;
   deleteFavoriteConfirm: boolean;
@@ -122,13 +105,9 @@ export interface Content {
   autoFavorite: boolean;
   updateOnReuse: boolean;
   sort: ClipboardItemSort;
-  itemActions: ItemAction[];
-  itemActionOrder: ItemAction[];
 }
 
 export interface Display {
-  textMaxLines: number;
-  imageMaxHeight: number;
   fileMaxCount: number;
 }
 
@@ -166,7 +145,6 @@ export interface Search {
 }
 
 export interface Window {
-  position: WindowPosition;
   scrollToTopOnOpen: boolean;
   selectRangeOnOpen: WindowOpenRangeSelection;
   selectCategoryOnOpen: WindowOpenCategorySelection;

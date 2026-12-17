@@ -6,6 +6,20 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The letter K can now be assigned to a shortcut in Preferences › Shortcuts.
+
+### Removed
+
+- The vertical list window inherited from EcoPaste. Plico always opens as the bar at the bottom of
+  the screen: the "Follow Cursor", "Center of Screen" and "Remember Position" choices are gone from
+  Preferences, and anyone who used them gets the bar after the update, with history, pinboards and
+  every other setting kept.
+- The preferences that only changed that list: visible quick actions, maximum text lines, maximum
+  image height and show original on hover. The "Quick Actions" section, left with the deletion
+  options only, is now called "Deletion".
+
 ## [1.4.1] - 2026-12-16
 
 ### Fixed

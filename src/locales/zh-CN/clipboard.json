@@ -55,10 +55,6 @@
       "text": "文本"
     }
   },
-  "footer": {
-    "shortcuts": "快捷键",
-    "total": "共 {{count}} 项"
-  },
   "groups": {
     "add": "新增分组",
     "all": "全部",
@@ -88,7 +84,6 @@
     "endPasteStack": "结束粘贴队列",
     "historyItemUnavailable": "此项目已不在历史记录中。",
     "historyJumpFailed": "无法在历史记录中显示此项目。",
-    "logoAlt": "Plico 标志",
     "moreActions": "更多操作",
     "openPreference": "偏好设置",
     "pasteStack": "开始粘贴队列",
@@ -116,23 +111,6 @@
     "reverse": "反转顺序",
     "reverseShort": "反转",
     "title": "粘贴队列"
-  },
-  "quickActions": {
-    "copy": "复制",
-    "copyPlain": "复制为纯文本",
-    "copySuccess": "已复制",
-    "delete": "删除",
-    "note": "备注",
-    "openLink": "打开链接",
-    "paste": "粘贴",
-    "pastePath": "粘贴为路径",
-    "pastePlain": "纯文本粘贴",
-    "pinItem": "置顶",
-    "pinItemActive": "取消置顶",
-    "reveal": "在文件管理器中显示",
-    "sendEmail": "发送邮件",
-    "star": "收藏",
-    "starActive": "取消收藏"
   },
   "send": {
     "repair": "重新配对",
@@ -166,7 +144,6 @@
     "focusSearch": "聚焦搜索框",
     "jumpToEdge": "跳到第一个 / 最后一个",
     "multiSelect": "多选",
-    "navigate": "上下导航",
     "navigateCards": "左右导航",
     "noteSelected": "添加 / 编辑备注",
     "openMenu": "打开项目菜单",
@@ -181,8 +158,6 @@
     "pinWindow": "固定 / 取消固定窗口",
     "previewSelected": "按住预览选中项",
     "selectAll": "全选",
-    "showShortcuts": "显示快捷键",
-    "switchCategory": "切换分类",
     "switchCustomGroup": "切换自定义分组",
     "toggleRange": "切换全部 / 收藏",
     "undoDelete": "撤销上次删除"

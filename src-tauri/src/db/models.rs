@@ -547,7 +547,7 @@ impl Default for ClipboardItemQuery {
 }
 
 /// One page of a list query: items + total under the current filter + whether more pages exist.
-/// With `total` the footer and other UI need no separate `count_clipboard_items` IPC,
+/// With `total` the UI needs no separate `count_clipboard_items` IPC,
 /// and Rust computes `has_more` exactly as `offset + list.len() < total`,
 /// instead of the frontend guessing with `len == page_size` (an extra empty request on exact
 /// multiples).

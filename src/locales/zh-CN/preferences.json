@@ -243,9 +243,7 @@
       "files": "个",
       "hours": "小时",
       "items": "条",
-      "lines": "行",
       "mb": "MB",
-      "px": "px",
       "seconds": "秒"
     },
     "retentionUnits": {
@@ -259,7 +257,7 @@
         "title": "应用信息"
       },
       "actions": {
-        "title": "快捷动作"
+        "title": "删除"
       },
       "appearance": {
         "title": "外观与语言"
@@ -359,21 +357,12 @@
         "deletePinnedItems": {
           "description": "在置顶记录上显示删除入口并响应删除快捷操作。",
           "title": "允许删除置顶条目"
-        },
-        "visible": {
-          "controlLabel": "管理",
-          "description": "选择鼠标悬停在记录上时显示的操作按钮。 仅适用于列表窗口（底部栏不适用）。",
-          "title": "显示的快捷动作"
         }
       },
       "appearance": {
         "fileMaxCount": {
           "description": "限制文件记录在列表卡片中最多显示的文件数量。",
           "title": "文件最多显示数量"
-        },
-        "imageMaxHeight": {
-          "description": "限制图片记录在列表卡片中的缩略图高度。 仅适用于列表窗口（底部栏不适用）。",
-          "title": "图片最大显示高度"
         },
         "language": {
           "options": {
@@ -382,14 +371,6 @@
             "zh-CN": "简体中文"
           },
           "title": "语言"
-        },
-        "showOriginalPreview": {
-          "description": "有备注的记录默认显示备注，鼠标移入卡片时临时显示原始内容。 仅适用于列表窗口（底部栏不适用）。",
-          "title": "悬停显示原始内容"
-        },
-        "textMaxLines": {
-          "description": "限制文本记录在列表卡片中最多显示的行数。 仅适用于列表窗口（底部栏不适用）。",
-          "title": "文本内容最大显示行数"
         },
         "theme": {
           "options": {
@@ -778,15 +759,6 @@
         "lightweightMode": {
           "description": "隐藏剪贴板窗口后暂停无谓刷新，非剪贴板窗口空闲后释放渲染资源。",
           "title": "轻量模式"
-        },
-        "position": {
-          "options": {
-            "bottom": "底部横条",
-            "center": "屏幕中间",
-            "followCursor": "跟随光标",
-            "remember": "记住位置"
-          },
-          "title": "打开位置"
         },
         "scrollToTopOnOpen": {
           "title": "打开时回到顶部"

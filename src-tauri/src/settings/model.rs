@@ -162,7 +162,7 @@ impl Default for Shortcuts {
     }
 }
 
-/// The letter of each editable ⌘ / Ctrl action of the clipboard window (shelf and vertical list).
+/// The letter of each editable ⌘ / Ctrl action of the clipboard window.
 /// A value is one uppercase letter A–Z, or empty for no key; the modifier is always ⌘ on macOS and
 /// Ctrl on Windows. Field names are the shortcut ids of `src/constants/clipboardShortcuts.ts`.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -194,9 +194,9 @@ impl Default for ShelfShortcuts {
 }
 
 /// Letters the clipboard window keeps for itself or for text editing in its search box
-/// (copy, undo delete, search, cheat sheet, select all, paste, cut): never assignable.
+/// (copy, undo delete, search, select all, paste, cut): never assignable.
 /// Matches `RESERVED_SHELF_LETTERS` in `src/constants/clipboardShortcuts.ts`.
-pub const RESERVED_SHELF_LETTERS: &[char] = &['A', 'C', 'F', 'K', 'V', 'X', 'Z'];
+pub const RESERVED_SHELF_LETTERS: &[char] = &['A', 'C', 'F', 'V', 'X', 'Z'];
 
 impl ShelfShortcuts {
     /// The fields with their shortcut ids, in Preferences order.
@@ -534,8 +534,6 @@ pub struct Content {
     pub paste_plain: bool,
     /// Pasting a files item writes the path text instead of the files.
     pub paste_files_as_path: bool,
-    /// On hover, show the original content (the HTML/RTF source before rendering).
-    pub show_original_preview: bool,
     /// Ask before deleting ordinary items; favorites / pinned items have their own switches.
     pub delete_confirm: bool,
     /// Whether favorites can be deleted; when off they show no delete action.
@@ -553,12 +551,6 @@ pub struct Content {
     pub update_on_reuse: bool,
     /// Default history order, same literals as `ClipboardItemQuery.sort`.
     pub sort: ClipboardItemSort,
-    /// Hover action buttons of list items (only the enabled ones, ordered by
-    /// `item_action_order`).
-    pub item_actions: Vec<ItemAction>,
-    /// Full order of the hover action buttons, disabled ones too, so the Preferences dialog
-    /// restores positions next time.
-    pub item_action_order: Vec<ItemAction>,
 }
 
 impl Default for Content {
@@ -570,7 +562,6 @@ impl Default for Content {
             copy_then_hide_window: false,
             paste_plain: false,
             paste_files_as_path: false,
-            show_original_preview: true,
             // Paste-like, for new installs (saved values are kept): delete at once, Ctrl+Z undoes it.
             delete_confirm: false,
             delete_favorite_items: false,
@@ -582,26 +573,6 @@ impl Default for Content {
             // Paste-like, for new installs: a pasted item moves back to the front of the history.
             update_on_reuse: true,
             sort: ClipboardItemSort::UpdatedAt,
-            item_actions: vec![
-                ItemAction::Copy,
-                ItemAction::Star,
-                ItemAction::PinItem,
-                ItemAction::Delete,
-            ],
-            item_action_order: vec![
-                ItemAction::Paste,
-                ItemAction::PastePlain,
-                ItemAction::PastePath,
-                ItemAction::Copy,
-                ItemAction::CopyPlain,
-                ItemAction::OpenLink,
-                ItemAction::SendEmail,
-                ItemAction::Reveal,
-                ItemAction::Note,
-                ItemAction::Star,
-                ItemAction::PinItem,
-                ItemAction::Delete,
-            ],
         }
     }
 }
@@ -610,21 +581,13 @@ impl Default for Content {
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Display {
-    /// Most lines of a text summary.
-    pub text_max_lines: u8,
-    /// Image thumbnail height, in px.
-    pub image_max_height: u16,
     /// Most file entries returned and shown.
     pub file_max_count: u8,
 }
 
 impl Default for Display {
     fn default() -> Self {
-        Self {
-            text_max_lines: 3,
-            image_max_height: 64,
-            file_max_count: 3,
-        }
+        Self { file_max_count: 3 }
     }
 }
 
@@ -658,23 +621,6 @@ pub enum MiddleClickAction {
     SingleClickPastePlain,
     SingleClickCopy,
     SingleClickCopyPlain,
-}
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum ItemAction {
-    Paste,
-    PastePlain,
-    PastePath,
-    Copy,
-    CopyPlain,
-    OpenLink,
-    SendEmail,
-    Reveal,
-    Note,
-    Star,
-    PinItem,
-    Delete,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -763,7 +709,6 @@ impl Default for Search {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Window {
-    pub position: WindowPosition,
     /// Scroll the history back to the start when the shelf opens.
     pub scroll_to_top_on_open: bool,
     /// View to select when the shelf opens; `Preserve` keeps the last one.
@@ -782,7 +727,6 @@ pub struct Window {
 impl Default for Window {
     fn default() -> Self {
         Self {
-            position: WindowPosition::Bottom,
             scroll_to_top_on_open: true,
             select_range_on_open: WindowOpenRangeSelection::Preserve,
             select_category_on_open: WindowOpenCategorySelection::Preserve,
@@ -811,17 +755,6 @@ pub enum WindowOpenCategorySelection {
     Text,
     Image,
     Files,
-}
-
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub enum WindowPosition {
-    Remember,
-    FollowCursor,
-    Center,
-    /// Paste-style shelf: full width of the cursor monitor work area, docked to the bottom edge.
-    #[default]
-    Bottom,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

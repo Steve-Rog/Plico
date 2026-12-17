@@ -25,7 +25,6 @@ import {
   selectViewFilter,
   toggleViewFilter,
 } from "@/stores/clipboardView";
-import { settingsState } from "@/stores/settings";
 import { registerShelfDialog } from "@/stores/shelfDialog";
 import type {
   ClipboardGroupIcon as ClipboardGroupIconValue,
@@ -34,14 +33,12 @@ import type {
   ClipboardRange,
 } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
-import { isEditableElement } from "@/utils/editableTarget";
 import { getModalApi } from "@/utils/feedback";
 import { isMac } from "@/utils/is";
 import { usePinboardDropTargets } from "../../hooks/usePinboardDropTargets";
 import { usePinboardOverflow } from "../../hooks/usePinboardOverflow";
 import {
   buildMoreMenuGroupKey,
-  getAdjacentCategory,
   parseMoreMenuGroupId,
   selectAdjacentCustomGroup,
 } from "../../lib/groupNavigation";
@@ -88,9 +85,6 @@ const CUSTOM_GROUPS_SETTING_ID = "organizing.customGroups";
 const Group: FC = () => {
   const { t } = useTranslation(["clipboard", "common"]);
   const { category, groupId, range } = useSnapshot(clipboardViewState);
-  // In the bottom shelf Left/Right navigate cards, so they must not switch categories.
-  const isShelf =
-    useSnapshot(settingsState).clipboard.window.position === "bottom";
   const shelfShortcuts = useShelfShortcuts();
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -167,13 +161,12 @@ const Group: FC = () => {
   };
 
   /**
-   * Filter bar shortcuts: Cmd/Ctrl+Q switches the range, left/right the category, Tab / Shift+Tab
-   * cycles through the visible pinboards only.
+   * Filter bar shortcuts: Cmd/Ctrl+Q switches the range, Tab / Shift+Tab cycles through the
+   * visible pinboards only.
    */
   const handleKeyDown = (event: KeyboardEvent) => {
     const target = event.target;
     const action = resolveGroupKey(event, {
-      editableTarget: isEditableElement(target),
       // Typing in a text field (note or text editor) never switches range, type or pinboard; the
       // shelf search box is the exception.
       ignoredTarget:
@@ -181,7 +174,6 @@ const Group: FC = () => {
         (target instanceof HTMLInputElement &&
           !target.dataset.allowGlobalKeyboard),
       isMac,
-      isShelf,
       rangeLetter: shelfShortcuts.toggleRange.toLowerCase(),
     });
     if (!action) return;
@@ -190,11 +182,6 @@ const Group: FC = () => {
 
     if (action.id === "toggleRange") {
       toggleRange();
-      return;
-    }
-
-    if (action.id === "switchCategory") {
-      selectAdjacentCategory(action.direction);
       return;
     }
 
@@ -218,21 +205,6 @@ const Group: FC = () => {
     selectViewFilter(
       "range",
       clipboardViewState.range === "all" ? "favorite" : "all",
-    );
-  };
-
-  /**
-   * Arrow keys cycle through the fixed categories; with none selected, starts from the end the
-   * arrow points to.
-   */
-  const selectAdjacentCategory = (direction: -1 | 1) => {
-    const options = TYPE_FILTER_OPTIONS.map((option) => {
-      return option.value;
-    });
-
-    selectViewFilter(
-      "category",
-      getAdjacentCategory(options, clipboardViewState.category, direction),
     );
   };
 
@@ -529,7 +501,6 @@ const Group: FC = () => {
       <PinboardTab
         dropClassName={getDropClasses(`pinboard:${record.id}`)}
         dropHandlers={getDropHandlers({ groupId: record.id, kind: "pinboard" })}
-        isShelf={isShelf}
         key={record.id}
         menuItems={groupMenuItems}
         onClick={handleGroupClick}
@@ -544,12 +515,7 @@ const Group: FC = () => {
   return (
     <>
       <div
-        className={cn(
-          "flex items-center gap-1",
-          isShelf
-            ? "order-2 min-w-0 flex-1 justify-center overflow-x-clip overflow-y-visible px-2"
-            : "overflow-hidden px-3 pb-2",
-        )}
+        className="order-2 flex min-w-0 flex-1 items-center justify-center gap-1 overflow-x-clip overflow-y-visible px-2"
         data-tauri-drag-region
         ref={toolbarRef}
       >
@@ -571,7 +537,7 @@ const Group: FC = () => {
       </div>
 
       <ClipboardGroupModal
-        compact={isShelf}
+        compact
         group={editingGroup}
         mode={modalMode}
         onCancel={closeModal}

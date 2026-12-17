@@ -26,7 +26,6 @@ import type {
   PasteFormat,
 } from "@/types/clipboard";
 import type { TauriEventPayload } from "@/types/events";
-import type { ItemAction } from "@/types/settings";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { getMessageApi } from "@/utils/feedback";
 import { getPasteFormat } from "../lib/itemActions";
@@ -155,17 +154,10 @@ export const useItemActions = (options: UseItemActionsOptions) => {
   };
 
   /**
-   * Opens the item's link, or a mail to its address with `mailto`. `closeAny` closes whatever
-   * preview is open (the vertical list's link click); otherwise only a preview of this item closes.
+   * Opens the item's link, or a mail to its address with `mailto`.
    */
-  const openLink = (
-    id: string,
-    mailto: boolean,
-    reason: string,
-    closeAny = false,
-  ) => {
-    if (closeAny) closePreview(reason);
-    else closePreviewOf(id, reason);
+  const openLink = (id: string, mailto: boolean, reason: string) => {
+    closePreviewOf(id, reason);
 
     return openClipboardItemLink(id, mailto);
   };
@@ -463,50 +455,6 @@ export const useItemActions = (options: UseItemActionsOptions) => {
 
   useTauriListen(TAURI_EVENT.CLIPBOARD_MENU_ACTION, handleMenuAction);
 
-  /**
-   * A hover quick-action button of a card (vertical list).
-   */
-  const runQuickAction = async (item: ClipboardItem, action: ItemAction) => {
-    switch (action) {
-      case "paste":
-        await paste(item.id, false, "quickPaste");
-        return;
-      case "pastePlain":
-        await paste(item.id, true, "quickPastePlain");
-        return;
-      case "pastePath":
-        await paste(item.id, true, "quickPastePath");
-        return;
-      case "copy":
-        await copy(item.id, false, "quickCopy");
-        return;
-      case "copyPlain":
-        await copy(item.id, true, "quickCopyPlain");
-        return;
-      case "openLink":
-        await openLink(item.id, false, "quickOpenLink");
-        return;
-      case "sendEmail":
-        await openLink(item.id, true, "quickSendEmail");
-        return;
-      case "reveal":
-        await reveal(item.id, "quickReveal");
-        return;
-      case "note":
-        openNote(item, "editNote");
-        return;
-      case "pinItem":
-        await togglePinned(item.id);
-        return;
-      case "star":
-        await toggleFavorite(item.id);
-        return;
-      case "delete":
-        await remove(item.id);
-        return;
-    }
-  };
-
   return {
     applyFavorite,
     closeNote,
@@ -516,12 +464,10 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     moveToGroup,
     noteTarget,
     open,
-    openLink,
     openNote,
     paste,
     pasteMany,
     remove,
-    runQuickAction,
     toggleFavorite,
     togglePinned,
   };

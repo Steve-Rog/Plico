@@ -35,25 +35,6 @@ export function selectAdjacentCustomGroup(
 }
 
 /**
- * Arrow keys cycle through the fixed categories; with none selected, starts from the end the
- * arrow points to.
- */
-export function getAdjacentCategory<T>(
-  options: readonly T[],
-  current: T | null,
-  direction: -1 | 1,
-) {
-  const currentIndex = current === null ? -1 : options.indexOf(current);
-  const startIndex = direction === 1 ? -1 : options.length;
-  const nextIndex =
-    (currentIndex === -1 ? startIndex + direction : currentIndex + direction) %
-    options.length;
-  const normalizedIndex = (nextIndex + options.length) % options.length;
-
-  return options[normalizedIndex];
-}
-
-/**
  * Builds a pinboard key in the "more" menu.
  */
 export function buildMoreMenuGroupKey(id: string): MoreMenuGroupKey {

@@ -23,8 +23,6 @@
         "height": 600,
         "label": "clipboard",
         "maximizable": false,
-        "minHeight": 600,
-        "minWidth": 360,
         "skipTaskbar": true,
         "title": "Plico",
         "transparent": true,

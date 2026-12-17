@@ -413,12 +413,12 @@ mod tests {
 
     #[test]
     fn deep_merge_replaces_arrays_wholesale() {
-        let mut base = serde_json::json!({"itemActions": ["copy", "star", "delete"]});
-        let patch = serde_json::json!({"itemActions": ["copy", "pastePlain"]});
+        let mut base = serde_json::json!({"excludedApps": ["a.exe", "b.exe", "c.exe"]});
+        let patch = serde_json::json!({"excludedApps": ["a.exe", "d.exe"]});
         deep_merge(&mut base, patch);
         assert_eq!(
             base,
-            serde_json::json!({"itemActions": ["copy", "pastePlain"]})
+            serde_json::json!({"excludedApps": ["a.exe", "d.exe"]})
         );
     }
 
@@ -682,6 +682,65 @@ mod tests {
 
         assert_eq!(parsed.shortcuts.open_clipboard, "Alt+C");
         assert!(!parsed.clipboard.feedback.copy_sound);
+    }
+
+    /// Settings of the vertical list, as 1.4 and older (and EcoPaste) saved them.
+    const VERTICAL_LIST_SETTINGS: &str = r#"{"clipboard": {
+        "content": {"itemActions": ["copy", "star"], "itemActionOrder": ["star", "copy"],
+                    "pastePlain": true, "showOriginalPreview": false},
+        "display": {"fileMaxCount": 5, "imageMaxHeight": 100, "textMaxLines": 5},
+        "window": {"position": "followCursor", "scrollToTopOnOpen": false}}}"#;
+
+    fn assert_vertical_list_settings_dropped(settings: &Settings) {
+        assert!(settings.clipboard.content.paste_plain);
+        assert_eq!(settings.clipboard.display.file_max_count, 5);
+        assert!(!settings.clipboard.window.scroll_to_top_on_open);
+
+        let saved = serde_json::to_value(&settings.clipboard).unwrap();
+        for (section, key) in [
+            ("content", "itemActions"),
+            ("content", "itemActionOrder"),
+            ("content", "showOriginalPreview"),
+            ("display", "imageMaxHeight"),
+            ("display", "textMaxLines"),
+            ("window", "position"),
+        ] {
+            assert!(saved[section].get(key).is_none(), "{section}.{key}");
+        }
+    }
+
+    #[test]
+    fn a_vertical_list_user_keeps_every_other_setting_on_load() {
+        for position in ["remember", "followCursor", "center", "bottom"] {
+            let (_, dir) = temp_store(&format!("vertical-load-{position}"));
+            let path = dir.join(FILENAME);
+            fs::write(
+                &path,
+                VERTICAL_LIST_SETTINGS.replace("followCursor", position),
+            )
+            .unwrap();
+
+            let loaded = load_from_disk(&path).unwrap();
+            fs::remove_dir_all(&dir).unwrap();
+
+            assert_vertical_list_settings_dropped(&loaded);
+        }
+    }
+
+    #[test]
+    fn a_backup_of_a_vertical_list_user_imports_both_ways() {
+        let (store, dir) = temp_store("vertical-backup");
+        let backup = dir.join("backup-settings.json");
+        fs::write(&backup, VERTICAL_LIST_SETTINGS).unwrap();
+
+        let merged = store
+            .update_from_backup(serde_json::from_str(VERTICAL_LIST_SETTINGS).unwrap())
+            .unwrap();
+        let replaced = store.replace_from_file(&backup).unwrap();
+        fs::remove_dir_all(&dir).unwrap();
+
+        assert_vertical_list_settings_dropped(&merged);
+        assert_vertical_list_settings_dropped(&replaced);
     }
 
     #[test]

@@ -304,7 +304,7 @@ const MAX_SELECT_ALL_IDS: i64 = crate::paste_stack::MAX_STACK_ITEMS as i64;
 /// List query (thin wrapper): missing arguments use the Rust defaults (limit=20, offset=0,
 /// updatedAtDesc); a non-empty `keyword` makes `query_items` use FTS5. Returns a
 /// [`ClipboardItemPage`]: the page + the total under the same filter + `hasMore`, so one IPC gives
-/// the frontend the list, the footer total and whether more pages exist. It also resolves
+/// the frontend the list, its total and whether more pages exist. It also resolves
 /// `source_app_icon_file` to an absolute `source_app_icon_path`, so the frontend needs no extra app
 /// icon lookup.
 #[tauri::command]

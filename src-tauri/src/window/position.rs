@@ -1,7 +1,6 @@
 use tauri::{PhysicalPosition, PhysicalSize, WebviewWindow};
 
 use crate::core::Result;
-use crate::settings::WindowPosition;
 
 /// Shelf height in logical pixels (cards ~ 220px + header/search/footer).
 pub const SHELF_HEIGHT_LOGICAL: f64 = 340.0;
@@ -17,9 +16,7 @@ struct MonitorInfo {
     scale: f64,
 }
 
-fn monitor_from_cursor(
-    window: &WebviewWindow,
-) -> Result<Option<(MonitorInfo, PhysicalPosition<f64>)>> {
+fn monitor_from_cursor(window: &WebviewWindow) -> Result<Option<MonitorInfo>> {
     let cursor = window.cursor_position().map_err(|e| anyhow::anyhow!(e))?;
     let scale = window.scale_factor().map_err(|e| anyhow::anyhow!(e))?;
 
@@ -34,46 +31,28 @@ fn monitor_from_cursor(
     };
 
     let work = monitor.work_area();
-    Ok(Some((
-        MonitorInfo {
-            position: *monitor.position(),
-            size: *monitor.size(),
-            work_position: work.position,
-            work_size: work.size,
-            scale: monitor.scale_factor(),
-        },
-        cursor,
-    )))
+    Ok(Some(MonitorInfo {
+        position: *monitor.position(),
+        size: *monitor.size(),
+        work_position: work.position,
+        work_size: work.size,
+        scale: monitor.scale_factor(),
+    }))
 }
 
-pub fn position_window(window: &WebviewWindow, position: WindowPosition) -> Result<()> {
-    let Some((monitor, cursor)) = monitor_from_cursor(window)? else {
+/// Docks the shelf to the bottom of the cursor monitor's work area, spanning its full width.
+/// Uses the target monitor's own scale factor so mixed-DPI setups get the right size.
+pub(super) fn dock_shelf(window: &WebviewWindow) -> Result<()> {
+    let Some(monitor) = monitor_from_cursor(window)? else {
         return Ok(());
     };
 
-    match position {
-        WindowPosition::Remember => {}
-        WindowPosition::FollowCursor => apply_follow(window, &monitor, &cursor)?,
-        WindowPosition::Center => apply_center(window, &monitor)?,
-        WindowPosition::Bottom => apply_bottom(window, &monitor)?,
-    }
-
-    Ok(())
-}
-
-/// Docks the window to the bottom of the cursor monitor's work area, spanning its full width.
-/// Uses the target monitor's own scale factor so mixed-DPI setups get the right size.
-fn apply_bottom(window: &WebviewWindow, monitor: &MonitorInfo) -> Result<()> {
     let margin = (SHELF_MARGIN_LOGICAL * monitor.scale).round() as i32;
     let height = (SHELF_HEIGHT_LOGICAL * monitor.scale).round() as i32;
     let width = (monitor.work_size.width as i32 - margin * 2).max(360);
     let x = monitor.work_position.x + margin;
     let y = monitor.work_position.y + monitor.work_size.height as i32 - height - margin;
 
-    // The config's minHeight (600) is meant for the vertical list; the shelf is shorter.
-    window
-        .set_min_size(None::<tauri::Size>)
-        .map_err(|e| anyhow::anyhow!(e))?;
     // Move first so the resize happens on the target monitor (avoids a DPI-change rescale).
     window
         .set_position(PhysicalPosition::new(x, y))
@@ -94,36 +73,13 @@ fn apply_bottom(window: &WebviewWindow, monitor: &MonitorInfo) -> Result<()> {
     Ok(())
 }
 
-fn apply_follow(
-    window: &WebviewWindow,
-    monitor: &MonitorInfo,
-    cursor: &PhysicalPosition<f64>,
-) -> Result<()> {
-    let win_size = window.inner_size().map_err(|e| anyhow::anyhow!(e))?;
-    let mon_x = monitor.position.x as f64;
-    let mon_y = monitor.position.y as f64;
-    let mon_w = monitor.size.width as f64;
-    let mon_h = monitor.size.height as f64;
-
-    let x = cursor.x.min(mon_x + mon_w - win_size.width as f64);
-    let y = cursor.y.min(mon_y + mon_h - win_size.height as f64);
-
-    window
-        .set_position(PhysicalPosition::new(x.round() as i32, y.round() as i32))
-        .map_err(|e| anyhow::anyhow!(e))?;
-    Ok(())
-}
-
-/// Centers the window on the monitor under the cursor.
-/// Fallback when the saved position is no longer valid (monitor unplugged).
+/// Centers the window on the monitor under the cursor: the onboarding window, and any window
+/// whose saved position is no longer valid (monitor unplugged).
 pub(super) fn center_on_cursor_monitor(window: &WebviewWindow) -> Result<()> {
-    let Some((monitor, _)) = monitor_from_cursor(window)? else {
+    let Some(monitor) = monitor_from_cursor(window)? else {
         return Ok(());
     };
-    apply_center(window, &monitor)
-}
 
-fn apply_center(window: &WebviewWindow, monitor: &MonitorInfo) -> Result<()> {
     let win_size = window.inner_size().map_err(|e| anyhow::anyhow!(e))?;
     let mon_x = monitor.position.x as f64;
     let mon_y = monitor.position.y as f64;

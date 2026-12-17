@@ -36,7 +36,6 @@ interface UseShelfKeyboardOptions {
   getPageSize: () => number;
   handleKeyboardPreviewMove: (item: ClipboardItem) => void;
   handlePreviewSpaceDown: (event: KeyboardEvent) => void;
-  isShelf: boolean;
   isHistoryJumpPending: () => boolean;
   keyword: string;
   loadRange: (start: number, end: number) => void;
@@ -68,7 +67,6 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     getPageSize,
     handleKeyboardPreviewMove,
     handlePreviewSpaceDown,
-    isShelf,
     isHistoryJumpPending,
     keyword,
     loadRange,
@@ -166,8 +164,8 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
   };
 
   /**
-   * Arrow keys: select the neighbour card and scroll to it; Shift in the shelf grows or shrinks
-   * the multi-selection, a plain arrow goes back to a single selection, as in Paste.
+   * Arrow keys: select the neighbour card and scroll to it; Shift grows or shrinks the
+   * multi-selection, a plain arrow goes back to a single selection, as in Paste.
    */
   const navigate = (direction: -1 | 1, shiftKey: boolean) => {
     const nextIndex = getNextKeyboardIndex(
@@ -183,7 +181,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
       return;
     }
 
-    if (isShelf && (shiftKey || isShiftPressed)) {
+    if (shiftKey || isShiftPressed) {
       selection.extendMultiSelection(
         selection.getActiveItem()?.id ?? null,
         next.id,
@@ -276,7 +274,6 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
       commandLetters,
       hasItems: total > 0,
       isMac,
-      isShelf,
       nativeCopy: shouldUseNativeCopy(event),
       nativeSelectAll: textFieldInUse,
       typingQuery: keyword.length > 0 || searchHasText,

@@ -22,7 +22,6 @@ import { SegmentedSelectControl, SelectControl } from "./SelectControls";
 import ShelfShortcutKeyControl from "./ShelfShortcutKeyControl";
 import ShortcutRecorderControl from "./ShortcutRecorderControl";
 import ShortcutTagsControl from "./ShortcutTagsControl";
-import SortableCheckboxTreeControl from "./SortableCheckboxTreeControl";
 import StatusControl from "./StatusControl";
 import SwitchControl from "./SwitchControl";
 import TextareaControl from "./TextareaControl";
@@ -118,15 +117,6 @@ const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
           onChange={onChange}
           setting={setting}
           value={typeof value === "string" ? value : "preserve"}
-        />
-      );
-    case "sortableCheckboxTree":
-      return (
-        <SortableCheckboxTreeControl
-          disabled={disabled}
-          onChange={onChange}
-          setting={setting}
-          value={value}
         />
       );
     case "sortableTree":

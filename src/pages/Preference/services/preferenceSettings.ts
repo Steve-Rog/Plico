@@ -5,11 +5,7 @@ import {
 } from "@/commands";
 import { updateSettings } from "@/stores/settings";
 import type { SettingsPatch } from "@/types/settings";
-import type {
-  PreferenceSetting,
-  SettingValue,
-  SortableCheckboxTreeSettingValue,
-} from "../types/preferences";
+import type { PreferenceSetting, SettingValue } from "../types/preferences";
 
 /**
  * Submits one setting change and runs the system side effects bound to that setting.
@@ -21,7 +17,7 @@ export async function commitSettingChange(
   if (!setting.path) return;
 
   await applySideEffects(setting, value);
-  await updateSettings(buildSettingPatch(setting, value));
+  await updateSettings(buildPatch(setting.path, value));
 
   if (setting.id === "appearance.language") {
     await offerRestartForLanguage(String(value));
@@ -64,74 +60,6 @@ function buildPatch(
   return {
     [head]: buildNestedPatch(rest, value),
   } as SettingsPatch;
-}
-
-/**
- * Builds the settings patch by the control's contract; a sortable checkbox tree saves both the
- * selection and the full order.
- */
-function buildSettingPatch(
-  setting: PreferenceSetting,
-  value: SettingValue,
-): SettingsPatch {
-  if (!setting.path) return {};
-
-  if (
-    setting.control.type === "sortableCheckboxTree" &&
-    isSortableCheckboxTreeValue(value)
-  ) {
-    return mergeSettingsPatch(
-      buildPatch(setting.path, value.selected),
-      buildPatch(setting.control.orderPath, value.order),
-    );
-  }
-
-  return buildPatch(setting.path, value);
-}
-
-/**
- * Whether a control value carries both the selection and the full order.
- */
-function isSortableCheckboxTreeValue(
-  value: SettingValue,
-): value is SortableCheckboxTreeSettingValue {
-  if (typeof value !== "object" || value === null) return false;
-  if (!("selected" in value) || !("order" in value)) return false;
-
-  return Array.isArray(value.selected) && Array.isArray(value.order);
-}
-
-/**
- * Deep-merges two settings patches, so fields under the same parent path do not overwrite each
- * other.
- */
-function mergeSettingsPatch(
-  left: SettingsPatch,
-  right: SettingsPatch,
-): SettingsPatch {
-  return mergePatchValue(left, right) as SettingsPatch;
-}
-
-/**
- * Merges plain objects recursively; arrays are replaced whole, as settings mean.
- */
-function mergePatchValue(left: unknown, right: unknown): unknown {
-  if (!isPlainObject(left) || !isPlainObject(right)) return right;
-
-  const merged: Record<string, unknown> = { ...left };
-
-  for (const [key, value] of Object.entries(right)) {
-    merged[key] = mergePatchValue(merged[key], value);
-  }
-
-  return merged;
-}
-
-/**
- * Whether a value is a plain object that can be merged recursively.
- */
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /**

@@ -68,7 +68,7 @@ export const deleteUnreferencedClipboardApps = (ids: string[]) => {
 };
 
 /**
- * List query; returns the page + total + `hasMore`, shared by list paging and the footer.
+ * List query; returns the page + total + `hasMore`.
  */
 export const listClipboardItems = (query: ClipboardItemQuery) => {
   return call<ClipboardItemPage>(

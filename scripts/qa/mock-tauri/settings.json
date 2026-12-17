@@ -25,32 +25,14 @@
       "deleteFavoriteItemsOnlyInFavoriteGroup": true,
       "deletePinnedConfirm": true,
       "deletePinnedItems": false,
-      "itemActionOrder": [
-        "paste",
-        "pastePlain",
-        "pastePath",
-        "copy",
-        "copyPlain",
-        "openLink",
-        "sendEmail",
-        "reveal",
-        "note",
-        "star",
-        "pinItem",
-        "delete"
-      ],
-      "itemActions": ["copy", "star", "pinItem", "delete"],
       "middleClick": "disabled",
       "pasteFilesAsPath": false,
       "pastePlain": false,
-      "showOriginalPreview": true,
       "sort": "updatedAtDesc",
       "updateOnReuse": false
     },
     "display": {
-      "fileMaxCount": 3,
-      "imageMaxHeight": 64,
-      "textMaxLines": 3
+      "fileMaxCount": 3
     },
     "feedback": {
       "copySound": true
@@ -86,7 +68,6 @@
     "window": {
       "idleDestroySeconds": 60,
       "lightweightMode": true,
-      "position": "bottom",
       "scrollToTopOnOpen": true,
       "selectCategoryOnOpen": "preserve",
       "selectGroupOnOpen": "preserve",

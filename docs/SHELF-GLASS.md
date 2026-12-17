@@ -9,7 +9,7 @@ to read. Sections 1–4 describe the shelf before the fix; section 5 is what shi
 | Layer | macOS | Windows 11 |
 | --- | --- | --- |
 | Window | `transparent: true` (`tauri.conf.json`, `macOSPrivateApi`), NSPanel via `tauri-nspanel`, contentView layer radius 16 | `transparent: true`, non-focusable popup (`focusable: false` → `WS_EX_NOACTIVATE`) |
-| Native material | **none** (`window/macos.rs` applies no vibrancy) | `Effect::Acrylic` (`window/windows.rs::apply_shelf_backdrop`) + DWM round corners, bottom position only |
+| Native material | **none** (`window/macos.rs` applies no vibrancy) | `Effect::Acrylic` (`window/windows.rs::apply_shelf_backdrop`) + DWM round corners |
 | Panel (`.shelf-panel`) | paper `rgba(246,243,239,0.5)` / ink `rgba(20,21,25,0.42)` | same, flush (no frame) |
 | Cards (`.shelf-card`) | type tint 32 → 10 % fading to white 55 % (light) / **white 5 %** (dark), `backdrop-filter: blur(18px) saturate(1.4)` | same |
 | Chips, search (`.shelf-glass`) | white 45 % / 10 % | same |

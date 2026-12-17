@@ -50,7 +50,7 @@ are not listed here but in "Needs the maintainer".
    and sign-in links. Left: the last live checks between Mac and PC,
    then automatic sharing per device.
 2. **P2 fixes.**
-   - WebView2 memory while scrolling many images; split `List/index.tsx`; a 24–72 h soak test.
+   - WebView2 memory while scrolling many images; a 24–72 h soak test.
    - A read pool separate from the write pool.
    - "Paste As" shortcuts per form.
 3. **Windows input.** Dead keys work in the hook but were not tried with a dead-key layout in the

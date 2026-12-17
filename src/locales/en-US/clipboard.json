@@ -55,10 +55,6 @@
       "text": "Text"
     }
   },
-  "footer": {
-    "shortcuts": "Shortcuts",
-    "total": "{{count}} items"
-  },
   "groups": {
     "add": "New group",
     "all": "All",
@@ -88,7 +84,6 @@
     "endPasteStack": "End Paste Stack",
     "historyItemUnavailable": "This item is no longer available in history.",
     "historyJumpFailed": "Could not show the item in history.",
-    "logoAlt": "Plico logo",
     "moreActions": "More actions",
     "openPreference": "Preferences",
     "pasteStack": "Start Paste Stack",
@@ -116,23 +111,6 @@
     "reverse": "Reverse order",
     "reverseShort": "Reverse",
     "title": "Paste Stack"
-  },
-  "quickActions": {
-    "copy": "Copy",
-    "copyPlain": "Copy as Plain Text",
-    "copySuccess": "Copied",
-    "delete": "Delete",
-    "note": "Note",
-    "openLink": "Open Link",
-    "paste": "Paste",
-    "pastePath": "Paste as Path",
-    "pastePlain": "Paste as Plain Text",
-    "pinItem": "Pin to Top",
-    "pinItemActive": "Unpin from Top",
-    "reveal": "Show in File Manager",
-    "sendEmail": "Send Email",
-    "star": "Favorite",
-    "starActive": "Unfavorite"
   },
   "send": {
     "repair": "Pair again",
@@ -166,7 +144,6 @@
     "focusSearch": "Focus search",
     "jumpToEdge": "Go to the first / last item",
     "multiSelect": "Select several items",
-    "navigate": "Navigate up/down",
     "navigateCards": "Navigate left/right",
     "noteSelected": "Add / edit note",
     "openMenu": "Open the item menu",
@@ -181,8 +158,6 @@
     "pinWindow": "Pin / unpin window",
     "previewSelected": "Hold to preview selected item",
     "selectAll": "Select all items",
-    "showShortcuts": "Show shortcuts",
-    "switchCategory": "Switch category",
     "switchCustomGroup": "Switch custom group",
     "toggleRange": "Toggle all / favorites",
     "undoDelete": "Undo last delete"
