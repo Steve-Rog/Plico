@@ -113,6 +113,31 @@ const receivedFrom = (name: string) => {
   };
 };
 
+/**
+ * Source of a card whose app is known but has no icon file.
+ */
+const appWithoutIcon = (name: string) => {
+  return { sourceAppIconPath: void 0, sourceAppId: name, sourceAppName: name };
+};
+
+/**
+ * Source of a card whose app icon file no longer loads (the header falls back to the tile).
+ */
+const appWithBrokenIcon = (name: string) => {
+  return {
+    sourceAppIconPath: "/__mock-missing__/app-icon.png",
+    sourceAppId: name,
+    sourceAppName: name,
+  };
+};
+
+/** Source of a card with neither an app nor a device. */
+const UNKNOWN_SOURCE = {
+  sourceAppIconPath: void 0,
+  sourceAppId: null,
+  sourceAppName: void 0,
+};
+
 const CODE = `export const useShelfMotion = (ref: RefObject<HTMLDivElement>) => {
   const open = () => {
     ref.current?.animate(
@@ -155,6 +180,33 @@ export const ITEMS: ClipboardItem[] = [
     size: 30,
     subKind: "url",
     summary: "https://example.com/docs/guida",
+  },
+  {
+    ...base("noIcon", "notes", 2),
+    ...appWithoutIcon("Terminale"),
+    content: "",
+    kind: "text",
+    size: 21,
+    subKind: "path",
+    summary: "/Users/me/Progetti/plico",
+  },
+  {
+    ...base("brokenIcon", "notes", 2),
+    ...appWithBrokenIcon("Mail"),
+    content: "",
+    kind: "text",
+    size: 19,
+    subKind: "email",
+    summary: "luca.bianchi@example.com",
+  },
+  {
+    ...base("unknown", "notes", 3),
+    ...UNKNOWN_SOURCE,
+    content: "",
+    kind: "text",
+    size: 26,
+    subKind: null,
+    summary: "Testo copiato senza un'app nota",
   },
   {
     ...base("link", "safari", 3),

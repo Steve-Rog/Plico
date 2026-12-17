@@ -16,26 +16,13 @@ import AssetImage from "@/components/AssetImage";
 import Tooltip from "@/components/Tooltip";
 import { TYPE_HEADER_COLORS } from "@/constants/brand";
 import { TAURI_EVENT } from "@/constants/events";
+import { TYPE_ICONS } from "@/constants/typeIcons";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
 import type { ClipboardItem } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
 import { isWin } from "@/utils/is";
 import { formatRecordedShortcut } from "@/utils/shortcut";
-
-/** Icon per row type (code first, then `subKind ?? kind`) for rows without a picture. */
-const TYPE_ICONS: Record<string, string> = {
-  code: "i-lucide:code",
-  color: "i-lucide:palette",
-  email: "i-lucide:mail",
-  files: "i-lets-icons:folder-file-alt",
-  html: "i-lets-icons:file-dock",
-  image: "i-lets-icons:img-box",
-  path: "i-lucide:folder",
-  rtf: "i-lets-icons:file-dock",
-  text: "i-lets-icons:file-dock",
-  url: "i-lucide:link",
-};
 
 /**
  * Virtuoso row key: the item id, stable across reorders.

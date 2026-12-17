@@ -28,6 +28,9 @@ All notable changes to Plico are listed here. The format follows
   Other images and files are still pasted at once.
 - The letter K can now be assigned to a shortcut in Preferences › Shortcuts.
 - On Windows the cards are on the bar as soon as it opens, instead of entering one after another.
+- A card whose app has no icon, or whose icon file no longer loads, shows a tile in the card's
+  color with the content type's symbol, instead of an empty or broken icon. Cards from an unknown
+  source show the same tile instead of the Plico logo.
 - Scrolling with the mouse wheel moves at the same speed on 120 and 144 Hz screens as on 60 Hz.
 - Menus, switches and dialogs stop animating when the system asks for reduced motion, also when
   the setting changes while Plico is running.
