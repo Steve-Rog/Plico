@@ -24,7 +24,7 @@ resubscribe on every render just to avoid stale closures.
 `useLatest` so Windows `keyboard://nav` events call the newest handler while the
 subscription remains stable.
 
-In the clipboard list hooks (`useListRefresh`, `useSelectionRing`), refs store
+In the clipboard list hooks (`useListRefresh`, `useShelfSettled`), refs store
 scroll position, pending reload state, the current reload function and preview
 close callbacks so event handlers can make decisions without re-subscribing.
 

@@ -21,9 +21,10 @@ import { useItemActions } from "../../hooks/useItemActions";
 import { useItemMenu } from "../../hooks/useItemMenu";
 import { useItemMouse } from "../../hooks/useItemMouse";
 import { useListRefresh } from "../../hooks/useListRefresh";
-import { useSelectionRing } from "../../hooks/useSelectionRing";
 import { useShelfKeyboard } from "../../hooks/useShelfKeyboard";
 import { useShelfSelection } from "../../hooks/useShelfSelection";
+import { useShelfSettled } from "../../hooks/useShelfSettled";
+import { CARD_STEP } from "../../lib/cardLayout";
 import { getCurrentGroupName } from "../../lib/emptyDescription";
 import { canDeleteItem as canDeleteItemByRules } from "../../lib/itemActions";
 import { composeSearchKeyword } from "../../lib/listQuery";
@@ -32,6 +33,7 @@ import ListEmpty from "./ListEmpty";
 import ListItem from "./ListItem";
 import ListLoading from "./ListLoading";
 import ListPlaceholder from "./ListPlaceholder";
+import ShelfOverlay from "./ShelfOverlay";
 
 /** ⌘ / Ctrl+A asks for this many ids; Rust caps it at the same number (the Paste Stack size). */
 const SELECT_ALL_LIMIT = 500;
@@ -103,7 +105,7 @@ const List: FC = () => {
     getItemIndexById,
     total,
   });
-  const { firstVisibleIndex, getActiveItem, multiIds } = selection;
+  const { getActiveItem, multiIds } = selection;
   const preview = useClipboardPreviewController({
     getActiveItem,
     itemElementMapRef,
@@ -162,14 +164,7 @@ const List: FC = () => {
     middleClick: content.middleClick,
     selection,
   });
-  const { placeRingAfterOpen, ringRef, rootRef } = useSelectionRing({
-    firstVisibleIndex,
-    getActiveItem,
-    itemElementMapRef,
-    loadedInitial,
-    selectedId: selection.selectedId,
-    total,
-  });
+  const isSettled = useShelfSettled();
   const { handleAtTopStateChange } = useListRefresh({
     clearMultiSelection: selection.clearMultiSelection,
     closePreview,
@@ -177,7 +172,6 @@ const List: FC = () => {
     filterSnapshot: snapshot,
     holdActive: selection.holdActive,
     isHistoryJumpPending,
-    placeRingAfterOpen,
     redactSecrets: sensitive.redactSecrets,
     releaseActive: selection.releaseActive,
     reload,
@@ -269,14 +263,20 @@ const List: FC = () => {
     <div
       className="relative flex-1 overflow-hidden"
       onPointerLeave={preview.handlePreviewAreaPointerLeave}
-      ref={rootRef}
       role="listbox"
     >
-      <VirtuosoScroller hideScrollbar wheelToHorizontal>
+      <VirtuosoScroller
+        hideScrollbar
+        overlay={
+          <ShelfOverlay
+            activeIndex={selection.activeIndex}
+            isAnimated={isSettled}
+          />
+        }
+        wheelToHorizontal
+      >
         {renderVirtuoso}
       </VirtuosoScroller>
-
-      <div aria-hidden className="shelf-ring" ref={ringRef} />
 
       <NoteModal
         item={actions.noteTarget}
@@ -293,6 +293,9 @@ const List: FC = () => {
       <Virtuoso
         atTopStateChange={handleAtTopStateChange}
         computeItemKey={computeItemKey}
+        // Cards not measured yet are one step wide: the ring's place follows from the index,
+        // which holds only if Virtuoso does not estimate them at the wider first slot.
+        defaultItemHeight={CARD_STEP}
         horizontalDirection
         itemContent={renderItemContent}
         rangeChanged={handleRangeChanged}

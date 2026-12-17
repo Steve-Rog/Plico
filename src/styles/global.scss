@@ -183,24 +183,21 @@ html body {
   }
 }
 
-// Selection ring (iOS-style): a thin ring set apart from the card, slid by the list (List.tsx).
+// Selection ring (iOS-style): a thin ring set apart from the card, inside the list scroller. Its x
+// comes from the card index (SelectionRing.tsx); top / bottom / width are the card (`py-3`, 284 px
+// wide, `lib/cardLayout.ts`) plus `RING_GAP` (5 px) on each side.
 .shelf-ring {
   position: absolute;
-  top: 0;
+  top: 7px;
+  bottom: 7px;
   left: 0;
   z-index: 5;
+  width: 294px;
   pointer-events: none;
   border: 2px solid var(--ant-color-primary);
   border-radius: 21px;
   box-shadow: 0 0 16px color-mix(in srgb, var(--ant-color-primary) 30%, transparent);
-  opacity: 0;
-  will-change: transform, width, height;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .shelf-ring {
-    transition: none !important;
-  }
+  will-change: transform;
 }
 
 // Selected pill in the shelf top bar: glass tinted with the theme accent (coral) and a soft glow
