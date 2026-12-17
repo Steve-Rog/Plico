@@ -37,6 +37,13 @@ export type ClipboardAction =
   | "pasteAsSqlFormatted"
   | "pasteAsXmlIndented"
   | "pasteAsWithoutPrompts"
+  | "pasteAsCleanLink"
+  | "pasteAsImageText"
+  | "pasteAsSingleLine"
+  | "pasteAsCleanText"
+  | "pasteAsUppercase"
+  | "pasteAsLowercase"
+  | "pasteAsCapitalized"
   | "copy"
   | "copyText"
   | "saveImage"
@@ -57,7 +64,7 @@ export type ClipboardAction =
   | "delete";
 
 /**
- * A form a text item can be pasted as ("Paste as…"). Matches Rust `PasteFormat`.
+ * A form an item can be pasted as ("Paste as…"). Matches Rust `PasteFormat`.
  */
 export type PasteFormat =
   | "markdown"
@@ -70,7 +77,14 @@ export type PasteFormat =
   | "coloredCode"
   | "sqlFormatted"
   | "xmlIndented"
-  | "withoutPrompts";
+  | "withoutPrompts"
+  | "cleanLink"
+  | "imageText"
+  | "singleLine"
+  | "cleanText"
+  | "uppercase"
+  | "lowercase"
+  | "capitalized";
 
 export interface LinkPreview {
   title: string | null;

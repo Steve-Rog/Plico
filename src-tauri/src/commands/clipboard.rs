@@ -238,8 +238,8 @@ pub async fn paste_clipboard_item(
     crate::clipboard::paste::paste_item(&app, &pool, store.inner(), guard.inner(), &id, plain).await
 }
 
-/// "Paste as…": converts text items (one card or a multi-selection, in paste order) to `format`
-/// and pastes the result; see [`crate::clipboard::paste::paste_items_as`].
+/// "Paste as…": converts items (one card or a multi-selection, in paste order) to `format` and
+/// pastes the result; see [`crate::clipboard::paste::paste_items_as`].
 #[tauri::command]
 pub async fn paste_clipboard_items_as(
     app: AppHandle,

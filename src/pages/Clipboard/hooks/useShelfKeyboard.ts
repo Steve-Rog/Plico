@@ -412,7 +412,8 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
         openItemMenu(activeItem);
         return;
       case "pasteAsMenu":
-        // Images and files have no other form: ⌥ / Alt+Enter pastes them as Enter does.
+        // Images without recognized text and files have no other form: ⌥ / Alt+Enter pastes them
+        // as Enter does.
         if (
           selection.multiIds.length === 0 &&
           !activeItem.availableActions?.includes("pasteAs")

@@ -29,7 +29,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 | M2 | Backend | 🔄 | password-manager markers, pinboards N:N, app / date filters, undo delete, link previews, list order index, OCR, code language, copy order, automatic pinboard rules (schema in `src-tauri/migrations/`) | read pool separate from the write pool |
 | M3 | Shelf window | ✅ | bottom shelf on the cursor monitor, non-activating, native material, spring open, tested at 1920×1200 and 3440×1440 | mixed-DPI multi-monitor (M6) |
 | M4 | Paste-style UI | ✅ | square cards tinted by type, pinboard tabs, type-to-search (dead keys / IME on macOS), Space preview, filter chips, keyboard control of shelf dialogs and menus | CJK search on the Windows shelf |
-| M5 | Paste features | 🔄 | every ✅ row in PASTE-PARITY (Paste Stack, OCR, multi-select, "Paste As", link previews, …) | LAN sharing 🔄 (manual send shipped in 1.4.0; automatic sharing left), "Paste As" shortcuts per form |
+| M5 | Paste features | 🔄 | every ✅ row in PASTE-PARITY (Paste Stack, OCR, multi-select, "Paste As", link previews, …) | LAN sharing 🔄 (manual send shipped in 1.4.0; automatic sharing left) |
 | M6 | QA and performance | 🔄 | `scripts/qa/` e2e checks, 10k / 50k items measured, thumbnails for every image card (HEIC / AVIF / SVG on both platforms) | WebView memory while scrolling images, mixed-DPI, 24–72 h soak, elevated apps, WebView2 RAM |
 | M7 | Release | 🔄 | unsigned NSIS installer, Italian first; manual `release.yml` (Windows installer + universal `.dmg` signed with a stable self-signed certificate); in-app updates since 1.2.2 (`updater.json`, own minisign key), in-app update to 1.2.6 confirmed; upgrade over 1.1.0 on Windows kept the data; check for updates on demand; elevated launch at login without UAC (1.2.7); installer language, license page, tray update to 1.2.7 checked on Windows; privacy policy, clean uninstall, update from the notification (1.2.8, not yet tried on Windows) | code signing / notarization ⛔, portable build |
 
@@ -52,7 +52,6 @@ are not listed here but in "Needs the maintainer".
 2. **P2 fixes.**
    - WebView2 memory while scrolling many images; a 24–72 h soak test.
    - A read pool separate from the write pool.
-   - "Paste As" shortcuts per form.
 3. **Windows input.** Dead keys work in the hook but were not tried with a dead-key layout in the
    running app; CJK IME text goes to the app behind the shelf (macOS composes in the search box).
 

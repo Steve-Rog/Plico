@@ -1,7 +1,8 @@
-//! "Paste as…": turns text items into another form at paste time (Markdown from HTML, rich text
-//! from Markdown, a Markdown code block, an inline code span, a Markdown link, indented or
-//! compact JSON, colored code, laid-out SQL, indented XML, code without prompts or line
-//! numbers). Several selected items are converted together.
+//! "Paste as…": turns items into another form at paste time (Markdown from HTML, rich text from
+//! Markdown, a link without tracking or as Markdown, the text recognized in an image, text on one
+//! line, with clean spacing or in another case, a Markdown code block, an inline code span,
+//! indented or compact JSON, colored code, laid-out SQL, indented XML, code without prompts or
+//! line numbers). Several selected items are converted together.
 //!
 //! Everything here is pure and local: no network, nothing executed. The result is written by
 //! [`crate::clipboard::paste::paste_items_as`]; the items in the history never change.
@@ -10,8 +11,10 @@ pub mod highlight;
 mod html;
 mod json;
 pub mod language;
+mod link;
 mod markdown;
 mod rich;
+mod text;
 mod tidy;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -22,9 +25,9 @@ use serde::{Deserialize, Serialize};
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use language::Language;
 
-/// Largest source converted (HTML, or the text of all selected items). Copied pages and Office
-/// documents stay well below; a bigger source would take long and give text nobody pastes by
-/// hand.
+/// Largest source converted (HTML, or the text of all selected items, recognized text included).
+/// Copied pages and Office documents stay well below; a bigger source would take long and give
+/// text nobody pastes by hand.
 pub const MAX_SOURCE_BYTES: usize = 2 * 1024 * 1024;
 
 /// How long a conversion may run before the paste gives up.
@@ -49,14 +52,30 @@ pub enum PasteFormat {
     SqlFormatted,
     XmlIndented,
     WithoutPrompts,
+    CleanLink,
+    ImageText,
+    SingleLine,
+    CleanText,
+    Uppercase,
+    Lowercase,
+    Capitalized,
 }
 
 impl PasteFormat {
-    /// Fixed menu order: the entries never move, so muscle memory works.
-    pub const ALL: [PasteFormat; 11] = [
+    /// Fixed menu order: the entries never move, so muscle memory works. Formatted text, links,
+    /// images and ordinary text come first, the code forms last. Code has none of the ordinary
+    /// text forms, so there its own forms still start the menu.
+    pub const ALL: [PasteFormat; 18] = [
         PasteFormat::Markdown,
         PasteFormat::RichText,
+        PasteFormat::CleanLink,
         PasteFormat::MarkdownLink,
+        PasteFormat::ImageText,
+        PasteFormat::SingleLine,
+        PasteFormat::CleanText,
+        PasteFormat::Uppercase,
+        PasteFormat::Lowercase,
+        PasteFormat::Capitalized,
         PasteFormat::ColoredCode,
         PasteFormat::CodeBlock,
         PasteFormat::InlineCode,
@@ -80,6 +99,13 @@ impl PasteFormat {
             PasteFormat::XmlIndented => 9,
             PasteFormat::WithoutPrompts => 10,
             PasteFormat::ColoredCode => 11,
+            PasteFormat::CleanLink => 12,
+            PasteFormat::ImageText => 13,
+            PasteFormat::SingleLine => 14,
+            PasteFormat::CleanText => 15,
+            PasteFormat::Uppercase => 16,
+            PasteFormat::Lowercase => 17,
+            PasteFormat::Capitalized => 18,
         }
     }
 }
@@ -147,12 +173,21 @@ pub fn last_format() -> Option<PasteFormat> {
 }
 
 /// The formats that change something for `items` (one card, or a multi-selection in paste
-/// order), in menu order. Only text items qualify. Several items are joined first: blank lines
-/// between Markdown parts, a line break between links or code lines; a code span and JSON apply
-/// to one item only. Runs on every menu open: a source over [`MAX_SOURCE_BYTES`] skips the text
+/// order), in menu order. Text items qualify, and images with recognized text for
+/// [`PasteFormat::ImageText`] only; a selection of both has no form. Several items are joined
+/// first: blank lines between Markdown parts and recognized texts, a line break between links,
+/// text or code lines; a code span and JSON apply to one item only. Spacing and case forms are
+/// for ordinary text: not for code, nor for a link, color or path (an email address can only
+/// become lowercase). Runs on every menu open: a source over [`MAX_SOURCE_BYTES`] skips the text
 /// checks and keeps only the formats its kind allows, which [`transform`] then refuses as too
 /// large.
 pub fn options_for(items: &[ClipboardItem]) -> Vec<FormatOption> {
+    if !items.is_empty() && items.iter().all(|item| recognized_text(item).is_some()) {
+        return vec![FormatOption {
+            format: PasteFormat::ImageText,
+            language: None,
+        }];
+    }
     if items.is_empty() || items.iter().any(|item| item.kind != ClipboardKind::Text) {
         return Vec::new();
     }
@@ -176,10 +211,15 @@ pub fn options_for(items: &[ClipboardItem]) -> Vec<FormatOption> {
     };
     // A secret is never named or colored: it would add an HTML copy of it to the clipboard.
     let sensitive = items.iter().any(|item| item.is_sensitive);
+    let stored = stored_language(items);
     let language = (!sensitive)
-        .then(|| stored_language(items).or_else(|| language::detect(&joined)))
+        .then(|| stored.or_else(|| language::detect(&joined)))
         .flatten();
     let json = single && !large && json::is_json(&joined);
+    let writing = !large && !json && stored.is_none() && !language::looks_like_code(&joined);
+    let has_case = writing && items.iter().all(|item| !is_literal(item));
+    let is_email = |item: &ClipboardItem| item.sub_kind == Some(ClipboardSubKind::Email);
+    let prose = has_case && !items.iter().any(is_email);
     let tidy_sql = single && !large && language == Some(language::SQL);
     let tidy_xml = single && !large && language == Some(language::XML);
 
@@ -210,6 +250,18 @@ pub fn options_for(items: &[ClipboardItem]) -> Vec<FormatOption> {
                 PasteFormat::SqlFormatted => tidy_sql && tidy::sql(&joined).is_some(),
                 PasteFormat::XmlIndented => tidy_xml && tidy::xml(&joined).is_some(),
                 PasteFormat::WithoutPrompts => !large && tidy::without_prompts(&joined).is_some(),
+                PasteFormat::CleanLink => {
+                    items
+                        .iter()
+                        .all(|item| item.sub_kind == Some(ClipboardSubKind::Url))
+                        && clean_links(items).is_some()
+                }
+                PasteFormat::ImageText => false,
+                PasteFormat::SingleLine => writing && text::single_line(&joined).is_some(),
+                PasteFormat::CleanText => prose && text::clean(&joined).is_some(),
+                PasteFormat::Uppercase => prose && text::uppercase(&joined).is_some(),
+                PasteFormat::Lowercase => has_case && text::lowercase(&joined).is_some(),
+                PasteFormat::Capitalized => prose && capitalized(items).is_some(),
             };
             applies.then(|| FormatOption {
                 format,
@@ -228,8 +280,8 @@ pub fn transform(
     format: PasteFormat,
     link_titles: &[Option<String>],
 ) -> Result<Converted, TransformError> {
-    let total: usize = items.iter().map(|item| item.content.len()).sum();
-    if total > MAX_SOURCE_BYTES {
+    let source = |item: &ClipboardItem| recognized_text(item).unwrap_or(&item.content).len();
+    if items.iter().map(source).sum::<usize>() > MAX_SOURCE_BYTES {
         return Err(TransformError::TooLarge);
     }
 
@@ -297,6 +349,32 @@ pub fn transform(
         PasteFormat::WithoutPrompts => {
             Converted::text(tidy::without_prompts(&joined).ok_or(TransformError::Failed)?)
         }
+        PasteFormat::CleanLink => {
+            Converted::text(clean_links(items).ok_or(TransformError::Failed)?)
+        }
+        PasteFormat::ImageText => Converted::text(
+            items
+                .iter()
+                .filter_map(recognized_text)
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join("\n\n"),
+        ),
+        PasteFormat::SingleLine => {
+            Converted::text(text::single_line(&joined).ok_or(TransformError::Failed)?)
+        }
+        PasteFormat::CleanText => {
+            Converted::text(text::clean(&joined).ok_or(TransformError::Failed)?)
+        }
+        PasteFormat::Uppercase => {
+            Converted::text(text::uppercase(&joined).ok_or(TransformError::Failed)?)
+        }
+        PasteFormat::Lowercase => {
+            Converted::text(text::lowercase(&joined).ok_or(TransformError::Failed)?)
+        }
+        PasteFormat::Capitalized => {
+            Converted::text(capitalized(items).ok_or(TransformError::Failed)?)
+        }
     };
 
     Ok(converted)
@@ -360,6 +438,56 @@ fn stored_language(items: &[ClipboardItem]) -> Option<Language> {
     language::from_tag(tag)
 }
 
+/// The text recognized in an image or an image file, when "copy text" offers it too: never for a
+/// sensitive item.
+fn recognized_text(item: &ClipboardItem) -> Option<&str> {
+    item.ocr_text
+        .as_deref()
+        .filter(|text| item.offers_recognized_text() && !text.trim().is_empty())
+}
+
+/// Whether the text is a value, not writing: changing its case or its spaces breaks it.
+fn is_literal(item: &ClipboardItem) -> bool {
+    matches!(
+        item.sub_kind,
+        Some(ClipboardSubKind::Url | ClipboardSubKind::Color | ClipboardSubKind::Path)
+    )
+}
+
+/// The links of `items` without tracking parameters, one per line; `None` when none has any.
+fn clean_links(items: &[ClipboardItem]) -> Option<String> {
+    let cleaned: Vec<Option<String>> = items
+        .iter()
+        .map(|item| link::without_tracking(&item.content))
+        .collect();
+    if cleaned.iter().all(Option::is_none) {
+        return None;
+    }
+
+    let links = items.iter().zip(cleaned);
+    let lines: Vec<String> = links
+        .map(|(item, clean)| clean.unwrap_or_else(|| item.content.trim().to_owned()))
+        .collect();
+    Some(lines.join("\n"))
+}
+
+/// `items` joined like [`join_plain`], each starting with a capital letter (see
+/// [`text::capitalized`]); `None` when none changes.
+fn capitalized(items: &[ClipboardItem]) -> Option<String> {
+    let texts: Vec<&str> = items.iter().map(plain_text).collect();
+    let converted: Vec<Option<String>> = texts.iter().map(|text| text::capitalized(text)).collect();
+    if converted.iter().all(Option::is_none) {
+        return None;
+    }
+
+    let parts: Vec<&str> = converted
+        .iter()
+        .zip(texts)
+        .map(|(converted, text)| converted.as_deref().unwrap_or(text))
+        .collect();
+    Some(join_texts(&parts, "\n"))
+}
+
 /// The plain text of a text item: the OS plain text for HTML / RTF, the content otherwise.
 fn plain_text(item: &ClipboardItem) -> &str {
     match item.sub_kind {
@@ -370,16 +498,22 @@ fn plain_text(item: &ClipboardItem) -> &str {
     }
 }
 
-/// The plain text of all `items`, in order, joined with `separator`; one item is not copied
-/// around its own edges.
+/// The plain text of all `items`, in order, joined with `separator`.
 fn join_plain(items: &[ClipboardItem], separator: &str) -> String {
-    if let [item] = items {
-        return plain_text(item).to_owned();
+    let texts: Vec<&str> = items.iter().map(plain_text).collect();
+    join_texts(&texts, separator)
+}
+
+/// `texts` joined with `separator`, without the line breaks at their edges; a single text stays
+/// as it is.
+fn join_texts(texts: &[&str], separator: &str) -> String {
+    if let [text] = texts {
+        return (*text).to_owned();
     }
 
-    items
+    texts
         .iter()
-        .map(|item| plain_text(item).trim_matches(['\n', '\r']))
+        .map(|text| text.trim_matches(['\n', '\r']))
         .collect::<Vec<_>>()
         .join(separator)
 }
@@ -415,6 +549,8 @@ mod tests {
             formats(&[item("Hello world", Some("<b>Hello</b> world"))]),
             vec![
                 PasteFormat::Markdown,
+                PasteFormat::Uppercase,
+                PasteFormat::Lowercase,
                 PasteFormat::CodeBlock,
                 PasteFormat::InlineCode
             ]
@@ -429,11 +565,22 @@ mod tests {
         );
         assert_eq!(
             formats(&[item("line one\nline two", None)]),
-            vec![PasteFormat::CodeBlock]
+            vec![
+                PasteFormat::SingleLine,
+                PasteFormat::Uppercase,
+                PasteFormat::Capitalized,
+                PasteFormat::CodeBlock
+            ]
         );
         assert_eq!(
             formats(&[item("# Title\n\nText", None)]),
-            vec![PasteFormat::RichText, PasteFormat::CodeBlock]
+            vec![
+                PasteFormat::RichText,
+                PasteFormat::SingleLine,
+                PasteFormat::Uppercase,
+                PasteFormat::Lowercase,
+                PasteFormat::CodeBlock
+            ]
         );
         assert_eq!(
             formats(&[item("{\"a\": 1}", None)]),
@@ -503,7 +650,14 @@ mod tests {
         ];
         assert_eq!(
             formats(&mixed),
-            vec![PasteFormat::Markdown, PasteFormat::CodeBlock]
+            vec![
+                PasteFormat::Markdown,
+                PasteFormat::SingleLine,
+                PasteFormat::Uppercase,
+                PasteFormat::Lowercase,
+                PasteFormat::Capitalized,
+                PasteFormat::CodeBlock
+            ]
         );
         assert_eq!(
             text(&mixed, PasteFormat::Markdown),
@@ -527,6 +681,203 @@ mod tests {
         let notes = [item("# One", None), item("- a\n- b", None)];
         let rich = transform(&notes, PasteFormat::RichText, &[]).unwrap();
         assert_eq!(rich.text, "# One\n\n- a\n- b");
+    }
+
+    fn image(recognized: Option<&str>) -> ClipboardItem {
+        let mut item =
+            ClipboardItem::fixture("shot").with_content(ClipboardKind::Image, "shot.png");
+        item.has_ocr_text = recognized.is_some();
+        item.ocr_text = recognized.map(str::to_owned);
+        item
+    }
+
+    const WRITING_FORMS: [PasteFormat; 5] = [
+        PasteFormat::SingleLine,
+        PasteFormat::CleanText,
+        PasteFormat::Uppercase,
+        PasteFormat::Lowercase,
+        PasteFormat::Capitalized,
+    ];
+
+    #[test]
+    fn converts_ordinary_text() {
+        let note = [item("è  una nota\nsu Roma 👋", None)];
+        assert_eq!(
+            formats(&note),
+            [&WRITING_FORMS[..], &[PasteFormat::CodeBlock]].concat()
+        );
+        for (format, expected) in [
+            (PasteFormat::SingleLine, "è  una nota su Roma 👋"),
+            (PasteFormat::CleanText, "è una nota\nsu Roma 👋"),
+            (PasteFormat::Uppercase, "È  UNA NOTA\nSU ROMA 👋"),
+            (PasteFormat::Lowercase, "è  una nota\nsu roma 👋"),
+            (PasteFormat::Capitalized, "È  una nota\nsu Roma 👋"),
+        ] {
+            assert_eq!(text(&note, format), expected);
+        }
+
+        let rich = [item("ciao  a tutti", Some("<p>ciao  a tutti</p>"))];
+        assert_eq!(text(&rich, PasteFormat::CleanText), "ciao a tutti");
+        assert_eq!(formats(&[item("你好，世界", None)]).len(), 2);
+    }
+
+    #[test]
+    fn keeps_writing_forms_away_from_code_and_values() {
+        for code in [
+            "fn main() {\n    let mut x = 1;\n    println!(\"{x}\");\n}",
+            "{\n  \"name\":  \"a\"\n}",
+            "select id from users\nwhere id = 1",
+        ] {
+            let mut code = item(code, None);
+            assert!(!formats(&[code.clone()])
+                .iter()
+                .any(|f| WRITING_FORMS.contains(f)));
+            code.is_sensitive = true;
+            assert!(!formats(&[code]).iter().any(|f| WRITING_FORMS.contains(f)));
+        }
+        // A path only counts as one when it exists, so its sub-kind is set by hand.
+        let mut path = item("/srv/Dati/a  b.txt", None);
+        path.sub_kind = Some(ClipboardSubKind::Path);
+        for value in [
+            item("https://example.com/Page", None),
+            item("#ff00Aa", None),
+            path,
+        ] {
+            assert!(!formats(&[value]).iter().any(|f| WRITING_FORMS.contains(f)));
+        }
+
+        let email = [item("Mario.Rossi@Example.com", None)];
+        assert_eq!(
+            formats(&email),
+            vec![
+                PasteFormat::Lowercase,
+                PasteFormat::CodeBlock,
+                PasteFormat::InlineCode
+            ]
+        );
+    }
+
+    #[test]
+    fn code_forms_come_after_every_other_form() {
+        let first_code = PasteFormat::ALL
+            .iter()
+            .position(|format| *format == PasteFormat::ColoredCode)
+            .unwrap();
+        let (others, code) = PasteFormat::ALL.split_at(first_code);
+
+        assert_eq!(code.len(), 8);
+        assert!(!others.contains(&PasteFormat::CodeBlock));
+        assert!(WRITING_FORMS.iter().all(|format| others.contains(format)));
+    }
+
+    #[test]
+    fn every_format_has_its_own_index() {
+        let indexes: std::collections::HashSet<u8> = PasteFormat::ALL
+            .iter()
+            .map(|format| format.index())
+            .collect();
+        assert_eq!(indexes.len(), PasteFormat::ALL.len());
+        assert!(!indexes.contains(&0));
+    }
+
+    #[test]
+    fn cleans_links() {
+        let tracked = item("https://example.com/a?id=1&utm_source=x", None);
+        let plain = item("https://example.com/b?id=2", None);
+        assert_eq!(
+            formats(std::slice::from_ref(&tracked))[..2],
+            [PasteFormat::CleanLink, PasteFormat::MarkdownLink]
+        );
+        assert!(!formats(std::slice::from_ref(&plain)).contains(&PasteFormat::CleanLink));
+        assert_eq!(
+            text(&[tracked.clone(), plain], PasteFormat::CleanLink),
+            "https://example.com/a?id=1\nhttps://example.com/b?id=2"
+        );
+
+        let mixed = [tracked, item("una nota", None)];
+        assert!(!formats(&mixed).contains(&PasteFormat::CleanLink));
+        assert_eq!(
+            transform(&mixed, PasteFormat::CleanLink, &[]),
+            Err(TransformError::Unsupported)
+        );
+    }
+
+    #[test]
+    fn pastes_the_text_of_images() {
+        let shot = image(Some("Perché no?\n你好 👋\n"));
+        assert_eq!(
+            formats(std::slice::from_ref(&shot)),
+            vec![PasteFormat::ImageText]
+        );
+        assert_eq!(
+            text(std::slice::from_ref(&shot), PasteFormat::ImageText),
+            "Perché no?\n你好 👋"
+        );
+        assert_eq!(
+            text(&[shot.clone(), image(Some("due"))], PasteFormat::ImageText),
+            "Perché no?\n你好 👋\n\ndue"
+        );
+
+        let mut file = image(Some("scan"));
+        file.kind = ClipboardKind::Files;
+        assert_eq!(formats(&[file]), vec![PasteFormat::ImageText]);
+
+        assert!(formats(&[shot.clone(), image(None)]).is_empty());
+        assert!(formats(&[shot.clone(), item("nota", None)]).is_empty());
+        assert!(formats(&[image(Some("  \n"))]).is_empty());
+        assert!(!formats(&[item("nota", None)]).contains(&PasteFormat::ImageText));
+
+        // As both SELECTs load a sensitive image.
+        let mut secret = shot;
+        secret.is_sensitive = true;
+        secret.has_ocr_text = false;
+        assert_eq!(
+            transform(&[secret], PasteFormat::ImageText, &[]),
+            Err(TransformError::Unsupported)
+        );
+    }
+
+    #[test]
+    fn converts_a_multi_selection_of_text() {
+        let notes = [item("prima nota\n", None), item("seconda  nota", None)];
+        assert_eq!(
+            text(&notes, PasteFormat::SingleLine),
+            "prima nota seconda  nota"
+        );
+        assert_eq!(
+            text(&notes, PasteFormat::CleanText),
+            "prima nota\nseconda nota"
+        );
+        assert_eq!(
+            text(&notes, PasteFormat::Capitalized),
+            "Prima nota\nSeconda  nota"
+        );
+        assert_eq!(
+            text(&notes, PasteFormat::Uppercase),
+            "PRIMA NOTA\nSECONDA  NOTA"
+        );
+    }
+
+    #[test]
+    fn offers_no_writing_form_for_empty_or_oversized_text() {
+        let mut note = item("nota", None);
+        note.content = "  \n ".to_owned();
+        assert!(formats(&[note.clone()]).is_empty());
+
+        note.content = "una riga\n".repeat(MAX_SOURCE_BYTES / 9 + 1);
+        assert_eq!(formats(&[note.clone()]), vec![PasteFormat::CodeBlock]);
+        for format in WRITING_FORMS {
+            assert_eq!(
+                transform(&[note.clone()], format, &[]),
+                Err(TransformError::TooLarge)
+            );
+        }
+
+        let huge = image(Some(&"a".repeat(MAX_SOURCE_BYTES + 1)));
+        assert_eq!(
+            transform(&[huge], PasteFormat::ImageText, &[]),
+            Err(TransformError::TooLarge)
+        );
     }
 
     #[test]

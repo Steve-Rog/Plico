@@ -187,6 +187,14 @@ pub struct ClipboardItem {
     pub code_lines: Option<Vec<String>>,
 }
 
+impl ClipboardItem {
+    /// Whether "copy text" and "paste as" offer the text recognized in this image or image file;
+    /// `has_ocr_text` is already false for a sensitive item.
+    pub fn offers_recognized_text(&self) -> bool {
+        self.has_ocr_text && self.kind != ClipboardKind::Text
+    }
+}
+
 pub(crate) type SourceDeviceId = Provenance<ValidateDeviceId>;
 pub(crate) type SourceDeviceName = Provenance<ValidateDeviceName>;
 
@@ -345,8 +353,8 @@ pub enum ClipboardAction {
     PasteAsPlainText,
     /// Files items also get "paste as path" (writes the path list as plain text).
     PasteAsPath,
-    /// "Paste as…" submenu of text items (Markdown, code block, ...); its entries are decided
-    /// when the menu opens (`clipboard/transform`).
+    /// "Paste as…" submenu of text items (Markdown, code block, ...) and of images with recognized
+    /// text; its entries are decided when the menu opens (`clipboard/transform`).
     PasteAs,
     /// Copy back to the clipboard (always there).
     Copy,

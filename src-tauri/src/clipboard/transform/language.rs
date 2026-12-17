@@ -101,13 +101,33 @@ const MIN_SCORE: u32 = 3;
 
 /// Guesses the language of `text`, or `None` when the signals are weak or ambiguous.
 pub fn detect(text: &str) -> Option<Language> {
+    match guess(text) {
+        Guess::Language(language) => Some(language),
+        Guess::UnnamedCode | Guess::None => None,
+    }
+}
+
+/// Whether `text` is code, even when it could be several languages and [`detect`] names none.
+pub fn looks_like_code(text: &str) -> bool {
+    !matches!(guess(text), Guess::None)
+}
+
+/// What [`guess`] makes of a text.
+enum Guess {
+    Language(Language),
+    /// Clearly code, but two or more languages fit it equally well.
+    UnnamedCode,
+    None,
+}
+
+fn guess(text: &str) -> Guess {
     let sample = head(text.trim(), SAMPLE_BYTES);
     if sample.is_empty() {
-        return None;
+        return Guess::None;
     }
 
     if let Some(found) = detect_by_shape(sample) {
-        return Some(found);
+        return Guess::Language(found);
     }
 
     let scores = [
@@ -146,8 +166,9 @@ pub fn detect(text: &str) -> Option<Language> {
     }
 
     match best {
-        Some((language, score)) if score >= MIN_SCORE && !tie => Some(language),
-        _ => None,
+        Some((_, score)) if score >= MIN_SCORE && tie => Guess::UnnamedCode,
+        Some((language, score)) if score >= MIN_SCORE => Guess::Language(language),
+        _ => Guess::None,
     }
 }
 
@@ -725,7 +746,15 @@ mod tests {
             "Let me know if the function works for you.",
         ] {
             assert_eq!(detect(text), None, "text: {text}");
+            assert!(!looks_like_code(text), "text: {text}");
         }
+    }
+
+    #[test]
+    fn code_of_several_possible_languages_is_still_code() {
+        let text = "using System;\nSystem.out.print(1);";
+        assert_eq!(detect(text), None);
+        assert!(looks_like_code(text));
     }
 
     /// The corpus is invented code shaped like real copies, plus prose that must stay unnamed.
@@ -740,6 +769,10 @@ mod tests {
             let tag = tag.trim_end();
             let expected = (tag != "none").then(|| from_tag(tag).unwrap());
             let found = detect(text);
+            assert!(
+                tag != "none" || !looks_like_code(text),
+                "prose as code: {text}"
+            );
             total += 1;
             if found == expected {
                 right += 1;
