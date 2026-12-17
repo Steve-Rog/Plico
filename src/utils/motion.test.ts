@@ -5,7 +5,10 @@ import {
   animationTiming,
   cssEasing,
   INSTANT,
+  MAX_SHIFT_PLACES,
   motionTransition,
+  resolveShift,
+  translateOn,
 } from "./motion";
 
 describe("motion tokens", () => {
@@ -41,5 +44,33 @@ describe("motion tokens", () => {
       ease: "linear",
     });
     expect(INSTANT.duration).toBe(0);
+  });
+});
+
+describe("resolveShift", () => {
+  it.each([
+    ["a card", 300],
+    ["a Paste Stack row", 58],
+  ])("starts %s that moved back one place a step after it", (_label, step) => {
+    expect(resolveShift(3, 2, step)).toBe(step);
+  });
+
+  it("starts a slot that moved on one place a step before it", () => {
+    expect(resolveShift(0, 1, 300)).toBe(-300);
+  });
+
+  it("does not shift a slot that stayed", () => {
+    expect(resolveShift(4, 4, 300)).toBeNull();
+  });
+
+  it("slides up to the limit of places, then jumps", () => {
+    expect(resolveShift(MAX_SHIFT_PLACES, 0, 58)).toBe(MAX_SHIFT_PLACES * 58);
+    expect(resolveShift(MAX_SHIFT_PLACES + 1, 0, 58)).toBeNull();
+    expect(resolveShift(0, MAX_SHIFT_PLACES + 1, 58)).toBeNull();
+  });
+
+  it("moves on the slot's axis", () => {
+    expect(translateOn("x", 300)).toBe("translateX(300px)");
+    expect(translateOn("y", -58)).toBe("translateY(-58px)");
   });
 });

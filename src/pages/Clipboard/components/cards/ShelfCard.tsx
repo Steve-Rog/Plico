@@ -237,6 +237,7 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
       <div className="shelf-checker flex size-full items-center justify-center">
         <AssetImage
           className="max-h-full max-w-full object-contain"
+          fadeIn
           src={item.imageThumbnailPath}
         />
       </div>
@@ -250,6 +251,7 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
       return (
         <AssetImage
           className="size-full object-cover"
+          fadeIn
           src={item.imageThumbnailPath}
         />
       );
@@ -317,6 +319,7 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
         {preview.imagePath && (
           <AssetImage
             className="h-28 w-full shrink-0 object-cover"
+            fadeIn
             src={preview.imagePath}
           />
         )}

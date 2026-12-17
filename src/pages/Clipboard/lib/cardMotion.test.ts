@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CARD_STEP } from "./cardLayout";
-import { findArrivals, MAX_SHIFT_PLACES, resolveShift } from "./cardMotion";
+import { findArrivals } from "./cardMotion";
 
 /** Index → id map of `ids`, starting at `start`. */
 const idsAt = (start: number, ids: string[]) => {
@@ -10,28 +9,6 @@ const idsAt = (start: number, ids: string[]) => {
     }),
   );
 };
-
-describe("resolveShift", () => {
-  it("starts a card that moved left one step to its right", () => {
-    expect(resolveShift(3, 2)).toBe(CARD_STEP);
-  });
-
-  it("starts a card that moved right one step to its left", () => {
-    expect(resolveShift(0, 1)).toBe(-CARD_STEP);
-  });
-
-  it("does not shift a card that stayed", () => {
-    expect(resolveShift(4, 4)).toBeNull();
-  });
-
-  it("slides up to the limit of places, then jumps", () => {
-    expect(resolveShift(MAX_SHIFT_PLACES, 0)).toBe(
-      MAX_SHIFT_PLACES * CARD_STEP,
-    );
-    expect(resolveShift(MAX_SHIFT_PLACES + 1, 0)).toBeNull();
-    expect(resolveShift(0, MAX_SHIFT_PLACES + 1)).toBeNull();
-  });
-});
 
 describe("findArrivals", () => {
   it("finds a new copy at the start", () => {

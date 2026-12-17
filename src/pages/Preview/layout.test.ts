@@ -3,11 +3,13 @@ import type {
   ClipboardPreviewLayout,
   ClipboardPreviewPayload,
 } from "@/commands";
+import { resolveConnector } from "./geometry";
 import {
   rectStyle,
   resolveDynamicPanelRect,
   resolveEffectivePanelSize,
   resolveMeasurePanelStyle,
+  resolvePanelOrigin,
 } from "./layout";
 
 const LAYOUT: ClipboardPreviewLayout = {
@@ -94,6 +96,24 @@ describe("resolveDynamicPanelRect", () => {
 
   it.todo(
     "shrinks the panel to the available inset when the Rust cap exceeds a tiny overlay",
+  );
+});
+
+describe("resolvePanelOrigin", () => {
+  it.each([
+    ["right", "0px 90px"],
+    ["left", "320px 90px"],
+    ["bottom", "160px 0px"],
+    ["top", "160px 180px"],
+  ] as const)(
+    "grows the %s panel from the connector's end",
+    (placement, origin) => {
+      const layout = { ...LAYOUT, placement };
+      const panelRect = resolveDynamicPanelRect(layout, MEASURED);
+      const connector = resolveConnector(layout.sourceRect, panelRect);
+
+      expect(resolvePanelOrigin(panelRect, connector.target)).toBe(origin);
+    },
   );
 });
 

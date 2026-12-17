@@ -3,7 +3,7 @@ import { type RefObject, useEffect, useRef } from "react";
 import {
   animationTiming,
   prefersReducedMotion,
-  readTranslateX,
+  readTranslate,
 } from "@/utils/motion";
 import { CARD_WIDTH, cardLeft } from "../lib/cardLayout";
 import { CARD_AWAY_SCALE } from "../lib/cardMotion";
@@ -84,7 +84,9 @@ export const useListMotion = (options: UseListMotionOptions) => {
     const index = getItemIndexById(id);
     if (!layer || !card || index === null || !isQuiet()) return;
 
-    const slide = card.parentElement ? readTranslateX(card.parentElement) : 0;
+    const slide = card.parentElement
+      ? readTranslate(card.parentElement, "x")
+      : 0;
     const copy = card.cloneNode(true) as HTMLElement;
     stripInteraction(copy);
     const box = document.createElement("div");
