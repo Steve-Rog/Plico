@@ -201,9 +201,38 @@ html body {
 }
 
 // Selected pill in the shelf top bar: glass tinted with the theme accent (coral) and a soft glow
-// instead of a solid fill. The accent comes from antd, so it follows the theme.
-.shelf-pill-active {
+// instead of a solid fill. The accent comes from antd, so it follows the theme. One element under
+// the tabs (SlidingPill.tsx) writes its x, width and opacity; every tab is 32 px high and fully
+// round, so only those change. `width` is animated on purpose: the element has no children.
+.shelf-pill {
   --pill-accent: var(--ant-color-primary);
+
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 0;
+  height: 32px;
+  margin-top: -16px;
+  pointer-events: none;
+  border-radius: 9999px;
+  opacity: 0;
+
+  &[data-motion="fade"] {
+    transition: opacity var(--motion-fade) linear;
+  }
+
+  &[data-motion="slide"] {
+    transition:
+      transform var(--motion-move) var(--motion-ease-out),
+      width var(--motion-move) var(--motion-ease-out),
+      opacity var(--motion-fade) linear;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &[data-motion="slide"] {
+      transition: opacity var(--motion-fade) linear;
+    }
+  }
 
   background: linear-gradient(
     180deg,
