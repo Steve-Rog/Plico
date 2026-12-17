@@ -10,6 +10,7 @@ import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
 import type { ClipboardItem } from "@/types/clipboard";
 import type { TauriEventPayload } from "@/types/events";
+import { isWinClipboardWindow } from "@/utils/is";
 import { log } from "@/utils/log";
 import { hasPointerMoved, type ScreenPoint } from "../lib/pointer";
 import { isSpaceKey } from "../lib/shelfKeymap";
@@ -146,8 +147,13 @@ export function useClipboardPreviewController(
 
   useTauriListen(TAURI_EVENT.WINDOW_VISIBILITY, handleWindowVisibility);
 
+  /**
+   * The shelf lost the keyboard: the user went elsewhere. Not on Windows, where the shelf never
+   * has it: there WebView2 blurs the page when the preview window itself shows, which would close
+   * the first preview after every opening.
+   */
   const handleWindowBlur = () => {
-    if (!previewSessionRef.current) return;
+    if (!previewSessionRef.current || isWinClipboardWindow()) return;
 
     closePreview("windowBlur");
   };

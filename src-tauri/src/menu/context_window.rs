@@ -55,7 +55,10 @@ const HINT_HEIGHT: u32 = 48;
 const SEPARATOR_HEIGHT: u32 = 9;
 const MENU_PADDING_Y: u32 = 8; // 4 at the top and 4 at the bottom
 const SURFACE_BORDER: u32 = 2;
-const SUBMENU_GAP: u32 = 4;
+/// From the row to the submenu: past the menu's own padding and border, 3 px stay between the two.
+const SUBMENU_GAP: u32 = 8;
+/// From the top of a menu window to its first row.
+const FIRST_ROW_TOP: u32 = (MENU_PADDING_Y + SURFACE_BORDER) / 2;
 
 static CONTEXT_BUILD_LOCK: Mutex<()> = Mutex::new(());
 static CONTEXT_MENU_PAYLOAD: LazyLock<Mutex<Option<ContextMenuShowPayload>>> =
@@ -537,7 +540,8 @@ fn compute_submenu_position_in_monitor(
     } else {
         left_surface_x
     };
-    let y = root.y + anchor.y;
+    // The first row of the submenu is level with the row it opens from.
+    let y = root.y + anchor.y - FIRST_ROW_TOP as f64;
 
     (
         preferred_x.clamp(monitor.x, max_x) as i32,
@@ -690,7 +694,7 @@ mod tests {
             120,
         );
 
-        assert_eq!(position, (332, 172));
+        assert_eq!(position, (336, 167));
     }
 
     #[test]
@@ -703,7 +707,7 @@ mod tests {
             120,
         );
 
-        assert_eq!(position, (344, 172));
+        assert_eq!(position, (340, 167));
     }
 
     #[test]
@@ -730,7 +734,7 @@ mod tests {
             120,
         );
 
-        assert_eq!(position, (332, 480));
+        assert_eq!(position, (336, 480));
     }
 
     #[test]

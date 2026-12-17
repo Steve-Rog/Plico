@@ -59,7 +59,6 @@ All notable changes to Plico are listed here. The format follows
   fade.
 - The preview grows out of the end of its connecting line and closes a little faster; moving to
   another card cross-fades the content in place instead of sliding it.
-- On Windows the item menu and its submenus fade and slide in slightly every time they open.
 - Paste Stack rows slide to their new place when one is pasted or removed and when the order is
   reversed.
 - Pictures on image, file and link cards fade in when they take a moment to load; pictures already
@@ -76,6 +75,12 @@ All notable changes to Plico are listed here. The format follows
   the edge of the bar.
 - In a short Preferences window with an update available, the side bar scrolls instead of hiding the
   space used by Plico below the bottom edge.
+- On Windows the first press of Space after the bar opened showed no preview; it had to be pressed
+  again.
+- On Windows the submenus of a card's menu line up with the row they open from, and their rows are
+  no longer indented when none of them has a check mark.
+- With an arrow key held, the cards scroll along with the selected one. They stood still until the
+  key was released, with the selected card off the screen.
 
 ### Removed
 
