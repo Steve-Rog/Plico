@@ -2,12 +2,17 @@
 //! user added by hand" into displayable app records, and keeps an id → app cache in memory.
 //! Running apps only go into the cache; apps from captures, added by hand or excluded by default
 //! are written to the `clipboard_apps` table.
+//!
+//! On Windows the name and the icon of an app are read once per run, the first time it is copied
+//! from or listed, and given to the rows of its older versions too.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
+#[cfg(target_os = "macos")]
 use anyhow::anyhow;
+#[cfg(target_os = "macos")]
 use chrono::Utc;
 use sqlx::SqlitePool;
 use tauri::{AppHandle, Manager};
@@ -17,12 +22,104 @@ use crate::core::sync::RwLockExt;
 use crate::core::{AppError, Result};
 use crate::db::apps;
 use crate::db::models::{ClipboardApp, Platform};
+use crate::db::pinboard_rules::app_match_key;
+
+/// The apps known in this run, by id.
+#[derive(Default)]
+struct AppCache {
+    apps: HashMap<String, ClipboardApp>,
+    /// Match keys of the apps whose name and icon were read in this run. The cache alone cannot
+    /// tell: it starts with the rows of the database.
+    #[cfg(any(target_os = "windows", test))]
+    described: HashSet<String>,
+}
+
+impl AppCache {
+    fn replace_all(&mut self, apps: Vec<ClipboardApp>) {
+        *self = Self::default();
+        for app in apps {
+            self.apps.insert(app.id.clone(), app);
+        }
+    }
+}
+
+#[cfg(any(target_os = "windows", test))]
+impl AppCache {
+    /// The app, if its name and icon were already read in this run. A new version of a described
+    /// app has a new id and is described again.
+    fn described(&self, platform: Platform, id: &str) -> Option<ClipboardApp> {
+        if !self.described.contains(&app_match_key(platform, id)) {
+            return None;
+        }
+
+        self.apps.get(id).cloned()
+    }
+
+    /// The icon to keep when reading a new one fails: the app's own, else another version's.
+    fn known_icon(&self, platform: Platform, id: &str) -> Option<String> {
+        if let Some(icon) = self.apps.get(id).and_then(|app| app.icon_file.clone()) {
+            return Some(icon);
+        }
+        let key = app_match_key(platform, id);
+
+        self.apps
+            .values()
+            .filter(|app| app.platform == platform && app_match_key(platform, &app.id) == key)
+            .find_map(|app| app.icon_file.clone())
+    }
+
+    /// Stands in for a description that could not be read: the app's own row, else the name and icon
+    /// of another version. It is kept for this run, so later copies do not wait again, but nothing is
+    /// passed on to other rows. `None` when the app was never seen.
+    fn use_known(&mut self, platform: Platform, id: &str) -> Option<ClipboardApp> {
+        let key = app_match_key(platform, id);
+        let known = self.apps.get(id).or_else(|| {
+            self.apps
+                .values()
+                .filter(|app| app.platform == platform && app_match_key(platform, &app.id) == key)
+                .max_by_key(|app| app.updated_at)
+        })?;
+        let app = ClipboardApp {
+            id: id.to_owned(),
+            ..known.clone()
+        };
+        self.use_fallback(app.clone());
+
+        Some(app)
+    }
+
+    /// See [`Self::use_known`].
+    fn use_fallback(&mut self, app: ClipboardApp) {
+        self.described.insert(app_match_key(app.platform, &app.id));
+        self.apps.insert(app.id.clone(), app);
+    }
+
+    /// Records an app just described, and gives its name and icon to its other versions.
+    fn set_described(&mut self, app: &ClipboardApp) {
+        let key = app_match_key(app.platform, &app.id);
+        for other in self.apps.values_mut() {
+            if other.platform != app.platform || app_match_key(other.platform, &other.id) != key {
+                continue;
+            }
+            other.name = app.name.clone();
+            if app.icon_file.is_some() {
+                other.icon_file = app.icon_file.clone();
+            }
+        }
+        self.apps.insert(app.id.clone(), app.clone());
+        self.described.insert(key);
+    }
+}
 
 #[derive(Clone)]
 pub struct AppsRegistry {
     app: AppHandle,
     icon_store: AppIconStore,
-    cache: Arc<RwLock<HashMap<String, ClipboardApp>>>,
+    cache: Arc<RwLock<AppCache>>,
+    /// Held while a captured app is described, so copies are stored in the order they were made
+    /// and one app is not described twice.
+    #[cfg(target_os = "windows")]
+    capture_turn: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AppsRegistry {
@@ -31,7 +128,9 @@ impl AppsRegistry {
         Self {
             app,
             icon_store,
-            cache: Arc::new(RwLock::new(HashMap::new())),
+            cache: Arc::default(),
+            #[cfg(target_os = "windows")]
+            capture_turn: Arc::default(),
         }
     }
 
@@ -44,65 +143,156 @@ impl AppsRegistry {
     pub async fn load_from_db(&self) -> Result<()> {
         let pool = self.pool().await;
         let all = apps::list_all_apps(&pool).await?;
-        let mut cache = self.cache.write_or_recover();
-        cache.clear();
-        for app in all {
-            cache.insert(app.id.clone(), app);
-        }
+        self.cache.write_or_recover().replace_all(all);
         Ok(())
     }
 
     /// Reads a source-app record from the memory cache by id.
     pub fn get(&self, id: &str) -> Option<ClipboardApp> {
-        self.cache.read_or_recover().get(id).cloned()
+        self.cache.read_or_recover().apps.get(id).cloned()
     }
 
     /// Inserts or replaces a source-app record in the memory cache.
     pub fn insert_into_cache(&self, app: ClipboardApp) {
-        self.cache.write_or_recover().insert(app.id.clone(), app);
+        self.cache
+            .write_or_recover()
+            .apps
+            .insert(app.id.clone(), app);
     }
 
     /// Removes a source-app record from the memory cache.
     pub fn remove_from_cache(&self, id: &str) {
-        self.cache.write_or_recover().remove(id);
+        self.cache.write_or_recover().apps.remove(id);
+    }
+
+    /// Stores icon bytes; a failed write is only logged.
+    pub(super) fn store_icon(&self, id: &str, png: &[u8]) -> Option<String> {
+        match self.icon_store.store(png) {
+            Ok(name) => Some(name),
+            Err(err) => {
+                log::warn!("app icon store failed for {id}: {err}");
+                None
+            }
+        }
     }
 }
 
-/// Refreshes the running user apps and returns the apps found this time.
-pub async fn refresh_running_apps(registry: AppsRegistry) -> Result<Vec<ClipboardApp>> {
-    let metas = tauri::async_runtime::spawn_blocking(running_app_metas)
-        .await
-        .map_err(|err| AppError::Other(anyhow!("running app refresh task join failed: {err}")))?;
+/// The apps to choose from in Preferences, sorted by name: the known ones, the running ones and
+/// every excluded one, one row per app (see [`pick_rows`]).
+pub async fn list_picker_apps(
+    registry: AppsRegistry,
+    excluded_ids: &[String],
+) -> Result<Vec<ClipboardApp>> {
+    #[cfg(target_os = "macos")]
+    let running = running_apps(&registry).await?;
+    #[cfg(target_os = "windows")]
+    let running = windows::running_apps(&registry).await?;
+    let running_ids: HashSet<String> = running.iter().map(|app| app.id.clone()).collect();
 
-    Ok(materialize_metas(&registry, metas))
+    let known = apps::list_all_apps(&registry.pool().await).await?;
+    let rows = merge_apps(known, running);
+    #[cfg(target_os = "windows")]
+    let rows = windows::with_unknown_exclusions(&registry, rows, excluded_ids).await?;
+
+    let mut rows = pick_rows(rows, &running_ids, excluded_ids);
+    rows.sort_by(|left, right| {
+        left.name
+            .to_lowercase()
+            .cmp(&right.name.to_lowercase())
+            .then_with(|| left.id.cmp(&right.id))
+    });
+
+    Ok(rows)
+}
+
+/// Merges the apps known to the DB with the running ones; for the same id the DB row wins.
+fn merge_apps(known: Vec<ClipboardApp>, running: Vec<ClipboardApp>) -> Vec<ClipboardApp> {
+    let mut merged: HashMap<String, ClipboardApp> = running
+        .into_iter()
+        .map(|app| (app.id.clone(), app))
+        .collect();
+
+    for mut app in known {
+        if app.icon_file.is_none() {
+            app.icon_file = merged
+                .get(&app.id)
+                .and_then(|running| running.icon_file.clone());
+        }
+        merged.insert(app.id.clone(), app);
+    }
+
+    merged.into_values().collect()
+}
+
+/// One row per app, where a packaged app can have a row per version.
+///
+/// An excluded app shows the ids in the settings, all of them and only those: an exclusion is never
+/// hidden, and removing what is shown removes it for good. An id that no row has exactly (another
+/// case, a version never seen) gets a copy of the app's row. Any other app shows the running
+/// version, else the one used last.
+fn pick_rows(
+    rows: Vec<ClipboardApp>,
+    running_ids: &HashSet<String>,
+    excluded_ids: &[String],
+) -> Vec<ClipboardApp> {
+    let mut groups: HashMap<(bool, String), Vec<ClipboardApp>> = HashMap::new();
+    for app in rows {
+        let key = app_match_key(app.platform, &app.id);
+        groups
+            .entry((app.platform == Platform::Windows, key))
+            .or_default()
+            .push(app);
+    }
+
+    let mut picked = Vec::with_capacity(groups.len());
+    for ((_, key), group) in groups {
+        let Some(best) = group
+            .iter()
+            .max_by_key(|app| (running_ids.contains(&app.id), app.updated_at, &app.id))
+        else {
+            continue;
+        };
+        let excluded: Vec<ClipboardApp> = excluded_ids
+            .iter()
+            .filter(|id| app_match_key(best.platform, id) == key)
+            .map(|id| {
+                let row = group.iter().find(|app| app.id == **id).unwrap_or(best);
+
+                ClipboardApp {
+                    id: id.clone(),
+                    ..row.clone()
+                }
+            })
+            .collect();
+
+        if excluded.is_empty() {
+            picked.push(best.clone());
+        } else {
+            picked.extend(excluded);
+        }
+    }
+
+    picked
 }
 
 /// Builds a source app from a path the user picked and writes it to the registry.
 pub async fn add_app_from_path(registry: AppsRegistry, path: String) -> Result<ClipboardApp> {
-    let meta =
-        tauri::async_runtime::spawn_blocking(move || app_meta_from_path(PathBuf::from(path)))
-            .await
-            .map_err(|err| AppError::Other(anyhow!("app add task join failed: {err}")))??;
-    let mut apps = upsert_metas(&registry, vec![meta]).await?;
+    #[cfg(target_os = "macos")]
+    {
+        let meta = tauri::async_runtime::spawn_blocking(move || {
+            macos::app_meta_from_path(&PathBuf::from(path))
+        })
+        .await
+        .map_err(|err| AppError::Other(anyhow!("app add task join failed: {err}")))??;
+        let mut apps = upsert_metas(&registry, vec![meta]).await?;
 
-    apps.pop()
-        .ok_or_else(|| AppError::Clipboard("app metadata is empty".to_owned()))
-}
-
-/// Fills in app info for a batch of app ids; returns the apps that could be materialized.
-pub async fn add_apps_from_ids(
-    registry: AppsRegistry,
-    ids: Vec<String>,
-) -> Result<Vec<ClipboardApp>> {
-    let metas = tauri::async_runtime::spawn_blocking(move || {
-        ids.into_iter()
-            .filter_map(|id| app_meta_from_id(&id))
-            .collect::<Vec<_>>()
-    })
-    .await
-    .map_err(|err| AppError::Other(anyhow!("app lookup task join failed: {err}")))?;
-
-    upsert_metas(&registry, metas).await
+        apps.pop()
+            .ok_or_else(|| AppError::Clipboard("app metadata is empty".to_owned()))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        windows::add_app_from_path(registry, PathBuf::from(path)).await
+    }
 }
 
 /// Deletes source apps no history item refers to, and drops them from the registry cache.
@@ -120,33 +310,51 @@ pub async fn delete_unreferenced_apps(
     Ok(deleted)
 }
 
+/// Refreshes the running user apps and returns the apps found this time.
+#[cfg(target_os = "macos")]
+async fn running_apps(registry: &AppsRegistry) -> Result<Vec<ClipboardApp>> {
+    let metas = tauri::async_runtime::spawn_blocking(macos::running_app_metas)
+        .await
+        .map_err(|err| AppError::Other(anyhow!("running app refresh task join failed: {err}")))?;
+
+    Ok(materialize_metas(registry, metas))
+}
+
+/// Fills in app info for a batch of app ids; returns the apps that could be materialized.
+#[cfg(target_os = "macos")]
+pub async fn add_apps_from_ids(
+    registry: AppsRegistry,
+    ids: Vec<String>,
+) -> Result<Vec<ClipboardApp>> {
+    let metas = tauri::async_runtime::spawn_blocking(move || {
+        ids.into_iter()
+            .filter_map(|id| macos::app_meta_from_id(&id))
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(|err| AppError::Other(anyhow!("app lookup task join failed: {err}")))?;
+
+    upsert_metas(&registry, metas).await
+}
+
 /// Turns metadata into app records, writes them to the memory cache and extracts their icons.
+#[cfg(target_os = "macos")]
 fn materialize_metas(registry: &AppsRegistry, metas: Vec<ScannedAppMeta>) -> Vec<ClipboardApp> {
     let now = Utc::now();
     let mut apps_out = Vec::with_capacity(metas.len());
 
     for meta in metas {
         let existing_icon = registry.get(&meta.id).and_then(|app| app.icon_file);
-        let icon_file = match existing_icon {
-            Some(icon_file) => Some(icon_file),
-            None => meta
-                .path
-                .as_deref()
-                .and_then(|path| super::icon::icon_png(path, None))
-                .as_deref()
-                .and_then(|bytes| match registry.icon_store.store(bytes) {
-                    Ok(name) => Some(name),
-                    Err(err) => {
-                        log::warn!("app icon store failed for {}: {err}", meta.id);
-                        None
-                    }
-                }),
-        };
+        let icon_file = existing_icon.or_else(|| {
+            let png = super::icon::icon_png(meta.path.as_deref()?, None)?;
+
+            registry.store_icon(&meta.id, &png)
+        });
         let app = ClipboardApp {
             id: meta.id,
             name: meta.name,
             icon_file,
-            platform: meta.platform,
+            platform: Platform::Macos,
             created_at: now,
             updated_at: now,
         };
@@ -158,6 +366,7 @@ fn materialize_metas(registry: &AppsRegistry, metas: Vec<ScannedAppMeta>) -> Vec
 }
 
 /// Writes metadata to the DB and the cache.
+#[cfg(target_os = "macos")]
 async fn upsert_metas(
     registry: &AppsRegistry,
     metas: Vec<ScannedAppMeta>,
@@ -172,59 +381,11 @@ async fn upsert_metas(
     Ok(apps)
 }
 
+#[cfg(target_os = "macos")]
 pub struct ScannedAppMeta {
     pub id: String,
     pub name: String,
     pub path: Option<PathBuf>,
-    pub platform: Platform,
-}
-
-fn running_app_metas() -> Vec<ScannedAppMeta> {
-    #[cfg(target_os = "macos")]
-    {
-        macos::running_app_metas()
-    }
-    #[cfg(target_os = "windows")]
-    {
-        windows::running_app_metas()
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        Vec::new()
-    }
-}
-
-fn app_meta_from_path(path: PathBuf) -> Result<ScannedAppMeta> {
-    #[cfg(target_os = "macos")]
-    {
-        macos::app_meta_from_path(&path)
-    }
-    #[cfg(target_os = "windows")]
-    {
-        windows::app_meta_from_path(&path)
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        let _ = path;
-        Err(AppError::Clipboard("unsupported platform".to_owned()))
-    }
-}
-
-fn app_meta_from_id(id: &str) -> Option<ScannedAppMeta> {
-    #[cfg(target_os = "macos")]
-    {
-        macos::app_meta_from_id(id)
-    }
-    #[cfg(target_os = "windows")]
-    {
-        let _ = id;
-        None
-    }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    {
-        let _ = id;
-        None
-    }
 }
 
 fn validate_existing_path(path: &Path) -> Result<()> {
@@ -239,7 +400,6 @@ fn validate_existing_path(path: &Path) -> Result<()> {
 mod macos {
     use super::{validate_existing_path, ScannedAppMeta};
     use crate::core::{AppError, Result};
-    use crate::db::models::Platform;
     use objc2::msg_send;
     use objc2::rc::{autoreleasepool, Retained};
     use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace};
@@ -270,12 +430,7 @@ mod macos {
                     .unwrap_or_else(|| id.clone());
                 let path = unsafe { bundle_path(&app) };
 
-                out.push(ScannedAppMeta {
-                    id,
-                    name,
-                    path,
-                    platform: Platform::Macos,
-                });
+                out.push(ScannedAppMeta { id, name, path });
             }
 
             out
@@ -333,7 +488,6 @@ mod macos {
             id,
             name,
             path: Some(path.to_path_buf()),
-            platform: Platform::Macos,
         })
     }
 
@@ -438,136 +592,408 @@ mod macos {
 
 #[cfg(target_os = "windows")]
 mod windows {
-    use super::{validate_existing_path, ScannedAppMeta};
-    use crate::core::{AppError, Result};
-    use crate::db::models::Platform;
     use std::collections::HashSet;
-    use std::ffi::OsString;
-    use std::os::windows::ffi::OsStringExt;
     use std::path::{Path, PathBuf};
-    use winapi::shared::minwindef::{BOOL, DWORD, FALSE, LPARAM, TRUE};
-    use winapi::shared::windef::HWND;
-    use winapi::um::handleapi::CloseHandle;
-    use winapi::um::processthreadsapi::OpenProcess;
-    use winapi::um::winbase::QueryFullProcessImageNameW;
-    use winapi::um::winnt::PROCESS_QUERY_LIMITED_INFORMATION;
-    use winapi::um::winuser::{
-        EnumWindows, GetWindowTextLengthW, GetWindowThreadProcessId, IsWindowVisible,
+    use std::time::Duration;
+
+    use anyhow::anyhow;
+    use chrono::Utc;
+    use tokio::time::timeout;
+    use windows::Win32::Foundation::{BOOL, HWND, LPARAM, TRUE};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetWindowTextLengthW, IsWindowVisible,
     };
 
-    pub fn running_app_metas() -> Vec<ScannedAppMeta> {
-        let mut paths = Vec::<PathBuf>::new();
-        unsafe {
-            EnumWindows(
-                Some(enum_visible_window_paths),
-                &mut paths as *mut Vec<PathBuf> as LPARAM,
-            );
-        }
+    use super::{validate_existing_path, AppsRegistry};
+    use crate::clipboard::app_identity::{self, AppIdentity};
+    use crate::core::sync::RwLockExt;
+    use crate::core::{AppError, Result};
+    use crate::db::apps;
+    use crate::db::models::{ClipboardApp, Platform};
+    use crate::db::pinboard_rules::app_match_key;
 
-        let mut out = Vec::new();
-        let mut seen = HashSet::new();
-        for path in paths {
-            let path = normalize_exe_path(path);
-            let id = path.to_string_lossy().to_string();
-            if !seen.insert(id.clone()) {
-                continue;
+    /// How long a copy waits for the name and the icon of its app. The shell can hang, for example
+    /// on an exe in a network folder that is gone; the copy must be stored anyway.
+    const DESCRIBE_TIMEOUT: Duration = Duration::from_secs(3);
+
+    impl AppsRegistry {
+        /// The app a copy came from, ready to store. The first copy of each app in a run reads its
+        /// name and icon; the others use the cached row.
+        pub(in crate::clipboard) async fn source_app(
+            &self,
+            id: String,
+            aumid: Option<String>,
+        ) -> ClipboardApp {
+            let _turn = self.capture_turn.lock().await;
+            if let Some(app) = self.described(&id) {
+                return app;
             }
-            out.push(ScannedAppMeta {
-                id,
-                name: exe_display_name(&path),
-                path: Some(path),
-                platform: Platform::Windows,
+
+            // Its own task: past the timeout it goes on, and its result still replaces the fallback.
+            let registry = self.clone();
+            let app_id = id.clone();
+            let reading = tauri::async_runtime::spawn(async move {
+                let reader = registry.clone();
+                let app = tauri::async_runtime::spawn_blocking(move || {
+                    reader.describe(&app_id, aumid.as_deref())
+                })
+                .await
+                .ok()?;
+                registry.settle(&app).await;
+
+                Some(app)
             });
+            if let Ok(Ok(Some(app))) = timeout(DESCRIBE_TIMEOUT, reading).await {
+                return app;
+            }
+
+            log::warn!("source app: name and icon could not be read in time");
+            let mut cache = self.cache.write_or_recover();
+            // It may have been read just after the timeout.
+            if let Some(app) = cache
+                .described(Platform::Windows, &id)
+                .or_else(|| cache.use_known(Platform::Windows, &id))
+            {
+                return app;
+            }
+            let app = app_row(&id, app_identity::exe_name(&id), None);
+            cache.use_fallback(app.clone());
+
+            app
         }
 
-        out
+        fn described(&self, id: &str) -> Option<ClipboardApp> {
+            self.cache
+                .read_or_recover()
+                .described(Platform::Windows, id)
+        }
+
+        /// Reads the name and the icon of an app; a failed icon keeps the known one. Blocks.
+        fn describe(&self, id: &str, aumid: Option<&str>) -> ClipboardApp {
+            let description = app_identity::describe(id, aumid);
+            let icon_file = description
+                .icon_png
+                .and_then(|png| self.store_icon(id, &png))
+                .or_else(|| {
+                    self.cache
+                        .read_or_recover()
+                        .known_icon(Platform::Windows, id)
+                });
+
+            app_row(id, description.name, icon_file)
+        }
+
+        /// Keeps a description for the rest of the run and passes it on to the stored rows of the
+        /// same app.
+        async fn settle(&self, app: &ClipboardApp) {
+            self.cache.write_or_recover().set_described(app);
+            if let Err(err) = apps::refresh_same_app(&self.pool().await, app).await {
+                log::warn!("source app: refreshing its stored rows failed: {err}");
+            }
+        }
     }
 
-    pub fn app_meta_from_path(path: &Path) -> Result<ScannedAppMeta> {
+    fn app_row(id: &str, name: String, icon_file: Option<String>) -> ClipboardApp {
+        let now = Utc::now();
+
+        ClipboardApp {
+            id: id.to_owned(),
+            name,
+            icon_file,
+            platform: Platform::Windows,
+            created_at: now,
+            updated_at: now,
+        }
+    }
+
+    /// The apps with a visible titled window. They go into the cache, not into the database.
+    pub(super) async fn running_apps(registry: &AppsRegistry) -> Result<Vec<ClipboardApp>> {
+        let reader = registry.clone();
+        let (known, read) = tauri::async_runtime::spawn_blocking(move || {
+            let (mut known, mut read) = (Vec::new(), Vec::new());
+            for app in running_identities() {
+                match reader.described(&app.id) {
+                    Some(app) => known.push(app),
+                    None => read.push(reader.describe(&app.id, app.aumid.as_deref())),
+                }
+            }
+
+            (known, read)
+        })
+        .await
+        .map_err(|err| AppError::Other(anyhow!("running app refresh task join failed: {err}")))?;
+
+        for app in &read {
+            registry.settle(app).await;
+        }
+
+        Ok(known.into_iter().chain(read).collect())
+    }
+
+    /// Adds a row for each excluded app that no row stands for: one excluded before its first copy
+    /// is stored nowhere else, and would be missing from the list while it is not running.
+    ///
+    /// Only an exe on a drive is read for its name and icon. A network path can come from an
+    /// imported backup, and opening it would contact that server.
+    pub(super) async fn with_unknown_exclusions(
+        registry: &AppsRegistry,
+        mut rows: Vec<ClipboardApp>,
+        excluded_ids: &[String],
+    ) -> Result<Vec<ClipboardApp>> {
+        let keys: HashSet<String> = rows
+            .iter()
+            .filter(|app| app.platform == Platform::Windows)
+            .map(|app| app_match_key(Platform::Windows, &app.id))
+            .collect();
+        let unknown: Vec<String> = excluded_ids
+            .iter()
+            .filter(|id| id.contains('\\'))
+            .filter(|id| !keys.contains(&app_match_key(Platform::Windows, id)))
+            .cloned()
+            .collect();
+        if unknown.is_empty() {
+            return Ok(rows);
+        }
+
+        let registry = registry.clone();
+        let added = tauri::async_runtime::spawn_blocking(move || {
+            unknown
+                .into_iter()
+                .map(|id| {
+                    if let Some(app) = registry.get(&id) {
+                        return app;
+                    }
+                    if !is_drive_path(&id) {
+                        return app_row(&id, app_identity::exe_name(&id), None);
+                    }
+                    let app = registry.describe(&id, None);
+                    registry.insert_into_cache(app.clone());
+
+                    app
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .map_err(|err| AppError::Other(anyhow!("excluded app task join failed: {err}")))?;
+        rows.extend(added);
+
+        Ok(rows)
+    }
+
+    fn is_drive_path(id: &str) -> bool {
+        matches!(id.as_bytes(), [drive, b':', b'\\', ..] if drive.is_ascii_alphabetic())
+    }
+
+    /// Stores an exe the user picked. Without its process the AUMID is unknown, so it is not marked
+    /// as described: the first copy from it reads the name again.
+    pub(super) async fn add_app_from_path(
+        registry: AppsRegistry,
+        path: PathBuf,
+    ) -> Result<ClipboardApp> {
+        let reader = registry.clone();
+        let app = tauri::async_runtime::spawn_blocking(move || {
+            let id = exe_id(&path)?;
+
+            Ok::<_, AppError>(
+                reader
+                    .described(&id)
+                    .unwrap_or_else(|| reader.describe(&id, None)),
+            )
+        })
+        .await
+        .map_err(|err| AppError::Other(anyhow!("app add task join failed: {err}")))??;
+
+        registry.insert_into_cache(app.clone());
+        apps::upsert_app(&registry.pool().await, &app).await?;
+
+        Ok(app)
+    }
+
+    /// Checks that a path is an exe and returns its id, the resolved absolute path.
+    fn exe_id(path: &Path) -> Result<String> {
         validate_existing_path(path)?;
-        let extension = path
+        let is_exe = path
             .extension()
-            .and_then(|s| s.to_str())
-            .map(str::to_ascii_lowercase);
-        if extension.as_deref() != Some("exe") {
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
+        if !is_exe {
             return Err(AppError::Clipboard(
                 "please choose a Windows executable".to_owned(),
             ));
         }
 
-        let normalized = path
-            .canonicalize()
-            .map(normalize_verbatim_path)
-            .map_err(|_| AppError::Clipboard("app path cannot be resolved".to_owned()))?;
-        Ok(ScannedAppMeta {
-            id: normalized.to_string_lossy().to_string(),
-            name: exe_display_name(&normalized),
-            path: Some(normalized),
-            platform: Platform::Windows,
-        })
-    }
-
-    unsafe extern "system" fn enum_visible_window_paths(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        if IsWindowVisible(hwnd) == FALSE || GetWindowTextLengthW(hwnd) == 0 {
-            return TRUE;
-        }
-
-        let mut pid: DWORD = 0;
-        GetWindowThreadProcessId(hwnd, &mut pid);
-        if pid == 0 {
-            return TRUE;
-        }
-        if let Some(path) = process_exe_path(pid) {
-            let paths = &mut *(lparam as *mut Vec<PathBuf>);
-            paths.push(path);
-        }
-
-        TRUE
-    }
-
-    unsafe fn process_exe_path(pid: DWORD) -> Option<PathBuf> {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-        if handle.is_null() {
-            return None;
-        }
-
-        let mut buf = [0u16; 1024];
-        let mut size: DWORD = buf.len() as DWORD;
-        let ok = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut size);
-        CloseHandle(handle);
-
-        if ok == 0 || size == 0 {
-            return None;
-        }
-
-        Some(PathBuf::from(OsString::from_wide(&buf[..size as usize])))
-    }
-
-    fn normalize_exe_path(path: PathBuf) -> PathBuf {
         path.canonicalize()
-            .map(normalize_verbatim_path)
-            .unwrap_or(path)
+            .map(|path| without_verbatim_prefix(&path.to_string_lossy()))
+            .map_err(|_| AppError::Clipboard("app path cannot be resolved".to_owned()))
     }
 
     /// Converts Windows verbatim paths back to paths accepted by Shell icon APIs.
-    fn normalize_verbatim_path(path: PathBuf) -> PathBuf {
-        let raw = path.to_string_lossy();
-
-        if let Some(rest) = raw.strip_prefix(r"\\?\UNC\") {
-            return PathBuf::from(format!(r"\\{rest}"));
-        }
-        if let Some(rest) = raw.strip_prefix(r"\\?\") {
-            return PathBuf::from(rest);
+    fn without_verbatim_prefix(path: &str) -> String {
+        if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+            return format!(r"\\{rest}");
         }
 
-        path
+        path.strip_prefix(r"\\?\").unwrap_or(path).to_owned()
     }
 
-    fn exe_display_name(path: &Path) -> String {
-        if let Some(name) = path.file_stem().and_then(|s| s.to_str()) {
-            return name.to_owned();
+    /// The apps of the visible windows with a title, each once.
+    fn running_identities() -> Vec<AppIdentity> {
+        unsafe extern "system" fn visit(hwnd: HWND, windows: LPARAM) -> BOOL {
+            // SAFETY: `running_identities` passes its own vector, alive during the enumeration.
+            let windows = unsafe { &mut *(windows.0 as *mut Vec<HWND>) };
+            // SAFETY: both calls accept any window handle.
+            if unsafe { IsWindowVisible(hwnd).as_bool() && GetWindowTextLengthW(hwnd) > 0 } {
+                windows.push(hwnd);
+            }
+
+            TRUE
         }
 
-        path.to_string_lossy().into_owned()
+        let mut windows: Vec<HWND> = Vec::new();
+        // SAFETY: the callback runs only during this call, on this thread.
+        let listed =
+            unsafe { EnumWindows(Some(visit), LPARAM(&mut windows as *mut Vec<HWND> as isize)) };
+        if let Err(err) = listed {
+            log::warn!("running apps: listing the windows failed: {err}");
+        }
+
+        let mut seen = HashSet::new();
+        windows
+            .into_iter()
+            .filter_map(app_identity::from_window)
+            .filter(|app| seen.insert(app.id.clone()))
+            .collect()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn only_drive_paths_are_opened() {
+            assert!(is_drive_path(r"C:\Tools\app.exe"));
+            assert!(!is_drive_path(r"\\server\share\app.exe"));
+            assert!(!is_drive_path(r"\\?\UNC\server\share\app.exe"));
+            assert!(!is_drive_path("app.exe"));
+        }
+
+        #[test]
+        fn a_picked_exe_gets_a_plain_absolute_id() {
+            let id = exe_id(Path::new(r"c:\windows\EXPLORER.exe")).unwrap();
+
+            assert!(id.eq_ignore_ascii_case(r"C:\Windows\explorer.exe"), "{id}");
+            assert!(exe_id(Path::new(r"C:\Windows\win.ini")).is_err());
+            assert!(exe_id(Path::new(r"C:\no\such.exe")).is_err());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::DateTime;
+
+    use super::*;
+
+    const V1: &str = r"C:\Program Files\WindowsApps\Teams_1.0.0.0_x64__8wekyb3d8bbwe\teams.exe";
+    const V2: &str = r"C:\Program Files\WindowsApps\Teams_2.0.0.0_x64__8wekyb3d8bbwe\teams.exe";
+    const V3: &str = r"C:\Program Files\WindowsApps\Teams_3.0.0.0_x64__8wekyb3d8bbwe\teams.exe";
+    const OTHER: &str = r"C:\Tools\other.exe";
+
+    fn row(id: &str, used: i64) -> ClipboardApp {
+        let at = DateTime::from_timestamp(1_700_000_000 + used, 0).unwrap();
+
+        ClipboardApp {
+            id: id.to_owned(),
+            name: "teams".to_owned(),
+            icon_file: Some("old.png".to_owned()),
+            platform: Platform::Windows,
+            created_at: at,
+            updated_at: at,
+        }
+    }
+
+    fn picked(running: &[&str], excluded: &[&str]) -> Vec<String> {
+        let running = running.iter().map(|id| id.to_string()).collect();
+        let excluded: Vec<String> = excluded.iter().map(|id| id.to_string()).collect();
+        let rows = vec![row(V1, 1), row(V2, 2), row(OTHER, 0)];
+        let mut ids: Vec<String> = pick_rows(rows, &running, &excluded)
+            .into_iter()
+            .map(|app| app.id)
+            .collect();
+        ids.sort();
+
+        ids
+    }
+
+    #[test]
+    fn the_picker_shows_one_version_unless_some_are_excluded() {
+        assert_eq!(picked(&[], &[]), [V2, OTHER]);
+        assert_eq!(picked(&[V1], &[]), [V1, OTHER]);
+        assert_eq!(picked(&[V2], &[V1]), [V1, OTHER]);
+        assert_eq!(picked(&[V2], &[V1, V2]), [V1, V2, OTHER]);
+    }
+
+    #[test]
+    fn the_picker_shows_an_excluded_id_that_has_no_row_of_its_own() {
+        assert_eq!(picked(&[V2], &[V3]), [V3, OTHER]);
+        let lowercase = OTHER.to_lowercase();
+        assert_eq!(picked(&[], &[&lowercase]), [V2, lowercase.as_str()]);
+    }
+
+    #[test]
+    fn an_app_is_described_once_per_run_and_again_after_an_update() {
+        let mut cache = AppCache::default();
+        cache.replace_all(vec![row(V1, 1), row(OTHER, 0)]);
+        // A row loaded from the database is not a description of this run.
+        assert!(cache.described(Platform::Windows, V1).is_none());
+
+        let mut described = row(V1, 2);
+        described.name = "Microsoft Teams".to_owned();
+        cache.set_described(&described);
+        assert_eq!(
+            cache.described(Platform::Windows, V1).unwrap().name,
+            "Microsoft Teams"
+        );
+        assert!(cache.described(Platform::Windows, V2).is_none());
+        assert!(cache.described(Platform::Windows, OTHER).is_none());
+
+        cache.replace_all(vec![row(V1, 1)]);
+        assert!(cache.described(Platform::Windows, V1).is_none());
+    }
+
+    #[test]
+    fn older_versions_take_the_name_and_keep_the_icon_when_the_new_one_fails() {
+        let mut cache = AppCache::default();
+        cache.replace_all(vec![row(V1, 1), row(OTHER, 0)]);
+        assert_eq!(
+            cache.known_icon(Platform::Windows, V2).as_deref(),
+            Some("old.png")
+        );
+
+        let mut new = row(V2, 2);
+        new.name = "Microsoft Teams".to_owned();
+        new.icon_file = None;
+        cache.set_described(&new);
+        assert_eq!(cache.apps[V1].name, "Microsoft Teams");
+        assert_eq!(cache.apps[V1].icon_file.as_deref(), Some("old.png"));
+        assert_eq!(cache.apps[OTHER].name, "teams");
+    }
+
+    #[test]
+    fn a_failed_reading_borrows_the_known_name_and_changes_no_other_row() {
+        let mut cache = AppCache::default();
+        let mut known = row(V1, 1);
+        known.name = "Microsoft Teams".to_owned();
+        cache.replace_all(vec![known.clone()]);
+
+        let fallback = cache.use_known(Platform::Windows, V2).unwrap();
+        assert_eq!(fallback.id, V2);
+        assert_eq!(fallback.name, "Microsoft Teams");
+        assert_eq!(cache.apps[V1].name, known.name);
+        // Not read again at every copy.
+        assert!(cache.described(Platform::Windows, V2).is_some());
+
+        assert!(cache.use_known(Platform::Windows, OTHER).is_none());
+        cache.use_fallback(row(OTHER, 0));
+        assert!(cache.described(Platform::Windows, OTHER).is_some());
     }
 }

@@ -120,30 +120,20 @@ fn read_with_retry<T, E>(
 /// [`ClipboardApp`].
 /// A failed icon write does not block (the app name is kept), only a warning.
 ///
-/// A `registry` cache hit is reused first, saving a sha256 + IO of the PNG bytes;
-/// on a miss the FrontmostApp.icon_png path is used
-/// and the result written back to the cache, so the next copy from that app hits.
-pub fn materialize_source(
-    store: &AppIconStore,
-    registry: Option<&AppsRegistry>,
-    src: FrontmostApp,
-) -> ClipboardApp {
-    if let Some(reg) = registry {
-        if let Some(cached) = reg.get(&src.id) {
-            return cached;
-        }
+/// A `registry` cache hit is reused first, saving a hash + IO of the PNG bytes; on a miss the result
+/// is written back to the cache, so the next copy from that app hits.
+///
+/// macOS only: on Windows `AppsRegistry::source_app` reads name and icon off this thread.
+#[cfg(target_os = "macos")]
+fn materialize_source(registry: &AppsRegistry, src: FrontmostApp) -> ClipboardApp {
+    if let Some(cached) = registry.get(&src.id) {
+        return cached;
     }
 
     let icon_file = src
         .icon_png
         .as_deref()
-        .and_then(|bytes| match store.store(bytes) {
-            Ok(name) => Some(name),
-            Err(err) => {
-                log::warn!("app icon store failed for {}: {err}", src.id);
-                None
-            }
-        });
+        .and_then(|png| registry.store_icon(&src.id, png));
     let now = Utc::now();
     let app = ClipboardApp {
         id: src.id,
@@ -153,17 +143,16 @@ pub fn materialize_source(
         created_at: now,
         updated_at: now,
     };
-    if let Some(reg) = registry {
-        reg.insert_into_cache(app.clone());
-    }
+    registry.insert_into_cache(app.clone());
     app
 }
 
 /// Metadata available only on the watcher path. No generation means the copy can be stored
 /// normally but is ineligible for automatic pinboard filing.
-#[derive(Clone, Copy)]
 pub(crate) struct LiveCapture {
     generation: Option<u64>,
+    /// See [`FrontmostApp::host_id`].
+    host_id: Option<String>,
 }
 
 /// Dedup + store + emit the clipboard-updated event. Shared by the watcher callback and the
@@ -183,7 +172,8 @@ pub(crate) async fn persist_and_notify(
     live: Option<LiveCapture>,
 ) -> crate::core::Result<UpsertResult> {
     let (item_to_write, result) = upsert_capture_item(pool, item, source_app, used_at).await?;
-    let filed = match (live.and_then(|copy| copy.generation), source_app) {
+    let host_id = live.as_ref().and_then(|copy| copy.host_id.as_deref());
+    let filed = match (live.as_ref().and_then(|copy| copy.generation), source_app) {
         (Some(generation), Some(src))
             if item_to_write.source_app_id.as_deref() == Some(src.id.as_str()) =>
         {
@@ -192,7 +182,7 @@ pub(crate) async fn persist_and_notify(
                 &result.id,
                 &item_to_write,
                 src.platform,
-                &src.id,
+                &source_ids(&src.id, host_id),
                 || {
                     item_to_write.kind != ClipboardKind::Text
                         || !item_to_write
@@ -203,9 +193,10 @@ pub(crate) async fn persist_and_notify(
                 || {
                     app.state::<WatcherPause>().allows_filing(generation)
                         && app.try_state::<SettingsStore>().is_some_and(|settings| {
-                            !is_excluded(
+                            !is_source_excluded(
                                 src.platform,
                                 &src.id,
+                                host_id,
                                 &settings.snapshot().clipboard.filters.excluded_app_ids,
                             )
                         })
@@ -288,7 +279,7 @@ pub fn init(app: &AppHandle) -> crate::core::Result<()> {
     let file_icon_store = super::FileIconStore::new(app)?;
     app.manage(file_icon_store);
 
-    let registry = AppsRegistry::new(app.clone(), app_icon_store.clone());
+    let registry = AppsRegistry::new(app.clone(), app_icon_store);
     app.manage(registry.clone());
 
     let pause = WatcherPause::default();
@@ -300,6 +291,7 @@ pub fn init(app: &AppHandle) -> crate::core::Result<()> {
     // or refreshes.
     {
         let registry = registry.clone();
+        #[cfg(target_os = "macos")]
         let excluded_app_ids = app
             .try_state::<SettingsStore>()
             .map(|store| store.snapshot().clipboard.filters.excluded_app_ids)
@@ -308,6 +300,7 @@ pub fn init(app: &AppHandle) -> crate::core::Result<()> {
             if let Err(err) = registry.load_from_db().await {
                 log::warn!("apps registry: initial DB load failed: {err}");
             }
+            #[cfg(target_os = "macos")]
             if let Err(err) =
                 super::apps_registry::add_apps_from_ids(registry.clone(), excluded_app_ids).await
             {
@@ -318,7 +311,7 @@ pub fn init(app: &AppHandle) -> crate::core::Result<()> {
 
     super::cleanup::spawn(app.clone());
     super::ocr::init(app);
-    spawn_watch_thread(app.clone(), guard, store, app_icon_store, registry, pause);
+    spawn_watch_thread(app.clone(), guard, store, registry, pause);
     Ok(())
 }
 
@@ -326,7 +319,6 @@ fn spawn_watch_thread(
     app: AppHandle,
     guard: Arc<WritebackGuard>,
     store: ImageStore,
-    app_icon_store: AppIconStore,
     registry: AppsRegistry,
     pause: WatcherPause,
 ) {
@@ -342,7 +334,6 @@ fn spawn_watch_thread(
         own_app,
         guard,
         store,
-        app_icon_store,
         registry,
     };
     let image_worker = spawn_image_worker(ingest.clone());
@@ -427,7 +418,6 @@ struct Ingest {
     own_app: Option<String>,
     guard: Arc<WritebackGuard>,
     store: ImageStore,
-    app_icon_store: AppIconStore,
     registry: AppsRegistry,
 }
 
@@ -481,20 +471,28 @@ impl Ingest {
                     can_file_from(
                         src.platform,
                         &src.id,
+                        src.host_id.as_deref(),
                         self.own_app.as_deref(),
                         &settings.clipboard.filters.excluded_app_ids,
                     )
                 })
         });
-        let source_app =
-            source.map(|src| materialize_source(&self.app_icon_store, Some(&self.registry), src));
-        if let Some(src) = &source_app {
-            item.source_app_id = Some(src.id.clone());
-        }
+        let host_id = source.as_ref().and_then(|src| src.host_id.clone());
+        item.source_app_id = source.as_ref().map(|src| src.id.clone());
+        #[cfg(target_os = "macos")]
+        let source_app = source.map(|src| materialize_source(&self.registry, src));
+        #[cfg(target_os = "windows")]
+        let registry = self.registry.clone();
 
         // Insert and emit run on the async runtime; only Send data moves, no platform handles.
         let app = self.app.clone();
         tauri::async_runtime::spawn(async move {
+            // Before the item: its row refers to the app's.
+            #[cfg(target_os = "windows")]
+            let source_app = match source {
+                Some(src) => Some(registry.source_app(src.id, src.aumid).await),
+                None => None,
+            };
             let pool = app.state::<crate::db::DatabaseState>().pool().await;
             match persist_and_notify(
                 &app,
@@ -502,7 +500,10 @@ impl Ingest {
                 &item,
                 source_app.as_ref(),
                 copied_at,
-                Some(LiveCapture { generation }),
+                Some(LiveCapture {
+                    generation,
+                    host_id,
+                }),
             )
             .await
             {
@@ -521,15 +522,33 @@ pub(crate) fn is_excluded(platform: Platform, source_id: &str, excluded_ids: &[S
         .any(|id| app_match_key(platform, id) == source_key)
 }
 
+/// [`is_excluded`] for a live copy: excluding the app that hosts the window also counts.
+fn is_source_excluded(
+    platform: Platform,
+    source_id: &str,
+    host_id: Option<&str>,
+    excluded_ids: &[String],
+) -> bool {
+    source_ids(source_id, host_id)
+        .iter()
+        .any(|id| is_excluded(platform, id, excluded_ids))
+}
+
+/// Every id an exclusion or a pinboard rule for this source can have been made with.
+fn source_ids<'a>(source_id: &'a str, host_id: Option<&'a str>) -> Vec<&'a str> {
+    std::iter::once(source_id).chain(host_id).collect()
+}
+
 /// Filing requires an identified source other than Plico and respects capture exclusions.
 fn can_file_from(
     platform: Platform,
     source_id: &str,
+    host_id: Option<&str>,
     own_app: Option<&str>,
     excluded_ids: &[String],
 ) -> bool {
     own_app.is_some_and(|own| app_match_key(platform, own) != app_match_key(platform, source_id))
-        && !is_excluded(platform, source_id, excluded_ids)
+        && !is_source_excluded(platform, source_id, host_id, excluded_ids)
 }
 
 struct ClipboardChangeHandler {
@@ -638,9 +657,10 @@ impl ClipboardHandler for ClipboardChangeHandler {
         // or emitted).
         // Checked before reading the payload, to save the OS calls and image copies.
         if source.as_ref().is_some_and(|src| {
-            is_excluded(
+            is_source_excluded(
                 src.platform,
                 &src.id,
+                src.host_id.as_deref(),
                 &settings.clipboard.filters.excluded_app_ids,
             )
         }) {
@@ -749,12 +769,13 @@ mod tests {
     fn auto_filing_excludes_plico_apps_and_credential_links() {
         let own = "app.plico";
         let other = "org.example.Browser";
-        assert!(can_file_from(Platform::Macos, other, Some(own), &[]));
-        assert!(!can_file_from(Platform::Macos, own, Some(own), &[]));
-        assert!(!can_file_from(Platform::Macos, other, None, &[]));
+        assert!(can_file_from(Platform::Macos, other, None, Some(own), &[]));
+        assert!(!can_file_from(Platform::Macos, own, None, Some(own), &[]));
+        assert!(!can_file_from(Platform::Macos, other, None, None, &[]));
         assert!(!can_file_from(
             Platform::Windows,
             r"c:\test\Browser.exe",
+            None,
             Some(r"C:\test\Plico.exe"),
             &[r"\\?\C:\Test\BROWSER.exe".into()],
         ));
@@ -774,6 +795,48 @@ mod tests {
         ] {
             assert_eq!(has_credential_link(text), sensitive);
         }
+    }
+
+    /// The version is part of a packaged app's path, so every update changes the app's id.
+    #[test]
+    fn an_excluded_packaged_app_stays_excluded_after_an_update() {
+        let excluded = [
+            r"C:\Program Files\WindowsApps\Vault_1.2.3.0_x64__8wekyb3d8bbwe\Vault.exe".to_owned(),
+        ];
+
+        assert!(is_excluded(
+            Platform::Windows,
+            r"C:\Program Files\WindowsApps\Vault_1.3.0.0_x64__8wekyb3d8bbwe\Vault.exe",
+            &excluded,
+        ));
+        assert!(!is_excluded(
+            Platform::Windows,
+            r"C:\Program Files\WindowsApps\Other_1.3.0.0_x64__8wekyb3d8bbwe\Vault.exe",
+            &excluded,
+        ));
+    }
+
+    /// Before Plico told hosted apps apart, the only app to exclude was their host.
+    #[test]
+    fn excluding_the_host_still_covers_the_apps_it_hosts() {
+        let host = r"C:\Windows\System32\ApplicationFrameHost.exe";
+        let app = r"C:\Program Files\WindowsApps\Calc_1.0.0.0_x64__8wekyb3d8bbwe\Calc.exe";
+        let windows = Platform::Windows;
+
+        let excluded = [host.to_lowercase()];
+        assert!(is_source_excluded(windows, app, Some(host), &excluded));
+        assert!(!is_source_excluded(windows, app, None, &excluded));
+        assert!(!can_file_from(
+            windows,
+            app,
+            Some(host),
+            Some("plico"),
+            &excluded
+        ));
+
+        let excluded = [app.to_owned()];
+        assert!(is_source_excluded(windows, app, Some(host), &excluded));
+        assert!(!is_source_excluded(windows, host, None, &excluded));
     }
 
     #[tokio::test]

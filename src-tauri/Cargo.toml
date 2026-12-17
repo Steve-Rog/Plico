@@ -163,6 +163,8 @@ windows = { version = "0.52", features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Shell",
     "Win32_Storage_FileSystem",
+    # The AUMID of packaged apps (clipboard::app_identity).
+    "Win32_Storage_Packaging_Appx",
     # Text recognition in copied images (Windows.Media.Ocr, WinRT).
     "Foundation",
     "Foundation_Collections",

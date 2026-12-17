@@ -1,14 +1,15 @@
 //! Finds which app a clipboard change came from. Called in the clipboard event callback,
-//! it returns a stable id (macOS bundle id / Windows exe absolute path), a display name and the
-//! icon PNG bytes when available.
+//! it returns a stable id (macOS bundle id / Windows exe absolute path). On macOS the display name
+//! and the icon PNG bytes come with it; on Windows they are slow to get and are read later, by
+//! `AppsRegistry::source_app`.
 //!
 //! It must run **synchronously** as soon as the callback fires: after an await the frontmost app
 //! may already have changed.
 //! Any failure (no frontmost app / our own copy / platform API error) returns `None` and never
 //! blocks storing the item.
 //!
-//! Platform APIs: macOS `NSWorkspace.frontmostApplication`, Windows `GetForegroundWindow`
-//! + `QueryFullProcessImageNameW`. Icons are extracted by `crate::clipboard::icon` on both.
+//! Platform APIs: macOS `NSWorkspace.frontmostApplication`, Windows `GetForegroundWindow` and
+//! `crate::clipboard::app_identity`.
 
 use crate::db::models::Platform;
 
@@ -16,11 +17,19 @@ use crate::db::models::Platform;
 pub struct FrontmostApp {
     /// Stable key. macOS = bundle id (e.g. `com.apple.Safari`), Windows = exe absolute path.
     pub id: String,
-    /// Display name (localizedName, then FileDescription, then the exe stem).
-    pub name: String,
+    /// The app that hosts the window, when it is not the app itself (Windows UWP apps). An
+    /// exclusion or a pinboard rule made for the host applies too.
+    pub host_id: Option<String>,
     pub platform: Platform,
+    /// Display name (localizedName, else the bundle id).
+    #[cfg(target_os = "macos")]
+    pub name: String,
     /// App icon PNG bytes; `None` when extraction fails.
+    #[cfg(target_os = "macos")]
     pub icon_png: Option<Vec<u8>>,
+    /// Application User Model ID of a packaged app, for its name and icon.
+    #[cfg(target_os = "windows")]
+    pub aumid: Option<String>,
 }
 
 /// Finds the current frontmost app. Failures are not errors, only trace logs (the callback is
@@ -70,6 +79,7 @@ mod macos {
 
             Some(FrontmostApp {
                 id,
+                host_id: None,
                 name,
                 platform: Platform::Macos,
                 icon_png,
@@ -90,63 +100,22 @@ mod macos {
 #[cfg(target_os = "windows")]
 mod windows {
     use super::{FrontmostApp, Platform};
-    use crate::clipboard::icon;
+    use crate::clipboard::app_identity;
 
-    use std::path::Path;
-
-    use winapi::shared::minwindef::{DWORD, FALSE};
-    use winapi::shared::windef::HWND;
-    use winapi::um::handleapi::CloseHandle;
-    use winapi::um::processthreadsapi::OpenProcess;
-    use winapi::um::winbase::QueryFullProcessImageNameW;
-    use winapi::um::winnt::PROCESS_QUERY_LIMITED_INFORMATION;
-    use winapi::um::winuser::{GetForegroundWindow, GetWindowThreadProcessId};
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
     pub(super) fn detect() -> Option<FrontmostApp> {
-        let exe_path = unsafe { foreground_exe_path() }?;
         // Our own writebacks are told apart by WritebackGuard's content_hash, so the app itself is
         // not filtered here, as on macOS: even when the source is Plico, the guard short-circuits
         // downstream.
-        let name = Path::new(&exe_path)
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or(&exe_path)
-            .to_owned();
-        let icon_png = icon::icon_png(Path::new(&exe_path), None);
+        // SAFETY: no arguments; a null window is handled by `from_window`.
+        let app = app_identity::from_window(unsafe { GetForegroundWindow() })?;
 
         Some(FrontmostApp {
-            id: exe_path,
-            name,
+            id: app.id,
+            host_id: app.host_id,
             platform: Platform::Windows,
-            icon_png,
+            aumid: app.aumid,
         })
-    }
-
-    unsafe fn foreground_exe_path() -> Option<String> {
-        let hwnd: HWND = GetForegroundWindow();
-        if hwnd.is_null() {
-            return None;
-        }
-        let mut pid: DWORD = 0;
-        GetWindowThreadProcessId(hwnd, &mut pid);
-        if pid == 0 {
-            return None;
-        }
-        // PROCESS_QUERY_LIMITED_INFORMATION is enough for QueryFullProcessImageNameW and needs no
-        // administrator rights.
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-        if handle.is_null() {
-            return None;
-        }
-
-        let mut buf = [0u16; 1024];
-        let mut size: DWORD = buf.len() as DWORD;
-        let ok = QueryFullProcessImageNameW(handle, 0, buf.as_mut_ptr(), &mut size);
-        CloseHandle(handle);
-
-        if ok == 0 || size == 0 {
-            return None;
-        }
-        Some(String::from_utf16_lossy(&buf[..size as usize]))
     }
 }

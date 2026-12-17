@@ -3,11 +3,12 @@
 use anyhow::Context;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use sqlx::{FromRow, SqlitePool};
+use sqlx::{FromRow, SqliteExecutor, SqlitePool};
 use uuid::Uuid;
 
 use super::groups::{add_item_groups_in_tx, sync_legacy_group_id};
 use super::models::{ClipboardItem, ClipboardTypeFilter, Platform};
+use crate::clipboard::app_identity::package_key;
 use crate::core::{AppError, Result};
 use crate::i18n::commands::Key;
 
@@ -122,14 +123,15 @@ pub async fn delete_rule(pool: &SqlitePool, id: &str) -> Result<()> {
     Ok(())
 }
 
-/// Files the effective history row using the app and type of the new capture. The transaction
-/// also protects the sensitivity check and legacy group mirror from concurrent writes.
+/// Files the effective history row using the app and type of the new capture. `app_ids` are the
+/// source and, when another app hosts its window, the host. The transaction also protects the
+/// sensitivity check and legacy group mirror from concurrent writes.
 pub(crate) async fn file_capture(
     pool: &SqlitePool,
     id: &str,
     item: &ClipboardItem,
     platform: Platform,
-    app_key: &str,
+    app_ids: &[&str],
     content_allows_filing: impl FnOnce() -> bool,
     is_live: impl FnOnce() -> bool,
 ) -> Result<bool> {
@@ -138,21 +140,13 @@ pub(crate) async fn file_capture(
     }
 
     let item_type = RuleItemType::from(ClipboardTypeFilter::for_contents(item.kind, item.sub_kind));
-    let app_key = app_match_key(platform, app_key);
+    let app_keys: Vec<String> = app_ids
+        .iter()
+        .map(|id| app_match_key(platform, id))
+        .collect();
     // With no matching rules (the default), a copy never needs a second writer lock.
-    let has_match: bool = sqlx::query_scalar(
-        "SELECT EXISTS(SELECT 1 FROM automatic_pinboard_rules \
-         WHERE enabled = 1 AND platform = ? \
-           AND CASE WHEN platform = 'windows' THEN lower(app_key) ELSE app_key END = ? \
-           AND item_type IN ('any', ?))",
-    )
-    .bind(platform)
-    .bind(&app_key)
-    .bind(item_type)
-    .fetch_one(pool)
-    .await
-    .context("failed to check for automatic pinboard rules")?;
-    if !has_match || !content_allows_filing() {
+    let matching = matching_group_ids(pool, platform, &app_keys, item_type).await?;
+    if matching.is_empty() || !content_allows_filing() {
         return Ok(false);
     }
 
@@ -164,21 +158,21 @@ pub(crate) async fn file_capture(
         return Ok(false);
     }
 
-    let groups: Vec<String> = sqlx::query_scalar(
-        "SELECT DISTINCT group_id FROM automatic_pinboard_rules \
-         WHERE enabled = 1 AND platform = ? \
-           AND CASE WHEN platform = 'windows' THEN lower(app_key) ELSE app_key END = ? \
-           AND item_type IN ('any', ?) \
-           AND EXISTS (SELECT 1 FROM clipboard_items WHERE id = ? AND content_hash = ? AND is_sensitive = 0)",
+    let can_file: bool = sqlx::query_scalar(
+        "SELECT EXISTS(SELECT 1 FROM clipboard_items \
+         WHERE id = ? AND content_hash = ? AND is_sensitive = 0)",
     )
-    .bind(platform)
-    .bind(&app_key)
-    .bind(item_type)
     .bind(id)
     .bind(&item.content_hash)
-    .fetch_all(&mut *tx)
+    .fetch_one(&mut *tx)
     .await
-    .context("failed to find automatic pinboard destinations")?;
+    .context("failed to check the item to file")?;
+    if !can_file {
+        return Ok(false);
+    }
+
+    // Read again under the lock: a rule deleted in between is not applied.
+    let groups = matching_group_ids(&mut *tx, platform, &app_keys, item_type).await?;
 
     let filed = add_item_groups_in_tx(&mut tx, id, &groups).await?;
     if filed {
@@ -188,6 +182,34 @@ pub(crate) async fn file_capture(
         .await
         .context("failed to commit automatic pinboard filing")?;
     Ok(filed)
+}
+
+/// The pinboards of the enabled rules for one of `app_keys` (match keys) and this type, each once.
+/// Compared here and not in SQL, which cannot fold the version of a packaged app.
+async fn matching_group_ids<'e>(
+    executor: impl SqliteExecutor<'e>,
+    platform: Platform,
+    app_keys: &[String],
+    item_type: RuleItemType,
+) -> Result<Vec<String>> {
+    let rules: Vec<(String, String)> = sqlx::query_as(
+        "SELECT app_key, group_id FROM automatic_pinboard_rules \
+         WHERE enabled = 1 AND platform = ? AND item_type IN ('any', ?) ORDER BY created_at, id",
+    )
+    .bind(platform)
+    .bind(item_type)
+    .fetch_all(executor)
+    .await
+    .context("failed to find automatic pinboard rules")?;
+
+    let mut group_ids: Vec<String> = Vec::new();
+    for (app_key, group_id) in rules {
+        if app_keys.contains(&app_match_key(platform, &app_key)) && !group_ids.contains(&group_id) {
+            group_ids.push(group_id);
+        }
+    }
+
+    Ok(group_ids)
 }
 
 /// Normalizes Windows path syntax without resolving it on disk. Keep picker casing in storage
@@ -207,12 +229,15 @@ fn normalize_app_key(platform: Platform, key: &str) -> String {
     path.strip_prefix(r"\\?\").unwrap_or(&path).to_owned()
 }
 
-/// Normalizes a source for auto-filing and the exclusion check. SQLite's Windows lookup folds
-/// ASCII case the same way. Scoped to rules so published history and settings keep their IDs.
+/// What two ids of the same app have in common: for auto-filing, the exclusion check and the app
+/// picker. On Windows it ignores ASCII case (as the unique index of the rules does), path syntax
+/// and the version of a packaged app. Only for comparing: published history, rules and settings
+/// keep their ids.
 pub(crate) fn app_match_key(platform: Platform, key: &str) -> String {
     let mut key = normalize_app_key(platform, key);
     if platform == Platform::Windows {
         key.make_ascii_lowercase();
+        key = package_key(&key);
     }
     key
 }
@@ -352,7 +377,7 @@ mod tests {
                 &result.id,
                 &repeated,
                 Platform::Macos,
-                second,
+                &[second],
                 || true,
                 || true,
             )
@@ -373,7 +398,7 @@ mod tests {
                     &result.id,
                     &repeated,
                     Platform::Macos,
-                    second,
+                    &[second],
                     || true,
                     || true,
                 )
@@ -395,7 +420,7 @@ mod tests {
             &item.id,
             &item,
             Platform::Macos,
-            CHROME,
+            &[CHROME],
             || panic!("content check ran without any matching rule"),
             || true
         )
@@ -411,7 +436,7 @@ mod tests {
             &item.id,
             &item,
             Platform::Macos,
-            CHROME,
+            &[CHROME],
             || {
                 checked.set(true);
                 false
@@ -462,7 +487,7 @@ mod tests {
                 &item.id,
                 &item,
                 Platform::Macos,
-                CHROME,
+                &[CHROME],
                 || true,
                 || true
             )
@@ -473,7 +498,7 @@ mod tests {
                 &item.id,
                 &item,
                 Platform::Macos,
-                CHROME,
+                &[CHROME],
                 || true,
                 || true
             )
@@ -509,7 +534,7 @@ mod tests {
                 &item.id,
                 &item,
                 Platform::Macos,
-                CHROME,
+                &[CHROME],
                 || true,
                 || live
             )
@@ -543,7 +568,7 @@ mod tests {
             &captured.id,
             &captured,
             Platform::Macos,
-            CHROME,
+            &[CHROME],
             || true,
             || true,
         )
@@ -592,7 +617,7 @@ mod tests {
             &item.id,
             &item,
             Platform::Windows,
-            &alias.app_key,
+            &[&alias.app_key],
             || true,
             || true,
         )
@@ -613,7 +638,7 @@ mod tests {
             &item.id,
             &item,
             Platform::Windows,
-            &created.app_key,
+            &[&created.app_key],
             || true,
             || true,
         )
@@ -628,6 +653,52 @@ mod tests {
             app_match_key(Platform::Windows, r"\\?\UnC\test\App.exe"),
             r"\\test\app.exe"
         );
+    }
+
+    #[tokio::test]
+    async fn a_rule_follows_a_packaged_app_after_an_update_and_covers_its_host() {
+        let old = r"C:\Program Files\WindowsApps\Calc_1.0.0.0_x64__8wekyb3d8bbwe\Calc.exe";
+        let new = r"C:\Program Files\WindowsApps\Calc_2.0.0.0_x64__8wekyb3d8bbwe\Calc.exe";
+        let other = r"C:\Program Files\WindowsApps\Notes_2.0.0.0_x64__8wekyb3d8bbwe\Calc.exe";
+        let host = r"C:\Windows\System32\ApplicationFrameHost.exe";
+        let pool = memory_pool().await;
+        // Two rules that differ only by version can exist: the index compares whole paths.
+        for (app_id, group_id) in [(old, "app"), (new, "app"), (old, "older"), (host, "hosted")] {
+            if group_id != "app" || app_id == old {
+                board(&pool, group_id).await;
+            }
+            let mut input = rule(app_id, RuleItemType::Any, group_id);
+            input.platform = Platform::Windows;
+            create_rule(&pool, input).await.unwrap();
+        }
+
+        for (index, (app_ids, expected)) in [
+            (vec![new], vec!["app", "older"]),
+            (vec![new, host], vec!["app", "hosted", "older"]),
+            (vec![other], vec![]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let item = item(&format!("synthetic capture {index}"));
+            upsert_item(&pool, &item, item.updated_at).await.unwrap();
+            let filed = file_capture(
+                &pool,
+                &item.id,
+                &item,
+                Platform::Windows,
+                &app_ids,
+                || true,
+                || true,
+            )
+            .await
+            .unwrap();
+
+            assert_eq!(filed, !expected.is_empty());
+            let mut groups = item_group_ids(&pool, &item.id).await.unwrap();
+            groups.sort();
+            assert_eq!(groups, expected);
+        }
     }
 
     #[tokio::test]
@@ -652,7 +723,7 @@ mod tests {
             &item.id,
             &item,
             Platform::Macos,
-            CHROME,
+            &[CHROME],
             || true,
             || true
         )

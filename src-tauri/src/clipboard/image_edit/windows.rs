@@ -5,8 +5,7 @@ use std::path::Path;
 use windows::core::{w, ComInterface, BSTR, PCWSTR, PWSTR};
 use windows::Win32::Foundation::{E_FAIL, HWND, S_FALSE};
 use windows::Win32::System::Com::{
-    CoCreateInstance, CoInitializeEx, CoUninitialize, IDispatch, IServiceProvider,
-    CLSCTX_LOCAL_SERVER, COINIT_APARTMENTTHREADED,
+    CoCreateInstance, IDispatch, IServiceProvider, CLSCTX_LOCAL_SERVER,
 };
 use windows::Win32::System::Variant::{
     VARIANT, VARIANT_0, VARIANT_0_0, VARIANT_0_0_0, VT_BSTR, VT_I4,
@@ -18,10 +17,11 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
+use crate::core::com::ComApartment;
+
 pub(super) fn launch(path: &Path) -> Result<(), ()> {
-    // SAFETY: pairing initialization with the guard keeps both shell paths in the same STA.
-    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.map_err(|_| ())?;
-    let _apartment = ComApartment;
+    // Both shell paths run in the same single-threaded apartment.
+    let _apartment = ComApartment::enter().map_err(|_| ())?;
     let path: Vec<u16> = path.as_os_str().encode_wide().collect();
     if !matches!(crate::admin::process_elevation(), Ok(false)) {
         return open_via_explorer(&path).map_err(|err| {
@@ -51,15 +51,6 @@ pub(super) fn launch(path: &Path) -> Result<(), ()> {
     }
 
     Err(())
-}
-
-struct ComApartment;
-
-impl Drop for ComApartment {
-    fn drop(&mut self) {
-        // SAFETY: this guard exists only after a successful initialization on this worker thread.
-        unsafe { CoUninitialize() };
-    }
 }
 
 /// Delegates the file association to Explorer, which runs in the interactive user's session.

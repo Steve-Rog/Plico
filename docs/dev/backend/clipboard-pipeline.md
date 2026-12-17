@@ -159,6 +159,16 @@ Source app IDs are platform-specific:
 - macOS: bundle id.
 - Windows: executable path.
 
+On Windows the watcher reads only the identity in the callback
+(`app_identity::from_window`: exe path, AUMID, and the host when the window belongs to
+`ApplicationFrameHost.exe`). Name and icon are read later by
+`AppsRegistry::source_app`, once per app and run, before the app row is stored.
+
+A packaged app has its version in the path, so ids are stored as they are and
+compared only through `db::pinboard_rules::app_match_key`, which drops version and
+architecture. Never compare Windows ids with `==` for an exclusion or a rule. A live
+copy also matches an exclusion or a rule made for its host.
+
 The command layer resolves icon file names into absolute paths for React.
 
 ## Tests
