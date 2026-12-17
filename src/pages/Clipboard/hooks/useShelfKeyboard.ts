@@ -11,9 +11,9 @@ import { isEditableElement } from "@/utils/editableTarget";
 import { isMac } from "@/utils/is";
 import {
   getSearchField,
+  isCaretInSearch,
   isCompositionKey,
   searchFieldHasSelection,
-  searchFieldHasText,
 } from "@/utils/typeToSearch";
 import { getOpenClipboardAction } from "../lib/itemActions";
 import { getNextKeyboardIndex } from "../lib/selection";
@@ -262,15 +262,13 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
    */
   const readKeyContext = (event: KeyboardEvent): ListKeyContext => {
     const searchField = getSearchField(event.target);
-    const searchHasText = Boolean(
-      searchField && searchFieldHasText(searchField),
-    );
+    const searchHasText = isCaretInSearch(event);
     // The empty search box is focused only for type-to-search: ⌘Z / ⌘A there still act on cards.
     const textFieldInUse =
       isEditableElement(event.target) && (!searchField || searchHasText);
 
     return {
-      caretInSearch: Boolean(searchField && searchHasText),
+      caretInSearch: searchHasText,
       commandLetters,
       hasItems: total > 0,
       isMac,

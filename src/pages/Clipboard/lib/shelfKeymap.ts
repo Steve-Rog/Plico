@@ -57,6 +57,11 @@ export type ListKeyAction =
   | { id: "jump"; to: "first" | "last" };
 
 export interface GroupKeyContext {
+  /**
+   * The focused search box has text: ⌘←/→ move its caret (macOS only; on Windows the shelf takes
+   * the key, as it does for plain arrows).
+   */
+  caretInSearch: boolean;
   /** The lowercase letter of ⌘ / Ctrl + key that switches the range; "" when it has none. */
   rangeLetter: string;
   /** The target is a text field the tab bar never reacts to (any but the shelf search box). */
@@ -66,7 +71,7 @@ export interface GroupKeyContext {
 
 export type GroupKeyAction =
   | { id: "toggleRange" }
-  | { id: "switchCustomGroup"; reverse: boolean };
+  | { direction: -1 | 1; id: "switchView" };
 
 /**
  * The platform's command modifier: ⌘ on macOS, Ctrl on Windows.
@@ -150,6 +155,10 @@ export function resolveListKey(
     if (id) return { id };
   }
 
+  // ⌘ / Ctrl+←/→ switch the view in the tab bar (`resolveGroupKey`); with Shift they still extend
+  // the multi-selection below.
+  if (command && !event.shiftKey && isHorizontalArrow(event.key)) return null;
+
   return (
     resolveJump(event.key, context.caretInSearch) ??
     resolveNavigation(event.key)
@@ -177,9 +186,22 @@ export function resolveGroupKey(
     return { id: "toggleRange" };
   }
 
-  if (event.key !== "Tab") return null;
+  if (event.key === "Tab") {
+    return { direction: event.shiftKey ? -1 : 1, id: "switchView" };
+  }
 
-  return { id: "switchCustomGroup", reverse: event.shiftKey };
+  if (!command || event.shiftKey || !isHorizontalArrow(event.key)) return null;
+
+  if (context.isMac && context.caretInSearch) return null;
+
+  return { direction: event.key === "ArrowLeft" ? -1 : 1, id: "switchView" };
+}
+
+/**
+ * ← or →: with the command modifier they switch the view, without it they move between cards.
+ */
+function isHorizontalArrow(key: string) {
+  return key === "ArrowLeft" || key === "ArrowRight";
 }
 
 /** The card actions with an editable ⌘ / Ctrl letter. */

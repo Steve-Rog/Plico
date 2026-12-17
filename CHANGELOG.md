@@ -19,9 +19,17 @@ All notable changes to Plico are listed here. The format follows
 
   Each form shows only when it changes something. With several cards selected they are converted
   together; the history keeps the originals.
+- ⌘←/→ on macOS and Ctrl+←/→ on Windows switch to the previous or next tab: History, Favorites,
+  then each pinboard in the order of the bar, around at the end. Tab / Shift+Tab do the same, now
+  including History and Favorites. Holding the keys moves one tab only. With text in the search
+  box, ⌘←/→ on macOS still move the cursor in the text.
 
 ### Changed
 
+- The bar shows one view at a time: History, Favorites or one pinboard, whether you click or use
+  the keys. Choosing a pinboard leaves Favorites and choosing Favorites leaves the pinboard; the
+  type, app and date filters and the search text stay. ⌘/Ctrl+Q goes from Favorites back to
+  History and from anywhere else to Favorites.
 - "Paste As" lists the code forms (colored code, code block, inline code, …) last. Text that is
   not code shows its own forms first; code has none of those, so its menu is the same as before.
 - ⌥/Alt+Enter on an image with recognized text opens the "Paste As" forms, as it does on text.

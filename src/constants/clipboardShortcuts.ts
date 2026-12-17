@@ -47,8 +47,8 @@ export const CLIPBOARD_SHORTCUTS: readonly ClipboardShortcut[] = [
   { id: "focusSearch", keys: "CmdOrCtrl+F" },
   { id: "toggleRange", keys: "CmdOrCtrl+Q" },
   {
-    id: "switchCustomGroup",
-    keys: ["Tab", "/", "Shift", "Tab"],
+    id: "switchView",
+    keys: ["CmdOrCtrl", "ArrowLeft", "/", "ArrowRight", "/", "Tab"],
   },
   { id: "createGroup", keys: "CmdOrCtrl+N" },
   { id: "pinWindow", keys: "CmdOrCtrl+P" },
