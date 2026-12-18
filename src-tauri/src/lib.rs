@@ -111,6 +111,7 @@ pub fn run() {
             commands::lan_set_allow_sensitive,
             commands::lan_list_peers,
             commands::lan_set_receive,
+            commands::lan_set_auto_send,
             commands::lan_remove_peer,
             commands::lan_reset_trust,
             commands::lan_allow_firewall,

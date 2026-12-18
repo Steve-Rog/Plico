@@ -40,6 +40,101 @@ fn store_persists_replaces_and_removes_a_peer() -> Result<()> {
 }
 
 #[test]
+fn auto_send_starts_off_and_only_saves_paired_ids_separately_from_peers() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let peer = identity()?;
+    let unknown = identity()?;
+    let store = PeerStore::open(dir.path())?;
+    store.save(PeerRecord::paired(*peer.spki(), test_name("Test peer")))?;
+    let saved_peers = fs::read(&store.path)?;
+    assert!(store.auto_send_devices().is_empty());
+    assert!(!store.set_auto_send(unknown.device_id(), true)?);
+    assert!(!store.auto_send_path.exists());
+
+    auto_send_store::write(
+        &store.auto_send_path,
+        HashMap::from([(unknown.device_id().clone(), Utc::now())]),
+    )?;
+    let store = PeerStore::open(dir.path())?;
+    assert!(store.auto_send_devices().is_empty());
+    assert!(store.set_auto_send(peer.device_id(), true)?);
+    let expected = HashSet::from([peer.device_id().clone()]);
+    assert_eq!(
+        auto_send_store::read(&store.auto_send_path)?
+            .into_keys()
+            .collect::<HashSet<_>>(),
+        expected
+    );
+    assert_eq!(PeerStore::open(dir.path())?.auto_send_devices(), expected);
+    assert_eq!(fs::read(&store.path)?, saved_peers);
+
+    assert!(store.set_auto_send(peer.device_id(), false)?);
+    assert!(PeerStore::open(dir.path())?.auto_send_devices().is_empty());
+    store.reset()?;
+    assert!(!store.auto_send_path.exists());
+    Ok(())
+}
+
+#[test]
+fn bad_auto_send_file_preserves_pairing_and_cannot_be_overwritten() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let peer = identity()?;
+    let store = PeerStore::open(dir.path())?;
+    store.save(PeerRecord::paired(*peer.spki(), test_name("Test peer")))?;
+    for bad_bytes in [br#"{"version":42,"devices":[]}"#.as_slice(), b"broken"] {
+        fs::write(&store.auto_send_path, bad_bytes)?;
+        let loaded = PeerStore::open(dir.path())?;
+        assert!(loaded.find(peer.device_id()).is_some());
+        assert!(loaded.auto_send_devices().is_empty());
+        assert!(loaded.set_auto_send(peer.device_id(), true).is_err());
+        assert_eq!(fs::read(&store.auto_send_path)?, bad_bytes);
+    }
+    Ok(())
+}
+
+#[test]
+fn pairing_again_in_an_older_version_does_not_restore_automatic_sharing() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let peer = identity()?;
+    let store = PeerStore::open(dir.path())?;
+    let mut record = PeerRecord::paired(*peer.spki(), test_name("Test peer"));
+    store.save(record.clone())?;
+    assert!(store.set_auto_send(peer.device_id(), true)?);
+
+    record.paired_at += chrono::TimeDelta::seconds(1);
+    write_lan_file(
+        &store.path,
+        &PeerFile {
+            version: STORE_VERSION,
+            peers: vec![record],
+        },
+        MAX_PEER_FILE_BYTES,
+    )?;
+    assert!(PeerStore::open(dir.path())?.auto_send_devices().is_empty());
+    Ok(())
+}
+
+#[test]
+fn broken_auto_send_storage_cannot_prevent_trust_revocation() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let peer = identity()?;
+    let store = PeerStore::open(dir.path())?;
+    let record = PeerRecord::paired(*peer.spki(), test_name("Test peer"));
+    store.save(record.clone())?;
+    assert!(store.set_auto_send(peer.device_id(), true)?);
+    fs::remove_file(&store.auto_send_path)?;
+    fs::create_dir(&store.auto_send_path)?;
+
+    assert!(store.remove(peer.device_id())?);
+    assert!(store.auto_send_devices().is_empty());
+    assert!(store.trusted_spkis().read().unwrap().is_empty());
+    store.save(record)?;
+    store.reset()?;
+    assert!(store.trusted_spkis().read().unwrap().is_empty());
+    Ok(())
+}
+
+#[test]
 fn unknown_version_refuses_open_and_mutations_without_replacing_the_file() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let existing = PeerStore::open(dir.path())?;

@@ -60,8 +60,10 @@ text goes directly from one device to the other on the same network.
 transfer is encrypted (TLS 1.3), and each device checks the key saved when you paired them. You can
 stop receiving from one device, remove it, or turn sharing off at any time.
 
-**What is sent.** Only the plain text of the card you choose with **Send to**, up to 256 KB.
-Nothing is sent on its own. Images, files, formatting, notes, pinboards and the name of the app you
+**What is sent.** The plain text of the card you choose with **Send to**, up to 256 KB.
+If you turn on **Send automatically** for a paired device, each new text copy can also go to that
+device. Copies marked by a password manager are excluded from automatic sharing.
+Images, files, formatting, notes, pinboards and the name of the app you
 copied from stay on your computer. Cards from excluded apps are never sent. Copies marked by a
 password manager, which Plico records only if you turn off **Ignore Password Managers**, are not
 sent either, with one exception: a key, token or sign-in link that Plico recognizes, when you allow

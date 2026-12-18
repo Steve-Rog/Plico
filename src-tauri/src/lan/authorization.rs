@@ -1,6 +1,6 @@
 //! Shared authorization for pairing and for both directions of delivery.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::{watch, RwLock};
 
 use super::peers::PeerStore;
+use super::service::auto_send::AutoDispatch;
 use super::session::{has_changed, PeerTransfers, Session};
 use super::session_error::DeliveryError;
 use super::PeerRecord;
@@ -22,6 +23,7 @@ pub(super) struct Authorization {
     /// Changed only under the write gate, so a commit sees one value; read without waiting on it.
     allow_sensitive: AtomicBool,
     peers: Arc<PeerStore>,
+    auto_dispatch: Arc<AutoDispatch>,
     lan_cancel: watch::Sender<()>,
     peers_changed: watch::Sender<()>,
     trust_changed: watch::Sender<()>,
@@ -66,6 +68,7 @@ impl Authorization {
             PeerStore::open(bootstrap_dir)?,
             Arc::default(),
             watch::channel(()).0,
+            Arc::default(),
         ))
     }
 
@@ -74,14 +77,19 @@ impl Authorization {
         bootstrap_dir: &Path,
         suspension: Arc<AtomicUsize>,
         peers_changed: watch::Sender<()>,
+        auto_dispatch: Arc<AutoDispatch>,
     ) -> (Self, Option<anyhow::Error>) {
         match PeerStore::open(bootstrap_dir) {
-            Ok(peers) => (Self::new(peers, suspension, peers_changed), None),
+            Ok(peers) => (
+                Self::new(peers, suspension, peers_changed, auto_dispatch),
+                None,
+            ),
             Err(error) => (
                 Self::new(
                     PeerStore::unavailable(bootstrap_dir),
                     suspension,
                     peers_changed,
+                    auto_dispatch,
                 ),
                 Some(error),
             ),
@@ -92,6 +100,7 @@ impl Authorization {
         peers: PeerStore,
         suspension: Arc<AtomicUsize>,
         peers_changed: watch::Sender<()>,
+        auto_dispatch: Arc<AutoDispatch>,
     ) -> Self {
         Self {
             gate: Arc::new(RwLock::new(Gate {
@@ -101,6 +110,7 @@ impl Authorization {
             })),
             allow_sensitive: AtomicBool::new(false),
             peers: Arc::new(peers),
+            auto_dispatch,
             lan_cancel: watch::channel(()).0,
             peers_changed,
             trust_changed: watch::channel(()).0,
@@ -116,8 +126,10 @@ impl Authorization {
     /// Removes all saved trust and revokes sessions after active commits finish.
     pub(super) async fn reset_trust(&self) -> anyhow::Result<()> {
         let trust_changed = self.trust_changed.clone();
+        let auto_dispatch = self.auto_dispatch.clone();
         self.with_store_write(move |peers, gate| {
             peers.reset()?;
+            auto_dispatch.retain_devices(HashSet::new());
             trust_changed.send_replace(());
             for (_, state) in gate.transfers.lock_or_recover().drain() {
                 state.revoke();
@@ -146,8 +158,12 @@ impl Authorization {
     pub(super) async fn save_peer(&self, peer: PeerRecord) -> anyhow::Result<()> {
         let changed = self.peers_changed.clone();
         let trust_changed = self.trust_changed.clone();
-        self.with_store_write(move |peers, _| {
+        let auto_dispatch = self.auto_dispatch.clone();
+        self.with_store_write(move |peers, gate| {
             peers.save(peer)?;
+            if gate.enabled {
+                auto_dispatch.retain_devices(peers.auto_send_devices());
+            }
             trust_changed.send_replace(());
             changed.send_replace(());
             Ok(())
@@ -158,6 +174,10 @@ impl Authorization {
     /// Snapshots committed records and recognition hints without queuing behind History writes.
     pub(super) fn list_with_recognition(&self) -> Vec<(PeerRecord, bool)> {
         self.peers.list_with_recognition()
+    }
+
+    pub(super) fn auto_send_devices(&self) -> HashSet<DeviceId> {
+        self.peers.auto_send_devices()
     }
 
     /// Captures the trust generation before a connection observes recognition.
@@ -226,6 +246,11 @@ impl Authorization {
             self.lan_cancel.send_replace(());
             self.trust_changed.send_replace(());
         }
+        self.auto_dispatch.retain_devices(if enabled {
+            self.peers.auto_send_devices()
+        } else {
+            HashSet::new()
+        });
         gate.enabled = enabled;
     }
 
@@ -239,13 +264,34 @@ impl Authorization {
             .await
     }
 
+    /// Commits the choice and cancels any queued or active automatic send when disabled.
+    pub(super) async fn set_auto_send(
+        &self,
+        device_id: DeviceId,
+        enabled: bool,
+    ) -> anyhow::Result<bool> {
+        let auto_dispatch = self.auto_dispatch.clone();
+        self.with_store_write(move |peers, gate| {
+            let changed = peers.set_auto_send(&device_id, enabled)?;
+            if changed && gate.enabled {
+                auto_dispatch.retain_devices(peers.auto_send_devices());
+            }
+            Ok(changed)
+        })
+        .await
+    }
+
     /// Revokes trust, forgets the peer's receipts and cancels open sessions after any commit drains.
     pub(super) async fn remove_peer(&self, device_id: DeviceId) -> anyhow::Result<bool> {
         let trust_changed = self.trust_changed.clone();
+        let auto_dispatch = self.auto_dispatch.clone();
         self.with_store_write(move |peers, gate| {
             let removed = peers.remove(&device_id)?;
             if removed {
                 trust_changed.send_replace(());
+                if gate.enabled {
+                    auto_dispatch.retain_devices(peers.auto_send_devices());
+                }
             }
             if let Some(state) = gate.transfers.lock_or_recover().remove(&device_id) {
                 state.revoke();

@@ -49,6 +49,7 @@ mod tests {
             name: DeviceName::try_from(name.to_owned()).unwrap(),
             paired_at: DateTime::<Utc>::from_timestamp(minute * 60, 0).unwrap(),
             receive_enabled: true,
+            auto_send: false,
             online: false,
             recognized: true,
         }

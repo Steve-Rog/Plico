@@ -6,6 +6,7 @@
 
 mod admission;
 mod authorization;
+mod auto_send_store;
 mod delivery;
 mod discovery;
 mod firewall;
@@ -40,7 +41,8 @@ use self::peers::PeerRecord;
 #[cfg(target_os = "macos")]
 pub(crate) use self::service::preferences_focused;
 pub(crate) use self::service::{
-    init, stop, LanChange, LanService, LanStatus, PairedDevice, SendDevice, SendHint, SendMenu,
+    init, on_captured, stop, LanChange, LanService, LanStatus, PairedDevice, SendDevice, SendHint,
+    SendMenu,
 };
 pub(crate) use self::wire::DeviceName;
 use crate::core::AppError;
@@ -70,6 +72,20 @@ fn read_lan_file(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
         ));
     }
     Ok(Some(bytes))
+}
+
+/// Stages a bounded JSON replacement on the same volume before publishing it.
+fn write_lan_file(path: &Path, data: &impl serde::Serialize, limit: u64) -> anyhow::Result<()> {
+    use anyhow::{ensure, Context};
+
+    let dir = path.parent().context("missing LAN store directory")?;
+    std::fs::create_dir_all(dir).context("failed to create LAN store directory")?;
+    let mut staged = tempfile::NamedTempFile::new_in(dir).context("failed to stage LAN store")?;
+    serde_json::to_writer(&mut staged, data).context("failed to write LAN store")?;
+    let file = staged.as_file();
+    ensure!(file.metadata()?.len() <= limit, "LAN store is too large");
+    file.sync_all().context("failed to sync LAN store")?;
+    peers::persist(staged, path).context("failed to replace LAN store")
 }
 
 /// Logs context and safe SQLx categories. Imported data can appear in raw database errors.
