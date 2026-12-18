@@ -145,6 +145,19 @@ struct Progress<'a> {
     /// The text holds a recognized secret.
     sensitive: bool,
     writing: bool,
+    /// Whether the candidate being tried was already recognized as this peer.
+    known: bool,
+    /// Why each attempt ended before writing, for the `offline` log line. No addresses.
+    misses: Vec<String>,
+}
+
+impl Progress<'_> {
+    /// Records why an attempt to `address` ended before a request was written.
+    fn miss(&mut self, address: SocketAddr, reason: impl fmt::Debug) {
+        let origin = if self.known { "known" } else { "new" };
+        let family = if address.is_ipv6() { "v6" } else { "v4" };
+        self.misses.push(format!("{origin}-{family}:{reason:?}"));
+    }
 }
 
 /// Sends a card to the first reachable candidate that proves the selected key.
@@ -163,10 +176,14 @@ pub(in crate::lan) async fn send_candidates(
     let peer = device_id.short();
     let trust = endpoint.authorization.observe_trust();
     let mut bytes = 0;
+    let candidates = addresses.len();
+    let known = addresses.iter().filter(|candidate| candidate.known).count();
     let mut progress = Progress {
         routes,
         sensitive: false,
         writing: false,
+        known: false,
+        misses: Vec::new(),
     };
     let send = async {
         let item = match find_item_by_id(&endpoint.db.pool().await, item_id).await {
@@ -222,6 +239,13 @@ pub(in crate::lan) async fn send_candidates(
         }
         _ => {}
     }
+    if outcome == SendOutcome::Offline {
+        // Separates "discovery listed no address" from connect or handshake failures.
+        log::info!(
+            "LAN send peer={peer} offline candidates={candidates} known={known} misses={:?}",
+            progress.misses
+        );
+    }
     if captured_hash.is_none() {
         log::info!("LAN send peer={peer} outcome={outcome} bytes={bytes}");
     }
@@ -252,6 +276,7 @@ async fn send_to_peer(
 
     let mut fallback = SendOutcome::Offline;
     for Candidate { address, known } in addresses {
+        progress.known = known;
         let mut attempt = async || {
             send_once(
                 endpoint,
@@ -390,6 +415,7 @@ async fn send_once(
 ) -> Attempt {
     let routes = progress.routes;
     if routes.is_some_and(|r| !r.allows(address)) {
+        progress.miss(address, "OutOfScope");
         return before_write_failure(session);
     }
 
@@ -402,9 +428,13 @@ async fn send_once(
             if let Some(routes) = routes {
                 routes.network.connect_error(error.kind());
             }
+            progress.miss(address, error.kind());
             return before_write_failure(session);
         }
-        Err(_) => return before_write_failure(session),
+        Err(error) => {
+            progress.miss(address, ConnectMiss(&error));
+            return before_write_failure(session);
+        }
     };
     let mut stream = match session
         .io(
@@ -416,6 +446,7 @@ async fn send_once(
     {
         Ok(stream) => stream,
         Err(error) => {
+            progress.miss(address, HandshakeMiss(&error));
             return match error {
                 DeliveryError::Tls(TlsError::InvalidCertificate(
                     CertificateError::UnknownIssuer,
@@ -466,6 +497,34 @@ async fn send_once(
             Attempt::InvalidReply
         }
         Err(error) => after_write_failure(session, error, Attempt::ReplyTimeout),
+    }
+}
+
+/// Names a non-I/O connect failure without its source.
+struct ConnectMiss<'a>(&'a DeliveryError);
+
+impl fmt::Debug for ConnectMiss<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            DeliveryError::Timeout(_) => f.write_str("ConnectTimeout"),
+            DeliveryError::Revoked => f.write_str("Revoked"),
+            _ => f.write_str("ConnectOther"),
+        }
+    }
+}
+
+/// Names a handshake failure: the TLS error kind carries no peer data.
+struct HandshakeMiss<'a>(&'a DeliveryError);
+
+impl fmt::Debug for HandshakeMiss<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            DeliveryError::Timeout(_) => f.write_str("HandshakeTimeout"),
+            DeliveryError::Revoked => f.write_str("Revoked"),
+            DeliveryError::Tls(error) => write!(f, "Tls({error:?})"),
+            DeliveryError::Io(error) => write!(f, "Handshake({:?})", error.kind()),
+            _ => f.write_str("HandshakeOther"),
+        }
     }
 }
 
