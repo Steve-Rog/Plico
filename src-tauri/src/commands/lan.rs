@@ -50,6 +50,18 @@ pub(crate) async fn lan_set_receive(
 }
 
 #[tauri::command]
+pub(crate) async fn lan_set_auto_send(
+    app: AppHandle,
+    service: State<'_, LanService>,
+    device_id: DeviceId,
+    enabled: bool,
+) -> Result<()> {
+    service
+        .change(LanChange::AutoSend(device_id, enabled), app)
+        .await
+}
+
+#[tauri::command]
 pub(crate) async fn lan_remove_peer(
     app: AppHandle,
     service: State<'_, LanService>,

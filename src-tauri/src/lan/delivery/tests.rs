@@ -38,6 +38,28 @@ const RECEIVE_OFF: Outcome = Outcome::Refused {
     reason: RefusalReason::ReceiveOff,
 };
 
+#[tokio::test]
+async fn auto_send_refuses_a_stored_rich_card_with_different_plain_text() {
+    let from = Device::new("From", false).await;
+    let to = Device::new("To", false).await;
+    from.trust(&to).await;
+    let mut item = card("rich", "<p>Synthetic HTML</p>");
+    item.sub_kind = Some(ClipboardSubKind::Html);
+    item.search_text = Some("Stored plaintext".to_owned());
+    insert_item(&from.pool, &item).await.unwrap();
+
+    let outcome = super::super::client::send_candidates(
+        &from.delivery,
+        &item.id,
+        to.key.device_id(),
+        Vec::new(),
+        None,
+        Some(blake3::hash(b"A newer clipboard representation")),
+    )
+    .await;
+    assert_eq!(outcome, SendOutcome::Cancelled);
+}
+
 struct Device {
     name: &'static str,
     key: DeviceIdentity,
@@ -1270,6 +1292,7 @@ async fn wrong_pinned_host_skips_to_the_next_candidate_without_delivering() {
                     known: false
                 })
                 .collect(),
+            None,
             None
         ),
         async {
@@ -1325,6 +1348,7 @@ async fn unknown_incompatible_host_then_offline_does_not_blame_the_peer() {
                 &item.id,
                 b.key.device_id(),
                 candidates,
+                None,
                 None
             ),
             async {
@@ -1359,6 +1383,7 @@ async fn send_deadline_spans_candidates_and_preserves_a_possible_delivery() {
             &item.id,
             b.key.device_id(),
             candidates,
+            None,
             None,
         )
         .await;

@@ -73,6 +73,8 @@ const LIST_SELECT_ITEM: &str = "SELECT clipboard_items.id, clipboard_items.kind,
 pub struct UpsertResult {
     pub id: String,
     pub deduplicated: bool,
+    /// Attribution of the committed row, retained when a local copy matches a received card.
+    pub source_device_id: Option<String>,
     /// True for every local upsert. A LAN match can leave the row unchanged.
     pub changed: bool,
 }
@@ -173,6 +175,7 @@ async fn upsert_item_in(
         return Ok(UpsertResult {
             id: existing.id,
             deduplicated: true,
+            source_device_id: existing.source_device_id,
             changed,
         });
     }
@@ -181,6 +184,7 @@ async fn upsert_item_in(
     Ok(UpsertResult {
         id: item.id.clone(),
         deduplicated: false,
+        source_device_id: item.source_device_id.clone(),
         changed: true,
     })
 }

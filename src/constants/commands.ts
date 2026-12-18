@@ -64,6 +64,7 @@ export const TAURI_COMMAND = {
   LAN_RESTART: "lan_restart",
   LAN_SEND_ITEM: "lan_send_item",
   LAN_SET_ALLOW_SENSITIVE: "lan_set_allow_sensitive",
+  LAN_SET_AUTO_SEND: "lan_set_auto_send",
   LAN_SET_ENABLED: "lan_set_enabled",
   LAN_SET_RECEIVE: "lan_set_receive",
   LAN_STATUS: "lan_status",

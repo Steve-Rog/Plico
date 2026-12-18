@@ -29,10 +29,12 @@ use crate::db::DatabaseState;
 use crate::i18n::commands::Key;
 use crate::settings::{Clipboard, SettingsStore};
 
+pub(super) mod auto_send;
 mod firewall;
 mod labels;
 mod menu;
 
+pub(crate) use auto_send::on_captured;
 pub(crate) use menu::{SendDevice, SendHint, SendMenu};
 
 const LAN_STATUS_EVENT: &str = "lan://status";
@@ -129,6 +131,7 @@ pub(crate) struct PairedDevice {
     name: DeviceName,
     paired_at: DateTime<Utc>,
     receive_enabled: bool,
+    auto_send: bool,
     online: bool,
     recognized: bool,
 }
@@ -140,6 +143,7 @@ impl From<PeerRecord> for PairedDevice {
             name: peer.name,
             paired_at: peer.paired_at,
             receive_enabled: peer.receive_enabled,
+            auto_send: false,
             online: false,
             recognized: true,
         }
@@ -156,6 +160,8 @@ pub(crate) enum LanChange {
     AllowSensitive(bool),
     /// Turns receiving from one paired device on or off.
     Receive(DeviceId, bool),
+    /// Turns automatic sends to one paired device on or off.
+    AutoSend(DeviceId, bool),
     /// Forgets one paired device and ends its sessions.
     Remove(DeviceId),
     /// Forgets every paired device. LAN keeps its on/off state unless `turn_off`.
@@ -235,6 +241,8 @@ struct Lifecycle {
 
 struct Inner {
     sending: std::sync::Mutex<HashSet<DeviceId>>,
+    send_lane_released: watch::Sender<()>,
+    auto_dispatch: Arc<auto_send::AutoDispatch>,
     lifecycle: Mutex<Lifecycle>,
     pairing: Pairing,
     suspension: Arc<AtomicUsize>,
@@ -247,9 +255,12 @@ struct Inner {
 
 /// Releases the reservation even if the command future is dropped.
 struct SendLane<'a>(&'a Inner, &'a DeviceId);
+struct SendLaneBusy;
+
 impl Drop for SendLane<'_> {
     fn drop(&mut self) {
         self.0.sending.lock_or_recover().remove(self.1);
+        self.0.send_lane_released.send_replace(());
     }
 }
 
@@ -279,6 +290,8 @@ impl LanService {
         let pairing = Pairing::default();
         Self(Arc::new(Inner {
             sending: Default::default(),
+            send_lane_released: watch::channel(()).0,
+            auto_dispatch: Arc::default(),
             lifecycle: Mutex::new(Lifecycle::new(pairing.clone())),
             pairing,
             suspension: Arc::default(),
@@ -298,10 +311,22 @@ impl LanService {
 
     /// Reserves one lane per recipient without holding the lifecycle lock during I/O.
     pub(crate) async fn send(&self, item: &str, id: &DeviceId) -> super::SendResult {
+        self.send_card(item, id, None)
+            .await
+            .unwrap_or(super::SendResult::Busy)
+    }
+
+    /// Automatic sends pass the captured hash so a later edit cannot substitute other text.
+    async fn send_card(
+        &self,
+        item: &str,
+        id: &DeviceId,
+        captured_hash: Option<blake3::Hash>,
+    ) -> std::result::Result<super::SendResult, SendLaneBusy> {
         use super::SendResult;
         let lifecycle = self.0.lifecycle.lock().await;
         let Some((endpoint, run)) = lifecycle.sender() else {
-            return SendResult::Cancelled;
+            return Ok(SendResult::Cancelled);
         };
         // Unpaired devices never reserve a lane or receive Busy.
         if lifecycle
@@ -310,24 +335,36 @@ impl LanService {
             .and_then(|a| a.find(id))
             .is_none()
         {
-            return SendResult::Cancelled;
+            return Ok(SendResult::Cancelled);
         }
         let endpoint = endpoint.clone();
         let routes = run.routes.clone();
         if !self.0.sending.lock_or_recover().insert(id.clone()) {
-            return SendResult::Busy;
+            return Err(SendLaneBusy);
         }
         let _lane = SendLane(&self.0, id);
         drop(lifecycle);
-        super::delivery::client::send_candidates(
+        let outcome = super::delivery::client::send_candidates(
             &endpoint,
             item,
             id,
             routes.candidates(id),
             Some(&routes),
+            captured_hash,
         )
-        .await
-        .into()
+        .await;
+        Ok(outcome.into())
+    }
+
+    /// The last confirmed presence snapshot can supersede an earlier connection failure.
+    async fn peer_is_online(&self, id: &DeviceId) -> bool {
+        self.0
+            .lifecycle
+            .lock()
+            .await
+            .discovery
+            .as_ref()
+            .is_some_and(|run| run.online().contains(id))
     }
 
     /// The name other devices show for this one, and a paired device's name as the menu shows it.
@@ -593,6 +630,7 @@ impl Lifecycle {
             bootstrap,
             owner.suspension.clone(),
             owner.peers_changed.clone(),
+            owner.auto_dispatch.clone(),
         );
         if let Some(error) = peer_error {
             log::warn!("LAN peer store unavailable: {error:#}");
@@ -740,6 +778,7 @@ impl Lifecycle {
             .as_ref()
             .map(DiscoveryRun::online)
             .unwrap_or_default();
+        let auto_send = authorization.auto_send_devices();
         let mut peers: Vec<_> = authorization
             .list_with_recognition()
             .into_iter()
@@ -747,6 +786,7 @@ impl Lifecycle {
                 let mut peer = PairedDevice::from(record);
                 peer.recognized = recognized;
                 peer.online = online.contains(&peer.device_id);
+                peer.auto_send = auto_send.contains(&peer.device_id);
                 peer
             })
             .collect();
@@ -984,6 +1024,16 @@ impl Lifecycle {
                 let changed = match self.authorization() {
                     Ok(authorization) => authorization
                         .set_receive_enabled(device_id.clone(), *enabled)
+                        .await
+                        .map_err(AppError::from),
+                    Err(error) => Err(error),
+                };
+                Publish::peers_if(changed)
+            }
+            LanChange::AutoSend(device_id, enabled) => {
+                let changed = match self.authorization() {
+                    Ok(authorization) => authorization
+                        .set_auto_send(device_id.clone(), *enabled)
                         .await
                         .map_err(AppError::from),
                     Err(error) => Err(error),

@@ -135,6 +135,7 @@ pub(in crate::lan) async fn send_text(
             known: true,
         }],
         None,
+        None,
     )
     .await
 }
@@ -147,12 +148,17 @@ struct Progress<'a> {
 }
 
 /// Sends a card to the first reachable candidate that proves the selected key.
+///
+/// `captured_hash` marks an automatic send: the card must still hold the captured plain text,
+/// otherwise the send ends as `Cancelled`, and the per-send info log is skipped. Manual sends
+/// pass `None`.
 pub(in crate::lan) async fn send_candidates(
     endpoint: &DeliveryEndpoint,
     item_id: &str,
     device_id: &DeviceId,
     addresses: Vec<Candidate>,
     routes: Option<&Routes>,
+    captured_hash: Option<blake3::Hash>,
 ) -> SendOutcome {
     let peer = device_id.short();
     let trust = endpoint.authorization.observe_trust();
@@ -177,6 +183,11 @@ pub(in crate::lan) async fn send_candidates(
                 return SendOutcome::LocalError;
             }
         };
+        if captured_hash.is_some_and(|hash| {
+            outbound_plain_text(&item).is_none_or(|text| blake3::hash(text.as_bytes()) != hash)
+        }) {
+            return SendOutcome::Cancelled;
+        }
         let filters = (endpoint.settings)().filters;
         let allow_sensitive = endpoint.authorization.allows_sensitive();
         let text = match eligible_text(&item, &filters, allow_sensitive) {
@@ -211,7 +222,9 @@ pub(in crate::lan) async fn send_candidates(
         }
         _ => {}
     }
-    log::info!("LAN send peer={peer} outcome={outcome} bytes={bytes}");
+    if captured_hash.is_none() {
+        log::info!("LAN send peer={peer} outcome={outcome} bytes={bytes}");
+    }
     outcome
 }
 
@@ -319,6 +332,17 @@ struct Eligible<'a> {
     sensitive: bool,
 }
 
+/// The plain representation this card would put on the wire.
+pub(in crate::lan) fn outbound_plain_text(item: &ClipboardItem) -> Option<&str> {
+    if item.kind != ClipboardKind::Text {
+        return None;
+    }
+    match item.sub_kind {
+        Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf) => item.search_text.as_deref(),
+        _ => Some(item.content.as_str()),
+    }
+}
+
 /// Reuses capture's source matching and secret detectors on the authoritative History record.
 /// `is_sensitive` does not say why it was set: without a recognizable secret in the text, the
 /// watcher set it for a password manager's marker, and such a copy never leaves.
@@ -338,11 +362,7 @@ fn eligible_text<'a>(
         return Err(SendOutcome::Protected);
     }
 
-    let plain = match item.sub_kind {
-        Some(ClipboardSubKind::Html | ClipboardSubKind::Rtf) => item.search_text.as_deref(),
-        _ => Some(item.content.as_str()),
-    };
-    let text = plain.ok_or(SendOutcome::NotText)?;
+    let text = outbound_plain_text(item).ok_or(SendOutcome::NotText)?;
     let sensitive = match text::check(text, MAX_TEXT_BYTES) {
         Ok(checked) => checked.sensitive,
         Err(TextRejection::Empty) => return Err(SendOutcome::NotText),

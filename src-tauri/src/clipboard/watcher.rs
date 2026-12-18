@@ -17,7 +17,7 @@
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::mpsc::{self, SyncSender};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
 use clipboard_rs::{ClipboardHandler, ClipboardWatcher, ClipboardWatcherContext};
@@ -403,6 +403,8 @@ struct ClipboardCopy {
     settings: Settings,
     /// When the clipboard was read; the item's `created_at` / `updated_at`.
     copied_at: DateTime<Utc>,
+    /// Monotonic read time: orders LAN auto-sends when reads finish out of order.
+    observed_at: Instant,
     /// A password manager marked the copy "do not record" and the user records it anyway: the
     /// item is stored as sensitive (text masked, no link preview, no text recognition).
     concealed: bool,
@@ -429,6 +431,7 @@ impl Ingest {
             source,
             settings,
             copied_at,
+            observed_at,
             concealed,
             filing_generation,
             pending_writebacks,
@@ -507,7 +510,16 @@ impl Ingest {
             )
             .await
             {
-                Ok(result) => crate::paste_stack::on_captured(&app, &result.id),
+                Ok(result) => {
+                    crate::paste_stack::on_captured(&app, &result.id);
+                    if !concealed
+                        && filing_generation.is_some_and(|generation| {
+                            app.state::<WatcherPause>().allows_filing(generation)
+                        })
+                    {
+                        crate::lan::on_captured(&app, result, item, observed_at);
+                    }
+                }
                 Err(err) => log::error!("clipboard watcher: persist failed: {err}"),
             }
         });
@@ -675,6 +687,7 @@ impl ClipboardHandler for ClipboardChangeHandler {
         let was_empty = false;
 
         // Synchronous read, no image decoding: content_hash tells our own writebacks apart.
+        let observed_at = Instant::now();
         let mut copied_at = Utc::now();
         let payload = match read_with_retry(&CLIPBOARD_READ_RETRY_DELAYS, || {
             self.reader.read_with_capture(&settings.clipboard.capture)
@@ -736,6 +749,7 @@ impl ClipboardHandler for ClipboardChangeHandler {
             source,
             settings,
             copied_at,
+            observed_at,
             concealed,
             filing_generation,
             pending_writebacks,

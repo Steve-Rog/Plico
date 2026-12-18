@@ -88,6 +88,7 @@ async fn upsert_inserts_when_content_is_new() {
         UpsertResult {
             id: "a".to_owned(),
             deduplicated: false,
+            source_device_id: None,
             changed: true,
         }
     );
@@ -138,6 +139,7 @@ async fn upsert_dedups_same_content_bumping_use_count() {
         UpsertResult {
             id: "first".to_owned(),
             deduplicated: true,
+            source_device_id: None,
             changed: true,
         }
     );

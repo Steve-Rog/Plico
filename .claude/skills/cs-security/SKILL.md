@@ -38,6 +38,7 @@ The database is a log of passwords, tokens, private messages and documents the u
   - never cards from excluded apps, nor copies with a password-manager marker (one that is also a recognized secret cannot be told apart and follows the next rule: accepted 2026-12-16). Recognized secrets and credential-bearing URLs only when the user turned on "Allow sensitive content", off by default, on both devices; the receiver saves them as sensitive. Secret detection runs before sending and again on receive;
   - received text is validated and stored by Rust without writing the OS clipboard, fetching link previews or resolving paths; limits apply before parsing;
   - automatic sharing is a per-device opt-in, off by default; it sends only new local OS captures (never received items, backup imports or Plico's own writebacks) and keeps no offline backlog;
+  - with automatic sharing on, each new eligible text copy can go to that device; a password-manager marker blocks automatic sharing even when sensitive content is allowed;
   - logs carry peer IDs, kinds, sizes and outcomes, never text; `PRIVACY.md` describes each step when it ships.
 
 **Logs**: never log clipboard content, only ids/kinds/sizes.

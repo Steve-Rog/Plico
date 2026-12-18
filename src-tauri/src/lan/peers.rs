@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use crate::lan::identity::{DeviceId, Spki};
 use crate::lan::tls::TrustedSpkis;
 use crate::lan::wire::DeviceName;
 
-use super::{lan_dir, read_lan_file};
+use super::{auto_send_store, lan_dir, read_lan_file, write_lan_file};
 
 const PEERS_FILE: &str = "peers.json";
 const STORE_VERSION: u32 = 1;
@@ -62,6 +62,7 @@ struct PeerFile {
 /// Callers on the async runtime must run synchronous file operations on a blocking thread.
 pub(super) struct PeerStore {
     path: PathBuf,
+    auto_send_path: PathBuf,
     writes: Mutex<()>,
     trusted: TrustedSpkis,
     snapshot: RwLock<PeerSnapshot>,
@@ -71,6 +72,7 @@ pub(super) struct PeerStore {
 struct PeerSnapshot {
     records: Vec<PeerRecord>,
     one_sided: HashSet<DeviceId>,
+    auto_send: HashSet<DeviceId>,
 }
 
 impl PeerStore {
@@ -79,26 +81,45 @@ impl PeerStore {
         let path = lan_dir(bootstrap_dir).join(PEERS_FILE);
         let records = Self::read(&path)?;
         let trusted = Self::validated_spkis(&records)?;
-        Ok(Self::with_records(path, records, trusted))
+        let auto_send_path = lan_dir(bootstrap_dir).join(auto_send_store::FILE_NAME);
+        let saved = auto_send_store::read(&auto_send_path).unwrap_or_else(|error| {
+            log::warn!("LAN auto-send choices unavailable: {error:#}");
+            HashMap::new()
+        });
+        let auto_send = records
+            .iter()
+            .filter(|peer| saved.get(&peer.device_id) == Some(&peer.paired_at))
+            .map(|peer| peer.device_id.clone())
+            .collect();
+        Ok(Self::with_records(
+            bootstrap_dir,
+            records,
+            trusted,
+            auto_send,
+        ))
     }
 
     /// Provides empty trust when the file is unreadable, keeping the path for explicit reset.
     pub(super) fn unavailable(bootstrap_dir: &Path) -> Self {
-        Self::with_records(
-            lan_dir(bootstrap_dir).join(PEERS_FILE),
-            Vec::new(),
-            HashSet::new(),
-        )
+        Self::with_records(bootstrap_dir, Vec::new(), HashSet::new(), HashSet::new())
     }
 
-    fn with_records(path: PathBuf, records: Vec<PeerRecord>, trusted: HashSet<Spki>) -> Self {
+    fn with_records(
+        bootstrap_dir: &Path,
+        records: Vec<PeerRecord>,
+        trusted: HashSet<Spki>,
+        auto_send: HashSet<DeviceId>,
+    ) -> Self {
+        let dir = lan_dir(bootstrap_dir);
         Self {
-            path,
+            path: dir.join(PEERS_FILE),
+            auto_send_path: dir.join(auto_send_store::FILE_NAME),
             writes: Mutex::new(()),
             trusted: Arc::new(RwLock::new(trusted)),
             snapshot: RwLock::new(PeerSnapshot {
                 records,
                 one_sided: HashSet::new(),
+                auto_send,
             }),
         }
     }
@@ -111,6 +132,34 @@ impl PeerStore {
             .iter()
             .map(|peer| (peer.clone(), !snapshot.one_sided.contains(&peer.device_id)))
             .collect()
+    }
+
+    /// Opt-ins whose saved pairing date matches the current pairing.
+    pub(super) fn auto_send_devices(&self) -> HashSet<DeviceId> {
+        self.snapshot.read_or_recover().auto_send.clone()
+    }
+
+    /// Commits the opt-in before exposing it, retaining only currently paired devices.
+    pub(super) fn set_auto_send(&self, id: &DeviceId, enabled: bool) -> Result<bool> {
+        let _writer = self.writes.lock_or_recover();
+        let (mut devices, paired_at) = {
+            let snapshot = self.snapshot.read_or_recover();
+            let Some(peer) = snapshot.records.iter().find(|peer| &peer.device_id == id) else {
+                return Ok(false);
+            };
+            (snapshot.auto_send_choices(), peer.paired_at)
+        };
+        let changed = if enabled {
+            devices.insert(id.clone(), paired_at).is_none()
+        } else {
+            devices.remove(id).is_some()
+        };
+        if changed {
+            let opted_in = devices.keys().cloned().collect();
+            auto_send_store::write(&self.auto_send_path, devices)?;
+            self.snapshot.write_or_recover().auto_send = opted_in;
+        }
+        Ok(changed)
     }
 
     /// Updates the snapshot hint. Authorization validates the observation before calling this.
@@ -137,6 +186,12 @@ impl PeerStore {
         trusted.clear();
         snapshot.records.clear();
         snapshot.one_sided.clear();
+        snapshot.auto_send.clear();
+        drop(snapshot);
+        drop(trusted);
+        if let Err(error) = auto_send_store::reset(&self.auto_send_path) {
+            log::warn!("LAN trust reset could not remove auto-send choices: {error:#}");
+        }
         Ok(())
     }
 
@@ -231,32 +286,28 @@ impl PeerStore {
         }
 
         let next = Self::validated_spkis(&peers)?;
-        let dir = self
-            .path
-            .parent()
-            .context("missing LAN peer store directory")?;
-        fs::create_dir_all(dir).context("failed to create LAN peer store directory")?;
-        let mut staged = NamedTempFile::new_in(dir).context("failed to stage LAN peer store")?;
         let file = PeerFile {
             version: STORE_VERSION,
             peers,
         };
-        serde_json::to_writer(&mut staged, &file).context("failed to write LAN peer store")?;
-        let staged_file = staged.as_file();
-        ensure!(
-            staged_file.metadata()?.len() <= MAX_PEER_FILE_BYTES,
-            "LAN peer store is too large"
-        );
-        staged_file
-            .sync_all()
-            .context("failed to sync LAN peer store")?;
-        persist(staged, &self.path).context("failed to replace LAN peer store")?;
+        write_lan_file(&self.path, &file, MAX_PEER_FILE_BYTES)
+            .context("failed to save LAN peer store")?;
         let mut trusted = self.trusted.write_or_recover();
         let mut snapshot = self.snapshot.write_or_recover();
         *trusted = next;
         snapshot.records = file.peers;
         if let Some(id) = clear_recognition {
             snapshot.one_sided.remove(id);
+            if snapshot.auto_send.remove(id) {
+                let choices = snapshot.auto_send_choices();
+                drop(snapshot);
+                drop(trusted);
+                // Best effort: a stale entry keeps the old pairing date, so a new pairing never
+                // matches it and automatic sending stays off.
+                if let Err(error) = auto_send_store::write(&self.auto_send_path, choices) {
+                    log::warn!("LAN trust edit could not remove auto-send choice: {error:#}");
+                }
+            }
         }
         Ok(true)
     }
@@ -275,8 +326,19 @@ impl PeerStore {
     }
 }
 
+impl PeerSnapshot {
+    /// Only confirmed pairings can give an opt-in its persistence identity.
+    fn auto_send_choices(&self) -> HashMap<DeviceId, DateTime<Utc>> {
+        self.records
+            .iter()
+            .filter(|peer| self.auto_send.contains(&peer.device_id))
+            .map(|peer| (peer.device_id.clone(), peer.paired_at))
+            .collect()
+    }
+}
+
 /// Replaces the store before taking the live trust locks.
-fn persist(staged: NamedTempFile, path: &Path) -> io::Result<()> {
+pub(super) fn persist(staged: NamedTempFile, path: &Path) -> io::Result<()> {
     #[cfg(target_os = "windows")]
     {
         retry_persist(staged, |file| file.persist(path), std::thread::sleep)
@@ -304,7 +366,7 @@ fn retry_persist(
             // Windows can report access denied while another process holds the target.
             Err(error) if matches!(error.error.raw_os_error(), Some(5 | 32 | 33)) => {
                 if delay_ms == 75 {
-                    log::info!("LAN peer store outcome=persist_retry");
+                    log::info!("LAN store outcome=persist_retry");
                 }
                 staged = error.file;
                 wait(std::time::Duration::from_millis(delay_ms));
