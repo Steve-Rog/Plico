@@ -134,6 +134,7 @@ impl PeerStore {
             .collect()
     }
 
+    /// Opt-ins whose saved pairing date matches the current pairing.
     pub(super) fn auto_send_devices(&self) -> HashSet<DeviceId> {
         self.snapshot.read_or_recover().auto_send.clone()
     }
@@ -301,6 +302,8 @@ impl PeerStore {
                 let choices = snapshot.auto_send_choices();
                 drop(snapshot);
                 drop(trusted);
+                // Best effort: a stale entry keeps the old pairing date, so a new pairing never
+                // matches it and automatic sending stays off.
                 if let Err(error) = auto_send_store::write(&self.auto_send_path, choices) {
                     log::warn!("LAN trust edit could not remove auto-send choice: {error:#}");
                 }

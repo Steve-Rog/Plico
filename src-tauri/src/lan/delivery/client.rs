@@ -148,6 +148,10 @@ struct Progress<'a> {
 }
 
 /// Sends a card to the first reachable candidate that proves the selected key.
+///
+/// `captured_hash` marks an automatic send: the card must still hold the captured plain text,
+/// otherwise the send ends as `Cancelled`, and the per-send info log is skipped. Manual sends
+/// pass `None`.
 pub(in crate::lan) async fn send_candidates(
     endpoint: &DeliveryEndpoint,
     item_id: &str,

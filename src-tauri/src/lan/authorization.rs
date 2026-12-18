@@ -176,6 +176,7 @@ impl Authorization {
         self.peers.list_with_recognition()
     }
 
+    /// Paired devices the user opted in to automatic sends.
     pub(super) fn auto_send_devices(&self) -> HashSet<DeviceId> {
         self.peers.auto_send_devices()
     }

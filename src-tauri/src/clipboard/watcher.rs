@@ -403,6 +403,7 @@ struct ClipboardCopy {
     settings: Settings,
     /// When the clipboard was read; the item's `created_at` / `updated_at`.
     copied_at: DateTime<Utc>,
+    /// Monotonic read time: orders LAN auto-sends when reads finish out of order.
     observed_at: Instant,
     /// A password manager marked the copy "do not record" and the user records it anyway: the
     /// item is stored as sensitive (text masked, no link preview, no text recognition).

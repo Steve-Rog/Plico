@@ -18,12 +18,17 @@ use crate::lan::SendResult;
 #[derive(Default)]
 pub(in crate::lan) struct AutoDispatch(Mutex<HashMap<DeviceId, Slot>>);
 
+/// Per-peer queue state. Dropping the slot closes `worker`, which revokes its task.
 struct Slot {
+    /// Newest capture accepted for this peer. An older read that finishes later is ignored, so
+    /// a slow clipboard read can never replace a newer copy.
     latest: Instant,
     pending: Option<Arc<CapturedText>>,
     worker: Option<watch::Sender<()>>,
 }
 
+/// A stored local copy: the hash pins the text that was captured, `source_device_id` is set
+/// when the text matches a card received over LAN, so it is never sent back to that device.
 struct CapturedText {
     id: String,
     text_hash: blake3::Hash,
@@ -75,7 +80,9 @@ impl AutoDispatch {
         start
     }
 
-    /// An expired worker cannot consume a new opt-in's copy.
+    /// An expired worker cannot consume a new opt-in's copy. After an `offline` result the
+    /// pending copy is dropped too, even if it arrived during that send: nothing is queued for
+    /// a peer that is away.
     fn next(
         &self,
         id: &DeviceId,
@@ -103,6 +110,34 @@ impl AutoDispatch {
                 slot.pending = Some(copy);
             }
         }
+    }
+
+    /// Frees the slot for a new worker if `worker` still owns it; a revoked token is a no-op.
+    fn release(&self, id: &DeviceId, worker: &watch::Receiver<()>) {
+        let mut slots = self.0.lock_or_recover();
+        if let Some(slot) = slots.get_mut(id) {
+            if slot
+                .worker
+                .as_ref()
+                .is_some_and(|owner| owner.subscribe().same_channel(worker))
+            {
+                slot.worker = None;
+            }
+        }
+    }
+}
+
+/// Releases the peer's slot however the worker ends, including a panic in the send path, so
+/// later captures can start a new worker.
+struct WorkerGuard<'a> {
+    dispatch: &'a AutoDispatch,
+    device_id: DeviceId,
+    worker: watch::Receiver<()>,
+}
+
+impl Drop for WorkerGuard<'_> {
+    fn drop(&mut self) {
+        self.dispatch.release(&self.device_id, &self.worker);
     }
 }
 
@@ -137,6 +172,11 @@ pub(crate) fn on_captured(
 /// Shares the manual send lane and its delivery checks, with cancellation specific to auto-send.
 async fn run_peer(service: LanService, device_id: DeviceId, mut worker: watch::Receiver<()>) {
     let dispatch = &service.0.auto_dispatch;
+    let _guard = WorkerGuard {
+        dispatch,
+        device_id: device_id.clone(),
+        worker: worker.clone(),
+    };
     let mut lane_released = service.0.send_lane_released.subscribe();
     let mut offline = false;
     while let Some(copy) = dispatch.next(&device_id, &worker, offline) {
@@ -249,5 +289,35 @@ mod tests {
             .is_empty());
         assert!(dispatch.next(&other, &worker, true).is_none());
         assert!(has_changed(&worker));
+    }
+
+    #[test]
+    fn an_ended_worker_frees_its_slot_but_a_revoked_one_cannot_free_a_newer_worker() {
+        let dispatch = AutoDispatch::default();
+        let peer = id('a');
+        dispatch.retain_devices(HashSet::from([peer.clone()]));
+        let now = Instant::now();
+        let (_, crashed) = dispatch.enqueue(capture("first", now, None)).pop().unwrap();
+        assert!(dispatch
+            .enqueue(capture("second", now + Duration::from_millis(1), None))
+            .is_empty());
+
+        dispatch.release(&peer, &crashed);
+        let (_, revoked) = dispatch
+            .enqueue(capture("third", now + Duration::from_millis(2), None))
+            .pop()
+            .unwrap();
+
+        dispatch.retain_devices(HashSet::new());
+        dispatch.retain_devices(HashSet::from([peer.clone()]));
+        let (_, current) = dispatch
+            .enqueue(capture("fourth", Instant::now(), None))
+            .pop()
+            .unwrap();
+        dispatch.release(&peer, &revoked);
+        assert!(dispatch
+            .enqueue(capture("fifth", Instant::now(), None))
+            .is_empty());
+        assert_eq!(dispatch.next(&peer, &current, false).unwrap().id, "fifth");
     }
 }

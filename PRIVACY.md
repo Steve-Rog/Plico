@@ -62,7 +62,8 @@ stop receiving from one device, remove it, or turn sharing off at any time.
 
 **What is sent.** The plain text of the card you choose with **Send to**, up to 256 KB.
 If you turn on **Send automatically** for a paired device, each new text copy can also go to that
-device. Copies marked by a password manager are excluded from automatic sharing.
+device. Copies marked by a password manager are excluded from automatic sharing. If you copy
+again a text that a device sent you, it can go to your other devices, never back to that one.
 Images, files, formatting, notes, pinboards and the name of the app you
 copied from stay on your computer. Cards from excluded apps are never sent. Copies marked by a
 password manager, which Plico records only if you turn off **Ignore Password Managers**, are not
