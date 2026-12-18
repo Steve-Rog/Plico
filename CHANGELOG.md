@@ -6,6 +6,11 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The pairing dialog grows downward when search feedback appears. Dark Preferences dialogs
+  dim the background more clearly.
+
 ## [1.5.0] - 2026-12-18
 
 ### Added
