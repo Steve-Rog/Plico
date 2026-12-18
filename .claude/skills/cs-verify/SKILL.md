@@ -45,8 +45,8 @@ tests run on a throwaway data copy only. Motion and visual feel are judged by th
 
 Delete everything the checks created that is not committed: seeded / copied databases, the
 throwaway `HOME` or data dir, test images and files in `/tmp`, QA-only patches, and build output
-you no longer need (`target/` of a finished worktree; `src-tauri/target/debug` if the disk is
-low). Never touch the user's real data dir or the build they are running. Run `df -h /` before
+you no longer need (`src-tauri/target/debug`, `target/` of a finished worktree), always, not
+only when the disk is low. Never touch the user's real data dir or the build they are running. Run `df -h /` before
 and after; restore the user's clipboard, settings and windows; relaunch their Plico if you quit it.
 
 ## 5. Report
