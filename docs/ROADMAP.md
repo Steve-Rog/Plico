@@ -52,10 +52,18 @@ are not listed here but in "Needs the maintainer".
    deferred. Since 1.5.1, automatic sending is an off-by-default choice for each paired device,
    checked live between Mac and PC. Left: the deferred edge cases and a check that updates keep
    pairing and sharing working.
-2. **P2 fixes.**
+2. **Cards that adapt to their content** (P2, beyond Paste; design approved 2026-12-18). Short
+   text set large, a lone emoji filling the card, codes / IBAN / phone numbers in grouped digits,
+   email as a mini contact, color as a full swatch with its name, path with the file name first,
+   link with a large favicon; the header names the source app or device, a title you give a card
+   stays the strongest text; the footer only when it adds something (no length for sensitive
+   cards); a timeline above the cards ("Adesso · Stamattina · Ieri") with a label that sticks
+   while scrolling. Six slices, one PR each; confirming gestures (card lift on paste, glow for a
+   received card, macOS trackpad tick) come last.
+3. **P2 fixes.**
    - WebView2 memory while scrolling many images; a 24–72 h soak test.
    - A read pool separate from the write pool.
-3. **Windows input.** Dead keys work in the hook but were not tried with a dead-key layout in the
+4. **Windows input.** Dead keys work in the hook but were not tried with a dead-key layout in the
    running app; CJK IME text goes to the app behind the shelf (macOS composes in the search box).
 
 ## Needs the maintainer
