@@ -250,10 +250,10 @@
       "seconds": "seconds"
     },
     "retentionUnits": {
-      "days": "Days",
-      "hours": "Hours",
-      "months": "Months",
-      "weeks": "Weeks"
+      "days": "days",
+      "hours": "hours",
+      "months": "months",
+      "weeks": "weeks"
     },
     "sections": {
       "about": {

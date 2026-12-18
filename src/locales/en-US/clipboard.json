@@ -184,10 +184,10 @@
     "color": "Color",
     "email": "Email",
     "files": "Files",
-    "html": "HTML",
+    "html": "Formatted text",
     "image": "Image",
     "path": "Path",
-    "rtf": "RTF",
+    "rtf": "Formatted text",
     "text": "Text",
     "url": "Link"
   }

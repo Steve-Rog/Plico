@@ -401,6 +401,10 @@ function previewTitle(
     return t("title.image");
   }
 
+  if (payload.subKind === "html" || payload.subKind === "rtf") {
+    return payload.subKind.toUpperCase();
+  }
+
   if (payload.codeLanguageName) {
     return t("clipboard:types.codeIn", {
       language: payload.codeLanguageName,

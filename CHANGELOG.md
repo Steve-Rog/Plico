@@ -11,6 +11,10 @@ All notable changes to Plico are listed here. The format follows
 - Preferences can send new text copies automatically to selected paired devices on the local
   network. The switch is off by default for each device.
 
+### Changed
+
+- HTML and RTF cards share the same formatted text label. Retention units use lowercase.
+
 ## [1.5.0] - 2026-12-18
 
 ### Added
