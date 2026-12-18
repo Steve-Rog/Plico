@@ -45,7 +45,7 @@ pub(crate) fn package_key(path: &str) -> String {
 
         match package {
             Some(package) => key.push_str(&package),
-            None if is_squirrel_folder(folder) => key.push_str(SQUIRREL_FOLDER_KEY),
+            None if squirrel_version(folder).is_some() => key.push_str(SQUIRREL_FOLDER_KEY),
             None => key.push_str(folder),
         }
         key.push('\\');
@@ -55,27 +55,51 @@ pub(crate) fn package_key(path: &str) -> String {
     key
 }
 
-/// Whether a folder is called `app-<version>` as Squirrel writes it: 2 to 4 numbers, then maybe a
-/// pre-release such as `-beta1` (some forks write `-beta.1`). One number alone can be a numbered
-/// copy, so it is not a version.
-fn is_squirrel_folder(folder: &str) -> bool {
-    let Some((prefix, version)) = folder.split_once('-') else {
-        return false;
-    };
+/// The version of a Squirrel `app-<version>` folder, ordered close to how Squirrel picks the newest:
+/// by number, then a pre-release before its release, then pre-release labels as text (Squirrel
+/// compares their numbers, so `beta.10` before `beta.2` differs only between two pre-releases).
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct SquirrelVersion<'a> {
+    numbers: [u64; 4],
+    is_release: bool,
+    pre_release: &'a str,
+}
+
+/// The version of a folder called `app-<version>` as Squirrel writes it: 2 to 4 numbers, then maybe
+/// a pre-release such as `-beta1` (some forks write `-beta.1`). `None` for any other folder; one
+/// number alone can be a numbered copy, so it is not a version.
+pub(crate) fn squirrel_version(folder: &str) -> Option<SquirrelVersion<'_>> {
+    let (prefix, version) = folder.split_once('-')?;
     let (numbers, pre_release) = match version.split_once('-') {
         Some((numbers, pre_release)) => (numbers, Some(pre_release)),
         None => (version, None),
     };
+    let is_label = |label: &str| {
+        label.starts_with(|c: char| c.is_ascii_alphabetic())
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.'))
+    };
+    let parts: Vec<&str> = numbers.split('.').collect();
+    let is_version = prefix.eq_ignore_ascii_case("app")
+        && (2..=4).contains(&parts.len())
+        && parts.iter().copied().all(is_number)
+        && pre_release.is_none_or(is_label);
+    if !is_version {
+        return None;
+    }
 
-    prefix.eq_ignore_ascii_case("app")
-        && (2..=4).contains(&numbers.split('.').count())
-        && numbers.split('.').all(is_number)
-        && pre_release.is_none_or(|label| {
-            label.starts_with(|c: char| c.is_ascii_alphabetic())
-                && label
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.'))
-        })
+    let mut parsed = [0; 4];
+    for (number, part) in parsed.iter_mut().zip(parts) {
+        // A number too long for u64 still names a version folder; it only sorts last.
+        *number = part.parse().unwrap_or(u64::MAX);
+    }
+
+    Some(SquirrelVersion {
+        numbers: parsed,
+        is_release: pre_release.is_none(),
+        pre_release: pre_release.unwrap_or_default(),
+    })
 }
 
 fn is_number(part: &str) -> bool {
@@ -728,6 +752,30 @@ mod tests {
             r"C:\Local\Draw\app-1.2.3\tools\Draw.exe",
         ] {
             assert_ne!(package_key(other), key);
+        }
+    }
+
+    #[test]
+    fn squirrel_versions_sort_by_number_then_release() {
+        let ordered = [
+            "app-1.2",
+            "app-1.2.0.1",
+            "app-1.9.0",
+            "app-1.10.0-beta.1",
+            "app-1.10.0-beta2",
+            "app-1.10.0",
+            "app-126.11.11",
+            "app-126.12.8",
+            "app-99999999999999999999.1",
+        ];
+
+        for pair in ordered.windows(2) {
+            assert!(
+                squirrel_version(pair[0]) < squirrel_version(pair[1]),
+                "{} < {}",
+                pair[0],
+                pair[1]
+            );
         }
     }
 

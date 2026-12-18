@@ -46,6 +46,9 @@ pub fn label(key: Key) -> &'static str {
         Key::BackupVersionUnsupported => "Questa versione del formato di backup non è supportata",
         Key::PinboardNameEmpty => "Il nome della raccolta non può essere vuoto",
         Key::PinboardRuleInvalidApp => "Scegli un’app di origine valida",
+        Key::AppPickedLauncher => {
+            "Questo file avvia o aggiorna un’altra app: scegli l’exe dell’app nella cartella app-<versione> accanto"
+        }
         Key::PinboardRuleMissing => "La regola automatica non esiste più",
         Key::PinboardRuleDuplicate => "Esiste già una regola automatica per questa app, questo tipo e questa raccolta",
         Key::PinboardRuleMissingGroup => "La raccolta di destinazione non esiste più",

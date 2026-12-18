@@ -109,6 +109,12 @@ pub enum CommandKey {
     BackupVersionUnsupported,
     PinboardNameEmpty,
     PinboardRuleInvalidApp,
+    /// The exe picked as a source app only starts or updates a Squirrel app and owns no window.
+    #[cfg_attr(
+        not(target_os = "windows"),
+        allow(dead_code, reason = "Squirrel launchers exist only on Windows")
+    )]
+    AppPickedLauncher,
     PinboardRuleMissing,
     PinboardRuleDuplicate,
     PinboardRuleMissingGroup,
