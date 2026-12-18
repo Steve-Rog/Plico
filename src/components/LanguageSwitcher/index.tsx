@@ -125,6 +125,7 @@ const LanguageSelect: FC<LanguageSelectProps> = (props) => {
       disabled={disabled}
       onChange={onChange}
       options={options}
+      popupMatchSelectWidth={false}
       size={size}
       value={value}
     />
