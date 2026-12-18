@@ -219,6 +219,7 @@ const previewPayload = (id: string) => {
   if (!item) return null;
 
   return {
+    createdAt: item.createdAt,
     files: (item.fileEntries ?? []).map((entry) => {
       return { ...entry, size: 1_200_000 };
     }),

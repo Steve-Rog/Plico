@@ -30,3 +30,16 @@ export const formatBytes = (bytes: number, locale = "en-US") => {
 
   return `${number} ${units[unitIndex]}`;
 };
+
+/**
+ * Formats the copy timestamp in the user's locale and local time zone.
+ */
+export function formatCopyTime(iso: string, locale: string): string | null {
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return null;
+
+  return new Intl.DateTimeFormat(locale, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(time);
+}

@@ -18,3 +18,18 @@ it("shows only the metadata of a local card", () => {
     '<div class="truncate">82 characters</div>',
   );
 });
+
+it("keeps the copy time visible after the metadata", () => {
+  const html = renderToStaticMarkup(
+    <ReceivedMeta
+      copiedAt="Copied Dec 18, 2026, 10:42 AM"
+      from="From PC-Studio"
+      meta="82 characters"
+    />,
+  );
+
+  expect(html).toContain(
+    '<span class="min-w-0 truncate whitespace-pre"> · 82 characters</span>' +
+      '<span class="shrink-0 whitespace-pre"> · Copied Dec 18, 2026, 10:42 AM</span>',
+  );
+});

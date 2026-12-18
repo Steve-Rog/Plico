@@ -119,6 +119,7 @@ export interface ClipboardPreviewPayload {
   id: string;
   kind: ClipboardKind;
   subKind: ClipboardSubKind | null;
+  createdAt: string;
   updatedAt: string;
   text: string | null;
   imagePath: string | null;

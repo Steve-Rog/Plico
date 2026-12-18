@@ -15,7 +15,7 @@ import VirtuosoScroller, {
 } from "@/components/VirtuosoScroller";
 import { cn } from "@/utils/cn";
 import { sanitizeCodeHtml } from "@/utils/codeHtml";
-import { formatBytes } from "@/utils/format";
+import { formatBytes, formatCopyTime } from "@/utils/format";
 import { isMac } from "@/utils/is";
 import { buildTextPreviewRows, looksLikeCode } from "../text";
 
@@ -74,7 +74,7 @@ export const PreviewHeader: FC<PreviewHeaderProps> = (props) => {
   if (!payload) return null;
 
   const title = previewTitle(t, payload);
-  const meta = previewMeta(t, payload, i18n.language);
+  const { meta, copiedAt } = previewMeta(t, payload, i18n.language);
   const from = payload.sourceDeviceName
     ? t("receivedFrom", { name: payload.sourceDeviceName })
     : void 0;
@@ -84,7 +84,7 @@ export const PreviewHeader: FC<PreviewHeaderProps> = (props) => {
       <div className="min-w-0">
         <div className="truncate font-medium text-sm">{title}</div>
         <div className="text-ant-secondary text-xs">
-          <ReceivedMeta from={from} meta={meta} />
+          <ReceivedMeta copiedAt={copiedAt} from={from} meta={meta} />
         </div>
       </div>
 
@@ -415,9 +415,23 @@ function previewTitle(
 }
 
 /**
- * Builds the Content Viewer metadata: size, dimensions or length.
+ * Adds the copy date and time after the content metadata.
  */
 function previewMeta(
+  t: TFunction<"preview">,
+  payload: ClipboardPreviewPayload,
+  locale: string,
+) {
+  const meta = previewContentMeta(t, payload, locale);
+  const time = formatCopyTime(payload.createdAt, locale);
+
+  return { copiedAt: time ? t("copiedAt", { time }) : void 0, meta };
+}
+
+/**
+ * Describes the dimensions, size or length of the preview contents.
+ */
+function previewContentMeta(
   t: TFunction<"preview">,
   payload: ClipboardPreviewPayload,
   locale: string,

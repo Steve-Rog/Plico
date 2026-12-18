@@ -13,7 +13,6 @@ import { popupClipboardItemMenu, startDragClipboardItem } from "@/commands";
 import AssetImage from "@/components/AssetImage";
 import Highlight from "@/components/Highlight";
 import KeyHint from "@/components/KeyHint";
-import ReceivedMeta from "@/components/ReceivedMeta";
 import { TYPE_HEADER_COLORS } from "@/constants/brand";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { dragState } from "@/stores/dragState";
@@ -21,15 +20,17 @@ import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
 import { sanitizeCodeHtml } from "@/utils/codeHtml";
+import { formatCopyTime } from "@/utils/format";
 import { isWin } from "@/utils/is";
 import { log } from "@/utils/log";
+import { cardFooter } from "../../lib/cardFooter";
+import { getCardShape, MEDIUM_TEXT_CHARS } from "../../lib/cardShape";
 import SourceIcon from "./SourceIcon";
 
-/** Most pinboard dots shown in the card header; more would overflow the time line. */
+/** Most pinboard dots shown beside the card title. */
 const MAX_PINBOARD_DOTS = 4;
 /** Paste-like: short texts are shown larger so a card is not mostly empty. */
 const SHORT_TEXT_CHARS = 40;
-const MEDIUM_TEXT_CHARS = 140;
 
 interface ShelfCardProps {
   item: ClipboardItem;
@@ -55,7 +56,7 @@ interface ShelfCardProps {
 
 /**
  * Paste-style card for the bottom shelf: a header tinted with the content type's color
- * (type + relative time + large app icon), a big content preview, and a metadata footer.
+ * (source or custom title and a large app icon), a content preview, and an optional footer.
  */
 const ShelfCard: FC<ShelfCardProps> = (props) => {
   const {
@@ -83,7 +84,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   const typeName = item.codeLanguageName
     ? t("types.codeIn", { language: item.codeLanguageName })
     : t(`types.${typeKey}`);
-  const typeLabel = item.note?.trim() || typeName;
+  const note = item.note?.trim();
   // The card is tinted glass in the color of its type (see `.shelf-card` in global.scss).
   const cardStyle = {
     "--card-tint": TYPE_HEADER_COLORS[typeKey] ?? TYPE_HEADER_COLORS.text,
@@ -92,7 +93,12 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   const from = item.sourceDeviceName
     ? t("shelf.fromDevice", { name: item.sourceDeviceName })
     : void 0;
+  const sourceLabel =
+    from || (item.sourceAppId && item.sourceAppName) || typeName;
   const sourceIcon = <SourceIcon from={from} item={item} typeKey={typeKey} />;
+  const shape = getCardShape(item);
+  const footer = cardFooter(item, shape, t, i18n.language);
+  const copyTime = formatCopyTime(item.createdAt, i18n.language);
 
   const handleDragStart = async (event: DragEvent) => {
     event.preventDefault();
@@ -161,12 +167,15 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
 
       <div className="relative flex h-15 shrink-0 items-center justify-between gap-2 overflow-hidden px-3 text-ant-text">
         <div className="flex min-w-0 flex-col">
-          <span className="truncate font-semibold text-base leading-5">
-            {typeLabel}
-          </span>
-          <span className="flex items-center gap-1.5 text-xs leading-4">
-            <span className="truncate opacity-75">
-              {relativeTime(item.createdAt, i18n.language, t("shelf.justNow"))}
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span
+              className={cn("truncate leading-5", {
+                "font-medium text-sm": !note,
+                "font-semibold text-base": Boolean(note),
+              })}
+              title={note || void 0}
+            >
+              {note || sourceLabel}
             </span>
             {pinboards.slice(0, MAX_PINBOARD_DOTS).map((pinboard) => {
               return (
@@ -182,7 +191,12 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
                 />
               );
             })}
-          </span>
+          </div>
+          {note && (
+            <span className="truncate text-ant-secondary text-xs leading-4">
+              {sourceLabel}
+            </span>
+          )}
         </div>
 
         <div className="relative shrink-0">
@@ -216,9 +230,17 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
         <ShelfCardBody item={item} />
       </div>
 
-      <div className="flex h-7 shrink-0 items-center px-3 text-ant-secondary text-xs">
-        <ReceivedMeta from={from} meta={footerText(item, t)} />
-      </div>
+      {footer !== null && (
+        <div className="flex h-7 shrink-0 items-center gap-1.5 px-3 text-ant-secondary text-xs">
+          {shape.kind === "secret" && (
+            <i aria-hidden="true" className="i-lucide:lock size-3 shrink-0" />
+          )}
+          <span className="truncate">{footer}</span>
+        </div>
+      )}
+      <span className="sr-only">
+        {copyTime ? `${typeName} · ${copyTime}` : typeName}
+      </span>
     </div>
   );
 };
@@ -409,48 +431,6 @@ function linkHost(text: string) {
   }
 
   return text.split("@").pop() ?? text;
-}
-
-function relativeTime(iso: string, locale: string, justNow: string) {
-  const seconds = Math.round((Date.parse(iso) - Date.now()) / 1000);
-  if (Number.isNaN(seconds)) return "";
-  if (Math.abs(seconds) < 45) return justNow;
-
-  const format = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
-  const units: [Intl.RelativeTimeFormatUnit, number][] = [
-    ["year", 31_536_000],
-    ["month", 2_592_000],
-    ["week", 604_800],
-    ["day", 86_400],
-    ["hour", 3_600],
-    ["minute", 60],
-  ];
-  for (const [unit, size] of units) {
-    if (Math.abs(seconds) >= size)
-      return format.format(Math.round(seconds / size), unit);
-  }
-
-  return justNow;
-}
-
-function footerText(
-  item: ClipboardItem,
-  t: (key: string, options?: Record<string, unknown>) => string,
-) {
-  if (item.kind === "image" && item.width && item.height) {
-    return `${item.width} × ${item.height}`;
-  }
-
-  if (item.kind === "files") {
-    const entries = item.fileEntries ?? [];
-    if (entries.length === 1 && entries[0]) return entries[0].name;
-
-    return t("shelf.files", { count: entries.length });
-  }
-
-  const count = item.size ?? item.summary?.length ?? 0;
-
-  return t("shelf.characters", { count });
 }
 
 export default ShelfCard;

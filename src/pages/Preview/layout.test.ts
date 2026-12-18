@@ -22,6 +22,7 @@ const MEASURED = { height: 180, width: 320 };
 const PAYLOAD: ClipboardPreviewPayload = {
   codeLanguageName: null,
   codeLines: null,
+  createdAt: "2026-01-01T00:00:00Z",
   files: [],
   id: "fixture",
   imageExists: false,
