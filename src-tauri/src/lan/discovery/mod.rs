@@ -2,6 +2,7 @@
 
 #[cfg(target_os = "windows")]
 mod dnssd;
+mod heal;
 #[cfg(target_os = "macos")]
 mod mdns;
 #[cfg(test)]
@@ -20,6 +21,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::{Id, JoinError, JoinHandle, JoinSet};
 use tokio::time::{interval, sleep, timeout, Instant, MissedTickBehavior};
 
+use self::heal::Heal;
 use self::table::Table;
 use super::authorization::Authorization;
 use super::delivery::DeliveryEndpoint;
@@ -144,6 +146,7 @@ impl DiscoveryRun {
         let (addresses, candidates) = watch::channel(Vec::new());
         let (picker, pairing_routes) = watch::channel(Vec::new());
         let (advertise, pairing_name) = watch::channel(None);
+        let heal = Heal::new(candidates.clone());
         let routes = Routes {
             pairing_routes,
             advertise,
@@ -152,6 +155,7 @@ impl DiscoveryRun {
             interfaces: interfaces.clone(),
             local,
             network: Network::new(changed.clone()),
+            heal: heal.clone(),
         };
         let network = routes.network.clone();
         let (presence, online) = watch::channel(HashSet::new());
@@ -179,6 +183,7 @@ impl DiscoveryRun {
                 generation,
                 recognized,
                 pairing_name,
+                heal,
             };
             let run = Run {
                 picker,
@@ -239,6 +244,7 @@ struct Driver<'a> {
     generation: watch::Sender<u64>,
     recognized: MutualNames,
     pairing_name: watch::Receiver<Option<DeviceName>>,
+    heal: Heal,
 }
 
 impl Driver<'_> {
@@ -337,10 +343,14 @@ impl Driver<'_> {
         let mut report = interval(DROP_LOG_WINDOW);
         report.set_missed_tick_behavior(MissedTickBehavior::Skip);
         let mut dropped = 0_usize;
+        let heal = self.heal.clone().wait();
+        tokio::pin!(heal);
         loop {
             tokio::select! {
                 biased;
                 _ = self.signal.changed() => return Ok(()),
+                // Ok restarts at once, without the failure backoff.
+                () = &mut heal => return Ok(()),
                 Ok(()) = self.pairing_name.changed() => {
                     // Windows sends a goodbye then registers the same instance and port.
                     // Native callbacks queue while we wait for the bounded acknowledgements.
@@ -806,6 +816,7 @@ pub(super) struct Routes {
     interfaces: Snapshots,
     local: LocalPeer,
     pub(super) network: Network,
+    pub(super) heal: Heal,
 }
 
 impl Routes {
@@ -948,6 +959,12 @@ impl Routes {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A heal that never asks for a recreate: its list always holds one device.
+    fn idle_heal() -> Heal {
+        let address = "192.0.2.1:1".parse().unwrap();
+        Heal::new(watch::channel(vec![(address, None)]).1)
+    }
     use crate::db::{test_support::memory_pool, DatabaseState};
     use crate::lan::keystore::memory::MemoryKeyStore;
     use crate::lan::tls::tests::identity;
@@ -984,6 +1001,7 @@ mod tests {
             interfaces: watch::channel(None).1,
             local: |_, _| true,
             network: Network::new(watch::channel(()).0),
+            heal: idle_heal(),
         };
         let result = routes.candidates(key.device_id());
         assert_eq!(result.len(), 5);
@@ -1031,6 +1049,7 @@ mod tests {
             interfaces: watch::channel(Some(Arc::new(Snapshot::default()))).1,
             local: |_, _| true,
             network: Network::new(watch::channel(()).0),
+            heal: idle_heal(),
         };
         let collect = |port| routes.pairing_check_addresses(key.device_id(), addr(90), true, port);
         assert_eq!(collect(None).await, [addr(13), addr(10), addr(12)]);
@@ -1108,6 +1127,7 @@ mod tests {
                 generation,
                 recognized,
                 pairing_name: watch::channel(None).1,
+                heal: idle_heal(),
             }
             .restart(),
         );
@@ -1179,6 +1199,7 @@ mod tests {
             generation,
             recognized,
             pairing_name: watch::channel(None).1,
+            heal: idle_heal(),
         };
         let mut dropped = 0;
         for _ in 0..3 {

@@ -178,6 +178,12 @@ pub(in crate::lan) async fn send_candidates(
     let mut bytes = 0;
     let candidates = addresses.len();
     let known = addresses.iter().filter(|candidate| candidate.known).count();
+    if candidates == 0 {
+        // On macOS discovery may be deaf after a blocked start; ask it to recreate early.
+        if let Some(routes) = routes {
+            routes.heal.poke();
+        }
+    }
     let mut progress = Progress {
         routes,
         sensitive: false,
