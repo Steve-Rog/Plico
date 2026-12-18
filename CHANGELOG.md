@@ -6,6 +6,23 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Preferences can send new text copies automatically to selected paired devices on the local
+  network. The switch is off by default for each device.
+
+### Changed
+
+- HTML and RTF cards share the same formatted text label. Retention units use lowercase.
+
+### Fixed
+
+- The pairing dialog grows downward when search feedback appears. Dark Preferences dialogs
+  dim the background more clearly.
+- macOS: LAN sharing finds other devices again by itself when Plico started while macOS was
+  still blocking the local network, for example right after an update. Before, sending stayed
+  "offline" until Plico was restarted.
+
 ## [1.5.0] - 2026-12-18
 
 ### Added

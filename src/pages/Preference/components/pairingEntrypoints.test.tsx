@@ -33,7 +33,11 @@ vi.mock("antd", async (importOriginal) => {
 });
 
 vi.mock("@/commands", () => {
-  return { lanRemovePeer: vi.fn(), lanSetReceive: vi.fn() };
+  return {
+    lanRemovePeer: vi.fn(),
+    lanSetAutoSend: vi.fn(),
+    lanSetReceive: vi.fn(),
+  };
 });
 
 vi.mock("react-i18next", () => {
@@ -62,6 +66,7 @@ vi.mock("./LanDevicesProvider", () => {
 });
 
 const peer: PairedDevice = {
+  autoSend: false,
   deviceId: "test-peer" as DeviceId,
   name: "Test PC",
   online: true,

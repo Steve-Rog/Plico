@@ -373,7 +373,7 @@ export const PairingModal: FC<PairingModalProps> = (props) => {
   return (
     <Modal
       afterOpenChange={updateDialogShown}
-      centered
+      centered={false}
       destroyOnHidden
       footer={null}
       mask={{ closable: false }}

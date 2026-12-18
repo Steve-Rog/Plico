@@ -15,6 +15,7 @@ import {
 } from "./pairingPresentation";
 
 const peer: PairedDevice = {
+  autoSend: false,
   deviceId: "synthetic-peer" as DeviceId,
   name: "Test Mac",
   online: true,

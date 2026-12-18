@@ -9,6 +9,7 @@
  * - `adminPrompt=1`: Plico in a folder users can change, so "Run as administrator" asks UAC,
  *   with stale tasks left to remove.
  * - `confirm=0`: deleting an ordinary card asks no confirmation.
+ * - `lan=off`: paired devices remain listed while sharing is off.
  * - `copies=N`: the fixture cards repeated N times (fresh ids), for paging and scrolling.
  *
  * The list keeps state: delete, pin and favorite change it, and `window.__mockShelf` (`copy()`,
@@ -20,7 +21,10 @@
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { TAURI_COMMAND } from "@/constants/commands";
+import { TAURI_EVENT } from "@/constants/events";
 import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
+import type { DeviceId, LanStatus, PairedDevice } from "@/types/lan";
 import {
   CODE_FULL,
   GROUPS,
@@ -53,6 +57,35 @@ const ROUTE_LABELS: Record<string, string> = {
   "/text-editor": "text-editor",
 };
 const label = params.get("label") ?? ROUTE_LABELS[route] ?? "clipboard";
+const lanEnabled = params.get("lan") !== "off";
+let lanStatus: LanStatus = {
+  allowSensitive: false,
+  available: true,
+  deviceKind: platform === "windows" ? "pc" : "mac",
+  deviceName: "This device",
+  enabled: lanEnabled,
+  listening: lanEnabled,
+};
+let lanPeers: PairedDevice[] = [
+  {
+    autoSend: false,
+    deviceId: "a".repeat(64) as DeviceId,
+    name: "Test Mac",
+    online: true,
+    pairedAt: "2026-01-01T10:00:00Z",
+    receiveEnabled: true,
+    recognized: true,
+  },
+  {
+    autoSend: false,
+    deviceId: "b".repeat(64) as DeviceId,
+    name: "Test PC",
+    online: false,
+    pairedAt: "2026-01-02T10:00:00Z",
+    receiveEnabled: true,
+    recognized: true,
+  },
+];
 
 const settings = structuredClone(SETTINGS) as typeof SETTINGS;
 settings.appearance.theme = theme;
@@ -288,6 +321,46 @@ const submenuPayload = (action: string) => {
  */
 const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
   switch (cmd) {
+    case TAURI_COMMAND.LAN_STATUS:
+      return lanStatus;
+    case TAURI_COMMAND.LAN_LIST_PEERS:
+      return lanPeers;
+    case TAURI_COMMAND.LAN_SET_ENABLED: {
+      const enabled = args?.enabled === true;
+      lanStatus = { ...lanStatus, enabled, listening: enabled };
+      return emit(TAURI_EVENT.LAN_STATUS, lanStatus);
+    }
+    case TAURI_COMMAND.LAN_SET_ALLOW_SENSITIVE:
+      lanStatus = { ...lanStatus, allowSensitive: args?.allow === true };
+      return emit(TAURI_EVENT.LAN_STATUS, lanStatus);
+    case TAURI_COMMAND.LAN_SET_AUTO_SEND:
+    case TAURI_COMMAND.LAN_SET_RECEIVE: {
+      const field =
+        cmd === TAURI_COMMAND.LAN_SET_AUTO_SEND ? "autoSend" : "receiveEnabled";
+      lanPeers = lanPeers.map((peer) => {
+        return peer.deviceId === args?.deviceId
+          ? { ...peer, [field]: args.enabled === true }
+          : peer;
+      });
+      return emit(TAURI_EVENT.LAN_PEERS, lanPeers);
+    }
+    case TAURI_COMMAND.LAN_REMOVE_PEER:
+      lanPeers = lanPeers.filter((peer) => {
+        return peer.deviceId !== args?.deviceId;
+      });
+      return emit(TAURI_EVENT.LAN_PEERS, lanPeers);
+    case TAURI_COMMAND.LAN_RESET_TRUST:
+      lanPeers = [];
+      return emit(TAURI_EVENT.LAN_PEERS, lanPeers);
+    case TAURI_COMMAND.LAN_PAIR_STATE:
+    case TAURI_COMMAND.LAN_PAIR_CANCEL:
+      return { state: "closed" };
+    case TAURI_COMMAND.LAN_PAIR_OPEN:
+      return {
+        candidates: [],
+        expiresAt: new Date(Date.now() + 120_000).toISOString(),
+        state: "open",
+      };
     case "get_settings":
     case "update_settings":
     case "reset_settings":

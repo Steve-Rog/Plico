@@ -59,6 +59,7 @@ export interface LanStatus {
 }
 
 export interface PairedDevice {
+  autoSend: boolean;
   deviceId: DeviceId;
   name: string;
   pairedAt: string;

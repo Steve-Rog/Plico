@@ -5,6 +5,7 @@ import { type ThemeConfig, theme } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PLICO_COLORS, PLICO_FONT_FAMILY } from "@/constants/brand";
 import { MOTION_MS } from "@/constants/motion";
+import { WINDOW_LABEL } from "@/constants/windows";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import type { Theme as SettingsTheme } from "@/types/settings";
 import { log } from "@/utils/log";
@@ -24,6 +25,8 @@ const buildPlicoTheme = (
   reducedMotion: boolean,
 ): ThemeConfig => {
   const dark = resolved === "dark";
+  const darkPreferences =
+    dark && getCurrentWebviewWindow().label === WINDOW_LABEL.PREFERENCE;
   const accent = dark ? PLICO_COLORS.coral : PLICO_COLORS.accentLight;
 
   return {
@@ -32,6 +35,11 @@ const buildPlicoTheme = (
       Button: {
         primaryColor: dark ? PLICO_COLORS.ink : PLICO_COLORS.white,
       },
+      ...(darkPreferences && {
+        Modal: {
+          colorBgMask: "rgba(0, 0, 0, 0.72)",
+        },
+      }),
       Switch: {
         handleBg: dark ? PLICO_COLORS.paper : PLICO_COLORS.white,
       },

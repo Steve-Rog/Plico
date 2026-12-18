@@ -81,6 +81,9 @@
         "title": "局域网设置来自更新版本的 Plico"
       }
     },
+    "autoSend": "自动发送",
+    "autoSendDescription": "开启自动发送后，此处新复制的文本也可以发送到该设备。要共享密钥、令牌和登录链接，请在两台设备上都开启“允许敏感内容”。",
+    "autoSendLabel": "自动发送到 {{name}}",
     "emptyBody": "请在此设备和另一台 PC 或 Mac 上打开「添加设备」。",
     "emptyTitle": "没有已配对的设备。",
     "firewall": {

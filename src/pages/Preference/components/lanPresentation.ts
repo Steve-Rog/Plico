@@ -5,6 +5,7 @@ export type LanRefusal = LanProblem | "firewallDeclined";
 
 /** The edits a Devices section runs, one at a time. */
 export type LanEdit =
+  | "autoSend"
   | "enable"
   | "firewall"
   | "restart"

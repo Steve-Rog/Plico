@@ -1,14 +1,14 @@
 import { Badge, Button, Popconfirm, Switch } from "antd";
 import type { FC } from "react";
 import { useTranslation } from "react-i18next";
-import { lanRemovePeer, lanSetReceive } from "@/commands";
+import { lanRemovePeer, lanSetAutoSend, lanSetReceive } from "@/commands";
 import type { PairedDevice } from "@/types/lan";
 import { getMessageApi } from "@/utils/feedback";
 import { isMac } from "@/utils/is";
 import { useLanDevices } from "./LanDevicesProvider";
 import { needsPairingAgain } from "./lanPresentation";
 
-/** Renders a saved peer and its per-device receive and removal actions. */
+/** Renders a saved peer with its sharing switches and removal action. */
 export const PeerRow: FC<{
   peer: PairedDevice;
   dateFormat: Intl.DateTimeFormat;
@@ -27,6 +27,12 @@ export const PeerRow: FC<{
   async function changeReceive(checked: boolean) {
     await edit("receive", async () => {
       await lanSetReceive(peer.deviceId, checked);
+    });
+  }
+
+  async function changeAutoSend(checked: boolean) {
+    await edit("autoSend", async () => {
+      await lanSetAutoSend(peer.deviceId, checked);
     });
   }
 
@@ -70,15 +76,27 @@ export const PeerRow: FC<{
           {t("lanDevices.repair")}
         </Button>
       ) : (
-        <div className="flex items-center gap-2 text-sm">
-          {t("lanDevices.receive")}
-          <Switch
-            aria-label={t("lanDevices.receiveLabel", { name: peer.name })}
-            checked={peer.receiveEnabled}
-            disabled={!editable}
-            onChange={changeReceive}
-            size="small"
-          />
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+          <div className="flex items-center gap-2">
+            {t("lanDevices.receive")}
+            <Switch
+              aria-label={t("lanDevices.receiveLabel", { name: peer.name })}
+              checked={peer.receiveEnabled}
+              disabled={!editable}
+              onChange={changeReceive}
+              size="small"
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            {t("lanDevices.autoSend")}
+            <Switch
+              aria-label={t("lanDevices.autoSendLabel", { name: peer.name })}
+              checked={peer.autoSend}
+              disabled={!editable}
+              onChange={changeAutoSend}
+              size="small"
+            />
+          </div>
         </div>
       )}
       <Popconfirm
