@@ -81,6 +81,9 @@
         "title": "Le impostazioni della rete locale vengono da una versione più recente di Plico"
       }
     },
+    "autoSend": "Invia automaticamente",
+    "autoSendDescription": "Con l’invio automatico attivo, ogni nuovo testo copiato qui può arrivare su quel dispositivo. Per condividere chiavi, token e link di accesso, attiva «Consenti contenuti sensibili» su entrambi.",
+    "autoSendLabel": "Invia automaticamente a {{name}}",
     "emptyBody": "Apri \"Aggiungi dispositivo\" qui e sull'altro PC o Mac.",
     "emptyTitle": "Nessun dispositivo abbinato.",
     "firewall": {

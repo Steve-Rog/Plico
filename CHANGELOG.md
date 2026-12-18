@@ -6,6 +6,11 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Preferences can send new text copies automatically to selected paired devices on the local
+  network. The switch is off by default for each device.
+
 ## [1.5.0] - 2026-12-18
 
 ### Added

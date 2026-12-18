@@ -81,6 +81,9 @@
         "title": "The local network settings come from a newer version of Plico"
       }
     },
+    "autoSend": "Send automatically",
+    "autoSendDescription": "With automatic sending on, each new text copy can also reach that device. To share keys, tokens and sign-in links, turn on “Allow sensitive content” on both devices.",
+    "autoSendLabel": "Send automatically to {{name}}",
     "emptyBody": "Open \"Add device\" here and on the other PC or Mac.",
     "emptyTitle": "No paired devices.",
     "firewall": {

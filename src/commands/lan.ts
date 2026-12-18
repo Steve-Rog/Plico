@@ -33,6 +33,10 @@ export const lanSetReceive = (deviceId: DeviceId, enabled: boolean) => {
   return invoke<void>(TAURI_COMMAND.LAN_SET_RECEIVE, { deviceId, enabled });
 };
 
+export const lanSetAutoSend = (deviceId: DeviceId, enabled: boolean) => {
+  return invoke<void>(TAURI_COMMAND.LAN_SET_AUTO_SEND, { deviceId, enabled });
+};
+
 export const lanRemovePeer = (deviceId: DeviceId) => {
   return invoke<void>(TAURI_COMMAND.LAN_REMOVE_PEER, { deviceId });
 };

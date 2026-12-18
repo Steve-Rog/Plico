@@ -121,6 +121,9 @@ export const PairedDevices: FC<{
               initialItemCount={1}
               itemContent={renderPeer}
             />
+            <p className="m-0 px-4 py-3 text-ant-secondary text-sm">
+              {t("lanDevices.autoSendDescription")}
+            </p>
           </>
         )}
         {/* On Windows it also removes the firewall rule, with or without pairings. */}
