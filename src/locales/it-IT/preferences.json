@@ -247,10 +247,10 @@
       "seconds": "secondi"
     },
     "retentionUnits": {
-      "days": "Giorni",
-      "hours": "Ore",
-      "months": "Mesi",
-      "weeks": "Settimane"
+      "days": "giorni",
+      "hours": "ore",
+      "months": "mesi",
+      "weeks": "settimane"
     },
     "sections": {
       "about": {

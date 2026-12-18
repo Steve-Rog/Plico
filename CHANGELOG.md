@@ -6,6 +6,10 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- HTML and RTF cards share the same formatted text label. Retention units use lowercase.
+
 ## [1.5.0] - 2026-12-18
 
 ### Added
