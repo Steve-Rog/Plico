@@ -35,6 +35,7 @@ export const SegmentedSelectControl: FC<SegmentedSelectControlProps> = (
       disabled={disabled}
       onChange={handleChange}
       options={options}
+      popupMatchSelectWidth={false}
       value={value}
     />
   );
@@ -69,6 +70,7 @@ export const SelectControl: FC<SelectControlProps> = (props) => {
       mode={setting.control.mode}
       onChange={handleChange}
       options={options}
+      popupMatchSelectWidth={false}
       value={value as string | number | string[] | number[]}
     />
   );

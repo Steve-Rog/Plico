@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-18
+
 ### Added
 
 - "Paste As" gets seven more forms, for text that is not code, links and images:
@@ -101,6 +103,8 @@ All notable changes to Plico are listed here. The format follows
   no longer indented when none of them has a check mark.
 - With an arrow key held, the cards scroll along with the selected one. They stood still until the
   key was released, with the selected card off the screen.
+- The choice lists in Preferences are as wide as their longest option. With "Dark" chosen, the
+  Theme list cut "Follow system" short.
 
 ### Removed
 

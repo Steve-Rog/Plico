@@ -96,6 +96,7 @@ const ClipboardGroupSelectControl: FC<ClipboardGroupSelectControlProps> = (
       loading={loading}
       onChange={handleChange}
       options={options}
+      popupMatchSelectWidth={false}
       value={value}
     />
   );
