@@ -116,10 +116,10 @@ commit hashes when there are commits. For questions, give the answer directly.
 
 ## Standing rules
 
-- Every activity that creates test data or big build output ends with the clean-up step of
-  `cs-verify` (seeded DBs, throwaway `HOME` / data copies, `/tmp` test files, `target/` folders of
-  finished worktrees, `target/debug` when the disk is low), with `df -h /` before → after in the
-  report. The user's real data, clipboard, settings, windows and running build stay as they were.
+- Always keep everything clean (AGENTS.md): every activity ends with the clean-up step of
+  `cs-verify` (seeded DBs, throwaway `HOME` / data copies, `/tmp` test files, `target/debug`,
+  finished worktrees and their merged branches right after the merge), with `df -h /` before →
+  after in the report. The user's real data, clipboard, settings, windows and running build stay as they were.
   Every brief for another session or subagent that will seed data or build repeats this rule.
 - Never claim "fatto" without the evidence from `cs-verify`.
 - If the user corrects the approach, save the lesson in memory so the next session starts from it.

@@ -45,12 +45,16 @@ Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).
   CI fails later, fix it then. Batch small changes into one PR instead of opening many.
   Dependabot opens monthly grouped minor / patch PRs (majors are ignored and upgraded by hand):
   merge them once their CI and the local gates pass.
-- **Clean up after test runs**: any activity that creates test data or big build output (seeded
-  databases, throwaway `HOME` / data copies, test images and files in `/tmp`, extra `target/`
-  folders in worktrees, `src-tauri/target/debug` when the disk is low) ends by deleting what is no
-  longer needed. Keep only what is committed (scripts, docs). Check free disk space (`df -h /`)
-  before and after and say how much was freed; never delete the user's real data or the build the
-  user is running.
+- **Always keep everything clean**: clean up as you go, never wait for a full disk. Every
+  activity ends by deleting what it created and no longer needs: test data (seeded databases,
+  throwaway `HOME` / data copies, test images and files in `/tmp`, QA-only patches), build output
+  (`src-tauri/target/debug`, `target/` of other worktrees), and finished worktrees with their
+  merged branches, right after the merge. Mac LAN QA reuses one fixed QA bundle ID: every new one
+  leaves a permanent macOS Local Network entry. Keep only what is committed (scripts, docs) and
+  the release build in `src-tauri/target/release`. Check free disk space (`df -h /`) before and
+  after and say how much was freed. Never delete the user's real data, the build the user is
+  running, or a tool something else depends on without checking (a global `pnpm` lived inside an
+  old Node version).
 
 ## Tech stack
 
