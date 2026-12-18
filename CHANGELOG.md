@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-18
+
 ### Added
 
 - Preferences can send new text copies automatically to selected paired devices on the local
