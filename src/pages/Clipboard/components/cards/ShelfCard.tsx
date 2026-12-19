@@ -173,7 +173,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
                 "font-medium text-sm": !note,
                 "font-semibold text-base": Boolean(note),
               })}
-              title={note || void 0}
+              title={note || from}
             >
               {note || sourceLabel}
             </span>
@@ -193,7 +193,10 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
             })}
           </div>
           {note && (
-            <span className="truncate text-ant-secondary text-xs leading-4">
+            <span
+              className="truncate text-ant-secondary text-xs leading-4"
+              title={from}
+            >
               {sourceLabel}
             </span>
           )}
