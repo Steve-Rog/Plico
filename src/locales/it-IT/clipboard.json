@@ -3,7 +3,9 @@
     "folder": "Cartella",
     "iban": "IBAN · {{country}}",
     "missing": "Non trovato",
-    "sensitive": "Contenuto sensibile"
+    "sensitive": "Contenuto sensibile",
+    "tableColumns_one": "Tabella · {{count}} colonna",
+    "tableColumns_other": "Tabella · {{count}} colonne"
   },
   "colorNames": {
     "beige": "Beige",

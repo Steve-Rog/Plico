@@ -3,7 +3,9 @@
     "folder": "Folder",
     "iban": "IBAN · {{country}}",
     "missing": "Not found",
-    "sensitive": "Sensitive content"
+    "sensitive": "Sensitive content",
+    "tableColumns_one": "Table · {{count}} column",
+    "tableColumns_other": "Table · {{count}} columns"
   },
   "colorNames": {
     "beige": "Beige",
