@@ -36,7 +36,7 @@ export function getTimelineMode(
 /**
  * Counts local calendar days across midnight, including changes in the UTC offset.
  */
-function localDay(date: Date) {
+export function localDay(date: Date) {
   return Math.floor(
     (date.getTime() - date.getTimezoneOffset() * MINUTE_MS) / DAY_MS,
   );
