@@ -19,8 +19,8 @@ interface UseLiftMotionOptions {
 
 /**
  * The paste lift: the pasted cards rise a little toward the user while the shelf slides away.
- * Nothing here waits or is awaited: the caller starts the lift and sends the paste in the same
- * tick. A shelf that hides drops the lift once it is off screen, so the next opening shows the
+ * Nothing here waits or is awaited: the paste goes out first and the lift starts right after, in
+ * the same tick. A shelf that hides drops the lift once it is off screen, so the next opening shows the
  * cards at rest; a pinned shelf, which stays, lowers the cards right after the lift. A paste that
  * fails lowers them too. Reduced motion: no lift.
  */
@@ -115,12 +115,16 @@ export const useLiftMotion = (options: UseLiftMotionOptions) => {
   };
 
   /**
-   * Starts the lift of `ids` and returns the paste `start` sends, unchanged.
+   * Sends the paste `start` makes, then lifts the cards of `ids` in the same tick, and returns the
+   * paste unchanged.
    */
   const pasteWithLift = <T>(
     ids: readonly string[],
     start: () => Promise<T>,
   ) => {
+    // The paste goes out first: no motion may delay it, not even by the lift's set-up.
+    const pasting = start();
+
     let cards: HTMLElement[] = [];
     try {
       cards = liftCards(ids);
@@ -128,7 +132,6 @@ export const useLiftMotion = (options: UseLiftMotionOptions) => {
       log.warn("paste lift failed", error);
     }
 
-    const pasting = start();
     if (cards.length > 0) void lowerOnFailure(pasting, cards);
 
     return pasting;

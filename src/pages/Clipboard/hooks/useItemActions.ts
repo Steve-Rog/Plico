@@ -45,7 +45,7 @@ interface UseItemActionsOptions {
   /** The multi-selection in paste order; "add to Paste Stack" on one of them adds them all. */
   multiIds: string[];
   onItemRemoved: (id: string) => void;
-  /** Lifts the pasted cards while the paste `start` sends goes out, from `useLiftMotion`. */
+  /** Sends the paste `start` makes, then lifts its cards, from `useLiftMotion`. */
   pasteWithLift: <T>(
     ids: readonly string[],
     start: () => Promise<T>,
