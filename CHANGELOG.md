@@ -10,6 +10,8 @@ All notable changes to Plico are listed here. The format follows
 
 - The shelf groups cards by time (Just now, Yesterday, Last week…). The current group's label
   stays at the left edge while scrolling.
+- Scrolling the shelf fast, or jumping with Home, End, Page Up, or Page Down, shows the time
+  group of the card in the middle.
 - Shelf cards recognize dates, amounts, calculations, and tables: a date shows its weekday and
   how many days away it is, an amount its currency, a calculation its result, and spreadsheet
   rows a small table.
