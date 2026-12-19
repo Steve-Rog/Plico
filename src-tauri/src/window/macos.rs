@@ -11,6 +11,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use objc2::sel;
+use objc2_app_kit::{
+    NSHapticFeedbackManager, NSHapticFeedbackPattern, NSHapticFeedbackPerformanceTime,
+    NSHapticFeedbackPerformer,
+};
 use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{AppHandle, Manager};
 use tauri_nspanel::{
@@ -341,6 +345,21 @@ fn order_out_clipboard_panel(app_handle: &AppHandle, generation: u64) -> Result<
             // Only now: `orderOut` can post resign-key, whose handler must still see the hide
             // pending and leave it alone.
             CLIPBOARD_PANEL_SLIDE.finish_hide(generation);
+        })
+        .map_err(|e| anyhow::anyhow!(e))?;
+    Ok(())
+}
+
+/// Plays the trackpad's soft alignment tick (the one of snapping guides) on the main thread,
+/// where AppKit wants it. Without a Force Touch trackpad, or with haptics off in System Settings,
+/// macOS plays nothing.
+pub fn haptic_tick(app_handle: &AppHandle) -> Result<()> {
+    app_handle
+        .run_on_main_thread(|| {
+            NSHapticFeedbackManager::defaultPerformer().performFeedbackPattern_performanceTime(
+                NSHapticFeedbackPattern::Alignment,
+                NSHapticFeedbackPerformanceTime::Now,
+            );
         })
         .map_err(|e| anyhow::anyhow!(e))?;
     Ok(())

@@ -42,6 +42,7 @@ export const TAURI_COMMAND = {
   GET_TEXT_EDITOR_SESSION: "get_text_editor_session",
   GET_UPDATE_PROGRESS: "get_update_progress",
   GET_WINDOW_LIFECYCLE_SNAPSHOT: "get_window_lifecycle_snapshot",
+  HAPTIC_TICK: "haptic_tick",
   HIDE_CONTEXT_MENUS: "hide_context_menus",
   HIDE_CONTEXT_SUBMENU: "hide_context_submenu",
   HIDE_WINDOW: "hide_window",

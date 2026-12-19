@@ -163,6 +163,18 @@ export const showTaskbarIcon = (visible: boolean) => {
 };
 
 /**
+ * One soft trackpad tick (macOS; Rust does nothing elsewhere). No toast on failure: a missed tick
+ * is only logged.
+ */
+export const hapticTick = async () => {
+  try {
+    await invoke<void>(TAURI_COMMAND.HAPTIC_TICK);
+  } catch (error) {
+    log.warn("haptic tick failed", toAppError(error));
+  }
+};
+
+/**
  * Sets the shelf's pinned state: applies in Rust at once (resign_key / outside-click auto-hide).
  */
 export const setClipboardWindowPinned = (pinned: boolean) => {

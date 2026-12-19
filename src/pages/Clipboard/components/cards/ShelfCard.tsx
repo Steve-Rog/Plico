@@ -13,7 +13,6 @@ import { popupClipboardItemMenu, startDragClipboardItem } from "@/commands";
 import AssetImage from "@/components/AssetImage";
 import Highlight from "@/components/Highlight";
 import KeyHint from "@/components/KeyHint";
-import { TYPE_HEADER_COLORS } from "@/constants/brand";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { dragState } from "@/stores/dragState";
 import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
@@ -29,6 +28,7 @@ import {
   getCardShape,
   getCardTextTier,
 } from "../../lib/cardShape";
+import { cardTint, cardTypeKey } from "../../lib/cardTint";
 import { emailIdentity } from "../../lib/emailIdentity";
 import { decodeLinkPath } from "../../lib/linkPath";
 import { splitPath } from "../../lib/pathParts";
@@ -86,14 +86,14 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   const { itemId: dragItemId } = useSnapshot(dragState);
   const isDragSource = dragItemId === item.id;
   // Copied code reads "Code · Rust", in its own color.
-  const typeKey = item.codeLanguageName ? "code" : (item.subKind ?? item.kind);
+  const typeKey = cardTypeKey(item);
   const typeName = item.codeLanguageName
     ? t("types.codeIn", { language: item.codeLanguageName })
     : t(`types.${typeKey}`);
   const note = item.note?.trim();
   // The card is tinted glass in the color of its type (see `.shelf-card` in global.scss).
   const cardStyle = {
-    "--card-tint": TYPE_HEADER_COLORS[typeKey] ?? TYPE_HEADER_COLORS.text,
+    "--card-tint": cardTint(item),
   } as CSSProperties;
 
   const from = item.sourceDeviceName
