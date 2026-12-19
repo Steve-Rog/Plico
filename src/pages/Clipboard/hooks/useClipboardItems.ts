@@ -79,6 +79,10 @@ export const useClipboardItems = (
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadedInitial, setLoadedInitial] = useState(false);
+  const [loadedOrder, setLoadedOrder] = useState({
+    copyOrder: query.copyOrder,
+    sort: query.sort,
+  });
   const [loadingRangeCount, setLoadingRangeCount] = useState(0);
   const [seededLocationId, setSeededLocationId] = useState<string | null>(null);
   const [viewEpoch, setViewEpoch] = useState(0);
@@ -95,12 +99,22 @@ export const useClipboardItems = (
 
   /**
    * A first page after an empty cache (`false` → `true`) starts a new view: `viewEpoch` grows by
-   * one. A reload of the shown view keeps `loadedInitial`, so it never does.
+   * one. A reload of the shown view keeps `loadedInitial`, so it never does. The order follows
+   * the loaded rows, including a history jump that replaces them with a preloaded page.
    */
   const commitLoadedInitial = useCallback((nextLoadedInitial: boolean) => {
-    if (nextLoadedInitial && !loadedInitialRef.current) {
-      viewEpochRef.current += 1;
-      setViewEpoch(viewEpochRef.current);
+    if (nextLoadedInitial) {
+      if (!loadedInitialRef.current) {
+        viewEpochRef.current += 1;
+        setViewEpoch(viewEpochRef.current);
+      }
+
+      const { copyOrder, sort } = queryRef.current;
+      setLoadedOrder((previous) => {
+        return previous.copyOrder === copyOrder && previous.sort === sort
+          ? previous
+          : { copyOrder, sort };
+      });
     }
 
     loadedInitialRef.current = nextLoadedInitial;
@@ -531,6 +545,7 @@ export const useClipboardItems = (
     getItemIndexById,
     lastChangeRef,
     loadedInitial,
+    loadedOrder,
     loading,
     loadingMore: loadingRangeCount > 0 && loadedInitial,
     loadRange,

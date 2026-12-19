@@ -6,6 +6,7 @@ import {
   useRef,
 } from "react";
 import type { ClipboardGroupRecord, ClipboardItem } from "@/types/clipboard";
+import { cn } from "@/utils/cn";
 import { useCardMotion } from "../../hooks/useCardMotion";
 import type { useClipboardPreviewController } from "../../hooks/useClipboardPreviewController";
 import type { useItemActions } from "../../hooks/useItemActions";
@@ -46,6 +47,7 @@ interface ListItemProps {
     ReturnType<typeof useShelfSelection>,
     "firstVisibleIndex" | "isActiveIndex" | "isMultiSelected"
   >;
+  timelineLabel?: string;
 }
 
 /**
@@ -66,8 +68,9 @@ const ListItem: FC<ListItemProps> = (props) => {
     preview,
     rootRef,
     selection,
+    timelineLabel,
   } = props;
-  const slotRef = useRef<HTMLDivElement>(null);
+  const cardMotionRef = useRef<HTMLDivElement>(null);
   const relativeIndex = index - selection.firstVisibleIndex;
   const hintKey =
     relativeIndex >= 0 && relativeIndex < 10
@@ -76,7 +79,7 @@ const ListItem: FC<ListItemProps> = (props) => {
   const availableActions = menu.getMenuActions(item, deletable);
   const pasteAsIds = menu.getPasteAsIds(item.id);
 
-  useCardMotion({ gate: motion, id: item.id, index, slotRef });
+  useCardMotion({ cardRef: cardMotionRef, gate: motion, id: item.id, index });
 
   const handlePointerEnter = (event: ReactPointerEvent<HTMLDivElement>) => {
     preview.handleItemPointerEnter(item, event);
@@ -111,24 +114,37 @@ const ListItem: FC<ListItemProps> = (props) => {
   };
 
   return (
-    <div className={getSlotClass(index)} ref={slotRef}>
-      <ShelfCard
-        availableActions={availableActions}
-        hintKey={hintKey}
-        isMultiSelected={selection.isMultiSelected(item.id)}
-        isSelected={selection.isActiveIndex(index, item.id)}
-        item={item}
-        onAuxClick={handleAuxClick}
-        onDoubleClick={handleDoubleClick}
-        onMouseDown={handleMouseDown}
-        onPointerEnter={handlePointerEnter}
-        onPointerLeave={preview.handleItemPointerLeave}
-        onPointerMove={handlePointerMove}
-        onQuickPaste={hintKey ? handleQuickPaste : void 0}
-        pasteAsIds={pasteAsIds}
-        pinboards={getItemPinboards(item, customGroups)}
-        rootRef={rootRef}
-      />
+    <div className={getSlotClass(index)}>
+      {timelineLabel && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "pointer-events-none absolute top-1.5 whitespace-nowrap font-semibold text-ant-secondary text-xs leading-4",
+            { "left-1": index !== 0, "left-6": index === 0 },
+          )}
+        >
+          {timelineLabel}
+        </span>
+      )}
+      <div className="size-full" ref={cardMotionRef}>
+        <ShelfCard
+          availableActions={availableActions}
+          hintKey={hintKey}
+          isMultiSelected={selection.isMultiSelected(item.id)}
+          isSelected={selection.isActiveIndex(index, item.id)}
+          item={item}
+          onAuxClick={handleAuxClick}
+          onDoubleClick={handleDoubleClick}
+          onMouseDown={handleMouseDown}
+          onPointerEnter={handlePointerEnter}
+          onPointerLeave={preview.handleItemPointerLeave}
+          onPointerMove={handlePointerMove}
+          onQuickPaste={hintKey ? handleQuickPaste : void 0}
+          pasteAsIds={pasteAsIds}
+          pinboards={getItemPinboards(item, customGroups)}
+          rootRef={rootRef}
+        />
+      </div>
     </div>
   );
 };

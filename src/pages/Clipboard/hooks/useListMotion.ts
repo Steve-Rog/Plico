@@ -5,12 +5,9 @@ import {
   prefersReducedMotion,
   readTranslate,
 } from "@/utils/motion";
-import { CARD_WIDTH, cardLeft } from "../lib/cardLayout";
+import { CARD_BOTTOM, CARD_TOP, CARD_WIDTH, cardLeft } from "../lib/cardLayout";
 import { CARD_AWAY_SCALE } from "../lib/cardMotion";
 import type { ListChange } from "./useClipboardItems";
-
-/** Px above and below a card inside its slot (the slot's `py-3`). */
-const SLOT_PADDING_Y = 12;
 
 interface UseListMotionOptions {
   getItemIndexById: (id: string) => number | null;
@@ -92,10 +89,10 @@ export const useListMotion = (options: UseListMotionOptions) => {
     const box = document.createElement("div");
     box.inert = true;
     Object.assign(box.style, {
-      bottom: `${SLOT_PADDING_Y}px`,
+      bottom: `${CARD_BOTTOM}px`,
       left: `${cardLeft(index) + slide}px`,
       position: "absolute",
-      top: `${SLOT_PADDING_Y}px`,
+      top: `${CARD_TOP}px`,
       width: `${CARD_WIDTH}px`,
     });
     box.append(copy);

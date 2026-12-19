@@ -183,6 +183,17 @@
     "saveHint": "{{key}} 保存 · Esc 取消",
     "title": "编辑文本"
   },
+  "timeline": {
+    "afternoon": "今天下午",
+    "evening": "今天晚上",
+    "lastWeek": "上周",
+    "morning": "今天上午",
+    "night": "今天凌晨",
+    "now": "刚刚",
+    "pinned": "已置顶",
+    "thisMonth": "本月早些时候",
+    "yesterday": "昨天"
+  },
   "types": {
     "code": "代码",
     "codeIn": "代码 · {{language}}",

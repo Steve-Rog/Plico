@@ -1,11 +1,16 @@
-import { type FC, useCallback, useRef } from "react";
+import { type FC, useCallback, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { useSnapshot } from "valtio";
 import { listClipboardItemIds } from "@/commands";
 import VirtuosoScroller, {
   type VirtuosoScrollerChildrenProps,
+  type VirtuosoScrollerRef,
 } from "@/components/VirtuosoScroller";
+import { TAURI_EVENT } from "@/constants/events";
+import { WINDOW_LABEL } from "@/constants/windows";
 import { useClipboardGroups } from "@/hooks/useClipboardGroups";
+import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
@@ -30,12 +35,14 @@ import { CARD_STEP } from "../../lib/cardLayout";
 import { getCurrentGroupName } from "../../lib/emptyDescription";
 import { canDeleteItem as canDeleteItemByRules } from "../../lib/itemActions";
 import { composeSearchKeyword } from "../../lib/listQuery";
+import { getTimelineMode, timelineBucket } from "../../lib/timeline";
 import NoteModal from "../NoteModal";
 import ListEmpty from "./ListEmpty";
 import ListItem from "./ListItem";
 import ListLoading from "./ListLoading";
 import ListPlaceholder from "./ListPlaceholder";
 import ShelfOverlay from "./ShelfOverlay";
+import TimelineSticky from "./TimelineSticky";
 
 /** ⌘ / Ctrl+A asks for this many ids; Rust caps it at the same number (the Paste Stack size). */
 const SELECT_ALL_LIMIT = 500;
@@ -48,9 +55,21 @@ const SELECT_ALL_LIMIT = 500;
  */
 const List: FC = () => {
   const customGroups = useClipboardGroups();
+  const { i18n, t } = useTranslation("clipboard");
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const itemElementMapRef = useRef(new Map<string, HTMLDivElement>());
   const listRootRef = useRef<HTMLDivElement>(null);
+  const [timelineScroller, setTimelineScroller] =
+    useState<VirtuosoScrollerRef>(null);
+  const [timelineStartIndex, setTimelineStartIndex] = useState(0);
+  const [timelineNow, setTimelineNow] = useState(() => {
+    return new Date();
+  });
+
+  useTauriListen(TAURI_EVENT.WINDOW_VISIBILITY, (event) => {
+    const { label, visible } = event.payload;
+    if (label === WINDOW_LABEL.CLIPBOARD && visible) setTimelineNow(new Date());
+  });
 
   const snapshot = useSnapshot(clipboardViewState);
   const settings = useSnapshot(settingsState);
@@ -95,6 +114,7 @@ const List: FC = () => {
     lastChangeRef,
     loadRange,
     loadedInitial,
+    loadedOrder,
     patchItemById,
     reload,
     reloadCurrentRange,
@@ -108,6 +128,20 @@ const List: FC = () => {
   const shownGetItem = shown?.getItem ?? getItem;
   const shownTotal = shown?.total ?? total;
   const isHeld = shown?.isHeld ?? false;
+  // The order of the rows drawn: a held view keeps the previous order until the new page lands.
+  const shownTimelineMode = getTimelineMode(loadedOrder);
+  const locale = i18n.language;
+
+  const getTimelineBucket = useCallback(
+    (index: number) => {
+      const item = shownGetItem(index);
+      if (!item) return null;
+
+      return timelineBucket(item, shownTimelineMode, timelineNow, locale, t);
+    },
+    [locale, shownGetItem, shownTimelineMode, t, timelineNow],
+  );
+
   useViewFadeIn(
     listRootRef,
     viewEpoch,
@@ -305,6 +339,7 @@ const List: FC = () => {
         hideScrollbar
         // A new view starts from its first card.
         key={viewEpoch}
+        onScrollerChange={setTimelineScroller}
         overlay={
           <ShelfOverlay
             activeIndex={selection.activeIndex}
@@ -321,6 +356,14 @@ const List: FC = () => {
       >
         {renderVirtuoso}
       </VirtuosoScroller>
+
+      {shownTimelineMode && (
+        <TimelineSticky
+          getBucket={getTimelineBucket}
+          onIndexChange={setTimelineStartIndex}
+          scroller={timelineScroller}
+        />
+      )}
 
       <NoteModal
         item={actions.noteTarget}
@@ -354,6 +397,8 @@ const List: FC = () => {
     const item = shownGetItem(index);
     if (!item) return <ListPlaceholder index={index} />;
 
+    const timelineLabel = timelineLabelAt(index);
+
     return (
       <ListItem
         actions={actions}
@@ -368,8 +413,23 @@ const List: FC = () => {
         preview={preview}
         rootRef={registerItemElement(item.id)}
         selection={selection}
+        timelineLabel={timelineLabel}
       />
     );
+  }
+
+  /**
+   * Draws a label above a group start only after the group shown at the left edge.
+   */
+  function timelineLabelAt(index: number) {
+    if (!shownTimelineMode || index <= timelineStartIndex) return void 0;
+
+    const bucket = getTimelineBucket(index);
+    const previous = getTimelineBucket(index - 1);
+
+    return bucket && previous && bucket.key !== previous.key
+      ? bucket.label
+      : void 0;
   }
 
   function getPageSize() {

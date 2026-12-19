@@ -9,8 +9,8 @@ interface UseCardMotionOptions {
   gate: CardMotionGate;
   id: string;
   index: number;
-  /** The card's slot: never Virtuoso's measured wrapper, whose size must not change. */
-  slotRef: RefObject<HTMLDivElement | null>;
+  /** The wrapper around the card inside its slot, so the slot and its timeline label stay still. */
+  cardRef: RefObject<HTMLDivElement | null>;
 }
 
 /**
@@ -19,28 +19,28 @@ interface UseCardMotionOptions {
  * whether the change may move cards.
  */
 export const useCardMotion = (options: UseCardMotionOptions) => {
-  const { gate, id, index, slotRef } = options;
+  const { gate, id, index, cardRef } = options;
 
   const canShift = () => {
     return gate.canAnimate();
   };
 
-  useSlotShift({ axis: "x", canShift, index, ref: slotRef, step: CARD_STEP });
+  useSlotShift({ axis: "x", canShift, index, ref: cardRef, step: CARD_STEP });
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: an arrival plays only when the card mounts
   useLayoutEffect(() => {
-    const slot = slotRef.current;
-    if (slot && gate.takeArrival(id)) playArrival(slot);
+    const card = cardRef.current;
+    if (card && gate.takeArrival(id)) playArrival(card);
   }, []);
 };
 
 /**
- * Fades and grows the slot into place (only fades with reduced motion).
+ * Fades and grows the card into place (only fades with reduced motion).
  */
-function playArrival(slot: HTMLDivElement) {
+function playArrival(card: HTMLDivElement) {
   const isReduced = prefersReducedMotion();
 
-  slot.animate(
+  card.animate(
     isReduced
       ? [{ opacity: 0 }, { opacity: 1 }]
       : [
