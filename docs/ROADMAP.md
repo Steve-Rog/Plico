@@ -60,7 +60,9 @@ are not listed here but in "Needs the maintainer".
    cards); a timeline above the cards ("Adesso · Stamattina · Ieri") with a label that sticks
    while scrolling. Six slices, one PR each; confirming gestures (card lift on paste, glow for a
    received card, macOS trackpad tick) come last. Merged: headers and footers (#130), text scale
-   and emoji / code / IBAN / phone layouts (#131).
+   and emoji / code / IBAN / phone layouts (#131), email / color / path / link / file layouts
+   (#133), the timeline (#134). Next: the maintainer judges the timeline on the Mac, which decides
+   the optional fast-scroll pill (C5); gestures (C6) after that.
 3. **P2 fixes.**
    - WebView2 memory while scrolling many images; a 24–72 h soak test.
    - A read pool separate from the write pool.
