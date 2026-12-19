@@ -14,7 +14,8 @@
  * - `copies=N`: the fixture cards repeated N times (fresh ids), for paging and scrolling.
  *
  * The list keeps state: delete, pin and favorite change it, and `window.__mockShelf` (`copy()`,
- * `restore()`, `show()`, `hide()`) plays a new copy, an undo-delete and the shelf's visibility.
+ * `receive()`, `restore()`, `show()`, `hide()`) plays a new copy, a text received from another
+ * device (it glows once), an undo-delete and the shelf's visibility.
  * The Paste Stack keeps state too (remove, reverse, clear; `pasteNext()` pastes its first row);
  * `menu()` / `submenu()` show the context menus again, `preview(id, index)` points the preview at
  * the card `id` in slot `index` (`preview(null)` closes it).
@@ -203,6 +204,32 @@ const listPage = (query: ClipboardItemQuery | undefined) => {
       },
       requestId: previewRequest,
     });
+  },
+  /** Adds a text received just now from another device, the way a LAN delivery does. */
+  receive: (name = "PC-Studio") => {
+    copyCount += 1;
+    const template = ITEMS.find((item) => {
+      return item.kind === "text" && !item.subKind && !item.isSensitive;
+    });
+    if (!template) return;
+
+    const id = `received-${copyCount}`;
+    const copiedAt = new Date().toISOString();
+    items.unshift({
+      ...template,
+      createdAt: copiedAt,
+      displayCreatedAt: copiedAt.slice(11, 16),
+      id,
+      isPinned: false,
+      note: null,
+      sourceAppIconPath: void 0,
+      sourceAppId: null,
+      sourceAppName: void 0,
+      sourceDeviceId: "cd".repeat(32),
+      sourceDeviceName: name,
+      updatedAt: copiedAt,
+    });
+    return emit("clipboard://updated", { id, kind: "text", received: true });
   },
   /** Undo of the last delete: the card goes back to its old place. */
   restore: () => {

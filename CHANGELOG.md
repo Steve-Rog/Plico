@@ -10,6 +10,9 @@ All notable changes to Plico are listed here. The format follows
 
 - The shelf groups cards by time (Just now, Yesterday, Last week…). The current group's label
   stays at the left edge while scrolling.
+- A pasted card lifts slightly as the shelf slides away, and a card received from another device
+  glows once. On macOS, moving the pointer across cards gives a soft tick on a Force Touch
+  trackpad.
 
 ### Changed
 

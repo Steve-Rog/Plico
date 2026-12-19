@@ -100,7 +100,7 @@ security-framework = "3"
 # "exception": Objective-C exceptions from Vision become errors instead of aborting the app.
 objc2 = { version = "0.6", features = ["exception"] }
 objc2-foundation = { version = "0.3", features = ["NSString", "NSData", "NSDictionary", "NSURL", "NSArray", "NSGeometry", "NSAttributedString", "NSUserDefaults", "NSBundle", "NSLocale"] }
-objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSRunningApplication", "NSImage", "NSView", "NSWindow", "NSEvent", "NSApplication", "NSResponder", "NSPasteboard", "NSPasteboardItem", "NSDraggingItem", "NSDraggingSession", "NSAttributedString", "NSStringDrawing", "NSColor", "NSFont", "NSParagraphStyle", "NSBezierPath", "NSGraphics", "NSSound", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSCell", "NSImageView"] }
+objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSRunningApplication", "NSImage", "NSView", "NSWindow", "NSEvent", "NSApplication", "NSResponder", "NSPasteboard", "NSPasteboardItem", "NSDraggingItem", "NSDraggingSession", "NSAttributedString", "NSStringDrawing", "NSColor", "NSFont", "NSParagraphStyle", "NSBezierPath", "NSGraphics", "NSHapticFeedback", "NSSound", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSCell", "NSImageView"] }
 # Not on crates.io: pinned to a commit of the v2.1 branch so `cargo update` never moves it.
 tauri-nspanel = { version = "2.1", git = "https://github.com/ahkohd/tauri-nspanel", rev = "a3122e894383aa068ec5365a42994e3ac94ba1b6" }
 plist = { version = "1", default-features = false }
