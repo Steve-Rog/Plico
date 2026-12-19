@@ -150,7 +150,7 @@ const CODE = `export const useShelfMotion = (ref: RefObject<HTMLDivElement>) => 
 };`;
 
 const LONG_TEXT =
-  "Ciao Marta, ti giro le note della riunione di oggi: rilascio spostato a giovedì, la revisione del design la facciamo martedì alle 15 e serve ancora il via libera del team legale sul testo dell'informativa. Fammi sapere se ti torna tutto.";
+  "Ciao Marta, ecco le note di oggi.\nIl rilascio slitta a giovedì.\nRivediamo il design martedì.\nLa bozza è pronta.\nServe il via libera del team legale.\nAggiorniamo il calendario.\nAvvisiamo il gruppo.\nFammi sapere se ti torna tutto.";
 
 export const ITEMS: ClipboardItem[] = [
   {
@@ -158,9 +158,9 @@ export const ITEMS: ClipboardItem[] = [
     content: "",
     isPinned: true,
     kind: "text",
-    size: 18,
+    size: 17,
     subKind: null,
-    summary: "Grazie, a domani!",
+    summary: "Grazie, a\ndomani!",
   },
   {
     ...base("received", "notes", 1),
@@ -251,6 +251,41 @@ export const ITEMS: ClipboardItem[] = [
     size: LONG_TEXT.length,
     subKind: null,
     summary: LONG_TEXT,
+  },
+  {
+    ...base("largeText", "slack", 13),
+    content: "",
+    kind: "text",
+    subKind: null,
+    summary: "Pranzo alle 13 da Mario? Prenoto io 🍝",
+  },
+  {
+    ...base("emoji", "slack", 14),
+    content: "",
+    kind: "text",
+    subKind: null,
+    summary: "🎉🎉",
+  },
+  {
+    ...base("number", "notes", 15),
+    content: "",
+    kind: "text",
+    subKind: null,
+    summary: "482913",
+  },
+  {
+    ...base("iban", "notes", 16),
+    content: "",
+    kind: "text",
+    subKind: null,
+    summary: "IT60X0542811101000000123456",
+  },
+  {
+    ...base("phone", "notes", 17),
+    content: "",
+    kind: "text",
+    subKind: null,
+    summary: "+1 (202) 555-0147",
   },
   {
     ...base("color", "figma", 25),

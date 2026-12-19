@@ -10,6 +10,8 @@ All notable changes to Plico are listed here. The format follows
 
 - Shelf headers show the source or a custom title. Footers show metadata specific to the
   content, and the preview shows the exact copy time.
+- Shelf text scales with the length of the preview. Emoji, numeric codes, IBANs, and phone
+  numbers have dedicated layouts.
 
 ### Fixed
 
