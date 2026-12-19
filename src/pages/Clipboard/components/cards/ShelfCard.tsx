@@ -24,14 +24,15 @@ import { formatCopyTime } from "@/utils/format";
 import { isWin } from "@/utils/is";
 import { log } from "@/utils/log";
 import { cardFooter } from "../../lib/cardFooter";
-import { getCardShape, MEDIUM_TEXT_CHARS } from "../../lib/cardShape";
+import {
+  type CardShape,
+  getCardShape,
+  getCardTextTier,
+} from "../../lib/cardShape";
 import SourceIcon from "./SourceIcon";
 
 /** Most pinboard dots shown beside the card title. */
 const MAX_PINBOARD_DOTS = 4;
-/** Paste-like: short texts are shown larger so a card is not mostly empty. */
-const SHORT_TEXT_CHARS = 40;
-
 interface ShelfCardProps {
   item: ClipboardItem;
   isSelected?: boolean;
@@ -227,7 +228,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
       </div>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <ShelfCardBody item={item} />
+        <ShelfCardBody hasFooter={footer !== null} item={item} shape={shape} />
       </div>
 
       {footer !== null && (
@@ -245,16 +246,26 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   );
 };
 
-const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
-  const { item } = props;
+interface ShelfCardBodyProps {
+  hasFooter: boolean;
+  item: ClipboardItem;
+  shape: CardShape;
+}
+
+/**
+ * Renders the body of the shelf card using the same shape as its footer.
+ */
+const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
+  const { hasFooter, item, shape } = props;
   const { keyword } = useSnapshot(clipboardViewState);
+  const summary = item.summary ?? "";
   const codeHtml = useMemo(() => {
-    return item.codeLines
+    return shape.kind === "code" && item.codeLines
       ? sanitizeCodeHtml(item.codeLines.join("\n"))
       : void 0;
-  }, [item.codeLines]);
+  }, [item.codeLines, shape.kind]);
 
-  if (item.kind === "image") {
+  if (shape.kind === "image") {
     return (
       <div className="shelf-checker flex size-full items-center justify-center">
         <AssetImage
@@ -266,7 +277,7 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
     );
   }
 
-  if (item.kind === "files") {
+  if (shape.kind === "files") {
     const entries = item.fileEntries ?? [];
     // Until its thumbnail is made, a one-image files card shows the file icon below.
     if (item.filesPreviewKind === "imagePreview" && item.imageThumbnailPath) {
@@ -316,7 +327,17 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
     );
   }
 
-  if (item.subKind === "color" && item.colorPreview) {
+  if (shape.kind === "secret") {
+    return (
+      <div className="p-3">
+        <div className="line-clamp-4 whitespace-pre-wrap break-all font-mono text-lg leading-7">
+          <Highlight keyword={keyword} text={summary} />
+        </div>
+      </div>
+    );
+  }
+
+  if (shape.kind === "color" && item.colorPreview) {
     const style: CSSProperties = { background: item.colorPreview };
 
     return (
@@ -330,12 +351,10 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
 
   const preview = item.linkPreview;
   if (
-    item.subKind === "url" &&
+    shape.kind === "link" &&
     preview &&
     (preview.imagePath || preview.title)
   ) {
-    const text = item.summary ?? "";
-
     return (
       <div className="flex size-full flex-col overflow-hidden">
         {preview.imagePath && (
@@ -359,7 +378,7 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
               />
             )}
             <span className="truncate">
-              {preview.siteName ?? linkHost(text)}
+              {preview.siteName ?? linkHost(summary)}
             </span>
           </span>
         </div>
@@ -367,16 +386,14 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
     );
   }
 
-  if (item.subKind === "url" || item.subKind === "email") {
-    const text = item.summary ?? "";
-
+  if (shape.kind === "link" || shape.kind === "email") {
     return (
       <div className="flex size-full flex-col gap-1 p-3">
         <span className="truncate text-ant-secondary text-xs">
-          {linkHost(text)}
+          {linkHost(summary)}
         </span>
         <span className="line-clamp-5 break-all text-ant-text text-sm leading-snug">
-          <Highlight keyword={keyword} text={text} />
+          <Highlight keyword={keyword} text={summary} />
         </span>
       </div>
     );
@@ -389,7 +406,7 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
   if (codeHtml !== void 0 && keyword) {
     return (
       <div className={codeClass}>
-        <Highlight keyword={keyword} text={item.summary ?? ""} />
+        <Highlight keyword={keyword} text={summary} />
       </div>
     );
   }
@@ -404,23 +421,67 @@ const ShelfCardBody: FC<{ item: ClipboardItem }> = (props) => {
     );
   }
 
-  const textLength = (item.summary ?? "").trim().length;
+  if (shape.kind === "emoji") {
+    return (
+      <div className="flex size-full items-center justify-center p-3 text-7xl leading-none">
+        <Highlight keyword={keyword} text={summary.trim()} />
+      </div>
+    );
+  }
+
+  if (
+    shape.kind === "number" ||
+    shape.kind === "iban" ||
+    shape.kind === "phone"
+  ) {
+    return (
+      <div
+        className={cn("p-3", {
+          "font-medium font-mono text-xl leading-8 tracking-wide":
+            shape.kind === "iban",
+          "font-medium text-2xl tabular-nums leading-8": shape.kind === "phone",
+          "font-mono font-semibold text-4xl tabular-nums tracking-wide":
+            shape.kind === "number",
+        })}
+      >
+        <div
+          className={cn("whitespace-pre-wrap break-words", {
+            "line-clamp-1": shape.kind === "number" && !keyword,
+          })}
+        >
+          <Highlight
+            keyword={keyword}
+            text={keyword ? summary : shape.formatted}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  const tier = shape.kind === "text" ? shape.tier : getCardTextTier(summary);
 
   return (
-    <div
-      className={cn("whitespace-pre-wrap break-words p-3 text-ant-text", {
-        "line-clamp-4 font-medium text-lg leading-snug":
-          textLength <= SHORT_TEXT_CHARS,
-        "line-clamp-6 text-base leading-snug":
-          textLength > SHORT_TEXT_CHARS && textLength <= MEDIUM_TEXT_CHARS,
-        "line-clamp-9 text-sm": textLength > MEDIUM_TEXT_CHARS,
-      })}
-    >
-      <Highlight keyword={keyword} text={item.summary ?? ""} />
+    <div className="size-full p-3">
+      <div
+        className={cn("max-h-full whitespace-pre-wrap break-words", {
+          "line-clamp-4 font-semibold text-3xl leading-9 tracking-tight":
+            tier === "headline",
+          "line-clamp-5": tier === "medium" && hasFooter,
+          "line-clamp-5 font-medium text-2xl leading-8": tier === "large",
+          "line-clamp-6": tier === "medium" && !hasFooter,
+          "line-clamp-7 text-sm leading-5": tier === "long",
+          "text-lg leading-7": tier === "medium",
+        })}
+      >
+        <Highlight keyword={keyword} text={summary} />
+      </div>
     </div>
   );
 };
 
+/**
+ * Extracts the display host of a URL or the domain of an email address.
+ */
 function linkHost(text: string) {
   try {
     const { hostname } = new URL(text.trim());

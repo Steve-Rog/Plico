@@ -110,6 +110,8 @@ describe("cardFooter", () => {
     ],
     ["140 characters", { summary: "a".repeat(140) }, null],
     ["141 characters without size", { summary: longSummary }, "141 caratteri"],
+    ["long by lines", { summary: `${"a\n".repeat(6)}a` }, "13 caratteri"],
+    ["IBAN", { summary: "IT60X0542811101000000123456" }, "IBAN · Italia"],
     [
       "long text with size",
       { size: 1240, summary: longSummary },
@@ -126,14 +128,19 @@ describe("cardFooter", () => {
     expect(cardFooter(card, getCardShape(card), t, locale)).toBe(expected);
   });
 
-  it.each([
-    ["IT", "IBAN · Italia"],
-    ["XX", "IBAN"],
-  ])("formats the IBAN footer for %s", (countryCode, expected) => {
-    const t = i18n.getFixedT(locale, "clipboard");
+  it.each([["XX", "IBAN"]])(
+    "formats the IBAN footer for %s",
+    (countryCode, expected) => {
+      const t = i18n.getFixedT(locale, "clipboard");
 
-    expect(cardFooter(item, { countryCode, kind: "iban" }, t, locale)).toBe(
-      expected,
-    );
-  });
+      expect(
+        cardFooter(
+          item,
+          { countryCode, formatted: "", kind: "iban" },
+          t,
+          locale,
+        ),
+      ).toBe(expected);
+    },
+  );
 });

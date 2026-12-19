@@ -36,6 +36,8 @@ export function cardFooter(
     case "secret":
       return t("card.sensitive");
     case "iban": {
+      if (typeof Intl.DisplayNames !== "function") return "IBAN";
+
       const country = new Intl.DisplayNames(locale, {
         fallback: "none",
         type: "region",
