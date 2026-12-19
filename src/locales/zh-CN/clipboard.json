@@ -3,7 +3,9 @@
     "folder": "文件夹",
     "iban": "IBAN · {{country}}",
     "missing": "未找到",
-    "sensitive": "敏感内容"
+    "sensitive": "敏感内容",
+    "tableColumns_one": "表格 · {{count}} 列",
+    "tableColumns_other": "表格 · {{count}} 列"
   },
   "colorNames": {
     "beige": "米色",

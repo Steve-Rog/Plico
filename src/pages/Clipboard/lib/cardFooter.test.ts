@@ -121,11 +121,30 @@ describe("cardFooter", () => {
     ["link", { subKind: "url", summary: longSummary }, null],
     ["email", { subKind: "email", summary: longSummary }, null],
     ["path", { subKind: "path", summary: longSummary }, null],
+    ["date", { summary: "2026-12-23" }, null],
+    ["amount", { summary: "€ 1.240,50" }, "euro"],
+    ["amount, code", { summary: "CHF 12.50" }, "franco svizzero"],
+    ["calculation", { summary: "1240*0,22" }, null],
+    [
+      "table",
+      { summary: "Nome\tCittà\tTotale\nAnna\tRoma\t12" },
+      "Tabella · 3 colonne",
+    ],
   ])("returns the footer for %s", (_name, fields, expected) => {
     const card = { ...item, ...fields };
     const t = i18n.getFixedT(locale, "clipboard");
 
-    expect(cardFooter(card, getCardShape(card), t, locale)).toBe(expected);
+    expect(cardFooter(card, getCardShape(card, locale), t, locale)).toBe(
+      expected,
+    );
+  });
+
+  it("formats a one-column table footer", () => {
+    const t = i18n.getFixedT(locale, "clipboard");
+
+    expect(
+      cardFooter(item, { columns: 1, kind: "table", rows: [] }, t, locale),
+    ).toBe("Tabella · 1 colonna");
   });
 
   it.each([["XX", "IBAN"]])(
