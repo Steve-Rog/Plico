@@ -31,6 +31,8 @@ interface VirtuosoScrollerProps {
   wheelToHorizontal?: boolean;
   /** Draws no scrollbar at all. */
   hideScrollbar?: boolean;
+  /** Receives the viewport when an overlay outside the scroller needs its position. */
+  onScrollerChange?: (ref: VirtuosoScrollerRef) => void;
   /** Drawn inside the scroll viewport, after the items, so it scrolls with them. */
   overlay?: ReactNode;
 }
@@ -56,6 +58,7 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
     children,
     className,
     hideScrollbar = false,
+    onScrollerChange,
     overlay,
     wheelToHorizontal = false,
   } = props;
@@ -183,9 +186,13 @@ const VirtuosoScroller: FC<VirtuosoScrollerProps> = (props) => {
     };
   }, [scroller, wheelToHorizontal]);
 
-  const handleScrollerRef = useCallback((ref: VirtuosoScrollerRef) => {
-    setScroller(ref);
-  }, []);
+  const handleScrollerRef = useCallback(
+    (ref: VirtuosoScrollerRef) => {
+      setScroller(ref);
+      onScrollerChange?.(ref);
+    },
+    [onScrollerChange],
+  );
 
   return (
     <div

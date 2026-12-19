@@ -5,6 +5,7 @@
  * - `route`: hash route of the page (`/`, `/preference`, `/preview`, `/text-editor`, ...)
  * - `label`: window label (defaults from the route)
  * - `theme`: `light` | `dark`; `platform`: `macos` | `windows`; `lang`: `it-IT` | `en-US` | `zh-CN`
+ * - `sort`: `createdAtDesc` | `updatedAtDesc` | `useCountDesc`.
  * - `empty=1`: no items (empty state); `slow=1`: items and preview payload arrive after 3 s.
  * - `adminPrompt=1`: Plico in a folder users can change, so "Run as administrator" asks UAC,
  *   with stale tasks left to remove.
@@ -90,6 +91,13 @@ let lanPeers: PairedDevice[] = [
 const settings = structuredClone(SETTINGS) as typeof SETTINGS;
 settings.appearance.theme = theme;
 settings.appearance.language = lang;
+const sort = params.get("sort");
+if (
+  sort === "createdAtDesc" ||
+  sort === "updatedAtDesc" ||
+  sort === "useCountDesc"
+)
+  settings.clipboard.content.sort = sort;
 if (params.get("confirm") === "0") {
   settings.clipboard.content.deleteConfirm = false;
 }
@@ -119,14 +127,29 @@ const indexOfItem = (id: unknown) => {
 };
 
 /**
- * One page of the mocked history, as Rust lists it (only the favorites filter is applied).
+ * One page of the mocked history in the selected order, with the favorites filter applied.
  */
 const listPage = (query: ClipboardItemQuery | undefined) => {
   const list = query?.favorite
     ? items.filter((item) => {
         return item.isFavorite;
       })
-    : items;
+    : [...items];
+  const order = query?.copyOrder
+    ? "createdAtDesc"
+    : (query?.sort ?? settings.clipboard.content.sort);
+
+  list.sort((a, b) => {
+    const pinned = Number(b.isPinned) - Number(a.isPinned);
+    if (!query?.copyOrder && pinned !== 0) return pinned;
+
+    const byCopy = b.createdAt.localeCompare(a.createdAt);
+    if (order === "createdAtDesc") return byCopy;
+    if (order === "useCountDesc") return b.useCount - a.useCount || byCopy;
+
+    return b.updatedAt.localeCompare(a.updatedAt) || byCopy;
+  });
+
   const offset = query?.offset ?? 0;
   const limit = query?.limit ?? list.length;
 
@@ -138,12 +161,20 @@ const listPage = (query: ClipboardItemQuery | undefined) => {
 };
 
 (window as unknown as Record<string, unknown>).__mockShelf = {
-  /** A new copy goes first, as the watcher would add it. */
+  /** Adds a fresh copy at the top of the selected time order, below pinned cards. */
   copy: () => {
     copyCount += 1;
     const template = ITEMS[copyCount % ITEMS.length];
     const id = `copy-${copyCount}`;
-    items.unshift({ ...template, id, isPinned: false });
+    const copiedAt = new Date().toISOString();
+    items.unshift({
+      ...template,
+      createdAt: copiedAt,
+      displayCreatedAt: copiedAt.slice(11, 16),
+      id,
+      isPinned: false,
+      updatedAt: copiedAt,
+    });
     return emit("clipboard://updated", { id, kind: template.kind });
   },
   hide: () => {

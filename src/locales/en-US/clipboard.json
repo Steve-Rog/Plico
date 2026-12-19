@@ -218,6 +218,17 @@
     "saveHint": "{{key}} to save · Esc to cancel",
     "title": "Edit text"
   },
+  "timeline": {
+    "afternoon": "This afternoon",
+    "evening": "This evening",
+    "lastWeek": "Last week",
+    "morning": "This morning",
+    "night": "Overnight",
+    "now": "Just now",
+    "pinned": "Pinned",
+    "thisMonth": "Earlier this month",
+    "yesterday": "Yesterday"
+  },
   "types": {
     "code": "Code",
     "codeIn": "Code · {{language}}",

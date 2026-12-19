@@ -218,6 +218,17 @@
     "saveHint": "{{key}} per salvare · Esc per annullare",
     "title": "Modifica testo"
   },
+  "timeline": {
+    "afternoon": "Oggi pomeriggio",
+    "evening": "Stasera",
+    "lastWeek": "Settimana scorsa",
+    "morning": "Stamattina",
+    "night": "Stanotte",
+    "now": "Adesso",
+    "pinned": "Fissati",
+    "thisMonth": "Questo mese",
+    "yesterday": "Ieri"
+  },
   "types": {
     "code": "Codice",
     "codeIn": "Codice · {{language}}",

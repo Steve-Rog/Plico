@@ -6,6 +6,11 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The shelf groups cards by time (Just now, Yesterday, Last week…). The current group's label
+  stays at the left edge while scrolling.
+
 ### Changed
 
 - Shelf headers show the source or a custom title. Footers show metadata specific to the

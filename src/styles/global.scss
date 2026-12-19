@@ -184,11 +184,11 @@ html body {
 }
 
 // Selection ring (iOS-style): a thin ring set apart from the card, inside the list scroller. Its x
-// comes from the card index (SelectionRing.tsx); top / bottom / width are the card (`py-3`, 284 px
+// comes from the card index (SelectionRing.tsx); top / bottom / width are the card (`pt-7 pb-3`, 284 px
 // wide, `lib/cardLayout.ts`) plus `RING_GAP` (5 px) on each side.
 .shelf-ring {
   position: absolute;
-  top: 7px;
+  top: 23px;
   bottom: 7px;
   left: 0;
   z-index: 5;

@@ -59,9 +59,10 @@ const minutesAgo = (minutes: number) => {
 const base = (
   id: string,
   app: keyof typeof APPS,
-  minutes: number,
+  copied: number | Date,
 ): Omit<ClipboardItem, "kind" | "subKind" | "content"> => {
-  const at = minutesAgo(minutes);
+  const at =
+    typeof copied === "number" ? minutesAgo(copied) : copied.toISOString();
 
   return {
     availableActions: [
@@ -98,6 +99,19 @@ const base = (
     useCount: 1,
     width: null,
   };
+};
+
+/**
+ * Places mock cards at noon on an earlier local calendar day.
+ */
+const daysAgo = (days: number) => {
+  const today = new Date();
+  return new Date(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate() - days,
+    12,
+  );
 };
 
 /**
@@ -195,7 +209,7 @@ export const ITEMS: ClipboardItem[] = [
     summary: "https://example.com/guide/start?lang=it",
   },
   {
-    ...base("noIcon", "notes", 2),
+    ...base("noIcon", "notes", 5),
     ...appWithoutIcon("Terminale"),
     content: "",
     kind: "text",
@@ -338,7 +352,7 @@ export const ITEMS: ClipboardItem[] = [
     summary: "+1 (202) 555-0147",
   },
   {
-    ...base("color", "figma", 25),
+    ...base("color", "figma", 30),
     colorPreview: "#FF9563",
     content: "#FF9563",
     kind: "text",
@@ -453,7 +467,7 @@ export const ITEMS: ClipboardItem[] = [
     summary: "marta.rossi@example.com",
   },
   {
-    ...base("html", "safari", 180),
+    ...base("html", "safari", 200),
     content: "",
     isFavorite: true,
     kind: "text",
@@ -471,6 +485,18 @@ export const ITEMS: ClipboardItem[] = [
     subKind: null,
     summary: "••••••••••••••••••••••••",
   },
+  ...[1, 3, 10, 40, 400].map((days): ClipboardItem => {
+    const summary = `Appunto di esempio · ${days} g`;
+
+    return {
+      ...base(`timeline-${days}`, "notes", daysAgo(days)),
+      content: summary,
+      kind: "text",
+      size: summary.length,
+      subKind: null,
+      summary,
+    };
+  }),
 ];
 
 export const GROUPS: ClipboardGroupRecord[] = [

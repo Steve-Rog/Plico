@@ -36,8 +36,11 @@ vi.mock("react", async (importOriginal) => {
           typeof initial === "function" ? (initial as () => T)() : initial;
       }
 
-      const setState = (next: T) => {
-        host.state[index] = next;
+      const setState = (next: T | ((current: T) => T)) => {
+        host.state[index] =
+          typeof next === "function"
+            ? (next as (current: T) => T)(host.state[index] as T)
+            : next;
       };
 
       return [host.state[index], setState];
@@ -69,12 +72,12 @@ vi.mock("@/commands", () => {
 
 const QUERY: ClipboardItemQuery = {};
 
-const render = () => {
+const render = (query = QUERY) => {
   host.effects = [];
   host.refIndex = 0;
   host.stateIndex = 0;
 
-  return useClipboardItems(QUERY);
+  return useClipboardItems(query);
 };
 
 const settle = async () => {
@@ -87,8 +90,8 @@ const settle = async () => {
  * What a change of view does: the first effect of `useClipboardItems` reacts to the query and
  * empties the cache before fetching.
  */
-const changeView = () => {
-  render();
+const changeView = (query = QUERY) => {
+  render(query);
   host.effects[0]?.();
 };
 
@@ -147,6 +150,23 @@ describe("useClipboardItems", () => {
     changeView();
     await settle();
     expect(render().viewEpoch).toBe(2);
+  });
+
+  it("reports the loaded order until the new query delivers its first page", async () => {
+    const mostUsed = { sort: "useCountDesc" } as const;
+    const byCopy = { sort: "createdAtDesc" } as const;
+
+    changeView(mostUsed);
+    await settle();
+    expect(render(byCopy).loadedOrder.sort).toBe("useCountDesc");
+
+    changeView(byCopy);
+    expect(render(byCopy).loadedInitial).toBe(false);
+    expect(render(byCopy).loadedOrder.sort).toBe("useCountDesc");
+
+    await settle();
+    expect(render(byCopy).loadedInitial).toBe(true);
+    expect(render(byCopy).loadedOrder.sort).toBe("createdAtDesc");
   });
 
   describe("lastChangeRef", () => {
