@@ -33,6 +33,7 @@ import SourceIcon from "./SourceIcon";
 
 /** Most pinboard dots shown beside the card title. */
 const MAX_PINBOARD_DOTS = 4;
+
 interface ShelfCardProps {
   item: ClipboardItem;
   isSelected?: boolean;

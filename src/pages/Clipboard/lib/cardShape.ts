@@ -70,7 +70,9 @@ function getPlainTextShape(text: string): CardShape | null {
   if (isEmojiOnly(text)) return { kind: "emoji" };
 
   const digits = text.replace(/\D/g, "");
-  if (/^[\d\s-]+$/.test(text) && digits.length >= 4 && digits.length <= 8) {
+  // At most one hyphen: regrouping a date like 2026-12-19 would hide what it is.
+  const isCode = /^[\d\s]+(?:-[\d\s]+)?$/.test(text);
+  if (isCode && digits.length >= 4 && digits.length <= 8) {
     const split = Math.floor(digits.length / 2);
     const formatted =
       digits.length === 4
