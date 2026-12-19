@@ -12,6 +12,8 @@ All notable changes to Plico are listed here. The format follows
   content, and the preview shows the exact copy time.
 - Shelf text scales with the length of the preview. Emoji, numeric codes, IBANs, and phone
   numbers have dedicated layouts.
+- Email, color, path, link, and single-file cards show details specific to their content,
+  including contact initials, named color swatches, and file names.
 
 ### Fixed
 
