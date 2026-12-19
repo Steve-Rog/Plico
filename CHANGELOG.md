@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.5.2] - 2026-12-20
+
 ### Added
 
 - The shelf groups cards by time (Just now, Yesterday, Last week…). The current group's label
