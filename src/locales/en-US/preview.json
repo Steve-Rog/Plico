@@ -1,4 +1,5 @@
 {
+  "copiedAt": "Copied {{time}}",
   "editHint": "{{shortcut}} Edit",
   "empty": {
     "content": "No preview content",

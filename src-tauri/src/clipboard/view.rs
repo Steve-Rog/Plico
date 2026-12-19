@@ -81,6 +81,7 @@ pub struct ClipboardPreviewPayload {
     pub id: String,
     pub kind: ClipboardKind,
     pub sub_kind: Option<ClipboardSubKind>,
+    pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
     /// Plain text for the preview window. HTML / RTF items give `search_text`, never the rich source.
     pub text: Option<String>,
@@ -560,6 +561,7 @@ pub async fn preview_payload(
         id: item.id,
         kind: item.kind,
         sub_kind: preview_sub_kind,
+        created_at: item.created_at,
         updated_at: item.updated_at,
         text,
         image_path,

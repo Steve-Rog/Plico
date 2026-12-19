@@ -6,6 +6,15 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Shelf headers show the source or a custom title. Footers show metadata specific to the
+  content, and the preview shows the exact copy time.
+
+### Fixed
+
+- Sensitive shelf cards no longer display a character count.
+
 ## [1.5.1] - 2026-12-18
 
 ### Added

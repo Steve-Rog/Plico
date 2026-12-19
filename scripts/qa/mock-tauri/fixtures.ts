@@ -209,6 +209,16 @@ export const ITEMS: ClipboardItem[] = [
     summary: "Testo copiato senza un'app nota",
   },
   {
+    ...base("unnamedApp", "notes", 3),
+    content: "",
+    kind: "text",
+    sourceAppIconPath: void 0,
+    sourceAppId: "com.example.unnamed",
+    sourceAppName: void 0,
+    subKind: null,
+    summary: "Testo copiato da un'app senza nome",
+  },
+  {
     ...base("link", "safari", 3),
     content: "https://v2.tauri.app/blog/tauri-20/",
     kind: "text",
@@ -237,7 +247,7 @@ export const ITEMS: ClipboardItem[] = [
     content: "",
     groupIds: "work",
     kind: "text",
-    note: "Da girare a Luca",
+    note: "Note della riunione di progetto da girare a Luca dopo la revisione",
     size: LONG_TEXT.length,
     subKind: null,
     summary: LONG_TEXT,
@@ -253,6 +263,10 @@ export const ITEMS: ClipboardItem[] = [
   },
   {
     ...base("code", "code", 40),
+    codeLanguageName: "TypeScript",
+    codeLines: CODE.split("\n").map((line) => {
+      return line.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }),
     content: "",
     groupIds: "work,snippets",
     kind: "text",
