@@ -196,6 +196,19 @@ export const ITEMS: ClipboardItem[] = [
     summary: "https://example.com/docs/guida",
   },
   {
+    ...base("linkWithFavicon", "safari", 2),
+    content: "https://example.com/guide/start?lang=it",
+    kind: "text",
+    linkPreview: {
+      iconPath: appIcon("#4357AD", "#283267", "D"),
+      imagePath: null,
+      siteName: null,
+      title: "Guida al progetto",
+    },
+    subKind: "url",
+    summary: "https://example.com/guide/start?lang=it",
+  },
+  {
     ...base("noIcon", "notes", 5),
     ...appWithoutIcon("Terminale"),
     content: "",
@@ -212,6 +225,43 @@ export const ITEMS: ClipboardItem[] = [
     size: 19,
     subKind: "email",
     summary: "luca.bianchi@example.com",
+  },
+  {
+    ...base("genericEmail", "slack", 3),
+    content: "info@azienda.example",
+    kind: "text",
+    subKind: "email",
+    summary: "info@azienda.example",
+  },
+  {
+    ...base("longEmail", "slack", 3),
+    content: "alessandra.costantini-ferraresi@studio-legale.example",
+    kind: "text",
+    subKind: "email",
+    summary: "alessandra.costantini-ferraresi@studio-legale.example",
+  },
+  {
+    ...base("folderPath", "notes", 3),
+    content: "/Users/me/Progetti/plico",
+    kind: "text",
+    subKind: "path",
+    summary: "/Users/me/Progetti/plico",
+  },
+  {
+    ...base("filePath", "notes", 3),
+    content:
+      "/Users/me/Progetti/clienti/archivio-2026/plico/src-tauri/src/lib.rs",
+    kind: "text",
+    subKind: "path",
+    summary:
+      "/Users/me/Progetti/clienti/archivio-2026/plico/src-tauri/src/lib.rs",
+  },
+  {
+    ...base("windowsPath", "notes", 3),
+    content: "C:\\Demo\\Project\\report.pdf",
+    kind: "text",
+    subKind: "path",
+    summary: "C:\\Demo\\Project\\report.pdf",
   },
   {
     ...base("unknown", "notes", 3),
@@ -311,6 +361,30 @@ export const ITEMS: ClipboardItem[] = [
     summary: "#FF9563",
   },
   {
+    ...base("translucentColor", "figma", 26),
+    colorPreview: "rgba(32, 33, 38, 0.5)",
+    content: "rgba(32, 33, 38, 0.5)",
+    kind: "text",
+    subKind: "color",
+    summary: "rgba(32, 33, 38, 0.5)",
+  },
+  {
+    ...base("darkColor", "figma", 27),
+    colorPreview: "#1B2A4E",
+    content: "#1B2A4E",
+    kind: "text",
+    subKind: "color",
+    summary: "#1B2A4E",
+  },
+  {
+    ...base("gradient", "figma", 28),
+    colorPreview: "linear-gradient(120deg, #1B2A4E, #FF9563)",
+    content: "linear-gradient(120deg, #1B2A4E, #FF9563)",
+    kind: "text",
+    subKind: "color",
+    summary: "linear-gradient(120deg, #1B2A4E, #FF9563)",
+  },
+  {
     ...base("code", "code", 40),
     codeLanguageName: "TypeScript",
     codeLines: CODE.split("\n").map((line) => {
@@ -347,6 +421,41 @@ export const ITEMS: ClipboardItem[] = [
     filesPreviewKind: "list",
     kind: "files",
     size: 2_400_000,
+    subKind: null,
+  },
+  {
+    ...base("singleFile", "finder", 71),
+    content:
+      "/Users/me/Documents/Relazione trimestrale vendite e marketing 2026 finale.pdf",
+    fileEntries: [
+      {
+        exists: true,
+        iconPath: FILE_ICON,
+        isDir: false,
+        isImage: false,
+        name: "Relazione trimestrale vendite e marketing 2026 finale.pdf",
+        path: "/Users/me/Documents/Relazione trimestrale vendite e marketing 2026 finale.pdf",
+      },
+    ],
+    filesPreviewKind: "list",
+    kind: "files",
+    subKind: null,
+  },
+  {
+    ...base("missingFile", "finder", 72),
+    content: "/Users/me/Documents/Archivio.pdf",
+    fileEntries: [
+      {
+        exists: false,
+        iconPath: FILE_ICON,
+        isDir: false,
+        isImage: false,
+        name: "Archivio.pdf",
+        path: "/Users/me/Documents/Archivio.pdf",
+      },
+    ],
+    filesPreviewKind: "list",
+    kind: "files",
     subKind: null,
   },
   {

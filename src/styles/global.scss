@@ -349,12 +349,6 @@ html body {
   background-size: 16px 16px;
 }
 
-// Hex label on a color swatch: must stay readable on any color.
-.shelf-color-chip {
-  background: rgba(0, 0, 0, 0.35);
-  color: #fff;
-}
-
 // Colored code in cards and the preview (`hl-*` spans made by Rust, see `transform/highlight.rs`).
 // The antd palettes follow the theme: steps 7-8 are darker than the base in the light palettes and
 // brighter in the dark ones, so the same step keeps its contrast on both card backgrounds.
