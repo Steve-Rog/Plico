@@ -14,6 +14,9 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 - M5 (Paste features) is nearly complete (feature rows in PASTE-PARITY). Sending a text card to
   a paired computer on the local network shipped in 1.4.0, automatic sharing per paired
   device in 1.5.1.
+- Cards that adapt to their content (P2, beyond Paste) shipped in 1.5.2: content-aware headers,
+  footers and layouts, time groups with a sticky label, the fast-scroll pill, the paste lift, the
+  received-card glow and the macOS trackpad tick (#130–#139).
 - M7 (release): Plico ships for Windows (unsigned NSIS installer) and macOS (universal
   `.dmg`, self-signed, not notarized). Installs from 1.2.2 on update themselves in the app; a
   check can also be started by hand from Preferences or the tray, and the update notification
@@ -52,22 +55,10 @@ are not listed here but in "Needs the maintainer".
    deferred. Since 1.5.1, automatic sending is an off-by-default choice for each paired device,
    checked live between Mac and PC. Left: the deferred edge cases and a check that updates keep
    pairing and sharing working.
-2. **Cards that adapt to their content** (P2, beyond Paste; design approved 2026-12-18). Short
-   text set large, a lone emoji filling the card, codes / IBAN / phone numbers in grouped digits,
-   email as a mini contact, color as a full swatch with its name, path with the file name first,
-   link with a large favicon; the header names the source app or device, a title you give a card
-   stays the strongest text; the footer only when it adds something (no length for sensitive
-   cards); a timeline above the cards ("Adesso · Stamattina · Ieri") with a label that sticks
-   while scrolling. Six slices, one PR each; confirming gestures (card lift on paste, glow for a
-   received card, macOS trackpad tick) come last. Merged: headers and footers (#130), text scale
-   and emoji / code / IBAN / phone layouts (#131), email / color / path / link / file layouts
-   (#133), the timeline (#134), date / amount / calculation / table cards (#139), the fast-scroll
-   pill (#137), paste lift, received glow and the macOS trackpad tick (#138). Left: the
-   maintainer's eye and finger check on the Mac build.
-3. **P2 fixes.**
+2. **P2 fixes.**
    - WebView2 memory while scrolling many images; a 24–72 h soak test.
    - A read pool separate from the write pool.
-4. **Windows input.** Dead keys work in the hook but were not tried with a dead-key layout in the
+3. **Windows input.** Dead keys work in the hook but were not tried with a dead-key layout in the
    running app; CJK IME text goes to the app behind the shelf (macOS composes in the search box).
 
 ## Needs the maintainer
