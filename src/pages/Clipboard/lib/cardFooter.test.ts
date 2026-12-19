@@ -122,8 +122,8 @@ describe("cardFooter", () => {
     ["email", { subKind: "email", summary: longSummary }, null],
     ["path", { subKind: "path", summary: longSummary }, null],
     ["date", { summary: "2026-12-23" }, null],
-    ["amount", { summary: "€ 1.240,50" }, "euro"],
-    ["amount, code", { summary: "CHF 12.50" }, "franco svizzero"],
+    ["amount", { summary: "€ 1.240,50" }, "Euro"],
+    ["amount, code", { summary: "CHF 12.50" }, "Franco svizzero"],
     ["calculation", { summary: "1240*0,22" }, null],
     [
       "table",

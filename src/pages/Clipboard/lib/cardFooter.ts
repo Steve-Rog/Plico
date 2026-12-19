@@ -48,12 +48,14 @@ export function cardFooter(
     case "amount": {
       if (typeof Intl.DisplayNames !== "function") return shape.currency;
 
-      return (
-        new Intl.DisplayNames(locale, {
-          fallback: "none",
-          type: "currency",
-        }).of(shape.currency) ?? shape.currency
-      );
+      const name = new Intl.DisplayNames(locale, {
+        fallback: "none",
+        type: "currency",
+      }).of(shape.currency);
+      if (!name) return shape.currency;
+
+      // Italian names are lowercase ("euro"); footers start with a capital.
+      return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1);
     }
     case "table":
       return t("card.tableColumns", { count: shape.columns });
