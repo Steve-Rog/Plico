@@ -21,7 +21,7 @@ import { getItemGroupIds } from "@/utils/clipboardItem";
 import { cn } from "@/utils/cn";
 import { sanitizeCodeHtml } from "@/utils/codeHtml";
 import { formatCopyTime } from "@/utils/format";
-import { isWin } from "@/utils/is";
+import { isMac, isWin } from "@/utils/is";
 import { log } from "@/utils/log";
 import { cardFooter } from "../../lib/cardFooter";
 import {
@@ -29,6 +29,10 @@ import {
   getCardShape,
   getCardTextTier,
 } from "../../lib/cardShape";
+import { emailIdentity } from "../../lib/emailIdentity";
+import { decodeLinkPath } from "../../lib/linkPath";
+import { splitPath } from "../../lib/pathParts";
+import ShelfColorBody from "./ShelfColorBody";
 import SourceIcon from "./SourceIcon";
 
 /** Most pinboard dots shown beside the card title. */
@@ -298,13 +302,37 @@ const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
     if (entries.length === 1 && single) {
       return (
         <div
-          className="flex size-full items-center justify-center p-3"
+          className="flex size-full flex-col items-center justify-center gap-2.5 whitespace-normal p-3"
           title={single.path}
         >
-          <AssetImage
-            className={cn("size-20", { "opacity-50": !single.exists })}
-            src={single.iconPath}
-          />
+          {single.iconPath ? (
+            <AssetImage
+              alt=""
+              className={cn("size-16 shrink-0", {
+                "opacity-50": !single.exists,
+              })}
+              src={single.iconPath}
+            />
+          ) : (
+            <i
+              aria-hidden="true"
+              className={cn("size-16 shrink-0 text-ant-secondary", {
+                "i-lucide:file": !single.isDir,
+                "i-lucide:folder": single.isDir,
+                "opacity-50": !single.exists,
+              })}
+            />
+          )}
+          <span
+            className={cn(
+              "line-clamp-2 max-w-full break-words text-center font-semibold text-sm",
+              {
+                "line-through": !single.exists,
+              },
+            )}
+          >
+            <Highlight keyword={keyword} text={single.name} />
+          </span>
         </div>
       );
     }
@@ -342,63 +370,132 @@ const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
   }
 
   if (shape.kind === "color" && item.colorPreview) {
-    const style: CSSProperties = { background: item.colorPreview };
-
-    return (
-      <div className="flex size-full items-end p-3" style={style}>
-        <span className="shelf-color-chip rounded-1.5 px-1.5 py-0.5 font-mono text-xs">
-          {item.colorPreview}
-        </span>
-      </div>
-    );
+    return <ShelfColorBody color={item.colorPreview} keyword={keyword} />;
   }
 
-  const preview = item.linkPreview;
-  if (
-    shape.kind === "link" &&
-    preview &&
-    (preview.imagePath || preview.title)
-  ) {
+  if (shape.kind === "email") {
+    const { initials, name } = emailIdentity(summary);
+
     return (
-      <div className="flex size-full flex-col overflow-hidden">
-        {preview.imagePath && (
-          <AssetImage
-            className="h-28 w-full shrink-0 object-cover"
-            fadeIn
-            src={preview.imagePath}
-          />
-        )}
-        <div className="flex min-h-0 flex-1 flex-col gap-1 p-3">
-          {preview.title && (
-            <span className="line-clamp-2 font-semibold text-ant-text text-sm leading-snug">
-              <Highlight keyword={keyword} text={preview.title} />
-            </span>
-          )}
-          <span className="mt-auto flex min-w-0 items-center gap-1.5 text-ant-secondary text-xs">
-            {preview.iconPath && (
-              <AssetImage
-                className="size-3.5 shrink-0 rounded-0.5"
-                src={preview.iconPath}
-              />
-            )}
-            <span className="truncate">
-              {preview.siteName ?? linkHost(summary)}
-            </span>
+      <div className="flex size-full min-w-0 flex-col gap-3 whitespace-normal p-3">
+        {initials && (
+          <span
+            aria-hidden="true"
+            className="flex size-14 items-center justify-center rounded-full font-semibold text-ant-light-solid text-xl"
+            style={{ background: "var(--card-tint)" }}
+          >
+            {initials}
           </span>
+        )}
+        <div className="min-w-0">
+          {name && (
+            <div className="line-clamp-2 break-words font-semibold text-xl leading-7">
+              {name}
+            </div>
+          )}
+          <div className="line-clamp-2 break-all text-ant-secondary text-sm">
+            <Highlight keyword={keyword} text={summary} />
+          </div>
         </div>
       </div>
     );
   }
 
-  if (shape.kind === "link" || shape.kind === "email") {
+  if (shape.kind === "path") {
+    const { isFolder, name, parent } = splitPath(summary, isMac);
+
     return (
-      <div className="flex size-full flex-col gap-1 p-3">
-        <span className="truncate text-ant-secondary text-xs">
-          {linkHost(summary)}
+      <div className="flex size-full min-w-0 flex-col gap-2 whitespace-normal p-3">
+        <span
+          className="flex size-10 items-center justify-center rounded-2.5"
+          style={{
+            background: "color-mix(in srgb, var(--card-tint) 35%, transparent)",
+          }}
+        >
+          <i
+            aria-hidden="true"
+            className={cn("size-5.5", {
+              "i-lucide:file": !isFolder,
+              "i-lucide:folder": isFolder,
+            })}
+          />
         </span>
-        <span className="line-clamp-5 break-all text-ant-text text-sm leading-snug">
-          <Highlight keyword={keyword} text={summary} />
+        <span className="line-clamp-2 break-all font-semibold text-xl leading-7">
+          <Highlight keyword={keyword} text={name} />
         </span>
+        {parent && (
+          <span className="truncate text-ant-secondary text-xs">
+            <Highlight keyword={keyword} text={parent} />
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  if (shape.kind === "link") {
+    const preview = item.linkPreview;
+    const { host, path } = linkParts(summary);
+    const domain = preview?.siteName || host;
+
+    if (preview?.imagePath) {
+      return (
+        <div className="flex size-full flex-col overflow-hidden">
+          <AssetImage
+            className="h-28 w-full shrink-0 object-cover"
+            fadeIn
+            src={preview.imagePath}
+          />
+          <div className="flex min-h-0 flex-1 flex-col gap-1 p-3">
+            {preview.title && (
+              <span className="line-clamp-2 font-semibold text-ant-text text-sm leading-snug">
+                <Highlight keyword={keyword} text={preview.title} />
+              </span>
+            )}
+            <span className="mt-auto flex min-w-0 items-center gap-1.5 text-ant-secondary text-xs">
+              {preview.iconPath && (
+                <AssetImage
+                  className="size-3.5 shrink-0 rounded-0.5"
+                  src={preview.iconPath}
+                />
+              )}
+              <span className="truncate">{domain || summary}</span>
+            </span>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex size-full min-w-0 flex-col gap-1.5 whitespace-normal p-3">
+        {preview?.iconPath ? (
+          <AssetImage
+            alt=""
+            className="size-10 shrink-0 rounded-2.5"
+            src={preview.iconPath}
+          />
+        ) : (
+          <span
+            className="flex size-10 shrink-0 items-center justify-center rounded-2.5 text-ant-light-solid"
+            style={{ background: "var(--card-tint)" }}
+          >
+            <i aria-hidden="true" className="i-lucide:globe size-5.5" />
+          </span>
+        )}
+        {domain && (
+          <span className="mt-1 line-clamp-2 break-words font-semibold text-xl leading-7">
+            <Highlight keyword={keyword} text={domain} />
+          </span>
+        )}
+        {preview?.title && (
+          <span className="line-clamp-2 break-words text-sm">
+            <Highlight keyword={keyword} text={preview.title} />
+          </span>
+        )}
+        {path && (
+          <span className="mt-auto truncate text-ant-secondary text-xs">
+            <Highlight keyword={keyword} text={path} />
+          </span>
+        )}
       </div>
     );
   }
@@ -484,18 +581,24 @@ const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
 };
 
 /**
- * Extracts the display host of a URL or the domain of an email address.
+ * Extracts the visible URL fields without looking up or opening the copied link.
  */
-function linkHost(text: string) {
-  try {
-    const { hostname } = new URL(text.trim());
-    // `mailto:` (and other opaque URLs) parse with an empty host: fall back to the domain.
-    if (hostname) return hostname.replace(/^www\./, "");
-  } catch {
-    // Not a URL (a bare email address): the domain below.
-  }
+function linkParts(text: string) {
+  const value = text.trim();
 
-  return text.split("@").pop() ?? text;
+  try {
+    const url = new URL(/^www\./i.test(value) ? `https://${value}` : value);
+    const path = url.pathname === "/" ? url.search : url.pathname + url.search;
+
+    // The host stays in punycode so look-alike domains cannot pass for real ones.
+    return {
+      host: url.hostname.replace(/^www\./, ""),
+      path: decodeLinkPath(path),
+    };
+  } catch {
+    // The summary may end in the middle of a URL.
+    return { host: "", path: value };
+  }
 }
 
 export default ShelfCard;
