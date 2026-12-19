@@ -41,7 +41,10 @@ export function getCardShape(item: ClipboardItem): CardShape {
     return { kind: item.subKind };
 
   const summary = item.summary ?? "";
-  if (item.subKind === null) {
+  // Browsers and mail apps copy an IBAN or a code as HTML / RTF; the card shows its plain text.
+  const isText =
+    item.subKind === null || item.subKind === "rtf" || item.subKind === "html";
+  if (isText) {
     const shape = getPlainTextShape(summary.trim());
     if (shape) return shape;
   }

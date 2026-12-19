@@ -338,10 +338,11 @@ export const ITEMS: ClipboardItem[] = [
     summary: "482913",
   },
   {
-    ...base("iban", "notes", 16),
+    // Copied from a web page, as most real IBANs are.
+    ...base("iban", "safari", 16),
     content: "",
     kind: "text",
-    subKind: null,
+    subKind: "html",
     summary: "IT60X0542811101000000123456",
   },
   {

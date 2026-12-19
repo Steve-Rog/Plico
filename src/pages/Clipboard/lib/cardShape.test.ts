@@ -129,8 +129,9 @@ describe("getCardShape", () => {
     [{ subKind: "url" }, "link"],
     [{ subKind: "email" }, "email"],
     [{ subKind: "path" }, "path"],
-    [{ subKind: "rtf" }, "text"],
-    [{ subKind: "html" }, "text"],
+    [{ subKind: "rtf" }, "iban"],
+    [{ subKind: "html" }, "iban"],
+    [{ subKind: "html", summary: "Testo formattato" }, "text"],
   ])("respects the precedence of %j", (fields, kind) => {
     expect(getCardShape({ ...item, summary: IBAN, ...fields }).kind).toBe(kind);
   });
