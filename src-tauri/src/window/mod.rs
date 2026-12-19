@@ -259,6 +259,19 @@ pub fn hide_window_for_paste(app_handle: &AppHandle) -> Result<()> {
     Ok(())
 }
 
+/// One soft trackpad tick for a card the pointer selected. macOS only: Windows has no touchpad
+/// haptics API a Win32 / WebView2 app can rely on, so the command does nothing there.
+pub fn haptic_tick(app_handle: &AppHandle) -> Result<()> {
+    #[cfg(target_os = "macos")]
+    return macos::haptic_tick(app_handle);
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app_handle;
+        Ok(())
+    }
+}
+
 pub fn toggle_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     // A shelf sliding away is still visible to the OS, but for the user it is closing: the
     // shortcut opens it again.

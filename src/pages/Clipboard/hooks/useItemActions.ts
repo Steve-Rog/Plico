@@ -45,6 +45,11 @@ interface UseItemActionsOptions {
   /** The multi-selection in paste order; "add to Paste Stack" on one of them adds them all. */
   multiIds: string[];
   onItemRemoved: (id: string) => void;
+  /** Sends the paste `start` makes, then lifts its cards, from `useLiftMotion`. */
+  pasteWithLift: <T>(
+    ids: readonly string[],
+    start: () => Promise<T>,
+  ) => Promise<T>;
   patchItemById: (id: string, patch: Partial<ClipboardItem>) => void;
   previewSession: PreviewSession | null;
   reloadCurrentRange: () => void;
@@ -72,6 +77,7 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     inFavoriteRange,
     multiIds,
     onItemRemoved,
+    pasteWithLift,
     patchItemById,
     previewSession,
     reloadCurrentRange,
@@ -116,7 +122,9 @@ export const useItemActions = (options: UseItemActionsOptions) => {
   const paste = (id: string, plain: boolean, reason: string) => {
     closePreview(reason);
 
-    return pasteClipboardItem(id, plain);
+    return pasteWithLift([id], () => {
+      return pasteClipboardItem(id, plain);
+    });
   };
 
   /**
@@ -125,14 +133,19 @@ export const useItemActions = (options: UseItemActionsOptions) => {
    */
   const pasteAs = (id: string, format: PasteFormat) => {
     closePreview("pasteAs");
+    const ids = getMenuPasteAsIds(id);
 
-    return pasteClipboardItemsAs(getMenuPasteAsIds(id), format);
+    return pasteWithLift(ids, () => {
+      return pasteClipboardItemsAs(ids, format);
+    });
   };
 
   const pasteMany = (ids: string[], plain: boolean) => {
     closePreview("multiPaste");
 
-    return pasteClipboardItems(ids, plain);
+    return pasteWithLift(ids, () => {
+      return pasteClipboardItems(ids, plain);
+    });
   };
 
   /**

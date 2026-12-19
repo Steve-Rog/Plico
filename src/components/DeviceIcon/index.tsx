@@ -21,6 +21,8 @@ const DeviceIcon: FC<DeviceIconProps> = (props) => {
         "flex items-center justify-center text-ant-secondary",
         className,
       )}
+      // Found by the shelf's arrival motion (`useReceivedGlow`), which pops the icon.
+      data-device-icon=""
       role="img"
       title={label}
     >

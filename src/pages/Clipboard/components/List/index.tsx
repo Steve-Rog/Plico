@@ -22,9 +22,11 @@ import {
   canShowInHistory,
   useHistoryNavigation,
 } from "../../hooks/useHistoryNavigation";
+import { useHoverHaptic } from "../../hooks/useHoverHaptic";
 import { useItemActions } from "../../hooks/useItemActions";
 import { useItemMenu } from "../../hooks/useItemMenu";
 import { useItemMouse } from "../../hooks/useItemMouse";
+import { useLiftMotion } from "../../hooks/useLiftMotion";
 import { useListMotion } from "../../hooks/useListMotion";
 import { useListRefresh } from "../../hooks/useListRefresh";
 import { useShelfKeyboard } from "../../hooks/useShelfKeyboard";
@@ -166,11 +168,15 @@ const List: FC = () => {
     total,
   });
   const { getActiveItem, multiIds } = selection;
+  const tickHaptic = useHoverHaptic();
   const preview = useClipboardPreviewController({
     getActiveItem,
     itemElementMapRef,
     onHoverSelect: (id) => {
-      if (!isHistoryJumpPending()) selection.setSelectedId(id);
+      if (isHistoryJumpPending()) return;
+
+      if (getActiveItem()?.id !== id) tickHaptic();
+      selection.setSelectedId(id);
     },
   });
   const { closePreview } = preview;
@@ -182,6 +188,7 @@ const List: FC = () => {
     itemElementMapRef,
     lastChangeRef,
   });
+  const { pasteWithLift } = useLiftMotion({ itemElementMapRef });
   const actions = useItemActions({
     canDeleteItem,
     closePreview,
@@ -191,6 +198,7 @@ const List: FC = () => {
     inFavoriteRange: range === "favorite",
     multiIds,
     onItemRemoved: selection.forgetMultiId,
+    pasteWithLift,
     patchItemById,
     previewSession: preview.previewSession,
     reloadCurrentRange,
@@ -418,6 +426,7 @@ const List: FC = () => {
         deletable={canDeleteItem(item)}
         index={index}
         isHistoryJumpPending={isHistoryJumpPending}
+        isShelfShown={isSettled}
         item={item}
         menu={menu}
         motion={listMotion.gate}

@@ -1,5 +1,5 @@
 import type { MenuProps } from "antd";
-import { type FC, useState } from "react";
+import type { FC } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnapshot } from "valtio";
 import {
@@ -21,6 +21,7 @@ import { useShelfShortcuts } from "@/hooks/useShelfShortcuts";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import { shelfSelectionState } from "@/stores/shelfSelection";
+import { shelfWindowState } from "@/stores/shelfWindow";
 import { cn } from "@/utils/cn";
 import { isWinClipboardWindow } from "@/utils/is";
 import { formatShortcutDisplay } from "@/utils/shortcut";
@@ -50,7 +51,7 @@ const Header: FC = () => {
   const pasteStackLabel = t(
     pasteStack.active ? "header.endPasteStack" : "header.pasteStack",
   );
-  const [pinned, setPinned] = useState(false);
+  const { pinned } = useSnapshot(shelfWindowState);
   const { handleSearchChange, inputRef, typedQuery } = useShelfSearch(
     isMacShelf,
     settings.clipboard.search,
@@ -87,13 +88,13 @@ const Header: FC = () => {
 
   /**
    * Toggles the shelf's pinned state: applied in Rust at once (read by resign_key / the
-   * outside-click hook), the local state only renders the button.
+   * outside-click hook); the store mirror renders the button and tells the list.
    */
   const handleTogglePinned = async () => {
     const next = !pinned;
 
     await setClipboardWindowPinned(next);
-    setPinned(next);
+    shelfWindowState.pinned = next;
   };
 
   /**

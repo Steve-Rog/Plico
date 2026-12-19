@@ -1,4 +1,5 @@
 import {
+  type CSSProperties,
   type FC,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
@@ -13,8 +14,10 @@ import type { useItemActions } from "../../hooks/useItemActions";
 import type { useItemMenu } from "../../hooks/useItemMenu";
 import type { useItemMouse } from "../../hooks/useItemMouse";
 import type { CardMotionGate } from "../../hooks/useListMotion";
+import { useReceivedGlow } from "../../hooks/useReceivedGlow";
 import type { useShelfSelection } from "../../hooks/useShelfSelection";
 import { getSlotClass } from "../../lib/cardLayout";
+import { cardTint } from "../../lib/cardTint";
 import { getItemPinboards } from "../../lib/itemActions";
 import ShelfCard from "../cards/ShelfCard";
 
@@ -28,6 +31,8 @@ interface ListItemProps {
   deletable: boolean;
   index: number;
   isHistoryJumpPending: () => boolean;
+  /** The shelf is on screen and settled: a received card glows only then. */
+  isShelfShown: boolean;
   item: ClipboardItem;
   menu: Pick<
     ReturnType<typeof useItemMenu>,
@@ -61,6 +66,7 @@ const ListItem: FC<ListItemProps> = (props) => {
     deletable,
     index,
     isHistoryJumpPending,
+    isShelfShown,
     item,
     menu,
     motion,
@@ -71,6 +77,7 @@ const ListItem: FC<ListItemProps> = (props) => {
     timelineLabel,
   } = props;
   const cardMotionRef = useRef<HTMLDivElement>(null);
+  const glowRef = useRef<HTMLDivElement>(null);
   const relativeIndex = index - selection.firstVisibleIndex;
   const hintKey =
     relativeIndex >= 0 && relativeIndex < 10
@@ -80,6 +87,7 @@ const ListItem: FC<ListItemProps> = (props) => {
   const pasteAsIds = menu.getPasteAsIds(item.id);
 
   useCardMotion({ cardRef: cardMotionRef, gate: motion, id: item.id, index });
+  useReceivedGlow({ cardRef: cardMotionRef, glowRef, isShelfShown, item });
 
   const handlePointerEnter = (event: ReactPointerEvent<HTMLDivElement>) => {
     preview.handleItemPointerEnter(item, event);
@@ -126,7 +134,7 @@ const ListItem: FC<ListItemProps> = (props) => {
           {timelineLabel}
         </span>
       )}
-      <div className="size-full" ref={cardMotionRef}>
+      <div className="relative size-full" ref={cardMotionRef}>
         <ShelfCard
           availableActions={availableActions}
           hintKey={hintKey}
@@ -144,6 +152,15 @@ const ListItem: FC<ListItemProps> = (props) => {
           pinboards={getItemPinboards(item, customGroups)}
           rootRef={rootRef}
         />
+        {item.sourceDeviceId && (
+          // Next to the card, not in it: the card clips its own shadow. Never coral (selection).
+          <div
+            aria-hidden="true"
+            className="shelf-received-glow pointer-events-none absolute inset-0 rounded-4 opacity-0"
+            ref={glowRef}
+            style={{ "--card-tint": cardTint(item) } as CSSProperties}
+          />
+        )}
       </div>
     </div>
   );

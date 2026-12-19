@@ -15,6 +15,9 @@ All notable changes to Plico are listed here. The format follows
 - Shelf cards recognize dates, amounts, calculations, and tables: a date shows its weekday and
   how many days away it is, an amount its currency, a calculation its result, and spreadsheet
   rows a small table.
+- A pasted card lifts slightly as the shelf slides away, and a card received from another device
+  glows once. On macOS, moving the pointer across cards gives a soft tick on a Force Touch
+  trackpad.
 
 ### Changed
 

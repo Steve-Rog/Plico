@@ -87,6 +87,12 @@ pub async fn show_taskbar_icon(app: AppHandle, visible: bool) -> Result<()> {
     window::show_taskbar_icon(&app, visible)
 }
 
+/// Plays one soft trackpad tick when the pointer selects another card (macOS; no-op elsewhere).
+#[tauri::command]
+pub async fn haptic_tick(app: AppHandle) -> Result<()> {
+    window::haptic_tick(&app)
+}
+
 #[tauri::command]
 pub async fn set_clipboard_window_pinned(pinned: bool) {
     window::set_clipboard_window_pinned(pinned);

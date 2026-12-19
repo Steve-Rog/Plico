@@ -150,6 +150,20 @@ html body {
   }
 }
 
+// Arrival of a card from another device (`useReceivedGlow`): a rim and a soft halo in the card's
+// type color, played once as an opacity fade. Never coral, which marks the selection.
+.shelf-received-glow {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--card-tint) 60%, transparent),
+    0 0 24px 4px color-mix(in srgb, var(--card-tint) 45%, transparent);
+
+  html.dark & {
+    box-shadow:
+      0 0 0 1px rgb(255 255 255 / 0.55),
+      0 0 28px 6px color-mix(in srgb, var(--card-tint) 35%, white);
+  }
+}
+
 // Pinned card: only the badge below marks it. Coral rims belong to the selection (the sliding ring
 // and the multi-selection rings), so a pinned card at rest never reads as selected.
 // An iOS-style badge on the corner of the app icon, with the pin tilted like a real one.
