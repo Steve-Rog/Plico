@@ -45,6 +45,8 @@ interface UseShelfKeyboardOptions {
   openItemMenu: (item: ClipboardItem) => void;
   /** ⌥ / Alt+Enter: a menu of the card's "paste as" formats, at the card. */
   openPasteAsMenu: (item: ClipboardItem) => void;
+  /** Home / End / PgUp / PgDn: from the highlighted card's index to the target's. */
+  onJump: (from: number, to: number) => void;
   previewSession: PreviewSession | null;
   selection: ReturnType<typeof useShelfSelection>;
   total: number;
@@ -71,6 +73,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     keyword,
     loadRange,
     loadSelectAllIds,
+    onJump,
     openItemMenu,
     openPasteAsMenu,
     previewSession,
@@ -214,6 +217,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
     const target = Math.max(0, Math.min(total - 1, index));
 
+    onJump(getActiveIndex(), target);
     selection.clearMultiSelection();
     virtuosoRef.current?.scrollToIndex({ align: "center", index: target });
 

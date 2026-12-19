@@ -33,10 +33,12 @@ import { useShelfSettled } from "../../hooks/useShelfSettled";
 import { useShownView, useViewFadeIn } from "../../hooks/useShownView";
 import { CARD_STEP } from "../../lib/cardLayout";
 import { getCurrentGroupName } from "../../lib/emptyDescription";
+import { isLongJump } from "../../lib/fastScroll";
 import { canDeleteItem as canDeleteItemByRules } from "../../lib/itemActions";
 import { composeSearchKeyword } from "../../lib/listQuery";
 import { getTimelineMode, timelineBucket } from "../../lib/timeline";
 import NoteModal from "../NoteModal";
+import FastScrollPill from "./FastScrollPill";
 import ListEmpty from "./ListEmpty";
 import ListItem from "./ListItem";
 import ListLoading from "./ListLoading";
@@ -62,6 +64,7 @@ const List: FC = () => {
   const [timelineScroller, setTimelineScroller] =
     useState<VirtuosoScrollerRef>(null);
   const [timelineStartIndex, setTimelineStartIndex] = useState(0);
+  const [pillJumpAt, setPillJumpAt] = useState<number | null>(null);
   const [timelineNow, setTimelineNow] = useState(() => {
     return new Date();
   });
@@ -214,6 +217,7 @@ const List: FC = () => {
       keyword,
       loadRange,
       loadSelectAllIds,
+      onJump: handleJump,
       openItemMenu: menu.openItemMenu,
       openPasteAsMenu: menu.openPasteAsMenu,
       previewSession: preview.previewSession,
@@ -365,6 +369,14 @@ const List: FC = () => {
         />
       )}
 
+      {shownTimelineMode && (
+        <FastScrollPill
+          getBucket={getTimelineBucket}
+          jumpAt={pillJumpAt}
+          scroller={timelineScroller}
+        />
+      )}
+
       <NoteModal
         item={actions.noteTarget}
         onClose={actions.closeNote}
@@ -430,6 +442,14 @@ const List: FC = () => {
     return bucket && previous && bucket.key !== previous.key
       ? bucket.label
       : void 0;
+  }
+
+  /**
+   * A key jump over more than three cards shows the time pill.
+   */
+  function handleJump(from: number, to: number) {
+    if (shownTimelineMode && isLongJump(from, to))
+      setPillJumpAt(performance.now());
   }
 
   function getPageSize() {
