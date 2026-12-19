@@ -353,6 +353,37 @@ export const ITEMS: ClipboardItem[] = [
     summary: "+1 (202) 555-0147",
   },
   {
+    ...base("date", "notes", 18),
+    content: "",
+    kind: "text",
+    subKind: null,
+    // Three days from today, so the card reads "tra 3 giorni".
+    summary: `${daysAgo(-3).toLocaleDateString("sv-SE")} 14:30`,
+  },
+  {
+    ...base("amount", "safari", 19),
+    content: "",
+    kind: "text",
+    subKind: "html",
+    summary: "€ 1.240,50",
+  },
+  {
+    ...base("calc", "notes", 20),
+    content: "",
+    kind: "text",
+    subKind: null,
+    summary: "(1240 + 360) × 0,22",
+  },
+  {
+    // Copied from a spreadsheet: the plain text is tab-separated.
+    ...base("table", "notes", 21),
+    content: "",
+    kind: "text",
+    subKind: "html",
+    summary:
+      "Prodotto\tQuantità\tPrezzo\tTotale\nQuaderno\t3\t2,50\t7,50\nMatite\t12\t0,80\t9,60\nZaino\t1\t34,00\t34,00\nGomma\t2\t0,60\t1,20",
+  },
+  {
     ...base("color", "figma", 30),
     colorPreview: "#FF9563",
     content: "#FF9563",

@@ -45,6 +45,18 @@ export function cardFooter(
 
       return country ? t("card.iban", { country }) : "IBAN";
     }
+    case "amount": {
+      if (typeof Intl.DisplayNames !== "function") return shape.currency;
+
+      return (
+        new Intl.DisplayNames(locale, {
+          fallback: "none",
+          type: "currency",
+        }).of(shape.currency) ?? shape.currency
+      );
+    }
+    case "table":
+      return t("card.tableColumns", { count: shape.columns });
     case "text": {
       const isRichText = item.subKind === "rtf" || item.subKind === "html";
       const type = isRichText ? t(`types.${item.subKind}`) : null;

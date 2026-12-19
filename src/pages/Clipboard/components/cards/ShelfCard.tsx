@@ -26,6 +26,7 @@ import { log } from "@/utils/log";
 import { cardFooter } from "../../lib/cardFooter";
 import {
   type CardShape,
+  formatCardDate,
   getCardShape,
   getCardTextTier,
 } from "../../lib/cardShape";
@@ -102,7 +103,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   const sourceLabel =
     from || (item.sourceAppId && item.sourceAppName) || typeName;
   const sourceIcon = <SourceIcon from={from} item={item} typeKey={typeKey} />;
-  const shape = getCardShape(item);
+  const shape = getCardShape(item, i18n.language);
   const footer = cardFooter(item, shape, t, i18n.language);
   const copyTime = formatCopyTime(item.createdAt, i18n.language);
 
@@ -236,7 +237,12 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
       </div>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <ShelfCardBody hasFooter={footer !== null} item={item} shape={shape} />
+        <ShelfCardBody
+          hasFooter={footer !== null}
+          item={item}
+          locale={i18n.language}
+          shape={shape}
+        />
       </div>
 
       {footer !== null && (
@@ -257,6 +263,8 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
 interface ShelfCardBodyProps {
   hasFooter: boolean;
   item: ClipboardItem;
+  /** UI language, for dates and numbers formatted in the body. */
+  locale: string;
   shape: CardShape;
 }
 
@@ -264,7 +272,7 @@ interface ShelfCardBodyProps {
  * Renders the body of the shelf card using the same shape as its footer.
  */
 const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
-  const { hasFooter, item, shape } = props;
+  const { hasFooter, item, locale, shape } = props;
   const { keyword } = useSnapshot(clipboardViewState);
   const summary = item.summary ?? "";
   const codeHtml = useMemo(() => {
@@ -555,6 +563,109 @@ const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
             text={keyword ? summary : shape.formatted}
           />
         </div>
+      </div>
+    );
+  }
+
+  if (shape.kind === "date") {
+    if (keyword) {
+      return (
+        <div className="whitespace-pre-wrap break-words p-3 font-semibold text-2xl leading-8">
+          <Highlight keyword={keyword} text={summary} />
+        </div>
+      );
+    }
+
+    const { day, relative, time } = formatCardDate(shape, locale, new Date());
+
+    return (
+      <div className="flex size-full min-w-0 flex-col whitespace-normal p-3">
+        <span className="font-semibold text-2xl leading-8">{day}</span>
+        {time && <span className="text-xl tabular-nums leading-7">{time}</span>}
+        <span className="mt-1 text-ant-secondary text-sm">{relative}</span>
+        <span className="mt-auto truncate font-mono text-ant-secondary text-xs">
+          {summary.trim()}
+        </span>
+      </div>
+    );
+  }
+
+  if (shape.kind === "amount") {
+    const amount = new Intl.NumberFormat(locale, {
+      currency: shape.currency,
+      currencyDisplay: "narrowSymbol",
+      style: "currency",
+      // `true` is "always": Italian would leave 1240,50 € ungrouped, unlike what was copied.
+      useGrouping: true,
+    }).format(shape.value);
+
+    return (
+      <div className="whitespace-pre-wrap break-words p-3 font-semibold text-3xl tabular-nums leading-9">
+        <Highlight keyword={keyword} text={keyword ? summary : amount} />
+      </div>
+    );
+  }
+
+  if (shape.kind === "calc") {
+    const result = new Intl.NumberFormat(locale, {
+      maximumFractionDigits: 10,
+    }).format(shape.result);
+
+    return (
+      <div className="flex min-w-0 flex-col gap-1 p-3">
+        <span
+          className={cn("line-clamp-2 break-all font-mono text-sm", {
+            "text-ant-secondary": !keyword,
+          })}
+        >
+          <Highlight keyword={keyword} text={summary.trim()} />
+        </span>
+        {!keyword && (
+          <span className="truncate font-semibold text-3xl tabular-nums leading-9">
+            = {result}
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  if (shape.kind === "table") {
+    if (keyword) {
+      return (
+        <div className={codeClass}>
+          <Highlight keyword={keyword} text={summary} />
+        </div>
+      );
+    }
+
+    return (
+      <div className="p-3">
+        <table className="w-full table-fixed border-collapse text-xs">
+          <tbody>
+            {shape.rows.map((row, rowIndex) => {
+              return (
+                <tr
+                  className={cn({
+                    "border-ant-border border-b":
+                      rowIndex < shape.rows.length - 1,
+                    "font-semibold": rowIndex === 0,
+                  })}
+                  // biome-ignore lint/suspicious/noArrayIndexKey: rows are rebuilt from the summary, never reordered
+                  key={rowIndex}
+                >
+                  {row.map((cell, cellIndex) => {
+                    return (
+                      // biome-ignore lint/suspicious/noArrayIndexKey: cells are rebuilt from the summary, never reordered
+                      <td className="truncate px-1.5 py-1" key={cellIndex}>
+                        {cell}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
       </div>
     );
   }
