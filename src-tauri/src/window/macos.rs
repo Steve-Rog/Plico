@@ -1,6 +1,5 @@
-//! macOS windows: the shelf becomes an NSPanel (show_and_make_key takes keyboard focus without
-//! activating the app),
-//! other windows use the usual show/hide.
+//! The macOS shelf uses an NSPanel that takes keyboard focus without activating the app.
+//! Other windows use the usual show/hide.
 
 #![allow(
     clippy::unused_unit,
@@ -246,7 +245,9 @@ fn show_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
 
                     if let Ok(panel) = app.get_webview_panel(CLIPBOARD_WINDOW_LABEL) {
                         macos_slide::play_open(panel.as_panel(), turning_back, || {
-                            panel.show_and_make_key();
+                            // The staged WebView already focused its search field. Making the
+                            // panel key must preserve that first responder.
+                            panel.make_key_window();
                         });
                     }
                 });
