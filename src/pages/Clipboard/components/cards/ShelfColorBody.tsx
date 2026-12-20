@@ -3,7 +3,7 @@ import { type FC, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import Highlight from "@/components/Highlight";
 import { cssColorToRgba, hexToRgb, swatchTextColor } from "@/utils/color";
-import { nearestColorName } from "../../lib/colorName";
+import { describeColor } from "../../lib/colorName";
 
 interface ShelfColorBodyProps {
   color: string;
@@ -20,8 +20,9 @@ const ShelfColorBody: FC<ShelfColorBodyProps> = (props) => {
   const rgba = useMemo(() => {
     return cssColorToRgba(color);
   }, [color]);
+  const description = describeColor(color, rgba);
 
-  if (!rgba) {
+  if (!rgba || !description) {
     return (
       <div
         className="flex size-full items-end p-3"
@@ -37,15 +38,7 @@ const ShelfColorBody: FC<ShelfColorBodyProps> = (props) => {
     );
   }
 
-  const [r, g, b, alpha] = rgba;
-  const name = nearestColorName(r, g, b);
-  const hex = [r, g, b]
-    .map((channel) => {
-      return channel.toString(16).padStart(2, "0").toUpperCase();
-    })
-    .join("");
-  const opacity = alpha < 1 ? ` · ${Math.round(alpha * 100)} %` : "";
-  const value = `#${hex} · rgb(${r} ${g} ${b})${opacity}`;
+  const { name, value } = description;
 
   return (
     <div className="size-full bg-ant-container">

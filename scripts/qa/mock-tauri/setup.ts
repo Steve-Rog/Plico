@@ -111,8 +111,25 @@ const items: ClipboardItem[] = empty
         return round === 0 ? item : { ...item, id: `${item.id}-${round}` };
       });
     }).flat();
-/** The Paste Stack: a few cards of different types, so rows show pictures and type glyphs. */
-let pasteStack = items.slice(3, 9);
+/** Paste Stack examples in display order. */
+const stackIds = [
+  "received",
+  "linkWithFavicon",
+  "email",
+  "folderPath",
+  "date",
+  "amount",
+  "color",
+  "code",
+  "secret",
+  "image",
+  "long",
+];
+let pasteStack = stackIds.flatMap((id) => {
+  return items.filter((item) => {
+    return item.id === id;
+  });
+});
 let previewRequest = 1;
 /** The last deleted card and its index, for `__mockShelf.restore()`. */
 let lastDeleted: { index: number; item: ClipboardItem } | null = null;

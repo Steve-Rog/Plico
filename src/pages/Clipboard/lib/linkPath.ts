@@ -16,3 +16,24 @@ export function decodeLinkPath(path: string) {
 
   return decoded.replace(BIDI_CONTROLS, "");
 }
+
+/**
+ * Extracts the visible URL fields without looking up or opening the copied link.
+ */
+export function linkParts(text: string) {
+  const value = text.trim();
+
+  try {
+    const url = new URL(/^www\./i.test(value) ? `https://${value}` : value);
+    const path = url.pathname === "/" ? url.search : url.pathname + url.search;
+
+    // The host stays in punycode so look-alike domains cannot pass for real ones.
+    return {
+      host: url.hostname.replace(/^www\./, ""),
+      path: decodeLinkPath(path),
+    };
+  } catch {
+    // The summary may end in the middle of a URL.
+    return { host: "", path: value };
+  }
+}

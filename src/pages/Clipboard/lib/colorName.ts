@@ -1,5 +1,5 @@
 import { ACHROMATIC_COLORS, CHROMATIC_COLORS } from "@/constants/colorNames";
-import { hexToRgb, linearSrgb } from "@/utils/color";
+import { cssColorToRgba, hexToRgb, linearSrgb } from "@/utils/color";
 
 type ColorName = keyof typeof ACHROMATIC_COLORS | keyof typeof CHROMATIC_COLORS;
 type Lab = [lightness: number, a: number, b: number];
@@ -61,4 +61,29 @@ export function nearestColorName(r: number, g: number, b: number): ColorName {
   }
 
   return nearest;
+}
+
+/**
+ * Describes a solid CSS color. Pass parsed channels when the swatch also needs them for contrast.
+ */
+export function describeColor(
+  color: string,
+  rgba = cssColorToRgba(color),
+): { name: ColorName; hex: string; value: string } | null {
+  if (!rgba) return null;
+
+  const [r, g, b, alpha] = rgba;
+  const channels = [r, g, b]
+    .map((channel) => {
+      return channel.toString(16).padStart(2, "0").toUpperCase();
+    })
+    .join("");
+  const hex = `#${channels}`;
+  const opacity = alpha < 1 ? ` · ${Math.round(alpha * 100)} %` : "";
+
+  return {
+    hex,
+    name: nearestColorName(r, g, b),
+    value: `${hex} · rgb(${r} ${g} ${b})${opacity}`,
+  };
 }

@@ -1,6 +1,34 @@
 import { describe, expect, it } from "vitest";
 import type { ClipboardItem } from "@/types/clipboard";
-import { formatCardDate, getCardShape } from "./cardShape";
+import {
+  formatAmount,
+  formatCalcResult,
+  formatCardDate,
+  getCardShape,
+} from "./cardShape";
+
+describe("formatAmount", () => {
+  it.each([
+    ["it-IT", "EUR", 1240.5, "1.240,50\u00a0€"],
+    ["en-US", "USD", -1240.5, "-$1,240.50"],
+  ] as const)(
+    "formats a grouped %s amount",
+    (locale, currency, value, text) => {
+      expect(formatAmount({ currency, kind: "amount", value }, locale)).toBe(
+        text,
+      );
+    },
+  );
+});
+
+describe("formatCalcResult", () => {
+  it.each([
+    ["it-IT", 1 / 3, "0,3333333333"],
+    ["en-US", 1234.125, "1,234.125"],
+  ] as const)("formats a result in %s", (locale, result, text) => {
+    expect(formatCalcResult(result, locale)).toBe(text);
+  });
+});
 
 const item: ClipboardItem = {
   content: "",

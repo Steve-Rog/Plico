@@ -25,13 +25,15 @@ import { log } from "@/utils/log";
 import { cardFooter } from "../../lib/cardFooter";
 import {
   type CardShape,
+  formatAmount,
+  formatCalcResult,
   formatCardDate,
   getCardShape,
   getCardTextTier,
 } from "../../lib/cardShape";
 import { cardTint, cardTypeKey } from "../../lib/cardTint";
 import { emailIdentity } from "../../lib/emailIdentity";
-import { decodeLinkPath } from "../../lib/linkPath";
+import { linkParts } from "../../lib/linkPath";
 import { splitPath } from "../../lib/pathParts";
 import ShelfColorBody from "./ShelfColorBody";
 import SourceIcon from "./SourceIcon";
@@ -591,13 +593,7 @@ const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
   }
 
   if (shape.kind === "amount") {
-    const amount = new Intl.NumberFormat(locale, {
-      currency: shape.currency,
-      currencyDisplay: "narrowSymbol",
-      style: "currency",
-      // `true` is "always": Italian would leave 1240,50 € ungrouped, unlike what was copied.
-      useGrouping: true,
-    }).format(shape.value);
+    const amount = formatAmount(shape, locale);
 
     return (
       <div className="whitespace-pre-wrap break-words p-3 font-semibold text-3xl tabular-nums leading-9">
@@ -607,9 +603,7 @@ const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
   }
 
   if (shape.kind === "calc") {
-    const result = new Intl.NumberFormat(locale, {
-      maximumFractionDigits: 10,
-    }).format(shape.result);
+    const result = formatCalcResult(shape.result, locale);
 
     return (
       <div className="flex min-w-0 flex-col gap-1 p-3">
@@ -690,26 +684,5 @@ const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
     </div>
   );
 };
-
-/**
- * Extracts the visible URL fields without looking up or opening the copied link.
- */
-function linkParts(text: string) {
-  const value = text.trim();
-
-  try {
-    const url = new URL(/^www\./i.test(value) ? `https://${value}` : value);
-    const path = url.pathname === "/" ? url.search : url.pathname + url.search;
-
-    // The host stays in punycode so look-alike domains cannot pass for real ones.
-    return {
-      host: url.hostname.replace(/^www\./, ""),
-      path: decodeLinkPath(path),
-    };
-  } catch {
-    // The summary may end in the middle of a URL.
-    return { host: "", path: value };
-  }
-}
 
 export default ShelfCard;

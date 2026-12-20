@@ -14,15 +14,19 @@ import {
 } from "@/commands";
 import AssetImage from "@/components/AssetImage";
 import Tooltip from "@/components/Tooltip";
-import { TYPE_HEADER_COLORS } from "@/constants/brand";
 import { TAURI_EVENT } from "@/constants/events";
 import { TYPE_ICONS } from "@/constants/typeIcons";
 import { useSlotShift } from "@/hooks/useSlotShift";
 import { useTauriListen } from "@/hooks/useTauriListen";
+import { cardFooter } from "@/pages/Clipboard/lib/cardFooter";
+import { cardLine } from "@/pages/Clipboard/lib/cardLine";
+import { getCardShape } from "@/pages/Clipboard/lib/cardShape";
+import { cardTint, cardTypeKey } from "@/pages/Clipboard/lib/cardTint";
+import { emailIdentity } from "@/pages/Clipboard/lib/emailIdentity";
 import { settingsState } from "@/stores/settings";
 import type { ClipboardItem } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
-import { isWin } from "@/utils/is";
+import { isMac, isWin } from "@/utils/is";
 import { formatRecordedShortcut } from "@/utils/shortcut";
 
 /**
@@ -38,24 +42,6 @@ const computeKey = (_index: number, item: ClipboardItem) => {
   return item.id;
 };
 
-/**
- * The line a row shows: the item's title, else its text, else its file names.
- */
-const rowText = (item: ClipboardItem) => {
-  const note = item.note?.trim();
-  if (note) return note;
-
-  if (item.kind === "files") {
-    const names = (item.fileEntries ?? []).map((entry) => {
-      return entry.name;
-    });
-
-    return names.join(", ");
-  }
-
-  return (item.summary ?? "").replace(/\s+/g, " ").trim();
-};
-
 interface StackRowProps {
   index: number;
   item: ClipboardItem;
@@ -63,33 +49,57 @@ interface StackRowProps {
 }
 
 /**
- * One stacked item: a picture or type icon, one line of text, its type and app, and a remove
- * button. The first row is the next to paste. A row slides to its new place when the stack
- * changes (a paste, a remove, a reverse).
+ * One stacked item: a preview tile, a condensed card body, and its source and detail. The first
+ * row is the next to paste. Rows slide to their new places when the stack changes.
  */
 const StackRow: FC<StackRowProps> = (props) => {
   const { index, item, onRemove } = props;
-  const { t } = useTranslation("clipboard");
+  const { t, i18n } = useTranslation("clipboard");
   const slotRef = useRef<HTMLDivElement>(null);
-  // Copied code reads "Code · Rust" and takes the code tint, as on its shelf card.
-  const typeKey = item.codeLanguageName ? "code" : (item.subKind ?? item.kind);
+  const [failedBadgeSrc, setFailedBadgeSrc] = useState<string>();
+  const [failedFaviconSrc, setFailedFaviconSrc] = useState<string>();
+
+  const typeKey = cardTypeKey(item);
   const isNext = index === 0;
-  const tint = TYPE_HEADER_COLORS[typeKey] ?? TYPE_HEADER_COLORS.text;
-  const tintStyle = { "--card-tint": tint } as CSSProperties;
-  const swatchStyle: CSSProperties = { background: item.colorPreview };
-  const picture =
-    item.kind === "files" ? item.fileEntries?.[0]?.iconPath : void 0;
-  const thumbnail = item.imageThumbnailPath ?? picture;
-  const label = rowText(item);
+  const tintStyle = { "--card-tint": cardTint(item) } as CSSProperties;
+  const shape = getCardShape(item, i18n.language);
+  const isSensitive = shape.kind === "secret";
+  // Give the next marker and sensitive warning room on the same line.
+  const isSensitiveNext = isSensitive && isNext;
+  const line = cardLine(item, shape, t, i18n.language, isMac, new Date());
+  const note = item.note?.trim();
   const typeLabel = item.codeLanguageName
     ? t("types.codeIn", { language: item.codeLanguageName })
     : t(`types.${typeKey}`);
-  // Without text the first line already names the type.
-  const details = [label ? typeLabel : void 0, item.sourceAppName]
-    .filter(Boolean)
-    .join(" · ");
+  const label = note || line.text || typeLabel;
+  const mono = line.mono && !note;
+  const from = item.sourceDeviceName
+    ? t("shelf.fromDevice", { name: item.sourceDeviceName })
+    : void 0;
+  const source = from || (item.sourceAppId ? item.sourceAppName : void 0);
+  const detail = line.detail ?? cardFooter(item, shape, t, i18n.language);
+  const badgeSrc =
+    !from && !item.sourceDeviceId && item.sourceAppId
+      ? item.sourceAppIconPath
+      : void 0;
+  const swatch = shape.kind === "color" ? item.colorPreview : void 0;
+  const thumbnail =
+    shape.kind === "image" || shape.kind === "files"
+      ? (item.imageThumbnailPath ?? item.fileEntries?.[0]?.iconPath)
+      : void 0;
+  const favicon = shape.kind === "link" ? item.linkPreview?.iconPath : void 0;
+  const initials =
+    shape.kind === "email" ? emailIdentity(item.summary ?? "").initials : "";
 
   useSlotShift({ axis: "y", index, ref: slotRef, step: ROW_STEP });
+
+  const markBadgeFailed = () => {
+    setFailedBadgeSrc(badgeSrc);
+  };
+
+  const markFaviconFailed = () => {
+    setFailedFaviconSrc(favicon ?? void 0);
+  };
 
   const remove = () => {
     onRemove(item.id);
@@ -99,38 +109,103 @@ const StackRow: FC<StackRowProps> = (props) => {
     <div className="px-2 pb-1.5" ref={slotRef}>
       <div
         className={cn(
-          "paste-stack-row flex items-center gap-2.5 rounded-2.5 p-1.5 pr-1",
-          { "paste-stack-row-next": isNext },
+          "paste-stack-row flex items-center rounded-2.5 p-1.5 pr-1",
+          {
+            "gap-2.5": !isSensitiveNext,
+            "paste-stack-row-next": isNext,
+          },
         )}
         style={tintStyle}
       >
-        <span className="paste-stack-thumb relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-2">
-          {item.subKind === "color" && item.colorPreview ? (
-            <span className="size-full" style={swatchStyle} />
-          ) : thumbnail ? (
+        <span
+          className={cn(
+            "paste-stack-thumb relative size-10 shrink-0 overflow-visible rounded-2",
+            { "mr-1": isSensitiveNext },
+          )}
+        >
+          <span className="flex size-full items-center justify-center overflow-hidden rounded-2">
+            {swatch ? (
+              <span className="size-full" style={{ background: swatch }} />
+            ) : thumbnail ? (
+              <AssetImage
+                alt=""
+                className="max-h-full max-w-full object-contain"
+                src={thumbnail}
+              />
+            ) : favicon && favicon !== failedFaviconSrc ? (
+              <AssetImage
+                alt=""
+                className="size-6 rounded-2"
+                onError={markFaviconFailed}
+                src={favicon}
+              />
+            ) : initials ? (
+              <span
+                aria-hidden="true"
+                className="flex size-8 items-center justify-center rounded-full font-semibold text-ant-light-solid text-xs"
+                style={{ background: "var(--card-tint)" }}
+              >
+                {initials}
+              </span>
+            ) : (
+              <i
+                aria-hidden="true"
+                className={cn(TYPE_ICONS[typeKey] ?? TYPE_ICONS.text, "size-5")}
+              />
+            )}
+          </span>
+          {badgeSrc && badgeSrc !== failedBadgeSrc && (
             <AssetImage
               alt=""
-              className="max-h-full max-w-full object-contain"
-              src={thumbnail}
-            />
-          ) : (
-            <i
-              aria-hidden="true"
-              className={cn(TYPE_ICONS[typeKey] ?? TYPE_ICONS.text, "size-5")}
+              className="absolute -right-1 -bottom-1 size-4 drop-shadow-sm"
+              onError={markBadgeFailed}
+              src={badgeSrc}
             />
           )}
         </span>
 
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm">{label || typeLabel}</span>
+          <span
+            className={cn("truncate", {
+              "font-mono text-xs": mono,
+              "text-sm": !mono,
+            })}
+            title={label}
+          >
+            {label}
+          </span>
           <span className="flex min-w-0 items-center gap-1 text-ant-secondary text-xs">
-            {isNext && (
-              <span className="shrink-0 font-semibold text-ant-primary">
-                {t("pasteStack.next")}
+            {(isNext || source || !isSensitive) && (
+              <span
+                className={cn("flex min-w-0 items-center", {
+                  "gap-0.5 overflow-hidden": isSensitive,
+                  "gap-1": !isSensitive,
+                })}
+              >
+                {isNext && (
+                  <span className="shrink-0 font-semibold text-ant-primary">
+                    {t("pasteStack.next")}
+                  </span>
+                )}
+                {isNext && (source || detail) && (
+                  <span aria-hidden="true">·</span>
+                )}
+                {(source || !isSensitive) && (
+                  <span className="min-w-0 truncate">
+                    {source}
+                    {source && detail && " · "}
+                    {!isSensitive &&
+                      (detail || (!isNext && !source && typeLabel))}
+                  </span>
+                )}
               </span>
             )}
-            {isNext && details && <span aria-hidden="true">·</span>}
-            <span className="truncate">{details}</span>
+            {isSensitive && (
+              <span className="flex shrink-0 items-center gap-0.5 whitespace-nowrap">
+                <i aria-hidden="true" className="i-lucide:lock size-3" />
+                {detail}
+              </span>
+            )}
           </span>
         </span>
 

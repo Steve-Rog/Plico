@@ -369,6 +369,31 @@ export function formatCardDate(
 }
 
 /**
+ * Formats a copied amount with its currency symbol and digit grouping.
+ */
+export function formatAmount(
+  shape: Extract<CardShape, { kind: "amount" }>,
+  locale: string,
+): string {
+  return new Intl.NumberFormat(locale, {
+    currency: shape.currency,
+    currencyDisplay: "narrowSymbol",
+    style: "currency",
+    // Italian would otherwise leave 1240,50 € ungrouped, unlike what was copied.
+    useGrouping: true,
+  }).format(shape.value);
+}
+
+/**
+ * Formats a calculation result at the precision used on cards.
+ */
+export function formatCalcResult(result: number, locale: string): string {
+  return new Intl.NumberFormat(locale, {
+    maximumFractionDigits: 10,
+  }).format(result);
+}
+
+/**
  * Counts whole pictographic graphemes so modifiers and ZWJ sequences stay together.
  */
 function isEmojiOnly(text: string): boolean {

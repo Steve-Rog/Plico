@@ -6,6 +6,10 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Paste Stack rows show the same content details as shelf cards, with a badge for the source app.
+
 ## [1.5.2] - 2026-12-20
 
 ### Added
