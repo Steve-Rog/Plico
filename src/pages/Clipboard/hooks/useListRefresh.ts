@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useRef } from "react";
 import type { VirtuosoHandle } from "react-virtuoso";
 import type { Snapshot } from "valtio";
+import { getPendingShelfOpen } from "@/commands";
 import { TAURI_EVENT } from "@/constants/events";
 import { WINDOW_OPEN_SELECTION_PRESERVE } from "@/constants/windowOpenSelection";
 import { WINDOW_LABEL } from "@/constants/windows";
@@ -12,6 +13,7 @@ import {
 import type { ClipboardUpdatedPayload } from "@/types/clipboard";
 import type { TauriEventPayload } from "@/types/events";
 import type { Window as WindowSettings } from "@/types/settings";
+import { log } from "@/utils/log";
 import { shouldRefreshCurrentGroup } from "../lib/listQuery";
 
 interface UseListRefreshOptions {
@@ -32,6 +34,7 @@ interface UseListRefreshOptions {
   reloadCurrentRange: () => void;
   resetModifiers: () => void;
   setSelectedId: (id: string | null) => void;
+  setOpeningId: (id: number | undefined) => void;
   virtuosoRef: RefObject<VirtuosoHandle | null>;
   windowSettings: Pick<
     WindowSettings,
@@ -64,11 +67,14 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     reloadCurrentRange,
     resetModifiers,
     setSelectedId,
+    setOpeningId,
     virtuosoRef,
     windowSettings,
   } = options;
   const isAtTopRef = useRef(true);
   const deferredReloadRef = useRef(false);
+  const deferredPreviewRef = useRef(false);
+  const openingSlideRef = useRef(false);
   // The last card that arrived while the shelf was open came from the network.
   const receivedRef = useRef(false);
   // The whole history was cleared or imported while the shelf was hidden: reload from the start
@@ -81,6 +87,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
   // event flips it. Clipboard updates arriving while hidden are deferred: a hidden window is never
   // reloaded.
   const clipboardWindowVisibleRef = useRef(false);
+  const visibilityVersionRef = useRef(0);
   closePreviewRef.current = closePreview;
   reloadCurrentRangeRef.current = reloadCurrentRange;
 
@@ -146,6 +153,46 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
   };
 
   /**
+   * Resumes automatic updates after a hidden or moving shelf, using one reload if a new page
+   * also covers any link preview that arrived in the meantime.
+   */
+  const refreshAfterPause = () => {
+    const previewPending = deferredPreviewRef.current;
+    deferredPreviewRef.current = false;
+    if (historyReplacedRef.current) {
+      historyReplacedRef.current = false;
+      closePreview("historyReplaced");
+      setSelectedId(null);
+      reloadFromStart();
+      return;
+    }
+
+    const reloadsAtTop = deferredReloadRef.current && isAtTopRef.current;
+    consumeDeferredReloadAtTop();
+    if (
+      !reloadsAtTop &&
+      previewPending &&
+      !(clipboardViewState.copyOrder && isHistoryJumpPending())
+    ) {
+      reloadCurrentRangeRef.current();
+    }
+  };
+
+  /**
+   * Keeps new copies and previews from changing the painted opening view during the native slide.
+   */
+  const holdOpeningUpdates = () => {
+    openingSlideRef.current = true;
+
+    return () => {
+      if (!openingSlideRef.current) return;
+
+      openingSlideRef.current = false;
+      if (clipboardWindowVisibleRef.current) refreshAfterPause();
+    };
+  };
+
+  /**
    * On a clipboard update: refresh only when the list is at the start; otherwise wait until the
    * user scrolls back to it, so the current position is not disturbed.
    */
@@ -162,9 +209,8 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
       payload.groupIds,
     );
 
-    // While the shelf is hidden (frozen) do not reload: only mark pending, so frequent copies
-    // while hidden cause no repeated IPC + renders.
-    if (!clipboardWindowVisibleRef.current) {
+    // Hidden and entering shelves accumulate changes for the next stationary view.
+    if (!clipboardWindowVisibleRef.current || openingSlideRef.current) {
       if (
         !groupId ||
         payload.groupIds === void 0 ||
@@ -243,10 +289,13 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
   const handleWindowVisibility = (event: {
     payload: TauriEventPayload<typeof TAURI_EVENT.WINDOW_VISIBILITY>;
   }) => {
-    const { label, visible } = event.payload;
+    const { label, openingId, visible } = event.payload;
     if (label !== WINDOW_LABEL.CLIPBOARD) return;
 
+    visibilityVersionRef.current += 1;
+    setOpeningId(visible ? openingId : void 0);
     clipboardWindowVisibleRef.current = visible;
+    openingSlideRef.current = false;
     // What arrived while hidden is in front of the user from the start: nothing to protect.
     receivedRef.current = false;
     releaseActive();
@@ -255,16 +304,7 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     resetModifiers();
     if (!visible) return;
 
-    if (historyReplacedRef.current) {
-      historyReplacedRef.current = false;
-      closePreview("historyReplaced");
-      setSelectedId(null);
-      reloadFromStart();
-    } else {
-      // Copies made while hidden only marked a reload; at the start of the list nothing else
-      // would run it (Virtuoso reports no new "at top" change).
-      consumeDeferredReloadAtTop();
-    }
+    refreshAfterPause();
 
     const {
       scrollToTopOnOpen,
@@ -289,10 +329,38 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
     consumeDeferredReloadAtTop();
   };
 
-  useTauriListen(TAURI_EVENT.WINDOW_VISIBILITY, handleWindowVisibility);
+  /**
+   * A cold webview may mount after Rust sent the show event. A later visibility event takes
+   * precedence over this read, so an old opening cannot reset the filters after a hide.
+   */
+  const recoverOpening = async (subscribed: boolean) => {
+    if (!subscribed || visibilityVersionRef.current > 0) return;
+
+    try {
+      const openingId = await getPendingShelfOpen();
+      if (typeof openingId !== "number" || visibilityVersionRef.current > 0)
+        return;
+
+      handleWindowVisibility({
+        payload: { label: WINDOW_LABEL.CLIPBOARD, openingId, visible: true },
+      });
+    } catch (error) {
+      log.warn("recover shelf opening failed", error);
+    }
+  };
+
+  useTauriListen(
+    TAURI_EVENT.WINDOW_VISIBILITY,
+    handleWindowVisibility,
+    recoverOpening,
+  );
 
   // A link preview arrived: reload the visible cards so the link card picks it up.
   useTauriListen(TAURI_EVENT.LINK_PREVIEW_UPDATED, () => {
+    if (!clipboardWindowVisibleRef.current || openingSlideRef.current) {
+      deferredPreviewRef.current = true;
+      return;
+    }
     if (clipboardViewState.copyOrder && isHistoryJumpPending()) return;
 
     reloadCurrentRangeRef.current();
@@ -301,10 +369,10 @@ export const useListRefresh = (options: UseListRefreshOptions) => {
   const handleAtTopStateChange = (atTop: boolean) => {
     isAtTopRef.current = atTop;
 
-    if (!atTop) return;
+    if (!atTop || openingSlideRef.current) return;
 
     consumeDeferredReloadAtTop();
   };
 
-  return { handleAtTopStateChange };
+  return { handleAtTopStateChange, holdOpeningUpdates };
 };

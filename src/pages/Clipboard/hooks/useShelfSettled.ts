@@ -17,33 +17,39 @@ const SHELF_SETTLE_MS = 400;
 export const useShelfSettled = () => {
   const [isSettled, setIsSettled] = useState(false);
   const settleTimerRef = useRef<number | undefined>(void 0);
+  const visibilityHandledRef = useRef(false);
 
   /**
    * Starts the wait after which the shelf counts as settled.
    */
-  const settleLater = () => {
+  const settleLater = (onSettled?: () => void) => {
+    visibilityHandledRef.current = true;
+    setIsSettled(false);
     window.clearTimeout(settleTimerRef.current);
     settleTimerRef.current = window.setTimeout(() => {
       setIsSettled(true);
+      onSettled?.();
     }, SHELF_SETTLE_MS);
   };
 
   useTauriListen(TAURI_EVENT.WINDOW_VISIBILITY, (event) => {
-    const { label, visible } = event.payload;
+    const { label, openingId, visible } = event.payload;
     if (label !== WINDOW_LABEL.CLIPBOARD) return;
 
+    visibilityHandledRef.current = true;
     setIsSettled(false);
     window.clearTimeout(settleTimerRef.current);
-    if (visible) settleLater();
+    if (visible && openingId === void 0) settleLater();
   });
 
   /**
-   * A hidden window waits for its first show event: settling while hidden would animate the
-   * selection reset of that first opening.
+   * Uses startup visibility only when neither a show/hide event nor the native slide has
+   * already supplied the state. A late read must leave the slide's release callback intact.
    */
   const settleIfShown = async () => {
     try {
-      if (await getCurrentWebviewWindow().isVisible()) settleLater();
+      const visible = await getCurrentWebviewWindow().isVisible();
+      if (visible && !visibilityHandledRef.current) settleLater();
     } catch (error) {
       log.warn("shelf visibility read failed", error);
     }
@@ -54,8 +60,9 @@ export const useShelfSettled = () => {
   });
 
   useUnmount(() => {
+    visibilityHandledRef.current = true;
     window.clearTimeout(settleTimerRef.current);
   });
 
-  return isSettled;
+  return { isSettled, settleLater };
 };

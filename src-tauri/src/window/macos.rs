@@ -7,7 +7,6 @@
     reason = "`tauri_panel!` expands to code that returns `()` explicitly"
 )]
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use objc2::sel;
@@ -205,38 +204,6 @@ pub fn handle_reopen(app_handle: &AppHandle, has_visible_windows: bool) {
     }
 }
 
-/// The page of the shelf has never been drawn before its first show: WebKit fills it in over the
-/// first frames. That first time the panel waits below the screen until it is drawn.
-static CLIPBOARD_PANEL_FIRST_OPEN: AtomicBool = AtomicBool::new(true);
-const CLIPBOARD_PANEL_FIRST_DRAW_WAIT: Duration = Duration::from_millis(150);
-
-/// Starts the open slide of the just ordered-in panel (main thread).
-fn play_clipboard_panel_open(app_handle: &AppHandle, window: &NSWindow, generation: u64) {
-    if !CLIPBOARD_PANEL_FIRST_OPEN.swap(false, Ordering::SeqCst) {
-        macos_slide::play_open(window);
-        return;
-    }
-
-    let handle = app_handle.clone();
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(CLIPBOARD_PANEL_FIRST_DRAW_WAIT).await;
-
-        let panel_handle = handle.clone();
-        let played = handle.run_on_main_thread(move || {
-            if !CLIPBOARD_PANEL_SLIDE.is_current(generation) {
-                return;
-            }
-
-            if let Ok(panel) = panel_handle.get_webview_panel(CLIPBOARD_WINDOW_LABEL) {
-                macos_slide::play_open(panel.as_panel());
-            }
-        });
-        if let Err(err) = played {
-            log::warn!("start the first clipboard panel slide failed: {err}");
-        }
-    });
-}
-
 /// Every panel method must run on the main thread.
 fn show_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
     // A reopen while the shelf slides away turns it around from where it is.
@@ -259,9 +226,11 @@ fn show_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
 
             if let Ok(panel) = panel_handle.get_webview_panel(CLIPBOARD_WINDOW_LABEL) {
                 let window: &NSWindow = panel.as_panel();
-                macos_slide::prepare_open(window, turning_back);
+                let turning_back = macos_slide::prepare_open(window, turning_back);
 
-                panel.show_and_make_key();
+                // Render at rest without making the panel key. Moving a key panel below the
+                // monitor can trigger its resign-key auto-hide before the slide begins.
+                panel.show();
                 // On show switch to can_join_all_spaces: appear on the user's current space.
                 panel.set_collection_behavior(
                     CollectionBehavior::new()
@@ -270,11 +239,17 @@ fn show_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
                         .full_screen_auxiliary()
                         .into(),
                 );
-                play_clipboard_panel_open(&panel_handle, window, generation);
+                super::shelf_open::prepare(&panel_handle, move |app| {
+                    if !CLIPBOARD_PANEL_SLIDE.is_current(generation) {
+                        return;
+                    }
 
-                super::preview::resume_after_clipboard_show();
-                super::emit_visibility(&panel_handle, CLIPBOARD_WINDOW_LABEL, true);
-                super::lifecycle::on_shown(&panel_handle, CLIPBOARD_WINDOW_LABEL);
+                    if let Ok(panel) = app.get_webview_panel(CLIPBOARD_WINDOW_LABEL) {
+                        macos_slide::play_open(panel.as_panel(), turning_back, || {
+                            panel.show_and_make_key();
+                        });
+                    }
+                });
             }
         }) {
             log::warn!("show clipboard panel on main thread failed: {err}");

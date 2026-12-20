@@ -6,10 +6,16 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.5.3] - 2026-12-20
+
 ### Changed
 
 - Paste Stack rows show the same content details as shelf cards, with a badge for the source app.
 - The text editor uses the same native glass as Paste Stack on macOS.
+
+### Fixed
+
+- The shelf waits for its opening cards to render before starting the native slide.
 
 ## [1.5.2] - 2026-12-20
 

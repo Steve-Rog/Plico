@@ -16,12 +16,23 @@ type Listener = (event: { payload: unknown }) => void;
 /** Hook slots and event listeners of the one component under test. */
 const host = vi.hoisted(() => {
   return {
+    getPendingShelfOpen: vi.fn<() => Promise<number | null>>(),
     listeners: new Map<string, Listener>(),
+    onListen: new Map<string, (subscribed: boolean) => unknown>(),
     refIndex: 0,
     refs: [] as { current: unknown }[],
+    setOpeningId: vi.fn(),
     state: [] as unknown[],
     stateIndex: 0,
   };
+});
+
+vi.mock("@/commands", () => {
+  return { getPendingShelfOpen: host.getPendingShelfOpen };
+});
+
+vi.mock("@/utils/log", () => {
+  return { log: { warn: vi.fn() } };
 });
 
 vi.mock("react", async (importOriginal) => {
@@ -59,8 +70,13 @@ vi.mock("ahooks", () => {
 
 vi.mock("@/hooks/useTauriListen", () => {
   return {
-    useTauriListen(event: string, listener: Listener) {
+    useTauriListen(
+      event: string,
+      listener: Listener,
+      onReady?: (subscribed: boolean) => unknown,
+    ) {
       host.listeners.set(event, listener);
+      if (onReady) host.onListen.set(event, onReady);
     },
   };
 });
@@ -110,6 +126,7 @@ const render = () => {
     reload: load,
     reloadCurrentRange: load,
     resetModifiers() {},
+    setOpeningId: host.setOpeningId,
     setSelectedId: selection.setSelectedId,
     virtuosoRef: { current: null },
     windowSettings: {
@@ -161,12 +178,53 @@ const activeId = () => {
 
 beforeEach(() => {
   host.listeners.clear();
+  host.onListen.clear();
+  host.getPendingShelfOpen.mockReset();
+  host.setOpeningId.mockClear();
   host.refs = [];
   host.state = [];
   stored = ["a", "b", "c"];
   exitCopyOrder();
   load();
   show(true);
+});
+
+describe("shelf opening view", () => {
+  it("applies a hidden copy when asked for the opening view", () => {
+    show(false);
+    copy("new");
+    expect(loaded).toEqual(["a", "b", "c"]);
+
+    emit(TAURI_EVENT.WINDOW_VISIBILITY, {
+      label: WINDOW_LABEL.CLIPBOARD,
+      openingId: 7,
+      visible: true,
+    });
+
+    expect(host.setOpeningId).toHaveBeenLastCalledWith(7);
+    expect(loaded).toEqual(["new", "a", "b", "c"]);
+  });
+
+  it("holds an automatic refresh until the ready view has finished sliding", () => {
+    const release = render().holdOpeningUpdates();
+    copy("during slide");
+    emit(TAURI_EVENT.LINK_PREVIEW_UPDATED, { urlHash: "fixture" });
+    expect(loaded).toEqual(["a", "b", "c"]);
+
+    release();
+
+    expect(loaded).toEqual(["during slide", "a", "b", "c"]);
+  });
+
+  it("recovers an opening requested before the listener was installed", async () => {
+    host.refs = [];
+    render();
+    host.getPendingShelfOpen.mockResolvedValue(11);
+
+    await host.onListen.get(TAURI_EVENT.WINDOW_VISIBILITY)?.(true);
+
+    expect(host.setOpeningId).toHaveBeenLastCalledWith(11);
+  });
 });
 
 describe("active card while the shelf is open", () => {

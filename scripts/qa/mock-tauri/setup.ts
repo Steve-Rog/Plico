@@ -547,7 +547,7 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
     case "plugin:os|locale":
       return lang;
     case "plugin:app|version":
-      return "1.5.2";
+      return "1.5.3";
     case "plugin:app|name":
       return "Plico";
     case "plugin:app|tauri_version":
