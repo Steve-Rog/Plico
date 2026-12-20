@@ -189,6 +189,8 @@ pub fn run() {
             commands::get_context_menu_payload,
             commands::get_context_submenu_payload,
             commands::notify_window_ready,
+            commands::get_pending_shelf_open,
+            commands::notify_shelf_view_ready,
             commands::set_window_dirty,
             commands::acquire_window_keepalive,
             commands::release_window_keepalive,

@@ -6,6 +6,10 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The shelf waits for its opening cards to render before starting the native slide.
+
 ## [1.5.2] - 2026-12-20
 
 ### Added

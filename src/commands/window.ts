@@ -78,6 +78,14 @@ export const notifyWindowReady = async (label: string) => {
   }
 };
 
+export const getPendingShelfOpen = () => {
+  return invoke<number | null>(TAURI_COMMAND.GET_PENDING_SHELF_OPEN);
+};
+
+export const notifyShelfViewReady = (openingId: number) => {
+  return invoke<boolean>(TAURI_COMMAND.NOTIFY_SHELF_VIEW_READY, { openingId });
+};
+
 /**
  * Marks whether the window has an unsaved draft; while any owner is set Rust delays the idle
  * destroy.

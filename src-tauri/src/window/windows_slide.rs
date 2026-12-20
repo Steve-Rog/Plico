@@ -265,6 +265,10 @@ pub fn play_open(track: Track, generation: u64) {
     );
 }
 
+pub(super) fn is_current(generation: u64) -> bool {
+    SHELF_SLIDE.is_current(generation)
+}
+
 /// Hides the shelf: slides it below the monitor first when it can, then hides it on the main
 /// thread and puts it back on its resting position.
 pub fn hide(app: &AppHandle, window: &WebviewWindow) -> Result<()> {

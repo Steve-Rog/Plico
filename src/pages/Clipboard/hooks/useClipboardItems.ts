@@ -66,7 +66,7 @@ export const useClipboardItems = (
   });
   const thumbnailRequestsRef = useRef(new Set<string>());
   const thumbnailQueueRef = useRef<string[]>([]);
-  const thumbnailWorkingRef = useRef(false);
+  const activeThumbnailRef = useRef<string>(void 0);
   const recoverViewportRef = useRef(false);
   const lastChangeRef = useRef<ListChange>({
     arrivals: new Set(),
@@ -192,17 +192,17 @@ export const useClipboardItems = (
    * again.
    */
   const drainThumbnailQueue = useCallback(async () => {
-    if (thumbnailWorkingRef.current) return;
+    if (activeThumbnailRef.current) return;
 
-    thumbnailWorkingRef.current = true;
     try {
       let id = thumbnailQueueRef.current.shift();
       while (id !== void 0) {
+        activeThumbnailRef.current = id;
         await fillThumbnail(id);
         id = thumbnailQueueRef.current.shift();
       }
     } finally {
-      thumbnailWorkingRef.current = false;
+      activeThumbnailRef.current = void 0;
     }
   }, [fillThumbnail]);
 
@@ -543,6 +543,12 @@ export const useClipboardItems = (
     findItemById,
     getItem,
     getItemIndexById,
+    isThumbnailPending: (id: string) => {
+      return (
+        activeThumbnailRef.current === id ||
+        thumbnailQueueRef.current.includes(id)
+      );
+    },
     lastChangeRef,
     loadedInitial,
     loadedOrder,

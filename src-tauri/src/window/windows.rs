@@ -43,11 +43,19 @@ pub fn show_window(app_handle: &AppHandle, label: &str, turning_back: bool) -> R
     window.unminimize().map_err(|e| anyhow::anyhow!(e))?;
 
     if label == CLIPBOARD_WINDOW_LABEL {
-        keyboard::enable_navigation_keys(app_handle);
-        mouse::enable_outside_click_hide(app_handle);
         keep_shelf_backdrop_active(&window);
         if let Some((track, generation)) = slide {
-            windows_slide::play_open(track, generation);
+            super::shelf_open::prepare(app_handle, move |app| {
+                if windows_slide::is_current(generation) {
+                    keyboard::enable_navigation_keys(app);
+                    mouse::enable_outside_click_hide(app);
+                    windows_slide::play_open(track, generation);
+                }
+            });
+        } else {
+            keyboard::enable_navigation_keys(app_handle);
+            mouse::enable_outside_click_hide(app_handle);
+            super::shelf_shown(app_handle, None);
         }
     } else {
         window.set_focus().map_err(|e| anyhow::anyhow!(e))?;

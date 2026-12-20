@@ -16,6 +16,29 @@ pub async fn hide_window(app: AppHandle, label: String) -> Result<()> {
     window::hide_window_on_request(&app, &label)
 }
 
+#[tauri::command]
+pub async fn get_pending_shelf_open(webview: tauri::WebviewWindow) -> Option<u64> {
+    if webview.label() != window::CLIPBOARD_WINDOW_LABEL {
+        return None;
+    }
+
+    window::shelf_open::pending()
+}
+
+#[tauri::command]
+pub async fn notify_shelf_view_ready(
+    webview: tauri::WebviewWindow,
+    opening_id: u64,
+) -> Result<bool> {
+    use tauri::Manager;
+
+    if webview.label() != window::CLIPBOARD_WINDOW_LABEL {
+        return Ok(false);
+    }
+
+    window::shelf_open::view_ready(webview.app_handle(), opening_id).await
+}
+
 /// The frontend WebView reports ready after its basic setup; the lifecycle manager moves the
 /// window to `Ready`.
 /// The frontend passes its own window label, nothing hard-coded.

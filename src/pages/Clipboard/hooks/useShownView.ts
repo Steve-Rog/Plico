@@ -79,6 +79,7 @@ export const useViewFadeIn = (
   rootRef: RefObject<HTMLElement | null>,
   viewEpoch: number,
   fadeKey: string | null,
+  enabled = true,
 ) => {
   /** The key of the last view; undefined before the first one. */
   const fadeKeyRef = useRef<string | null | undefined>(void 0);
@@ -89,7 +90,7 @@ export const useViewFadeIn = (
     fadeKeyRef.current = fadeKey;
 
     const root = rootRef.current;
-    if (!root || fadeKey === null || previousKey === void 0) return;
+    if (!root || !enabled || fadeKey === null || previousKey === void 0) return;
     if (previousKey === fadeKey) return;
 
     root.animate(
