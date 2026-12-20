@@ -149,17 +149,19 @@ A test-only lab (`PLICO_GLASS_LAB=1`, ⌃⌥⌘G) cycled the shelf through A · 
 B · hudWindow, C and today's look on a release build, over a colorful busy page, a white page and a
 dark page. **B was chosen**: the glassy one.
 
-Lab caveat, found afterwards: on macOS Tauri's `set_effects(None)` does nothing (only Windows
-clears), so the first material stayed under every later variant. B was seen as designed
+Lab caveat, found afterwards: with the Tauri version used in the lab, the first macOS material
+stayed under later variants after `set_effects(None)`. B was seen as designed
 (`.hudWindow` + B's CSS); "A · popover", "C" and "today" had `.hudWindow` under them too, so
 popover vs hudWindow was never really compared. The lab code is gone; the shipped code applies the
-material once.
+material once. Tauri 2.12.7 clears macOS effects when passed `None` and replaces existing effects
+when applying new ones.
 
 What shipped (variant B):
 
-- macOS: `window/macos.rs::apply_clipboard_panel_material`: `.hudWindow`, state `.active`, radius
+- macOS: `window/macos.rs::apply_hud_material`: `.hudWindow`, state `.active`, radius
   16 (`CLIPBOARD_PANEL_CORNER_RADIUS`, also the panel's corner radius), applied once in
-  `setup_clipboard_panel`.
+  `setup_clipboard_panel`. Paste Stack and the text editor use the same material with radius 14
+  and their own CSS tints. Both floating windows use an opaque background on Windows.
 - Windows: `window/windows.rs::keep_shelf_backdrop_active`: `WM_NCACTIVATE(TRUE)` through
   `DefWindowProcW` on the window's thread after each show (called directly, not sent, because tao
   turns a received `WM_NCACTIVATE` into a focus event); `backdrop_subclass_proc`, a window subclass

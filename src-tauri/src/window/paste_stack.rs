@@ -99,7 +99,7 @@ pub fn build_paste_stack_window(app: &AppHandle) -> Result<()> {
     .map_err(|err| anyhow::anyhow!("build paste stack window: {err}"))?;
 
     #[cfg(target_os = "macos")]
-    apply_macos_material(&window);
+    super::macos::apply_hud_material(&window, PANEL_CORNER_RADIUS);
     #[cfg(not(target_os = "macos"))]
     let _ = window;
 
@@ -241,22 +241,6 @@ fn panel_rect(work: Rect, scale: f64) -> Rect {
         y: (bottom - height).max(work.y),
         width,
         height,
-    }
-}
-
-/// Native glass behind the page, like the shelf's (see `apply_clipboard_panel_material`).
-#[cfg(target_os = "macos")]
-fn apply_macos_material(window: &WebviewWindow) {
-    use tauri::window::{Effect, EffectState, EffectsBuilder};
-
-    let effects = EffectsBuilder::new()
-        .effect(Effect::HudWindow)
-        .state(EffectState::Active)
-        .radius(PANEL_CORNER_RADIUS)
-        .build();
-
-    if let Err(err) = window.set_effects(effects) {
-        log::warn!("apply paste stack material failed: {err}");
     }
 }
 

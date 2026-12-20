@@ -9,6 +9,7 @@ All notable changes to Plico are listed here. The format follows
 ### Changed
 
 - Paste Stack rows show the same content details as shelf cards, with a badge for the source app.
+- The text editor uses the same native glass as Paste Stack on macOS.
 
 ## [1.5.2] - 2026-12-20
 

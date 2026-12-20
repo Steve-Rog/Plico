@@ -463,6 +463,23 @@ html body {
   }
 }
 
+// The editor uses a denser tint over the native material for long text.
+.text-editor-page {
+  background: rgba(246, 243, 239, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.55);
+
+  html.dark & {
+    background: rgba(20, 21, 25, 0.72);
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  &.text-editor-page-opaque,
+  html.dark &.text-editor-page-opaque {
+    background: var(--ant-color-bg-elevated);
+    border-color: var(--ant-color-border-secondary);
+  }
+}
+
 // Text editor window: lines stay at a readable measure (about 72 characters) however wide the
 // window is; the text area itself keeps the full width, so it scrolls from the window's edge.
 .text-editor-page textarea {

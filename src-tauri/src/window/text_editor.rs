@@ -43,6 +43,9 @@ const EDITOR_MIN_HEIGHT: f64 = 280.0;
 /// Distance from the work-area edges and from the shelf's top edge.
 const EDITOR_MARGIN: f64 = 24.0;
 const EDITOR_GAP: f64 = 12.0;
+/// Matches `rounded-3.5` on the page.
+#[cfg(target_os = "macos")]
+const EDITOR_CORNER_RADIUS: f64 = 14.0;
 
 static SESSION_ID: AtomicU64 = AtomicU64::new(0);
 /// The open edit; `Some` means the editor is open and the shelf must not hide on blur. Locked only
@@ -215,7 +218,7 @@ pub fn build_text_editor_window(app: &AppHandle) -> Result<()> {
         return Ok(());
     }
 
-    WebviewWindowBuilder::new(
+    let window = WebviewWindowBuilder::new(
         app,
         TEXT_EDITOR_WINDOW_LABEL,
         WebviewUrl::App("index.html/#/text-editor".into()),
@@ -236,6 +239,11 @@ pub fn build_text_editor_window(app: &AppHandle) -> Result<()> {
     .visible(false)
     .build()
     .map_err(|err| anyhow::anyhow!("build text editor window: {err}"))?;
+
+    #[cfg(target_os = "macos")]
+    super::macos::apply_hud_material(&window, EDITOR_CORNER_RADIUS);
+    #[cfg(not(target_os = "macos"))]
+    let _ = window;
 
     Ok(())
 }
@@ -394,7 +402,7 @@ fn setup_macos_panel(app: &AppHandle, window: &WebviewWindow) -> Result<()> {
                 .map_err(|e| anyhow::anyhow!("to_panel failed: {e:?}"))?;
             panel.set_style_mask(StyleMask::empty().nonactivating_panel().into());
             super::macos::prevent_activation(panel.as_panel());
-            panel.set_corner_radius(14.0);
+            panel.set_corner_radius(EDITOR_CORNER_RADIUS);
             panel.set_has_shadow(true);
             // Like the shown shelf: on the user's current Space, also over a full-screen app.
             panel.set_collection_behavior(

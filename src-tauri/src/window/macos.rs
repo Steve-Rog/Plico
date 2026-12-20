@@ -107,30 +107,27 @@ pub fn setup_clipboard_panel(app_handle: &AppHandle) -> Result<()> {
 
     panel.set_event_handler(Some(handler.as_ref()));
 
-    apply_clipboard_panel_material(&clipboard_window);
+    apply_hud_material(&clipboard_window, CLIPBOARD_PANEL_CORNER_RADIUS);
 
     Ok(())
 }
 
-/// Native glass behind the shelf (docs/SHELF-GLASS.md): an `NSVisualEffectView` that blurs what
+/// Native glass behind a floating window (docs/SHELF-GLASS.md): an `NSVisualEffectView` that blurs what
 /// lies behind the window, below the transparent WebView. CSS `backdrop-filter` only blurs the
 /// page itself, never the desktop behind the window.
 ///
-/// The state is forced to active: the shelf belongs to an app that is never active and gives up
-/// key status around pastes, and the default (follow the window's active state) would turn the
-/// material flat and grey then. The material follows the window's light / dark appearance, which
-/// the frontend sets with `setTheme`. Applied once: Tauri cannot remove it on macOS
-/// (`set_effects(None)` is a no-op there) and a second call would stack another view; the other
-/// positions draw an opaque page over it.
-fn apply_clipboard_panel_material(window: &tauri::WebviewWindow) {
+/// The state is forced to active so the material stays visible when the window gives up
+/// key status. It follows the window's light / dark appearance, set by the frontend with
+/// `setTheme`. Apply it once during window setup.
+pub(super) fn apply_hud_material(window: &tauri::WebviewWindow, radius: f64) {
     let effects = EffectsBuilder::new()
         .effect(Effect::HudWindow)
         .state(EffectState::Active)
-        .radius(CLIPBOARD_PANEL_CORNER_RADIUS)
+        .radius(radius)
         .build();
 
     if let Err(err) = window.set_effects(effects) {
-        log::warn!("apply shelf material failed: {err}");
+        log::warn!("apply window material failed ({}): {err}", window.label());
     }
 }
 
