@@ -1,9 +1,8 @@
 //! Native slide of the macOS shelf: AppKit moves the NSPanel itself from below the bottom edge of
 //! the screen, so the window server animates it and the page inside stays still.
 //!
-//! Moving the page inside the window instead depended on WKWebView's frame timing, which is late
-//! and uneven right after the window appears: the slide jerked. With the window moving, the page
-//! has time to draw while the panel is still below the screen.
+//! WebKit prepares the opening view with the panel transparent at its resting frame. Once it
+//! has painted, AppKit starts the slide from below the screen.
 //!
 //! Every function here must run on the main thread.
 
@@ -188,46 +187,47 @@ fn animate_to_alpha(window: &NSWindow, alpha: f64, duration: Duration, curve: [f
     });
 }
 
-/// Prepares the shelf before it is ordered in: parks it below the screen (or transparent) so the
-/// first frame on screen is already the start of the motion. `turning_back` is a reopen during
-/// the close, which starts from where the panel is.
-pub fn prepare_open(window: &NSWindow, turning_back: bool) {
-    let resting = if turning_back {
-        resting_frame().unwrap_or_else(|| window.frame())
-    } else {
-        let frame = window.frame();
-        store_resting_frame(frame);
-        frame
-    };
-
-    if turning_back {
-        return;
+/// Keeps the shelf transparent at its resting size so WebKit can paint before the window moves.
+/// A visible close can turn around from its current frame. If an earlier opening was cancelled
+/// before it appeared, stage it at rest again to keep WebKit painting.
+pub fn prepare_open(window: &NSWindow, turning_back: bool) -> bool {
+    if turning_back && window.alphaValue() > 0.0 {
+        return true;
     }
+
+    window.setAlphaValue(0.0);
+    if turning_back {
+        if let Some(resting) = resting_frame() {
+            window.setFrame_display(resting, false);
+        }
+    } else {
+        store_resting_frame(window.frame());
+    }
+
+    false
+}
+
+/// Moves the shelf to the animation's start, gives it keys, and slides to its resting frame.
+pub fn play_open(window: &NSWindow, turning_back: bool, make_key: impl FnOnce()) {
+    let Some(resting) = resting_frame() else {
+        window.setAlphaValue(1.0);
+        make_key();
+        return;
+    };
 
     let below = below_screen(window, resting);
     match (motion_for(below), below) {
         (Motion::Slide, Some(below)) => {
+            if !turning_back {
+                window.setFrame_display(below, false);
+            }
             window.setAlphaValue(1.0);
-            window.setFrame_display(below, false);
-        }
-        _ => window.setAlphaValue(0.0),
-    }
-}
-
-/// Slides (or fades) the ordered-in shelf to its resting frame.
-pub fn play_open(window: &NSWindow) {
-    let Some(resting) = resting_frame() else {
-        window.setAlphaValue(1.0);
-        return;
-    };
-
-    match motion_for(below_screen(window, resting)) {
-        Motion::Slide => {
-            window.setAlphaValue(1.0);
+            make_key();
             animate_to_frame(window, resting, OPEN_DURATION, OPEN_CURVE);
         }
-        Motion::Fade => {
+        _ => {
             window.setFrame_display(resting, true);
+            make_key();
             animate_to_alpha(window, 1.0, OPEN_DURATION, OPEN_CURVE);
         }
     }

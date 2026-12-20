@@ -10,6 +10,7 @@ pub mod text_editor;
 pub mod macos;
 #[cfg(target_os = "macos")]
 mod macos_slide;
+pub(crate) mod shelf_open;
 #[cfg(target_os = "windows")]
 pub mod windows;
 #[cfg(target_os = "windows")]
@@ -104,18 +105,41 @@ pub fn set_clipboard_window_editing(app_handle: &AppHandle, editing: bool) -> Re
 const WINDOW_VISIBILITY_EVENT: &str = "window://visibility";
 
 #[derive(Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
 struct WindowVisibilityPayload<'a> {
     label: &'a str,
     visible: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    opening_id: Option<u64>,
 }
 
 pub(super) fn emit_visibility(app_handle: &AppHandle, label: &str, visible: bool) {
+    emit_visibility_payload(app_handle, label, visible, None);
+}
+
+fn emit_visibility_payload(
+    app_handle: &AppHandle,
+    label: &str,
+    visible: bool,
+    opening_id: Option<u64>,
+) {
     if let Err(err) = app_handle.emit(
         WINDOW_VISIBILITY_EVENT,
-        WindowVisibilityPayload { label, visible },
+        WindowVisibilityPayload {
+            label,
+            visible,
+            opening_id,
+        },
     ) {
         log::error!("emit window visibility failed: {err:?}");
     }
+}
+
+/// Starts the shelf's show-side effects while the window can render its opening view.
+fn shelf_shown(app: &AppHandle, opening_id: Option<u64>) {
+    preview::resume_after_clipboard_show();
+    lifecycle::on_shown(app, CLIPBOARD_WINDOW_LABEL);
+    emit_visibility_payload(app, CLIPBOARD_WINDOW_LABEL, true, opening_id);
 }
 
 pub(super) fn get_window(app_handle: &AppHandle, label: &str) -> Result<WebviewWindow> {
@@ -125,6 +149,10 @@ pub(super) fn get_window(app_handle: &AppHandle, label: &str) -> Result<WebviewW
 }
 
 pub fn show_window(app_handle: &AppHandle, label: &str) -> Result<()> {
+    if label == CLIPBOARD_WINDOW_LABEL && is_clipboard_open(app_handle) {
+        return Ok(());
+    }
+
     // Rebuild after destroy: a `DestroyWhenIdle` window lost its WebView after the idle timeout
     // and is rebuilt with the descriptor's
     // build fn. It starts with `visible: false`; the restore + show flow below is the usual one.
@@ -165,19 +193,11 @@ pub fn show_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     let result = macos::show_window(app_handle, label);
     #[cfg(target_os = "windows")]
     let result = windows::show_window(app_handle, label, turning_back);
-    if result.is_ok() && !delays_clipboard_visibility_event(label) {
-        if label == CLIPBOARD_WINDOW_LABEL {
-            preview::resume_after_clipboard_show();
-        }
+    if result.is_ok() && label != CLIPBOARD_WINDOW_LABEL {
         emit_visibility(app_handle, label, true);
         lifecycle::on_shown(app_handle, label);
     }
     result
-}
-
-/// The macOS shelf shows with a delay; visibility is emitted once the NSPanel is really shown.
-fn delays_clipboard_visibility_event(label: &str) -> bool {
-    cfg!(target_os = "macos") && label == CLIPBOARD_WINDOW_LABEL
 }
 
 /// Whether the shelf is sliding away: the OS still shows it, for the user it is closing.
@@ -215,6 +235,7 @@ pub fn hide_window(app_handle: &AppHandle, label: &str) -> Result<()> {
     }
 
     if label == CLIPBOARD_WINDOW_LABEL {
+        shelf_open::cancel();
         preview::suppress_for_clipboard_hide(app_handle);
         text_editor::close_for_clipboard_hide(app_handle);
     }

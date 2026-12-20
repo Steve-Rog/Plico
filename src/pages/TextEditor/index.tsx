@@ -14,7 +14,7 @@ import Tooltip from "@/components/Tooltip";
 import { TAURI_EVENT } from "@/constants/events";
 import { useTauriSnapshot } from "@/hooks/useTauriSnapshot";
 import { cn } from "@/utils/cn";
-import { isMac } from "@/utils/is";
+import { isMac, isWin } from "@/utils/is";
 import { log } from "@/utils/log";
 
 interface TextStats {
@@ -294,8 +294,16 @@ const TextEditor: FC = () => {
     textAreaRef.current?.focus();
   };
 
+  // The class merger treats both editor selectors as text colors.
+  const pageClass = [
+    "text-editor-page",
+    cn("flex h-screen flex-col overflow-hidden rounded-3.5", {
+      "text-editor-page-opaque": isWin,
+    }),
+  ].join(" ");
+
   return (
-    <div className="flex h-screen flex-col overflow-hidden rounded-3.5 border border-ant-border bg-ant-container text-editor-page">
+    <div className={pageClass}>
       <header
         className="flex shrink-0 items-center gap-2 border-ant-border-secondary border-b py-2 pr-2 pl-4"
         data-tauri-drag-region

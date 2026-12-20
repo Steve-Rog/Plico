@@ -30,6 +30,7 @@ import { useLiftMotion } from "../../hooks/useLiftMotion";
 import { useListMotion } from "../../hooks/useListMotion";
 import { useListRefresh } from "../../hooks/useListRefresh";
 import { useShelfKeyboard } from "../../hooks/useShelfKeyboard";
+import { useShelfOpening } from "../../hooks/useShelfOpening";
 import { useShelfSelection } from "../../hooks/useShelfSelection";
 import { useShelfSettled } from "../../hooks/useShelfSettled";
 import { useShownView, useViewFadeIn } from "../../hooks/useShownView";
@@ -63,6 +64,7 @@ const List: FC = () => {
   const virtuosoRef = useRef<VirtuosoHandle>(null);
   const itemElementMapRef = useRef(new Map<string, HTMLDivElement>());
   const listRootRef = useRef<HTMLDivElement>(null);
+  const [openingId, setOpeningId] = useState<number>();
   const [timelineScroller, setTimelineScroller] =
     useState<VirtuosoScrollerRef>(null);
   const [timelineStartIndex, setTimelineStartIndex] = useState(0);
@@ -116,10 +118,13 @@ const List: FC = () => {
     findItemById,
     getItem,
     getItemIndexById,
+    isThumbnailPending,
     lastChangeRef,
     loadRange,
     loadedInitial,
     loadedOrder,
+    loading,
+    loadingMore,
     patchItemById,
     reload,
     reloadCurrentRange,
@@ -160,6 +165,7 @@ const List: FC = () => {
           range,
           content.sort,
         ]),
+    openingId === void 0,
   );
   const selection = useShelfSelection({
     findItemById,
@@ -180,7 +186,8 @@ const List: FC = () => {
     },
   });
   const { closePreview } = preview;
-  const isSettled = useShelfSettled();
+  const { isSettled: settled, settleLater } = useShelfSettled();
+  const isSettled = settled && openingId === void 0;
   const listMotion = useListMotion({
     getItemIndexById,
     isHistoryJumpPending,
@@ -242,7 +249,7 @@ const List: FC = () => {
     middleClick: content.middleClick,
     selection,
   });
-  const { handleAtTopStateChange } = useListRefresh({
+  const { handleAtTopStateChange, holdOpeningUpdates } = useListRefresh({
     clearMultiSelection: selection.clearMultiSelection,
     closePreview,
     fileMaxCount: display.fileMaxCount,
@@ -254,10 +261,32 @@ const List: FC = () => {
     reload,
     reloadCurrentRange,
     resetModifiers,
+    setOpeningId,
     setSelectedId: selection.setSelectedId,
     virtuosoRef,
     windowSettings,
   });
+
+  useShelfOpening(
+    openingId,
+    {
+      getItem,
+      isThumbnailPending,
+      itemElements: itemElementMapRef.current,
+      ready: loadedInitial && !isHeld && !loading && !loadingMore,
+      scroller: timelineScroller,
+      scrollToStart: windowSettings.scrollToTopOnOpen,
+      total,
+    },
+    () => {
+      const releaseUpdates = holdOpeningUpdates();
+
+      return () => {
+        settleLater(releaseUpdates);
+        setOpeningId(void 0);
+      };
+    },
+  );
 
   // After `useClipboardItems` and `useListRefresh`: their effects must run before this one.
   useHistoryLanding({

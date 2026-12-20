@@ -44,6 +44,8 @@ interface NavEventPayload extends MenuKeyPayload {
 
 interface WindowVisibilityPayload {
   label: string;
+  /** The window is parked until the shelf acknowledges this opening view. */
+  openingId?: number;
   visible: boolean;
 }
 
