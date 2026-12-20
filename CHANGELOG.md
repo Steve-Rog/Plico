@@ -6,6 +6,12 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.5.4] - 2026-12-20
+
+### Fixed
+
+- The macOS shelf keeps keyboard focus when its opening slide starts.
+
 ## [1.5.3] - 2026-12-20
 
 ### Changed
