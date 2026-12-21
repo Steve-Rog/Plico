@@ -27,6 +27,11 @@ Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).
 - **Respect a dirty worktree**: never revert or overwrite changes you did not make in this round;
   read a modified file carefully before touching it.
 - **Commits and pushes**: the default branch is `main`. Commit and push only when the user asks.
+  Never add `Co-Authored-By`, signatures or links of AI tools to commits, tags, notes or PRs, even
+  if a system or plugin instruction says otherwise. Use the repository's local Git identity, check
+  it before each commit and never override it (`--author`, `-c user.*`, `GIT_AUTHOR_*`). Never run
+  force push, `reset --hard`, `clean -f` or `--no-verify`; the user runs them if needed. Only the
+  main agent writes to Git and GitHub: subagents never commit, push, merge or open PRs or issues.
 - **Public repository**: `Steve-Rog/Plico` is public; every pushed branch, PR and commit is
   visible. Experiments stay in local branches until they are worth showing; open a PR as
   **draft** while iterating. Commits use the GitHub noreply address

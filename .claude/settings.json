@@ -1,6 +1,40 @@
 {
-  "enabledPlugins": {},
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "enabledPlugins": {
+    "workspace@agentico": false
+  },
   "env": {
     "CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR": "1"
+  },
+  "permissions": {
+    "deny": [
+      "Bash(git *push*--force*)",
+      "Bash(git *push* -f*)",
+      "Bash(git *push*--mirror*)",
+      "Bash(git *--no-verify*)",
+      "Bash(git commit* -n*)",
+      "Bash(git * commit* -n*)",
+      "Bash(git commit*--author*)",
+      "Bash(git * commit*--author*)",
+      "Bash(git -c user*)",
+      "Bash(git *reset --hard*)",
+      "Bash(git clean*-*f*)",
+      "Bash(git * clean*-*f*)",
+      "PowerShell(git *push*--force*)",
+      "PowerShell(git *push* -f*)",
+      "PowerShell(git *push*--mirror*)",
+      "PowerShell(git *--no-verify*)",
+      "PowerShell(git commit* -n*)",
+      "PowerShell(git * commit* -n*)",
+      "PowerShell(git commit*--author*)",
+      "PowerShell(git * commit*--author*)",
+      "PowerShell(git -c user*)",
+      "PowerShell(git *reset --hard*)",
+      "PowerShell(git clean*-*f*)",
+      "PowerShell(git * clean*-*f*)"
+    ]
   }
 }
