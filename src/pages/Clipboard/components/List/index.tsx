@@ -15,6 +15,7 @@ import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
 import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
 import { useCardDrop } from "../../hooks/useCardDrop";
+import { useCardFlip } from "../../hooks/useCardFlip";
 import { useClipboardItems } from "../../hooks/useClipboardItems";
 import { useClipboardPreviewController } from "../../hooks/useClipboardPreviewController";
 import { useHistoryLanding } from "../../hooks/useHistoryLanding";
@@ -219,10 +220,16 @@ const List: FC = () => {
     offersShowInHistory: canShowInHistory(snapshot),
     selection,
   });
+  const cardFlip = useCardFlip({
+    activeItemId: getActiveItem()?.id ?? null,
+    hasMultiSelection: multiIds.length > 0,
+    pasteAs: actions.pasteAs,
+  });
   const { isModifierPressed, isShiftPressed, resetModifiers } =
     useShelfKeyboard({
       actions,
       closePreview,
+      flip: cardFlip,
       getItem,
       getItemIndexById,
       getPageSize,
@@ -236,12 +243,13 @@ const List: FC = () => {
       openItemMenu: menu.openItemMenu,
       openPasteAsMenu: menu.openPasteAsMenu,
       previewSession: preview.previewSession,
+      redactSecrets: sensitive.redactSecrets,
       selection,
       total,
       virtuosoRef,
     });
   const mouse = useItemMouse({
-    actions,
+    actions: { copy: actions.copy, paste: pasteByMouse },
     autoPaste: content.autoPaste,
     closePreview,
     isModifierPressed,
@@ -453,6 +461,7 @@ const List: FC = () => {
         actions={actions}
         customGroups={customGroups}
         deletable={canDeleteItem(item)}
+        flip={cardFlip.flip?.itemId === item.id ? cardFlip.flip : null}
         index={index}
         isHistoryJumpPending={isHistoryJumpPending}
         isShelfShown={isSettled}
@@ -488,6 +497,16 @@ const List: FC = () => {
   function handleJump(from: number, to: number) {
     if (shownTimelineMode && isLongJump(from, to))
       setPillJumpAt(performance.now());
+  }
+
+  /**
+   * A click that pastes a turned card pastes the format it shows.
+   */
+  function pasteByMouse(...args: Parameters<typeof actions.paste>) {
+    const [id, plain] = args;
+    if (!plain && cardFlip.flip?.itemId === id) return cardFlip.paste();
+
+    return actions.paste(...args);
   }
 
   function getPageSize() {

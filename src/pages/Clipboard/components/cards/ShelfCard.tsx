@@ -22,6 +22,7 @@ import { sanitizeCodeHtml } from "@/utils/codeHtml";
 import { formatCopyTime } from "@/utils/format";
 import { isMac, isWin } from "@/utils/is";
 import { log } from "@/utils/log";
+import type { CardFlip } from "../../lib/cardFlip";
 import { cardFooter } from "../../lib/cardFooter";
 import {
   type CardShape,
@@ -36,6 +37,7 @@ import { emailIdentity } from "../../lib/emailIdentity";
 import { linkParts } from "../../lib/linkPath";
 import { splitPath } from "../../lib/pathParts";
 import ShelfColorBody from "./ShelfColorBody";
+import ShelfFlipBody from "./ShelfFlipBody";
 import ShelfTicketBody from "./ShelfTicketBody";
 import SourceIcon from "./SourceIcon";
 
@@ -44,6 +46,8 @@ const MAX_PINBOARD_DOTS = 4;
 
 interface ShelfCardProps {
   item: ClipboardItem;
+  /** The "paste as" format shown instead of the content while the card is turned. */
+  flip?: CardFlip | null;
   isSelected?: boolean;
   /** Part of the multi-selection (Ctrl/Shift+click) that Enter pastes together. */
   isMultiSelected?: boolean;
@@ -71,6 +75,7 @@ interface ShelfCardProps {
 const ShelfCard: FC<ShelfCardProps> = (props) => {
   const {
     item,
+    flip,
     isSelected,
     isMultiSelected,
     hintKey,
@@ -240,15 +245,19 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
       </div>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <ShelfCardBody
-          hasFooter={footer !== null}
-          item={item}
-          locale={i18n.language}
-          shape={shape}
-        />
+        {flip ? (
+          <ShelfFlipBody flip={flip} />
+        ) : (
+          <ShelfCardBody
+            hasFooter={footer !== null}
+            item={item}
+            locale={i18n.language}
+            shape={shape}
+          />
+        )}
       </div>
 
-      {footer !== null && (
+      {!flip && footer !== null && (
         <div className="flex h-7 shrink-0 items-center gap-1.5 px-3 text-ant-secondary text-xs">
           {shape.kind === "secret" && (
             <i aria-hidden="true" className="i-lucide:lock size-3 shrink-0" />

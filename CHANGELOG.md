@@ -10,6 +10,13 @@ All notable changes to Plico are listed here. The format follows
 
 - Ticket numbers such as `SK-2342` get their own card: the project in a color that is always the
   same, the number large, and the title or branch name they were copied with.
+- ⌥/Alt+Enter turns the selected card to show what "Paste As" would paste: ←/→ go through the
+  formats, starting from the last one used, Enter pastes the one shown, and Esc turns the card back.
+
+### Changed
+
+- ⌥/Alt+Enter no longer opens the list of "Paste As" formats for one card; the list stays in the
+  card's menu, and still opens for several selected cards and for masked sensitive cards.
 
 ### Fixed
 

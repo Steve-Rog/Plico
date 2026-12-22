@@ -1,6 +1,7 @@
 {
   "card": {
     "folder": "Folder",
+    "formatPosition": "{{index}} of {{total}}",
     "iban": "IBAN · {{country}}",
     "missing": "Not found",
     "sensitive": "Sensitive content",
