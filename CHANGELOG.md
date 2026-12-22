@@ -6,6 +6,8 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-22
+
 ### Changed
 
 - The QR code of a link has a softer look, with rounded shapes, on the card and when pasted.
