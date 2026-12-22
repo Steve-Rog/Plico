@@ -17,6 +17,7 @@ pub fn contains_secret(text: &str) -> bool {
 
     has_private_key_block(value)
         || has_known_prefixed_token(value)
+        || has_sk_key(value)
         || has_aws_access_key(value)
         || has_jwt(value)
         || has_labeled_secret(value)
@@ -78,8 +79,6 @@ fn has_known_prefixed_token(text: &str) -> bool {
                 (?i:
                     \bgh[pousr]_[A-Za-z0-9_]{36,}\b
                   | \bgithub_pat_[A-Za-z0-9_]{40,}\b
-                  | \bsk-[A-Za-z0-9_-]{32,}\b
-                  | \bsk-proj-[A-Za-z0-9_-]{32,}\b
                   | \bxox[baprs]-[A-Za-z0-9-]{20,}\b
                   | \b(?:api|access|refresh|secret)[_-]?token_[A-Za-z0-9_-]{24,}\b
                 )
@@ -93,6 +92,23 @@ fn has_known_prefixed_token(text: &str) -> bool {
             .expect("valid regex")
         })
         .is_match(text)
+}
+
+/// Detects `sk-` keys (OpenAI, Anthropic, OpenRouter…). Ticket numbers and branch names share the
+/// prefix (`SK-2342-fix-login-button-…`), so the prefix must be lowercase and the rest must hold
+/// a random-looking run: 16 or more letters and digits in a row, with at least one of each.
+fn has_sk_key(text: &str) -> bool {
+    static SK_KEY_RE: OnceLock<Regex> = OnceLock::new();
+    SK_KEY_RE
+        .get_or_init(|| Regex::new(r"\bsk-[A-Za-z0-9_-]{32,}\b").expect("valid regex"))
+        .find_iter(text)
+        .any(|key| {
+            key.as_str().split(['-', '_']).any(|run| {
+                run.len() >= 16
+                    && run.bytes().any(|byte| byte.is_ascii_digit())
+                    && run.bytes().any(|byte| byte.is_ascii_alphabetic())
+            })
+        })
 }
 
 /// Detects AWS access key ids. Secret access keys have no fixed prefix and would cause false
@@ -182,6 +198,39 @@ mod tests {
             "aizasyabcdefghijklmnopqrstuvwxyzabcdefg",
         ] {
             assert!(!contains_secret(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn ignores_ticket_numbers_and_branch_names() {
+        for text in [
+            "SK-2342",
+            "sk-2342",
+            "SK-2342-fix-login-button-on-the-mobile-home-page",
+            "feature/sk-2342-fix-login-button-on-the-mobile-home-page",
+            "sk-2342_internationalization_of_the_settings_page",
+            "https://example.com/browse/SK-2342-fix-login-button-on-the-home-page",
+        ] {
+            assert!(!contains_secret(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn detects_every_kind_of_sk_key() {
+        // Split, so secret scanning does not take the fixtures for real keys.
+        let hex = "0123456789abcdef0123456789abcdef";
+        let plain = ["sk", "-", hex].concat();
+        let versioned = ["sk", "-or-v1-", hex, hex].concat();
+        let dashed = [
+            "sk",
+            "-ant-api03-",
+            "aB3dE6gH9jK2mN5pQ8-sT1_vW4xY7zA0bC3dE6fG9h",
+        ]
+        .concat();
+
+        for key in [plain, versioned, dashed] {
+            assert!(contains_secret(&key), "{key}");
+            assert!(contains_secret(&format!("SK-2342 key: {key}, then text")));
         }
     }
 

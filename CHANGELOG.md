@@ -6,6 +6,10 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Ticket numbers and branch names that start with `SK-` are no longer taken for secret keys.
+
 ## [1.5.4] - 2026-12-20
 
 ### Fixed
