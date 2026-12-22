@@ -37,6 +37,10 @@ export const useSecretReveal = (options: UseSecretRevealOptions) => {
     setRevealed(null);
   };
 
+  const isHeld = (itemId: string) => {
+    return heldIdRef.current === itemId;
+  };
+
   const reveal = async (itemId: string) => {
     if (heldIdRef.current === itemId) return;
 
@@ -84,5 +88,5 @@ export const useSecretReveal = (options: UseSecretRevealOptions) => {
     requestRef.current += 1;
   });
 
-  return { reveal, revealed };
+  return { isHeld, reveal, revealed };
 };

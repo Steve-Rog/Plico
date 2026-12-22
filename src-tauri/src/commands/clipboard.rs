@@ -706,15 +706,19 @@ async fn editable_text_item(
 }
 
 /// What "Paste as" `format` would paste for one item, as a short plain-text excerpt for its card.
-/// Changes nothing; see [`card_text::paste_format_excerpt`].
+/// Changes nothing; see [`card_text::paste_format_excerpt`]. `on_purpose`: the user uncovered this
+/// sensitive card to read it, so it works with redaction on; only the shelf may ask that.
 #[tauri::command]
 pub async fn preview_clipboard_item_as(
+    webview: tauri::WebviewWindow,
     db: State<'_, DatabaseState>,
     settings: State<'_, SettingsStore>,
     id: String,
     format: PasteFormat,
+    on_purpose: bool,
 ) -> Result<String> {
-    let redact = settings.snapshot().clipboard.sensitive.redact_secrets;
+    let is_uncovered = on_purpose && webview.label() == CLIPBOARD_WINDOW_LABEL;
+    let redact = settings.snapshot().clipboard.sensitive.redact_secrets && !is_uncovered;
     let pool = db.pool().await;
     card_text::paste_format_excerpt(&pool, &id, format, redact).await
 }

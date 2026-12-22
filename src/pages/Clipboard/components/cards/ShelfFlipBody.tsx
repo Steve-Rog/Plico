@@ -12,13 +12,12 @@ interface ShelfFlipBodyProps {
 
 /**
  * The turned side of a card: the text "Paste as" would paste, always as plain text (dust for a
- * masked secret), then the
- * format's name and its place among the card's formats.
+ * covered secret), then the format's name and its place among the card's formats.
  */
 const ShelfFlipBody: FC<ShelfFlipBodyProps> = (props) => {
   const { flip } = props;
   const { t } = useTranslation("clipboard");
-  const { formats, index, isMasked, problem, text } = flip;
+  const { formats, index, problem, secret, text } = flip;
   const choice = formats[index];
   if (!choice) return null;
 
@@ -39,7 +38,9 @@ const ShelfFlipBody: FC<ShelfFlipBodyProps> = (props) => {
             <LinkQrCode value={text} />
           </div>
         )}
-        {isMasked && <SecretDust isDrifting={false} isScattered={false} />}
+        {secret !== "none" && (
+          <SecretDust isDrifting={false} isScattered={secret === "shown"} />
+        )}
         {problem && (
           <span className="text-ant-secondary text-sm">{problem}</span>
         )}

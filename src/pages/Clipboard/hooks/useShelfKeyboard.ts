@@ -16,6 +16,7 @@ import {
   searchFieldHasSelection,
 } from "@/utils/typeToSearch";
 import type { OverviewHandle } from "../components/List/Overview";
+import type { FlipSecret } from "../lib/cardFlip";
 import { getItemActions, getOpenClipboardAction } from "../lib/itemActions";
 import type { OverviewMove } from "../lib/overview";
 import { getNextKeyboardIndex } from "../lib/selection";
@@ -59,6 +60,8 @@ interface UseShelfKeyboardOptions {
   onJump: (from: number, to: number) => void;
   previewSession: PreviewSession | null;
   /** Sensitive cards are masked: turned, they show dust instead of the text. */
+  /** The user is reading this masked card. */
+  isSecretHeld: (id: string) => boolean;
   redactSecrets: boolean;
   /** Space on a masked card: its text, on the card, while the key is held. */
   revealSecret: (id: string) => Promise<void>;
@@ -96,6 +99,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     openPasteAsMenu,
     overviewRef,
     previewSession,
+    isSecretHeld,
     redactSecrets,
     revealSecret,
     selection,
@@ -522,14 +526,16 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
         // A lone card left from a multi-selection is no multi-selection.
         selection.clearMultiSelection();
-        void flip.open(
-          activeItem,
-          action.direction,
-          activeItem.isSensitive && redactSecrets,
-        );
+        void flip.open(activeItem, action.direction, flipSecretOf(activeItem));
         return;
     }
   };
+
+  function flipSecretOf(item: ClipboardItem): FlipSecret {
+    if (!item.isSensitive || !redactSecrets) return "none";
+
+    return isSecretHeld(item.id) ? "shown" : "covered";
+  }
 
   useKeyboardEvent("keydown", handleKeyDown);
 

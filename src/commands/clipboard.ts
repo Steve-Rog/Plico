@@ -561,12 +561,18 @@ export const listClipboardItemFormats = (id: string) => {
 /**
  * What "Paste as" `format` would paste for one item, as a short plain-text excerpt for its card.
  * Read only: use count, dates and the system clipboard stay as they are. Rejects when the format
- * does not apply or the item is sensitive and masked. No toast: the card shows the outcome.
+ * does not apply or the item is sensitive and masked, unless `onPurpose`: the user uncovered the card
+ * to read it. No toast: the card shows the outcome.
  */
-export const previewClipboardItemAs = (id: string, format: PasteFormat) => {
+export const previewClipboardItemAs = (
+  id: string,
+  format: PasteFormat,
+  onPurpose: boolean,
+) => {
   return invoke<string>(TAURI_COMMAND.PREVIEW_CLIPBOARD_ITEM_AS, {
     format,
     id,
+    onPurpose,
   });
 };
 

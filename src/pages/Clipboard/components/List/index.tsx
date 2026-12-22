@@ -265,6 +265,7 @@ const List: FC = () => {
       handleKeyboardPreviewMove: preview.handleKeyboardPreviewMove,
       handlePreviewSpaceDown: preview.handlePreviewSpaceDown,
       isHistoryJumpPending,
+      isSecretHeld: secretReveal.isHeld,
       keyword,
       loadRange,
       loadSelectAllIds,
@@ -600,7 +601,7 @@ const List: FC = () => {
   function showQr(item: ClipboardItem) {
     selection.clearMultiSelection();
     selection.setSelectedId(item.id);
-    void cardFlip.open(item, 1, false, true);
+    void cardFlip.open(item, 1, "none", true);
   }
 
   function toggleOverview() {

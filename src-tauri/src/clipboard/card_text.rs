@@ -17,7 +17,8 @@ use crate::i18n::commands::Key as CommandKey;
 /// also writes HTML (rich text, colored code) it is the plain text pasted next to it.
 ///
 /// With `redact` on a sensitive item is refused, not masked: each format cuts the lines in other
-/// places, so several masked previews together would show more of the secret than one does.
+/// places, so several masked previews together would show more of the secret than one does. The
+/// caller turns `redact` off only when the user asked to read that card.
 pub async fn paste_format_excerpt(
     pool: &SqlitePool,
     id: &str,
