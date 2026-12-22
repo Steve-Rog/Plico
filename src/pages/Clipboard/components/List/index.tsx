@@ -376,16 +376,17 @@ const List: FC = () => {
   /**
    * Registers the DOM node of a virtual list item; the preview uses it to read the anchor rect.
    */
-  const registerItemElement = (id: string) => {
-    return (node: HTMLDivElement | null) => {
+  const registerItemElement = useCallback(
+    (id: string, node: HTMLDivElement | null) => {
       if (node) {
         itemElementMapRef.current.set(id, node);
         return;
       }
 
       itemElementMapRef.current.delete(id);
-    };
-  };
+    },
+    [],
+  );
 
   const handleRangeChanged = ({
     endIndex,
@@ -551,11 +552,12 @@ const List: FC = () => {
         menu={menu}
         motion={listMotion.gate}
         mouse={mouse}
+        now={timelineNow}
         onShowQr={showQr}
         opacity={fadeOpacity(item, history.retention, timelineNow)}
         preview={preview}
         redactSecrets={sensitive.redactSecrets}
-        rootRef={registerItemElement(item.id)}
+        registerElement={registerItemElement}
         secretReveal={secretReveal}
         selection={selection}
         timelineLabel={timelineLabel}

@@ -6,7 +6,7 @@ import type {
   PointerEvent,
   Ref,
 } from "react";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnapshot } from "valtio";
 import { popupClipboardItemMenu, startDragClipboardItem } from "@/commands";
@@ -56,6 +56,8 @@ interface CardSecret {
 
 interface ShelfCardProps {
   item: ClipboardItem;
+  /** When the shelf was last shown: relative dates ("tomorrow") count from it. */
+  now: Date;
   /** The "paste as" format shown instead of the content while the card is turned. */
   flip?: CardFlip | null;
   /** Covers a sensitive text with dust; null shows the summary as it is. */
@@ -74,7 +76,8 @@ interface ShelfCardProps {
   onMouseDown?: (event: MouseEvent<HTMLDivElement>) => void;
   onAuxClick?: (event: MouseEvent<HTMLDivElement>) => void;
   onDoubleClick?: (event: MouseEvent<HTMLDivElement>) => void;
-  availableActions?: ClipboardAction[];
+  /** The actions of the card's menu, read when it opens. */
+  getAvailableActions: () => ClipboardAction[];
   /** The multi-selection this card belongs to (paste order): its menu's "paste as" covers it. */
   pasteAsIds?: string[];
   /** Pinboards the item belongs to, shown as colored dots in the header. */
@@ -85,10 +88,14 @@ interface ShelfCardProps {
 /**
  * Paste-style card for the bottom shelf: a header tinted with the content type's color
  * (source or custom title and a large app icon), a content preview, and an optional footer.
+ *
+ * Memoized: the list renders on every key press and scroll step, the card only when one of its
+ * props changes. Pass stable functions and objects.
  */
 const ShelfCard: FC<ShelfCardProps> = (props) => {
   const {
     item,
+    now,
     flip,
     secret,
     onShowQr,
@@ -102,7 +109,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     onMouseDown,
     onAuxClick,
     onDoubleClick,
-    availableActions,
+    getAvailableActions,
     pasteAsIds,
     pinboards = [],
     rootRef,
@@ -127,7 +134,9 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   const sourceLabel =
     from || (item.sourceAppId && item.sourceAppName) || typeName;
   const sourceIcon = <SourceIcon from={from} item={item} typeKey={typeKey} />;
-  const shape = getCardShape(item, i18n.language);
+  const shape = useMemo(() => {
+    return getCardShape(item, i18n.language);
+  }, [i18n.language, item]);
   const footer = cardFooter(item, shape, t, i18n.language);
   const copyTime = formatCopyTime(item.createdAt, i18n.language);
 
@@ -169,7 +178,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
 
   const handleContextMenu = async (event: MouseEvent) => {
     event.preventDefault();
-    const actions = availableActions ?? item.availableActions ?? [];
+    const actions = getAvailableActions();
     if (actions.length === 0) return;
 
     await popupClipboardItemMenu(
@@ -287,10 +296,11 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
         ) : secret && shape.kind === "secret" ? (
           <ShelfSecretBody isDrifting={secret.isDrifting} text={secret.text} />
         ) : (
-          <ShelfCardBody
+          <MemoShelfCardBody
             hasFooter={footer !== null}
             item={item}
             locale={i18n.language}
+            now={now}
             shape={shape}
           />
         )}
@@ -351,6 +361,7 @@ interface ShelfCardBodyProps {
   item: ClipboardItem;
   /** UI language, for dates and numbers formatted in the body. */
   locale: string;
+  now: Date;
   shape: CardShape;
 }
 
@@ -358,7 +369,7 @@ interface ShelfCardBodyProps {
  * Renders the body of the shelf card using the same shape as its footer.
  */
 const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
-  const { hasFooter, item, locale, shape } = props;
+  const { hasFooter, item, locale, now, shape } = props;
   const { keyword } = useSnapshot(clipboardViewState);
   const summary = item.summary ?? "";
   const codeHtml = useMemo(() => {
@@ -673,7 +684,7 @@ const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
       );
     }
 
-    const { day, relative, time } = formatCardDate(shape, locale, new Date());
+    const { day, relative, time } = formatCardDate(shape, locale, now);
 
     return (
       <div className="flex size-full min-w-0 flex-col whitespace-normal p-3">
@@ -780,4 +791,7 @@ const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
   );
 };
 
-export default ShelfCard;
+/** Skipped when only the frame of the card changes: number hint, selection, handlers. */
+const MemoShelfCardBody = memo(ShelfCardBody);
+
+export default memo(ShelfCard);

@@ -72,6 +72,22 @@ describe("clipboard item range cache", () => {
     expect(cache.get(31)).toBe(OTHER);
   });
 
+  it("keeps the cached object of a card that came back unchanged, also at a new index", () => {
+    const cache = new Map([[0, ITEM]]);
+    const edited = { ...OTHER, summary: "edited" };
+    const next = mergeCachedPage(
+      cache.set(1, OTHER),
+      [THIRD, structuredClone(ITEM), edited],
+      0,
+      3,
+      true,
+    );
+
+    expect(next.get(0)).toBe(THIRD);
+    expect(next.get(1)).toBe(ITEM);
+    expect(next.get(2)).toBe(edited);
+  });
+
   it("seeds copy-order rows at the backend offset rather than the target index", () => {
     const cache = seedLocationItems({
       id: OTHER.id,
