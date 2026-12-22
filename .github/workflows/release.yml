@@ -41,6 +41,14 @@ on:
         required: false
         default: true
         type: boolean
+      macos_runner:
+        description: "Runner of the .dmg; the Intel one when no Apple silicon runner is free"
+        required: false
+        default: macos-latest
+        type: choice
+        options:
+          - macos-latest
+          - macos-26-intel
 
 # Build jobs run third-party code (pnpm install, build.rs): they get a read-only token. Only
 # `publish` may write (create the release).
@@ -204,10 +212,10 @@ jobs:
           if-no-files-found: error
 
   macos:
-    name: Universal .dmg (macos-latest)
+    name: Universal .dmg (${{ inputs.macos_runner }})
     needs: meta
     if: inputs.macos
-    runs-on: macos-latest
+    runs-on: ${{ inputs.macos_runner }}
     environment: release
     outputs:
       leaf: ${{ steps.check.outputs.leaf }}
