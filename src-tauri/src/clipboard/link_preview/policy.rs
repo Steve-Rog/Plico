@@ -7,6 +7,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use url::{Host, Url};
 
+use crate::clipboard::secrets::is_jwt_header;
+
 /// Whether a URL may be fetched for a preview: http(s), default port, a host that is not local, and
 /// nothing in it that looks like a secret.
 pub fn is_url_allowed(url: &Url) -> bool {
@@ -120,9 +122,9 @@ fn is_secret_param(name: &str) -> bool {
         || name.starts_with("x-goog-")
 }
 
-/// A JSON Web Token: three base64url parts, the first one starting with `eyJ` (`{"`).
+/// A JSON Web Token: three parts, the first one a token header.
 fn looks_like_jwt(value: &str) -> bool {
-    value.starts_with("eyJ") && value.split('.').count() == 3 && value.len() > 30
+    value.split('.').count() == 3 && value.split('.').next().is_some_and(is_jwt_header)
 }
 
 /// Names that only exist on the local machine or network.
