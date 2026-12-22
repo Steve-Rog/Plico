@@ -157,13 +157,20 @@ describe("resolveListKey", () => {
     ).toBeNull();
   });
 
-  it("opens the paste-as menu with Alt+Enter only", () => {
-    expect(resolveListKey(key("Enter", { altKey: true }), mac)).toEqual({
-      id: "pasteAsMenu",
-    });
-    expect(resolveListKey(key("Enter", { altKey: true }), win)).toEqual({
-      id: "pasteAsMenu",
-    });
+  it("turns the card with Alt+Enter or Alt+arrows only", () => {
+    for (const context of [mac, win]) {
+      expect(resolveListKey(key("Enter", { altKey: true }), context)).toEqual({
+        direction: 1,
+        id: "pasteAsMenu",
+        isArrow: false,
+      });
+      expect(
+        resolveListKey(key("ArrowLeft", { altKey: true }), context),
+      ).toEqual({ direction: -1, id: "pasteAsMenu", isArrow: true });
+      expect(resolveListKey(key("ArrowUp", { altKey: true }), context)).toEqual(
+        { direction: -1, id: "navigate" },
+      );
+    }
     expect(
       resolveListKey(key("Enter", { altKey: true, shiftKey: true }), mac),
     ).toEqual({ id: "pasteSelected", plain: true });
@@ -394,6 +401,7 @@ describe("shortcut table", () => {
       "pageCards",
       "openMenu",
       "pasteAsMenu",
+      "turnCard",
       "toggleRange",
       "switchView",
     ];

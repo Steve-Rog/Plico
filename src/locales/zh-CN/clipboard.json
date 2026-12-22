@@ -204,6 +204,7 @@
     "selectAll": "全选",
     "switchView": "切换标签页",
     "toggleRange": "切换全部 / 收藏",
+    "turnCard": "翻转卡片查看其他格式",
     "undoDelete": "撤销上次删除"
   },
   "textEdit": {

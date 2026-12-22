@@ -46,14 +46,14 @@ interface UseShelfKeyboardOptions {
   /** Shift+F10 / the Menu key: the card's context menu, shown at the card. */
   openItemMenu: (item: ClipboardItem) => void;
   /**
-   * ⌥ / Alt+Enter where the card cannot turn (a multi-selection, a masked card): a menu of the
-   * "paste as" formats, at the card.
+   * ⌥ / Alt+Enter or ←/→ with several cards selected: a menu of the "paste as" formats, at the
+   * card.
    */
   openPasteAsMenu: (item: ClipboardItem) => void;
   /** Home / End / PgUp / PgDn: from the highlighted card's index to the target's. */
   onJump: (from: number, to: number) => void;
   previewSession: PreviewSession | null;
-  /** Sensitive cards are masked: their formats cannot be shown on the card. */
+  /** Sensitive cards are masked: turned, they show dust instead of the text. */
   redactSecrets: boolean;
   /** Space on a masked card: its text, on the card, while the key is held. */
   revealSecret: (id: string) => Promise<void>;
@@ -446,25 +446,33 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
         return;
       case "pasteAsMenu":
         // Images without recognized text and files have no other form: ⌥ / Alt+Enter pastes them
-        // as Enter does.
+        // as Enter does, the arrows move on.
         if (
-          selection.multiIds.length === 0 &&
+          selection.multiIds.length < 2 &&
           !activeItem.availableActions?.includes("pasteAs")
         ) {
+          if (action.isArrow) {
+            navigate(action.direction, false, false);
+            return;
+          }
+
           actions.paste(activeItem.id, false, "enterPaste");
           return;
         }
 
         closePreview("shortcutPasteAs");
-        if (
-          selection.multiIds.length > 0 ||
-          (activeItem.isSensitive && redactSecrets)
-        ) {
+        if (selection.multiIds.length > 1) {
           openPasteAsMenu(activeItem);
           return;
         }
 
-        void flip.open(activeItem);
+        // A lone card left from a multi-selection is no multi-selection.
+        selection.clearMultiSelection();
+        void flip.open(
+          activeItem,
+          action.direction,
+          activeItem.isSensitive && redactSecrets,
+        );
         return;
     }
   };

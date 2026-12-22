@@ -563,12 +563,13 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                     nav_key,
                     "Tab" | "Enter" | "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown" | "F10"
                 ) && (GetAsyncKeyState(VK_SHIFT) as u16) & 0x8000 != 0;
-                // Alt+Enter opens the "paste as" menu. The app behind saw Alt go down and will
-                // see it go up with no key between (this hook ate Enter): that release would open
+                // Alt+Enter and Alt+←/→ turn the card to its "paste as" formats. The app behind saw Alt go down and will
+                // see it go up with no key between (this hook ate it): that release would open
                 // its menu bar, so a neutral key is tapped while Alt is still held. Left Alt
                 // only: Right Alt is AltGr on most European layouts.
-                let alt_enter = nav_key == "Enter" && plain_alt;
-                if alt_enter {
+                let turns_card =
+                    plain_alt && matches!(nav_key, "Enter" | "ArrowLeft" | "ArrowRight");
+                if turns_card {
                     crate::keystroke::mask_alt_menu();
                     MENU_OPENER_VK.store(vk, Ordering::Relaxed);
                 }
@@ -577,7 +578,7 @@ unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -
                 let ctrl = ctrl_down && !alt_gr;
                 if let Err(err) = app.emit(
                     NAV_EVENT,
-                    nav_payload(nav_key, shift_down, ctrl, alt_enter, repeat),
+                    nav_payload(nav_key, shift_down, ctrl, turns_card, repeat),
                 ) {
                     log::warn!("emit nav event failed: {err:?}");
                 }

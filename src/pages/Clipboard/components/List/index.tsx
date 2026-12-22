@@ -223,7 +223,7 @@ const List: FC = () => {
   });
   const cardFlip = useCardFlip({
     activeItemId: getActiveItem()?.id ?? null,
-    hasMultiSelection: multiIds.length > 0,
+    hasMultiSelection: multiIds.length > 1,
     pasteAs: actions.pasteAs,
   });
   const secretReveal = useSecretReveal({

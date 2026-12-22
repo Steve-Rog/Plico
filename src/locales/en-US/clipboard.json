@@ -204,6 +204,7 @@
     "selectAll": "Select all items",
     "switchView": "Switch tab",
     "toggleRange": "Toggle all / favorites",
+    "turnCard": "Turn the card to its other formats",
     "undoDelete": "Undo last delete"
   },
   "textEdit": {

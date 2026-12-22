@@ -44,7 +44,6 @@ type PlainListKeyId =
   | "openSelected"
   | "pinSelected"
   | "openMenu"
-  | "pasteAsMenu"
   | "previewSelected"
   | "selectAll"
   | "undoDelete";
@@ -52,6 +51,8 @@ type PlainListKeyId =
 export type ListKeyAction =
   | { id: PlainListKeyId }
   | { id: "pasteSelected"; plain: boolean }
+  /** `isArrow`: ⌥ / Alt+←/→, which never paste. */
+  | { direction: -1 | 1; id: "pasteAsMenu"; isArrow: boolean }
   | { direction: -1 | 1; id: "navigate" }
   | { direction: -1 | 1; id: "page" }
   | { id: "jump"; to: "first" | "last" };
@@ -114,9 +115,19 @@ export function resolveListKey(
 
   if (!context.hasItems) return null;
 
-  // ⌥ / Alt+Enter alone turns the card to its "paste as" formats, or opens their menu (Markdown, code block, ...).
-  if (event.key === "Enter" && event.altKey && !command && !event.shiftKey) {
-    return { id: "pasteAsMenu" };
+  // ⌥ / Alt with Enter or ←/→ turns the card to its "paste as" formats (Markdown, code block, ...).
+  const isArrow = isHorizontalArrow(event.key);
+  if (
+    (event.key === "Enter" || isArrow) &&
+    event.altKey &&
+    !command &&
+    !event.shiftKey
+  ) {
+    return {
+      direction: event.key === "ArrowLeft" ? -1 : 1,
+      id: "pasteAsMenu",
+      isArrow,
+    };
   }
 
   // Paste-style: Shift+Enter (or Ctrl/⌘+Enter) pastes as plain text.

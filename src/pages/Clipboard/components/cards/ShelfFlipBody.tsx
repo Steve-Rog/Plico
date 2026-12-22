@@ -3,19 +3,21 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/utils/cn";
 import { type CardFlip, isMonoFormat } from "../../lib/cardFlip";
 import { getCardTextTier } from "../../lib/cardShape";
+import SecretDust from "./SecretDust";
 
 interface ShelfFlipBodyProps {
   flip: CardFlip;
 }
 
 /**
- * The turned side of a card: the text "Paste as" would paste, always as plain text, then the
+ * The turned side of a card: the text "Paste as" would paste, always as plain text (dust for a
+ * masked secret), then the
  * format's name and its place among the card's formats.
  */
 const ShelfFlipBody: FC<ShelfFlipBodyProps> = (props) => {
   const { flip } = props;
   const { t } = useTranslation("clipboard");
-  const { formats, index, problem, text } = flip;
+  const { formats, index, isMasked, problem, text } = flip;
   const choice = formats[index];
   if (!choice) return null;
 
@@ -24,7 +26,8 @@ const ShelfFlipBody: FC<ShelfFlipBodyProps> = (props) => {
 
   return (
     <div className="flex size-full flex-col">
-      <div className="min-h-0 flex-1 overflow-hidden p-3">
+      <div className="relative min-h-0 flex-1 overflow-hidden p-3">
+        {isMasked && <SecretDust isDrifting={false} isScattered={false} />}
         {problem ? (
           <span className="text-ant-secondary text-sm">{problem}</span>
         ) : (

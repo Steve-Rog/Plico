@@ -22,6 +22,7 @@ export const CLIPBOARD_SHORTCUTS: readonly ClipboardShortcut[] = [
   { id: "pasteSelected", keys: "Enter" },
   { id: "pasteSelectedPlain", keys: "Shift+Enter" },
   { id: "pasteAsMenu", keys: "Alt+Enter" },
+  { id: "turnCard", keys: ["Alt", "ArrowLeft", "/", "ArrowRight"] },
   { id: "pasteNth", keys: ["CmdOrCtrl", "1-0"] },
   { id: "previewSelected", keys: "Space" },
   {
