@@ -1,17 +1,29 @@
+import { AnimatePresence, motion } from "motion/react";
 import {
   type CSSProperties,
   type FC,
   type RefObject,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
 } from "react";
 import type { ClipboardItem } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
-import { animationTiming, prefersReducedMotion } from "@/utils/motion";
+import {
+  cssEasing,
+  motionTransition,
+  prefersReducedMotion,
+} from "@/utils/motion";
 import { cardTint } from "../../lib/cardTint";
 import { deckCards, deckSide, fanTransform } from "../../lib/deck";
 import MiniCardBody from "../cards/MiniCardBody";
+
+/** Time a card takes to fly to the deck, and between one card and the next, ms. */
+const FLY_MS = 380;
+const FLY_STAGGER_MS = 40;
+/** Top of the flight's arc, px above the straight line. */
+const FLY_ARC = 28;
 
 interface SelectionDeckProps {
   /** The highlighted card: the deck never stands over it. */
@@ -38,6 +50,11 @@ const SelectionDeck: FC<SelectionDeckProps> = (props) => {
     return new Map<string, ClipboardItem>();
   });
   const cards = deckCards(ids);
+  const [isFirstDraw, setIsFirstDraw] = useState(true);
+
+  useEffect(() => {
+    setIsFirstDraw(false);
+  }, []);
 
   useLayoutEffect(() => {
     const active = activeItemId && itemElementMapRef.current.get(activeItemId);
@@ -50,33 +67,54 @@ const SelectionDeck: FC<SelectionDeckProps> = (props) => {
   }, [activeItemId, itemElementMapRef]);
 
   return (
-    <div
+    <motion.div
       aria-hidden="true"
-      className={cn("pointer-events-none absolute bottom-8 z-10 h-32 w-60", {
-        "left-3": side === "left",
-        "right-3": side === "right",
-      })}
+      className={cn(
+        "shelf-deck pointer-events-none absolute bottom-8 left-3 z-10 h-32 w-60",
+        { "shelf-deck-right": side === "right" },
+      )}
+      // The selection was pasted or dropped: the cards sink out of sight.
+      exit={{ opacity: 0, y: prefersReducedMotion() ? 0 : 24 }}
+      transition={motionTransition("enter", "out")}
     >
-      {cards.map((card, index) => {
-        const item = findItemById(card.id) ?? seen.get(card.id) ?? null;
-        if (item) seen.set(card.id, item);
+      <AnimatePresence initial={false}>
+        {cards.map((card, index) => {
+          const item = findItemById(card.id) ?? seen.get(card.id) ?? null;
+          if (item) seen.set(card.id, item);
 
-        return (
-          <DeckMiniCard
-            from={itemElementMapRef.current.get(card.id)}
-            isLocked={Boolean(item?.isSensitive && redactSecrets)}
-            item={item}
-            key={card.id}
-            order={card.order}
-            transform={fanTransform(index, cards.length)}
-          />
-        );
-      })}
-    </div>
+          return (
+            <motion.div
+              className="absolute inset-0"
+              exit={{ opacity: 0, y: prefersReducedMotion() ? 0 : 16 }}
+              key={card.id}
+              transition={motionTransition("exit", "out")}
+            >
+              <DeckMiniCard
+                delay={deckDelay(index, isFirstDraw)}
+                from={itemElementMapRef.current.get(card.id)}
+                isLocked={Boolean(item?.isSensitive && redactSecrets)}
+                item={item}
+                order={card.order}
+                transform={fanTransform(index, cards.length)}
+              />
+            </motion.div>
+          );
+        })}
+      </AnimatePresence>
+    </motion.div>
   );
 };
 
+/**
+ * The first cards leave one after another, in paste order; a card added later leaves at once.
+ */
+function deckDelay(index: number, isFirstDraw: boolean) {
+  return isFirstDraw ? index * FLY_STAGGER_MS : 0;
+}
+
 interface DeckMiniCardProps {
+  /** Ms to wait before flying in. */
+  delay: number;
   /** The card it stands for, when on screen: where it flies in from. */
   from: HTMLElement | undefined;
   isLocked: boolean;
@@ -89,7 +127,7 @@ interface DeckMiniCardProps {
  * One card of the deck: its place in the paste order and the first words, or its picture.
  */
 const DeckMiniCard: FC<DeckMiniCardProps> = (props) => {
-  const { from, isLocked, item, order, transform } = props;
+  const { delay, from, isLocked, item, order, transform } = props;
   const rootRef = useRef<HTMLDivElement>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: flies in once, from where its card is then
@@ -97,19 +135,41 @@ const DeckMiniCard: FC<DeckMiniCardProps> = (props) => {
     const root = rootRef.current;
     if (!root || !from || prefersReducedMotion()) return;
 
+    const { offsetHeight, offsetWidth } = root;
     const start = from.getBoundingClientRect();
-    const end = root.getBoundingClientRect();
-    const x = start.left + start.width / 2 - (end.left + end.width / 2);
-    const y = start.top + start.height / 2 - (end.top + end.height / 2);
+    const place = root.parentElement?.getBoundingClientRect();
+    if (!place) return;
+
+    // From the card's middle, measured where the mini card stands before it takes its fan place;
+    // it grows from its bottom edge, so the middle moves up with the scale.
+    const scale = start.width / offsetWidth;
+    const x =
+      start.left +
+      start.width / 2 -
+      (place.left + root.offsetLeft + offsetWidth / 2);
+    const y =
+      start.top +
+      start.height / 2 -
+      (place.top + root.offsetTop + offsetHeight - (scale * offsetHeight) / 2);
     root.animate(
       [
         {
           opacity: 0,
-          transform: `translate(${x}px, ${y}px) scale(${start.width / root.offsetWidth})`,
+          transform: `translate(${x}px, ${y}px) scale(${scale})`,
+        },
+        {
+          offset: 0.45,
+          opacity: 1,
+          transform: `translate(${x * 0.35}px, ${y * 0.35 - FLY_ARC}px) scale(${1 + (scale - 1) * 0.3})`,
         },
         { opacity: 1, transform },
       ],
-      { ...animationTiming("move", "out"), duration: 320 },
+      {
+        delay,
+        duration: FLY_MS,
+        easing: cssEasing("out"),
+        fill: "backwards",
+      },
     );
   }, []);
 

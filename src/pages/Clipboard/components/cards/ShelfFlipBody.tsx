@@ -34,14 +34,18 @@ const ShelfFlipBody: FC<ShelfFlipBodyProps> = (props) => {
           "p-3": !isQr || problem,
         })}
       >
-        {isQr && text !== null && <LinkQrCode value={text} />}
+        {isQr && text !== null && (
+          <div className="shelf-fade-in size-full">
+            <LinkQrCode value={text} />
+          </div>
+        )}
         {isMasked && <SecretDust isDrifting={false} isScattered={false} />}
         {problem && (
           <span className="text-ant-secondary text-sm">{problem}</span>
         )}
-        {!problem && !isQr && (
+        {!problem && !isQr && text !== null && (
           <div
-            className={cn("whitespace-pre-wrap break-words", {
+            className={cn("shelf-fade-in whitespace-pre-wrap break-words", {
               "font-medium text-2xl leading-8":
                 !isMono && (tier === "headline" || tier === "large"),
               "font-mono text-xs leading-4.5": isMono,

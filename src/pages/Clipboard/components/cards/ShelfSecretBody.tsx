@@ -22,7 +22,7 @@ const ShelfSecretBody: FC<ShelfSecretBodyProps> = (props) => {
       {text !== null && (
         <div
           className={cn(
-            "size-full overflow-hidden whitespace-pre-wrap break-all p-3 font-mono",
+            "shelf-fade-in size-full overflow-hidden whitespace-pre-wrap break-all p-3 font-mono",
             {
               "text-lg leading-7": text.length <= LARGE_SECRET_CHARS,
               "text-xs leading-4.5": text.length > LARGE_SECRET_CHARS,

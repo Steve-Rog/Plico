@@ -159,6 +159,19 @@ html body {
   border-radius: 14px;
 }
 
+// The fan of selected cards: it slides across to the side the highlighted card leaves free.
+.shelf-deck {
+  transition: translate 320ms var(--motion-ease-out);
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.shelf-deck-right {
+  translate: calc(100vw - 100% - 24px);
+}
+
 // A mini card of the multi-selection's fan (`SelectionDeck`): opaque, it lies over other cards.
 .shelf-deck-card {
   background-color: color-mix(in srgb, var(--card-tint) 22%, var(--ant-color-bg-elevated));
@@ -166,6 +179,21 @@ html body {
   box-shadow:
     0 2px 4px rgba(20, 21, 25, 0.12),
     0 8px 20px rgba(20, 21, 25, 0.22);
+}
+
+// Text or a picture that takes the place of something else on a card.
+.shelf-fade-in {
+  animation: shelf-fade-in var(--motion-enter) linear;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes shelf-fade-in {
+  from {
+    opacity: 0;
+  }
 }
 
 // Virtuoso lays horizontal items out inline: on the baseline, a slot with a time label would hang

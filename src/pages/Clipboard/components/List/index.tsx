@@ -1,3 +1,4 @@
+import { AnimatePresence } from "motion/react";
 import { type FC, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
@@ -475,30 +476,34 @@ const List: FC = () => {
           />
         )}
 
-        {multiIds.length > 1 && (
-          <SelectionDeck
-            activeItemId={getActiveItem()?.id ?? null}
-            findItemById={findItemById}
-            ids={multiIds}
-            itemElementMapRef={itemElementMapRef}
-            redactSecrets={sensitive.redactSecrets}
-          />
-        )}
+        <AnimatePresence>
+          {multiIds.length > 1 && (
+            <SelectionDeck
+              activeItemId={getActiveItem()?.id ?? null}
+              findItemById={findItemById}
+              ids={multiIds}
+              itemElementMapRef={itemElementMapRef}
+              redactSecrets={sensitive.redactSecrets}
+            />
+          )}
+        </AnimatePresence>
       </div>
 
-      {isOverviewOpen && (
-        <Overview
-          activeIndex={selection.activeIndex ?? selection.firstVisibleIndex}
-          bucketOf={bucketOf}
-          itemElementMapRef={itemElementMapRef}
-          onClose={closeOverview}
-          onPick={goToCard}
-          query={itemQuery}
-          redactSecrets={sensitive.redactSecrets}
-          ref={overviewRef}
-          total={total}
-        />
-      )}
+      <AnimatePresence>
+        {isOverviewOpen && (
+          <Overview
+            activeIndex={selection.activeIndex ?? selection.firstVisibleIndex}
+            bucketOf={bucketOf}
+            itemElementMapRef={itemElementMapRef}
+            onClose={closeOverview}
+            onPick={goToCard}
+            query={itemQuery}
+            redactSecrets={sensitive.redactSecrets}
+            ref={overviewRef}
+            total={total}
+          />
+        )}
+      </AnimatePresence>
 
       <NoteModal
         item={actions.noteTarget}
