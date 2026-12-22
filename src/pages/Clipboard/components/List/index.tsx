@@ -30,6 +30,7 @@ import { useItemMouse } from "../../hooks/useItemMouse";
 import { useLiftMotion } from "../../hooks/useLiftMotion";
 import { useListMotion } from "../../hooks/useListMotion";
 import { useListRefresh } from "../../hooks/useListRefresh";
+import { useSecretReveal } from "../../hooks/useSecretReveal";
 import { useShelfKeyboard } from "../../hooks/useShelfKeyboard";
 import { useShelfOpening } from "../../hooks/useShelfOpening";
 import { useShelfSelection } from "../../hooks/useShelfSelection";
@@ -225,6 +226,9 @@ const List: FC = () => {
     hasMultiSelection: multiIds.length > 0,
     pasteAs: actions.pasteAs,
   });
+  const secretReveal = useSecretReveal({
+    activeItemId: getActiveItem()?.id ?? null,
+  });
   const { isModifierPressed, isShiftPressed, resetModifiers } =
     useShelfKeyboard({
       actions,
@@ -244,6 +248,7 @@ const List: FC = () => {
       openPasteAsMenu: menu.openPasteAsMenu,
       previewSession: preview.previewSession,
       redactSecrets: sensitive.redactSecrets,
+      revealSecret: secretReveal.reveal,
       selection,
       total,
       virtuosoRef,
@@ -470,7 +475,9 @@ const List: FC = () => {
         motion={listMotion.gate}
         mouse={mouse}
         preview={preview}
+        redactSecrets={sensitive.redactSecrets}
         rootRef={registerItemElement(item.id)}
+        secretReveal={secretReveal}
         selection={selection}
         timelineLabel={timelineLabel}
       />

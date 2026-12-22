@@ -55,6 +55,8 @@ interface UseShelfKeyboardOptions {
   previewSession: PreviewSession | null;
   /** Sensitive cards are masked: their formats cannot be shown on the card. */
   redactSecrets: boolean;
+  /** Space on a masked card: its text, on the card, while the key is held. */
+  revealSecret: (id: string) => Promise<void>;
   selection: ReturnType<typeof useShelfSelection>;
   total: number;
   virtuosoRef: RefObject<VirtuosoHandle | null>;
@@ -86,6 +88,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     openPasteAsMenu,
     previewSession,
     redactSecrets,
+    revealSecret,
     selection,
     total,
     virtuosoRef,
@@ -336,6 +339,20 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     pendingJumpRef.current = null;
 
     if (action.id === "previewSelected") {
+      const activeItem = selection.getActiveItem();
+      if (
+        activeItem?.kind === "text" &&
+        activeItem.isSensitive &&
+        redactSecrets
+      ) {
+        event.preventDefault();
+        if (event.repeat) return;
+
+        closePreview("revealSecret");
+        void revealSecret(activeItem.id);
+        return;
+      }
+
       handlePreviewSpaceDown(event);
       return;
     }

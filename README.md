@@ -115,7 +115,7 @@ To check a download, run `codesign -dr- /Applications/Plico.app`: the requiremen
 ### Privacy and data
 
 - Password managers and concealed copies are ignored; apps can be excluded; keys and tokens are
-  detected and masked.
+  detected and masked: dust covers the card until you hold Space or its eye button to read it.
 - Link previews are never loaded for sensitive items, local addresses or links that carry tokens.
 - Plico goes online only to check for updates and to load link previews; both can be turned off.
   Read the [privacy policy](./PRIVACY.md).

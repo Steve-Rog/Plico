@@ -74,7 +74,7 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Pause capture | ✅ | tray | — |
 | Exclude apps | ✅ | `filters.excluded_app_ids` | — |
 | Ignore password managers (clipboard markers) | ✅ | Windows + macOS markers, switch in Preferences → Capture → Privacy (`sensitive.ignoreConcealed`, on by default) | — |
-| Secret detection / redaction | ✅ | EcoPaste `secrets.rs` (beyond Paste) | — |
+| Secret detection / redaction | ✅ | EcoPaste `secrets.rs` (beyond Paste); masked cards are covered by the same dust whatever their length, Space or the eye button held shows the text on the card (`useSecretReveal.ts`) | — |
 | Clear history (keep pinboards) | ✅ | | — |
 | Backup / restore | ✅ | encrypted backups (beyond Paste) | — |
 | Sync between devices | 🟡 🔄 | Manual send since 1.4.0, per-device automatic sending since 1.5.1 (ROADMAP "Next" 1). Plico uses local network sharing. The Devices tab turns LAN sharing on (on Windows with the firewall rule it needs), pairs devices and manages saved trust. "Send to" in the card menu sends a text card. "Send automatically" shares new text copies with the selected device and is off by default. Received cards show their device. Keys, tokens and sign-in links travel only with "Allow sensitive content" on at both ends. Left: deferred edge cases. | P2 |

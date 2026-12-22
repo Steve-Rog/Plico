@@ -16,6 +16,7 @@ import type { useItemMenu } from "../../hooks/useItemMenu";
 import type { useItemMouse } from "../../hooks/useItemMouse";
 import type { CardMotionGate } from "../../hooks/useListMotion";
 import { useReceivedGlow } from "../../hooks/useReceivedGlow";
+import type { useSecretReveal } from "../../hooks/useSecretReveal";
 import type { useShelfSelection } from "../../hooks/useShelfSelection";
 import type { CardFlip } from "../../lib/cardFlip";
 import { getSlotClass } from "../../lib/cardLayout";
@@ -47,11 +48,16 @@ interface ListItemProps {
   mouse: ReturnType<typeof useItemMouse>;
   preview: Pick<
     ReturnType<typeof useClipboardPreviewController>,
+    | "closePreview"
     | "handleItemPointerEnter"
     | "handleItemPointerLeave"
     | "handleItemPointerMove"
   >;
+  /** The shelf masks sensitive cards. */
+  redactSecrets: boolean;
   rootRef: Ref<HTMLDivElement>;
+  /** The one sensitive card held to read it. */
+  secretReveal: ReturnType<typeof useSecretReveal>;
   selection: Pick<
     ReturnType<typeof useShelfSelection>,
     "firstVisibleIndex" | "isActiveIndex" | "isMultiSelected"
@@ -77,7 +83,9 @@ const ListItem: FC<ListItemProps> = (props) => {
     motion,
     mouse,
     preview,
+    redactSecrets,
     rootRef,
+    secretReveal,
     selection,
     timelineLabel,
   } = props;
@@ -128,6 +136,24 @@ const ListItem: FC<ListItemProps> = (props) => {
     actions.paste(item.id, false, "quickPaste");
   };
 
+  const holdSecret = () => {
+    if (isHistoryJumpPending()) return;
+
+    preview.closePreview("holdSecret");
+    void secretReveal.reveal(item.id);
+  };
+
+  const { revealed } = secretReveal;
+  const isActive = selection.isActiveIndex(index, item.id);
+  const secret =
+    item.isSensitive && redactSecrets
+      ? {
+          isDrifting: isShelfShown && isActive,
+          onHold: holdSecret,
+          text: revealed?.itemId === item.id ? revealed.text : null,
+        }
+      : null;
+
   return (
     <div className={getSlotClass(index)}>
       {timelineLabel && (
@@ -148,7 +174,7 @@ const ListItem: FC<ListItemProps> = (props) => {
             flip={shownFlip}
             hintKey={hintKey}
             isMultiSelected={selection.isMultiSelected(item.id)}
-            isSelected={selection.isActiveIndex(index, item.id)}
+            isSelected={isActive}
             item={item}
             onAuxClick={handleAuxClick}
             onDoubleClick={handleDoubleClick}
@@ -160,6 +186,7 @@ const ListItem: FC<ListItemProps> = (props) => {
             pasteAsIds={pasteAsIds}
             pinboards={getItemPinboards(item, customGroups)}
             rootRef={rootRef}
+            secret={secret}
           />
         </div>
         {item.sourceDeviceId && (

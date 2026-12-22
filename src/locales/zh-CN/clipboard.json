@@ -2,6 +2,7 @@
   "card": {
     "folder": "文件夹",
     "formatPosition": "{{index}} / {{total}}",
+    "holdToRead": "按住查看",
     "iban": "IBAN · {{country}}",
     "missing": "未找到",
     "sensitive": "敏感内容",

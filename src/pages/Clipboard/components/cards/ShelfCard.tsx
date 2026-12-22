@@ -38,16 +38,28 @@ import { linkParts } from "../../lib/linkPath";
 import { splitPath } from "../../lib/pathParts";
 import ShelfColorBody from "./ShelfColorBody";
 import ShelfFlipBody from "./ShelfFlipBody";
+import ShelfSecretBody from "./ShelfSecretBody";
 import ShelfTicketBody from "./ShelfTicketBody";
 import SourceIcon from "./SourceIcon";
 
 /** Most pinboard dots shown beside the card title. */
 const MAX_PINBOARD_DOTS = 4;
 
+/** A sensitive text the shelf masks. */
+interface CardSecret {
+  isDrifting: boolean;
+  /** The eye button is pressed: show the text until it is let go. */
+  onHold: () => void;
+  /** The clear text while the card is held. */
+  text: string | null;
+}
+
 interface ShelfCardProps {
   item: ClipboardItem;
   /** The "paste as" format shown instead of the content while the card is turned. */
   flip?: CardFlip | null;
+  /** Covers a sensitive text with dust; null shows the summary as it is. */
+  secret?: CardSecret | null;
   isSelected?: boolean;
   /** Part of the multi-selection (Ctrl/Shift+click) that Enter pastes together. */
   isMultiSelected?: boolean;
@@ -76,6 +88,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
   const {
     item,
     flip,
+    secret,
     isSelected,
     isMultiSelected,
     hintKey,
@@ -128,6 +141,27 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
       dragState.itemId = null;
       log.warn("start drag failed", error);
     }
+  };
+
+  /**
+   * Only shows the text: the press must not select, paste or drag the card.
+   */
+  const holdSecret = (event: PointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+
+    // Lets go also when the pointer leaves the window while pressed.
+    event.currentTarget.setPointerCapture(event.pointerId);
+    secret?.onHold();
+  };
+
+  /** Moving while pressed must not open the hover preview over the text being read. */
+  const keepHold = (event: PointerEvent) => {
+    if (event.buttons !== 0) event.stopPropagation();
+  };
+
+  const stopCardMouse = (event: MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
   };
 
   const handleContextMenu = async (event: MouseEvent) => {
@@ -247,6 +281,8 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
       <div className="relative min-h-0 flex-1 overflow-hidden">
         {flip ? (
           <ShelfFlipBody flip={flip} />
+        ) : secret && shape.kind === "secret" ? (
+          <ShelfSecretBody isDrifting={secret.isDrifting} text={secret.text} />
         ) : (
           <ShelfCardBody
             hasFooter={footer !== null}
@@ -263,6 +299,27 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
             <i aria-hidden="true" className="i-lucide:lock size-3 shrink-0" />
           )}
           <span className="truncate">{footer}</span>
+          {secret && shape.kind === "secret" && !isMultiSelected && (
+            <button
+              aria-label={t("card.holdToRead")}
+              className="ml-auto flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-ant-secondary hover:bg-ant-fill-secondary hover:text-ant-text"
+              onDoubleClick={stopCardMouse}
+              onMouseDown={stopCardMouse}
+              onPointerDown={holdSecret}
+              onPointerMove={keepHold}
+              tabIndex={-1}
+              title={t("card.holdToRead")}
+              type="button"
+            >
+              <i
+                aria-hidden="true"
+                className={cn("size-3.5", {
+                  "i-lucide:eye": secret.text !== null,
+                  "i-lucide:eye-closed": secret.text === null,
+                })}
+              />
+            </button>
+          )}
         </div>
       )}
       <span className="sr-only">
