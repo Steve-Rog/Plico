@@ -30,7 +30,7 @@ pub const SUMMARY_MAX_CHARS: usize = 256;
 
 /// List summary from plain text: trimmed, then cut to [`SUMMARY_MAX_CHARS`] characters.
 /// Empty input gives `None`. HTML/RTF use it too, with the OS plain text (rich text is not parsed).
-fn make_summary(plain: &str) -> Option<String> {
+pub(super) fn make_summary(plain: &str) -> Option<String> {
     let trimmed = plain.trim();
     if trimmed.is_empty() {
         return None;

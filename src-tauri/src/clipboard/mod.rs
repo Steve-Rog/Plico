@@ -3,6 +3,7 @@ mod app_store;
 mod apps_registry;
 mod blob;
 mod capture_boundary;
+pub(crate) mod card_text;
 pub(crate) mod cf_html;
 pub(crate) mod cleanup;
 mod detect;

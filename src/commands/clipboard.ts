@@ -539,6 +539,31 @@ export const getClipboardItemText = (id: string) => {
   );
 };
 
+/**
+ * What "Paste as" `format` would paste for one item, as a short plain-text excerpt for its card.
+ * Read only: use count, dates and the system clipboard stay as they are. Rejects when the format
+ * does not apply or the item is sensitive and masked. No toast: the card shows the outcome.
+ */
+export const previewClipboardItemAs = (id: string, format: PasteFormat) => {
+  return invoke<string>(TAURI_COMMAND.PREVIEW_CLIPBOARD_ITEM_AS, {
+    format,
+    id,
+  });
+};
+
+/**
+ * The clear text of a sensitive text card, cut like a summary: only for an explicit gesture of the
+ * user, and only from the shelf window. Keep it in the card's local state while it is held, never
+ * in a store or a log.
+ */
+export const readSensitiveClipboardItem = (id: string) => {
+  return call<string>(
+    TAURI_COMMAND.READ_SENSITIVE_CLIPBOARD_ITEM,
+    "commands:labels.readSensitive",
+    { id },
+  );
+};
+
 /** Opens a copy of the selected image in the system editor. */
 export const editClipboardImage = (id: string) => {
   return call<void>(

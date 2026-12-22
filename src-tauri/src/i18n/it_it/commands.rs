@@ -11,6 +11,9 @@ pub fn label(key: Key) -> &'static str {
         Key::EditSensitiveMasked => {
             "Questo elemento è sensibile e mascherato: disattiva il mascheramento dei dati sensibili nelle impostazioni per modificarlo"
         }
+        Key::PreviewSensitiveMasked => {
+            "Questo elemento è sensibile e mascherato: il formato non può essere mostrato in anteprima"
+        }
         Key::EditImageMissing => "L'immagine non è più disponibile",
         Key::EditImagePrepareFailed => "Impossibile preparare una copia dell'immagine",
         Key::EditImageLaunchFailed => "Impossibile aprire l'editor di immagini",

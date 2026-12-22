@@ -140,7 +140,7 @@ pub async fn paste_items_as(
 }
 
 /// The stored link-preview title of `url`, when a preview was fetched; never fetches.
-async fn link_preview_title(pool: &SqlitePool, url: &str) -> Option<String> {
+pub(super) async fn link_preview_title(pool: &SqlitePool, url: &str) -> Option<String> {
     let hash = crate::db::link_previews::url_hash(url);
     match crate::db::link_previews::find_preview(pool, &hash).await {
         Ok(Some(row)) if row.status == "ok" => row.title,
@@ -153,7 +153,7 @@ async fn link_preview_title(pool: &SqlitePool, url: &str) -> Option<String> {
 }
 
 /// The user-readable cause of a failed conversion.
-fn transform_error(err: TransformError) -> AppError {
+pub(super) fn transform_error(err: TransformError) -> AppError {
     let key = match err {
         TransformError::Unsupported => CommandKey::PasteAsUnavailable,
         TransformError::TooLarge => CommandKey::PasteAsTooLarge,

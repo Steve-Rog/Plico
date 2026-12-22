@@ -90,6 +90,7 @@ pub enum CommandKey {
     PasteAsUnavailable,
     PasteAsKeysHeld,
     EditSensitiveMasked,
+    PreviewSensitiveMasked,
     BackupPasswordRequired,
     BackupPasswordTooShort,
     BackupPlainWithPassword,

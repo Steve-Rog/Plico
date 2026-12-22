@@ -18,9 +18,10 @@ mod text;
 mod tidy;
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use tokio::sync::Semaphore;
 
 use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use language::Language;
@@ -32,6 +33,10 @@ pub const MAX_SOURCE_BYTES: usize = 2 * 1024 * 1024;
 
 /// How long a conversion may run before the paste gives up.
 const TRANSFORM_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long a card preview may take, the wait for the previous one included: shorter than a paste,
+/// nobody looks at a card longer than this for an excerpt.
+const PREVIEW_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Stack of the conversion thread: the Markdown walk recurses once per nesting level, up to
 /// `html::MAX_DEPTH`.
@@ -151,6 +156,9 @@ static LAST_FORMAT: AtomicU8 = AtomicU8::new(0);
 /// Set while a conversion thread runs: a timed-out conversion cannot be stopped, so another one
 /// is refused until it ends instead of piling up threads on the same hostile item.
 static CONVERTING: AtomicBool = AtomicBool::new(false);
+
+/// Held by the conversion thread of a card preview: at most one runs, next to at most one paste.
+static PREVIEW_SLOT: Semaphore = Semaphore::const_new(1);
 
 /// Clears [`CONVERTING`] when the conversion thread ends, panics included.
 struct ConvertingGuard;
@@ -380,9 +388,8 @@ pub fn transform(
     Ok(converted)
 }
 
-/// Runs [`transform`] on its own thread (a big stack for deep HTML) with a time limit, so a
-/// hostile document can neither overflow the async runtime's stack nor hang the paste. The limit
-/// does not stop the thread: until it ends, a new conversion is refused ([`CONVERTING`]).
+/// Runs [`transform`] for a paste, on its own thread with a time limit. The limit does not stop
+/// the thread: until it ends, a new conversion is refused ([`CONVERTING`]).
 pub async fn transform_in_background(
     items: Vec<ClipboardItem>,
     format: PasteFormat,
@@ -396,21 +403,71 @@ pub async fn transform_in_background(
         return Err(TransformError::Busy);
     }
 
+    transform_on_thread(
+        items,
+        format,
+        link_titles,
+        TRANSFORM_TIMEOUT,
+        ConvertingGuard,
+    )
+    .await
+}
+
+/// Runs [`transform`] on one item to show its result on a card. It never touches [`CONVERTING`],
+/// so a preview cannot make a paste fail with [`TransformError::Busy`]; previews wait for each
+/// other instead ([`PREVIEW_SLOT`]).
+pub async fn preview_in_background(
+    item: ClipboardItem,
+    format: PasteFormat,
+    link_title: Option<String>,
+) -> Result<Converted, TransformError> {
+    preview_in_slot(&PREVIEW_SLOT, PREVIEW_TIMEOUT, item, format, link_title).await
+}
+
+/// [`preview_in_background`] with its slot and its time limit, which covers both the wait for the
+/// slot and the conversion.
+async fn preview_in_slot(
+    slot: &'static Semaphore,
+    limit: Duration,
+    item: ClipboardItem,
+    format: PasteFormat,
+    link_title: Option<String>,
+) -> Result<Converted, TransformError> {
+    let started = Instant::now();
+    let Ok(Ok(permit)) = tokio::time::timeout(limit, slot.acquire()).await else {
+        log::warn!("paste-as {format:?} preview refused: an earlier preview is still running");
+        return Err(TransformError::Busy);
+    };
+
+    let left = limit.saturating_sub(started.elapsed());
+    transform_on_thread(vec![item], format, vec![link_title], left, permit).await
+}
+
+/// Runs [`transform`] on its own thread (a big stack for deep HTML) with a time limit, so a
+/// hostile document can neither overflow the async runtime's stack nor hang the caller. The limit
+/// does not stop the thread: `running` is dropped only when the thread ends, panics included, or
+/// when it cannot start.
+async fn transform_on_thread(
+    items: Vec<ClipboardItem>,
+    format: PasteFormat,
+    link_titles: Vec<Option<String>>,
+    limit: Duration,
+    running: impl Send + 'static,
+) -> Result<Converted, TransformError> {
     let (sender, receiver) = tokio::sync::oneshot::channel();
     let spawned = std::thread::Builder::new()
         .name("plico-paste-as".into())
         .stack_size(TRANSFORM_STACK_BYTES)
         .spawn(move || {
-            let _converting = ConvertingGuard;
+            let _running = running;
             let _ = sender.send(transform(&items, format, &link_titles));
         });
     if let Err(err) = spawned {
-        CONVERTING.store(false, Ordering::Release);
         log::warn!("start paste-as thread failed: {err}");
         return Err(TransformError::Failed);
     }
 
-    match tokio::time::timeout(TRANSFORM_TIMEOUT, receiver).await {
+    match tokio::time::timeout(limit, receiver).await {
         Ok(Ok(result)) => result,
         Ok(Err(_)) => {
             log::warn!("paste-as {format:?} thread ended without a result");
@@ -520,6 +577,8 @@ fn join_texts(texts: &[&str], separator: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use tokio::sync::SemaphorePermit;
+
     use super::*;
     use crate::clipboard::{build_item, ClipboardPayload, ImageStore, TextPayload};
 
@@ -956,9 +1015,79 @@ mod tests {
 
         CONVERTING.store(true, Ordering::Release);
         assert_eq!(
-            transform_in_background(code, PasteFormat::InlineCode, Vec::new()).await,
+            transform_in_background(code.clone(), PasteFormat::InlineCode, Vec::new()).await,
             Err(TransformError::Busy)
         );
+        // The other way round a running paste does not stop a preview either.
+        assert_eq!(
+            preview_in_background(code[0].clone(), PasteFormat::InlineCode, None)
+                .await
+                .unwrap()
+                .text,
+            "`let x = 1;`"
+        );
         CONVERTING.store(false, Ordering::Release);
+
+        // A paste works while a preview runs, even one stuck past its time limit.
+        let preview = PREVIEW_SLOT.acquire().await.unwrap();
+        assert!(
+            transform_in_background(code, PasteFormat::InlineCode, Vec::new())
+                .await
+                .is_ok()
+        );
+        drop(preview);
+    }
+
+    #[tokio::test]
+    async fn previews_run_one_at_a_time() {
+        static SLOT: Semaphore = Semaphore::const_new(1);
+        let preview = |limit| {
+            let code = item("let x = 1;", None);
+            preview_in_slot(&SLOT, limit, code, PasteFormat::InlineCode, None)
+        };
+
+        let running = SLOT.acquire().await.unwrap();
+        assert_eq!(
+            preview(Duration::from_millis(20)).await,
+            Err(TransformError::Busy)
+        );
+
+        let (waited, ()) = tokio::join!(preview(PREVIEW_TIMEOUT), async {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            drop(running);
+        });
+        assert_eq!(waited.unwrap().text, "`let x = 1;`");
+    }
+
+    #[tokio::test]
+    async fn the_slot_is_free_only_when_the_thread_ends() {
+        static SLOT: Semaphore = Semaphore::const_new(1);
+        /// Keeps the thread alive, like a conversion past its limit, until the test lets it end.
+        struct Stuck(
+            std::sync::mpsc::Receiver<()>,
+            #[expect(dead_code, reason = "held until the thread ends")] SemaphorePermit<'static>,
+        );
+        impl Drop for Stuck {
+            fn drop(&mut self) {
+                let _ = self.0.recv();
+            }
+        }
+
+        let (finish, wait) = std::sync::mpsc::channel();
+        let stuck = Stuck(wait, SLOT.acquire().await.unwrap());
+        let code = vec![item("let x = 1;", None)];
+        let _ = transform_on_thread(
+            code,
+            PasteFormat::InlineCode,
+            Vec::new(),
+            Duration::ZERO,
+            stuck,
+        )
+        .await;
+        assert_eq!(SLOT.available_permits(), 0);
+
+        finish.send(()).unwrap();
+        let freed = tokio::time::timeout(Duration::from_secs(5), SLOT.acquire()).await;
+        assert!(freed.is_ok());
     }
 }

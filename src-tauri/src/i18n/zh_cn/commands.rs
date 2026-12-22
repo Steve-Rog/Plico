@@ -11,6 +11,9 @@ pub fn label(key: Key) -> &'static str {
         Key::EditSensitiveMasked => {
             "此条目为敏感内容且已遮蔽：请在设置中关闭敏感数据遮蔽后再编辑"
         }
+        Key::PreviewSensitiveMasked => {
+            "此条目为敏感内容且已遮蔽：无法预览该格式"
+        }
         Key::EditImageMissing => "图片已不可用",
         Key::EditImagePrepareFailed => "无法创建图片副本",
         Key::EditImageLaunchFailed => "无法打开图片编辑器",

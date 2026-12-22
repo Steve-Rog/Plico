@@ -11,6 +11,9 @@ pub fn label(key: Key) -> &'static str {
         Key::EditSensitiveMasked => {
             "This item is sensitive and masked: turn off masking of sensitive data in the settings to edit it"
         }
+        Key::PreviewSensitiveMasked => {
+            "This item is sensitive and masked: the format cannot be previewed"
+        }
         Key::EditImageMissing => "The image is no longer available",
         Key::EditImagePrepareFailed => "Could not prepare an image copy",
         Key::EditImageLaunchFailed => "Could not open the image editor",

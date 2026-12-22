@@ -91,6 +91,8 @@ export const TAURI_COMMAND = {
   PASTE_CLIPBOARD_ITEMS_AS: "paste_clipboard_items_as",
   PLAY_COPY_SOUND: "play_copy_sound",
   POPUP_CLIPBOARD_ITEM_MENU: "popup_clipboard_item_menu",
+  PREVIEW_CLIPBOARD_ITEM_AS: "preview_clipboard_item_as",
+  READ_SENSITIVE_CLIPBOARD_ITEM: "read_sensitive_clipboard_item",
   RELEASE_WINDOW_KEEPALIVE: "release_window_keepalive",
   REMOVE_FROM_PASTE_STACK: "remove_from_paste_stack",
   REMOVE_STALE_ADMIN_TASKS: "remove_stale_admin_tasks",
