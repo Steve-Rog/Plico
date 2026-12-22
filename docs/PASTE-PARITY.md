@@ -2,8 +2,8 @@
 
 Goal: on Windows 11, the closest possible equivalent of Paste for macOS, in looks and behavior.
 Sources: Paste features as publicly documented; OpenPaste (`openwarelabs/open-paste` @ `164115e`) and
-EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-19 (adaptive shelf
-cards: headers, footers, per-type layouts, timeline, more shapes, gestures). This file is the only place for per-feature status: ROADMAP points here.
+EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-22 (turning
+cards, QR codes, dust, tickets, fan of selected cards, overview). This file is the only place for per-feature status: ROADMAP points here.
 
 Legend: ✅ done in the shelf · 🟡 exists in the backend but not yet in the shelf / partial · ❌ missing.
 Priority: **P0** first iteration · **P1** next · **P2** later.

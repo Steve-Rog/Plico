@@ -3,7 +3,7 @@
 Paste for macOS, on Windows 11 (and macOS), built on a fork of EcoPaste (Tauri 2 + Rust + React).
 Feature-level status: [PASTE-PARITY.md](./PASTE-PARITY.md). Released changes:
 [CHANGELOG.md](../CHANGELOG.md). Layer guidelines: [dev/](./dev/README.md).
-Last updated: 2026-12-18.
+Last updated: 2026-12-22.
 
 Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintainer.
 
@@ -17,6 +17,9 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
 - Cards that adapt to their content (P2, beyond Paste) shipped in 1.5.2: content-aware headers,
   footers and layouts, time groups with a sticky label, the fast-scroll pill, the paste lift, the
   received-card glow and the macOS trackpad tick (#130–#139).
+- Shelf extras beyond Paste shipped in 1.6.0 (#146–#153): cards that turn to show each "Paste As"
+  result or a link's QR code, dust over masked secrets, ticket cards that open in Jira or Linear, the
+  fan of selected cards, worn cards and the overview. Live checks on Windows are still to do.
 - M7 (release): Plico ships for Windows (unsigned NSIS installer) and macOS (universal
   `.dmg`, self-signed, not notarized). Installs from 1.2.2 on update themselves in the app; a
   check can also be started by hand from Preferences or the tray, and the update notification
