@@ -1,8 +1,19 @@
 import type { PasteFormat, PasteFormatChoice } from "@/types/clipboard";
 
+/** The side with the QR code of a link: shown, never pasted. */
+export const QR_SIDE = "qr";
+
+/** A side a card can turn to: a "paste as" form, or the QR code of a link. */
+export interface FlipSide extends Omit<PasteFormatChoice, "format"> {
+  format: PasteFormat | typeof QR_SIDE;
+}
+
+/** Bytes a QR code of the card's size can carry and still be read by a phone. */
+const MAX_QR_BYTES = 600;
+
 /** A card turned to show what "Paste as" would paste. */
 export interface CardFlip {
-  formats: PasteFormatChoice[];
+  formats: FlipSide[];
   index: number;
   itemId: string;
   /** Goes up with every turn, so the same format shown twice still turns the card. */
@@ -32,7 +43,7 @@ export type FlipKeyAction =
   | { id: "leave" };
 
 /** Forms whose spacing carries meaning: shown in monospace, like code cards. */
-const MONO_FORMATS = new Set<PasteFormat>([
+const MONO_FORMATS = new Set<FlipSide["format"]>([
   "codeBlock",
   "coloredCode",
   "inlineCode",
@@ -47,8 +58,15 @@ const MONO_FORMATS = new Set<PasteFormat>([
 
 const MODIFIER_KEYS = new Set(["Alt", "Control", "Meta", "Shift"]);
 
-export function isMonoFormat(format: PasteFormat) {
+export function isMonoFormat(format: FlipSide["format"]) {
   return MONO_FORMATS.has(format);
+}
+
+/**
+ * Whether the QR code of `text` can still be read from the card.
+ */
+export function fitsQrCode(text: string) {
+  return new TextEncoder().encode(text).length <= MAX_QR_BYTES;
 }
 
 /**

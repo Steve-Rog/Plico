@@ -1,23 +1,33 @@
 import { useUnmount } from "ahooks";
 import { useEffect, useRef, useState } from "react";
-import { listClipboardItemFormats, previewClipboardItemAs } from "@/commands";
+import { useTranslation } from "react-i18next";
+import {
+  getClipboardItemText,
+  listClipboardItemFormats,
+  previewClipboardItemAs,
+} from "@/commands";
 import { toAppError } from "@/commands/core";
 import { TAURI_EVENT } from "@/constants/events";
 import { WINDOW_LABEL } from "@/constants/windows";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { shelfWindowState } from "@/stores/shelfWindow";
-import type {
-  ClipboardItem,
-  PasteFormat,
-  PasteFormatChoice,
-} from "@/types/clipboard";
+import type { ClipboardItem, PasteFormat } from "@/types/clipboard";
 import { SHELF_CLEAR_AFTER_HIDE_MS } from "@/utils/motion";
-import { type CardFlip, resolveFlipKey, stepFormat } from "../lib/cardFlip";
+import {
+  type CardFlip,
+  type FlipSide,
+  fitsQrCode,
+  QR_SIDE,
+  resolveFlipKey,
+  stepFormat,
+} from "../lib/cardFlip";
 
 interface UseCardFlipOptions {
   /** The highlighted card; the turned card goes back when it is no longer this one. */
   activeItemId: string | null;
   hasMultiSelection: boolean;
+  /** Pastes the card as it is, from its QR code side. */
+  paste: (id: string) => unknown;
   pasteAs: (ids: string[], format: PasteFormat) => Promise<unknown>;
 }
 
@@ -28,6 +38,7 @@ interface UseCardFlipOptions {
  */
 export const useCardFlip = (options: UseCardFlipOptions) => {
   const { activeItemId, hasMultiSelection, pasteAs } = options;
+  const { t } = useTranslation("clipboard");
   const [flip, setFlip] = useState<CardFlip | null>(null);
   /** Same as `flip`, for keys that come before the next render. */
   const flipRef = useRef<CardFlip | null>(null);
@@ -53,7 +64,7 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
    */
   const show = async (
     itemId: string,
-    formats: PasteFormatChoice[],
+    formats: FlipSide[],
     index: number,
     direction: -1 | 1,
     isMasked: boolean,
@@ -77,8 +88,17 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
     if (isMasked) return;
 
     try {
-      const text = await previewClipboardItemAs(itemId, choice.format);
-      if (request === requestRef.current) update({ ...next, text });
+      const text =
+        choice.format === QR_SIDE
+          ? await getClipboardItemText(itemId)
+          : await previewClipboardItemAs(itemId, choice.format);
+      if (request !== requestRef.current) return;
+
+      update(
+        choice.format === QR_SIDE && !fitsQrCode(text)
+          ? { ...next, problem: t("card.qrTooLong") }
+          : { ...next, text },
+      );
     } catch (error) {
       if (request === requestRef.current)
         update({ ...next, problem: toAppError(error).message });
@@ -86,19 +106,23 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
   };
 
   /**
-   * Turns `item` to the format pasted with last, or its first one; nothing when none applies.
+   * Turns `item` to the format pasted with last, or its first one; nothing when none applies. A
+   * link has its QR code as the last side; `toQr` turns it there at once.
    */
   const open = async (
     item: ClipboardItem,
     direction: -1 | 1,
     isMasked: boolean,
+    toQr = false,
   ) => {
     requestRef.current += 1;
     const request = requestRef.current;
     targetIdRef.current = item.id;
 
     try {
-      const formats = await listClipboardItemFormats(item.id);
+      const formats: FlipSide[] = await listClipboardItemFormats(item.id);
+      if (item.subKind === "url" && !isMasked)
+        formats.push({ format: QR_SIDE, isLast: false, label: t("card.qr") });
       if (request !== requestRef.current) return;
 
       if (formats.length === 0) {
@@ -106,9 +130,11 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
         return;
       }
 
-      const last = formats.findIndex((choice) => {
-        return choice.isLast;
-      });
+      const last = toQr
+        ? formats.length - 1
+        : formats.findIndex((choice) => {
+            return choice.isLast;
+          });
       await show(item.id, formats, Math.max(0, last), direction, isMasked);
     } catch {
       // `call` already reported the reason.
@@ -126,7 +152,8 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
     if (!current || !choice) return;
 
     try {
-      await pasteAs([current.itemId], choice.format);
+      if (choice.format === QR_SIDE) await options.paste(current.itemId);
+      else await pasteAs([current.itemId], choice.format);
       if (shelfWindowState.pinned) close();
     } catch {
       // `call` already reported the reason.

@@ -1,8 +1,9 @@
 import type { FC } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/utils/cn";
-import { type CardFlip, isMonoFormat } from "../../lib/cardFlip";
+import { type CardFlip, isMonoFormat, QR_SIDE } from "../../lib/cardFlip";
 import { getCardTextTier } from "../../lib/cardShape";
+import LinkQrCode from "./LinkQrCode";
 import SecretDust from "./SecretDust";
 
 interface ShelfFlipBodyProps {
@@ -21,16 +22,24 @@ const ShelfFlipBody: FC<ShelfFlipBodyProps> = (props) => {
   const choice = formats[index];
   if (!choice) return null;
 
+  const isQr = choice.format === QR_SIDE;
   const isMono = isMonoFormat(choice.format);
   const tier = getCardTextTier(text ?? "");
 
   return (
     <div className="flex size-full flex-col">
-      <div className="relative min-h-0 flex-1 overflow-hidden p-3">
+      <div
+        className={cn("relative min-h-0 flex-1 overflow-hidden", {
+          "p-1": isQr && !problem,
+          "p-3": !isQr || problem,
+        })}
+      >
+        {isQr && text !== null && <LinkQrCode value={text} />}
         {isMasked && <SecretDust isDrifting={false} isScattered={false} />}
-        {problem ? (
+        {problem && (
           <span className="text-ant-secondary text-sm">{problem}</span>
-        ) : (
+        )}
+        {!problem && !isQr && (
           <div
             className={cn("whitespace-pre-wrap break-words", {
               "font-medium text-2xl leading-8":
@@ -50,7 +59,10 @@ const ShelfFlipBody: FC<ShelfFlipBodyProps> = (props) => {
       >
         <i
           aria-hidden="true"
-          className="i-lucide:clipboard-paste size-3 shrink-0"
+          className={cn("size-3 shrink-0", {
+            "i-lucide:clipboard-paste": !isQr,
+            "i-lucide:qr-code": isQr,
+          })}
         />
         <span className="truncate font-semibold">{choice.label}</span>
         {formats.length > 1 && (

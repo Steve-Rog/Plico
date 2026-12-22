@@ -15,6 +15,11 @@ All notable changes to Plico are listed here. The format follows
   card back. Masked sensitive cards stay covered while they turn.
 - Masked sensitive cards are covered by drifting dust, the same for every secret, so it does not tell
   how long the text is. Hold Space or the card's eye button to read the text; let go to cover it.
+- A link card turns to its QR code, to open the link on a phone: it is the last side of the turned
+  card, or the card's QR button. The code is made on this computer.
+- Selecting several cards gathers them in a fan, in the order Enter pastes them.
+- Cards used often lie on a small pile of sheets, and cards close to being deleted by the "keep
+  history" time fade.
 
 ### Changed
 

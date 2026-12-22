@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isMonoFormat, resolveFlipKey, stepFormat } from "./cardFlip";
+import {
+  fitsQrCode,
+  isMonoFormat,
+  resolveFlipKey,
+  stepFormat,
+} from "./cardFlip";
 
 const press = (key: string, fields = {}) => {
   return resolveFlipKey({
@@ -58,6 +63,14 @@ describe("stepFormat", () => {
     expect(stepFormat(0, 1, 3)).toBe(1);
     expect(stepFormat(2, 1, 3)).toBe(0);
     expect(stepFormat(0, -1, 3)).toBe(2);
+  });
+});
+
+describe("fitsQrCode", () => {
+  it("counts bytes, not characters", () => {
+    expect(fitsQrCode("a".repeat(600))).toBe(true);
+    expect(fitsQrCode("a".repeat(601))).toBe(false);
+    expect(fitsQrCode("è".repeat(301))).toBe(false);
   });
 });
 

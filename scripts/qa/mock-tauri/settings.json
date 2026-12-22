@@ -44,8 +44,8 @@
       "cleanupIntervalHours": 0,
       "maxCount": 0,
       "retention": {
-        "unit": "forever",
-        "value": 0
+        "unit": "months",
+        "value": 1
       }
     },
     "linkPreview": {

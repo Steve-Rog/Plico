@@ -150,6 +150,24 @@ html body {
   }
 }
 
+// A sheet under an often used card (`CardSheets`): only its bottom edge shows.
+.shelf-sheet {
+  position: absolute;
+  height: 28px;
+  background-color: color-mix(in srgb, var(--card-tint) 30%, var(--ant-color-bg-elevated));
+  border: 1px solid color-mix(in srgb, var(--card-tint) 40%, transparent);
+  border-radius: 14px;
+}
+
+// A mini card of the multi-selection's fan (`SelectionDeck`): opaque, it lies over other cards.
+.shelf-deck-card {
+  background-color: color-mix(in srgb, var(--card-tint) 22%, var(--ant-color-bg-elevated));
+  border: 1px solid color-mix(in srgb, var(--card-tint) 45%, transparent);
+  box-shadow:
+    0 2px 4px rgba(20, 21, 25, 0.12),
+    0 8px 20px rgba(20, 21, 25, 0.22);
+}
+
 // Arrival of a card from another device (`useReceivedGlow`): a rim and a soft halo in the card's
 // type color, played once as an opacity fade. Never coral, which marks the selection.
 .shelf-received-glow {

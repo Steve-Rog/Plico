@@ -37,6 +37,7 @@ import { useShelfSelection } from "../../hooks/useShelfSelection";
 import { useShelfSettled } from "../../hooks/useShelfSettled";
 import { useShownView, useViewFadeIn } from "../../hooks/useShownView";
 import { CARD_STEP } from "../../lib/cardLayout";
+import { fadeOpacity } from "../../lib/cardWear";
 import { getCurrentGroupName } from "../../lib/emptyDescription";
 import { isLongJump } from "../../lib/fastScroll";
 import { canDeleteItem as canDeleteItemByRules } from "../../lib/itemActions";
@@ -48,6 +49,7 @@ import ListEmpty from "./ListEmpty";
 import ListItem from "./ListItem";
 import ListLoading from "./ListLoading";
 import ListPlaceholder from "./ListPlaceholder";
+import SelectionDeck from "./SelectionDeck";
 import ShelfOverlay from "./ShelfOverlay";
 import TimelineSticky from "./TimelineSticky";
 
@@ -100,6 +102,7 @@ const List: FC = () => {
   const {
     content,
     display,
+    history,
     sensitive,
     window: windowSettings,
   } = settings.clipboard;
@@ -224,6 +227,9 @@ const List: FC = () => {
   const cardFlip = useCardFlip({
     activeItemId: getActiveItem()?.id ?? null,
     hasMultiSelection: multiIds.length > 1,
+    paste: (id) => {
+      return actions.paste(id, false, "qrPaste");
+    },
     pasteAs: actions.pasteAs,
   });
   const secretReveal = useSecretReveal({
@@ -427,6 +433,16 @@ const List: FC = () => {
         />
       )}
 
+      {multiIds.length > 1 && (
+        <SelectionDeck
+          activeItemId={getActiveItem()?.id ?? null}
+          findItemById={findItemById}
+          ids={multiIds}
+          itemElementMapRef={itemElementMapRef}
+          redactSecrets={sensitive.redactSecrets}
+        />
+      )}
+
       <NoteModal
         item={actions.noteTarget}
         onClose={actions.closeNote}
@@ -474,6 +490,8 @@ const List: FC = () => {
         menu={menu}
         motion={listMotion.gate}
         mouse={mouse}
+        onShowQr={showQr}
+        opacity={fadeOpacity(item, history.retention, timelineNow)}
         preview={preview}
         redactSecrets={sensitive.redactSecrets}
         rootRef={registerItemElement(item.id)}
@@ -514,6 +532,13 @@ const List: FC = () => {
     if (!plain && cardFlip.flip?.itemId === id) return cardFlip.paste();
 
     return actions.paste(...args);
+  }
+
+  /** The QR button: like a plain click, its card becomes the only selected one. */
+  function showQr(item: ClipboardItem) {
+    selection.clearMultiSelection();
+    selection.setSelectedId(item.id);
+    void cardFlip.open(item, 1, false, true);
   }
 
   function getPageSize() {
