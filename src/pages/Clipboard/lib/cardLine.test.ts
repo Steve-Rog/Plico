@@ -62,6 +62,21 @@ describe("cardLine", () => {
     ["receivedLink", { text: "example.com/docs/guida" }],
     ["email", { detail: "marta.rossi@example.com", text: "Marta Rossi" }],
     ["folderPath", { detail: "~/Progetti", text: "plico" }],
+    ["ticket", { text: "SK-2342" }],
+    [
+      "ticketTitle",
+      {
+        detail: "Aggiornare il certificato del server di prova",
+        text: "OPS-87",
+      },
+    ],
+    [
+      "ticketBranch",
+      {
+        detail: "feature/WEB-1509-nuova-home-page-con-ricerca",
+        text: "WEB-1509",
+      },
+    ],
     ["number", { text: "482 913" }],
     ["phone", { text: "+1 (202) 555-0147" }],
     ["iban", { text: "IT60 X054 2811 1010 0000 0123 456" }],

@@ -177,6 +177,27 @@ export const ITEMS: ClipboardItem[] = [
     summary: "Grazie, a\ndomani!",
   },
   {
+    ...base("ticket", "slack", 1),
+    content: "",
+    kind: "text",
+    subKind: null,
+    summary: "SK-2342",
+  },
+  {
+    ...base("ticketTitle", "safari", 1),
+    content: "",
+    kind: "text",
+    subKind: null,
+    summary: "OPS-87: Aggiornare il certificato del server di prova",
+  },
+  {
+    ...base("ticketBranch", "code", 1),
+    content: "",
+    kind: "text",
+    subKind: null,
+    summary: "feature/WEB-1509-nuova-home-page-con-ricerca",
+  },
+  {
     ...base("received", "notes", 1),
     ...receivedFrom("PC-Studio"),
     content: "",
