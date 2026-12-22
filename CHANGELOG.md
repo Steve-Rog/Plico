@@ -12,6 +12,8 @@ All notable changes to Plico are listed here. The format follows
   Telegram, Notion, Figma, Shopify…), names with a prefix such as `OPENAI_API_KEY=…`, passwords
   inside addresses such as `postgres://user:password@host` or next to their name, `Authorization`
   headers and webhook addresses.
+- Moving between the cards and scrolling the shelf take less work: only the cards that change are
+  drawn again.
 
 ### Fixed
 

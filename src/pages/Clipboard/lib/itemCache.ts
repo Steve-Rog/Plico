@@ -52,7 +52,10 @@ export function cachedPositionsChanged(
   });
 }
 
-/** Insert a page at its absolute indices, keeping other cached rows unless replacing the cache. */
+/**
+ * Insert a page at its absolute indices, keeping other cached rows unless replacing the cache. A
+ * card that came back unchanged keeps its cached object, so its memoized card is not drawn again.
+ */
 export function mergeCachedPage(
   items: Map<number, ClipboardItem>,
   list: ClipboardItem[],
@@ -61,12 +64,23 @@ export function mergeCachedPage(
   replace = false,
 ) {
   const next = replace ? new Map<number, ClipboardItem>() : new Map(items);
+  const cached = new Map<string, ClipboardItem>();
+  for (const item of items.values()) cached.set(item.id, item);
+
   list.forEach((item, offset) => {
     const index = start + offset;
-    if (index < total) next.set(index, item);
+    if (index >= total) return;
+
+    const previous = cached.get(item.id);
+    next.set(index, previous && isSameItem(previous, item) ? previous : item);
   });
 
   return next;
+}
+
+/** Whether two answers of Rust hold the same card; both list the fields in the same order. */
+function isSameItem(a: ClipboardItem, b: ClipboardItem) {
+  return JSON.stringify(a) === JSON.stringify(b);
 }
 
 /** Seed the located page at the copy-order offset reported by Rust. */

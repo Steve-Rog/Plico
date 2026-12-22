@@ -1,9 +1,11 @@
+import { useMemoizedFn } from "ahooks";
 import {
   type CSSProperties,
   type FC,
   type MouseEvent as ReactMouseEvent,
   type PointerEvent as ReactPointerEvent,
-  type Ref,
+  useCallback,
+  useMemo,
   useRef,
 } from "react";
 import { shelfOverviewState } from "@/stores/shelfOverview";
@@ -79,6 +81,8 @@ interface ListItemProps {
   /** Whether list changes may move this card, from `useListMotion`. */
   motion: CardMotionGate;
   mouse: ReturnType<typeof useItemMouse>;
+  /** When the shelf was last shown. */
+  now: Date;
   /** Opacity of a card close to being deleted, else 1. */
   opacity: number;
   /** Turns a link's card to its QR code. */
@@ -92,7 +96,8 @@ interface ListItemProps {
   >;
   /** The shelf masks sensitive cards. */
   redactSecrets: boolean;
-  rootRef: Ref<HTMLDivElement>;
+  /** Tells the list the card's element, null when it goes; must be stable. */
+  registerElement: (id: string, node: HTMLDivElement | null) => void;
   /** The one sensitive card held to read it. */
   secretReveal: ReturnType<typeof useSecretReveal>;
   selection: Pick<
@@ -105,6 +110,8 @@ interface ListItemProps {
 /**
  * One loaded item of the list: the card with its number hint, selection state and handlers. Mouse
  * presses and quick pastes are ignored while a "Show in History" jump is pending.
+ *
+ * What it hands to the memoized `ShelfCard` keeps its identity between renders.
  */
 const ListItem: FC<ListItemProps> = (props) => {
   const {
@@ -119,11 +126,12 @@ const ListItem: FC<ListItemProps> = (props) => {
     menu,
     motion,
     mouse,
+    now,
     onShowQr,
     opacity,
     preview,
     redactSecrets,
-    rootRef,
+    registerElement,
     secretReveal,
     selection,
     timelineLabel,
@@ -137,71 +145,97 @@ const ListItem: FC<ListItemProps> = (props) => {
     relativeIndex >= 0 && relativeIndex < 10
       ? KEY_HINTS[relativeIndex]
       : void 0;
-  const availableActions = menu.getMenuActions(item, deletable);
   const pasteAsIds = menu.getPasteAsIds(item.id);
 
   useCardMotion({ cardRef: cardMotionRef, gate: motion, id: item.id, index });
   useReceivedGlow({ cardRef: cardMotionRef, glowRef, isShelfShown, item });
 
-  const handlePointerEnter = (event: ReactPointerEvent<HTMLDivElement>) => {
-    preview.handleItemPointerEnter(item, event);
-  };
+  const pinboards = useMemo(() => {
+    return getItemPinboards(item, customGroups);
+  }, [customGroups, item]);
 
-  const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    preview.handleItemPointerMove(item, event);
-  };
+  const rootRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      registerElement(item.id, node);
+    },
+    [item.id, registerElement],
+  );
 
-  const handleMouseDown = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (isHistoryJumpPending()) return;
+  const getAvailableActions = useMemoizedFn(() => {
+    return menu.getMenuActions(item, deletable);
+  });
 
-    mouse.handleItemMouseDown(item, index, event);
-  };
+  const handlePointerEnter = useMemoizedFn(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      preview.handleItemPointerEnter(item, event);
+    },
+  );
 
-  const handleAuxClick = (event: ReactMouseEvent<HTMLDivElement>) => {
-    if (isHistoryJumpPending()) return;
+  const handlePointerLeave = useMemoizedFn(() => {
+    preview.handleItemPointerLeave();
+  });
 
-    mouse.handleItemAuxClick(event);
-  };
+  const handlePointerMove = useMemoizedFn(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      preview.handleItemPointerMove(item, event);
+    },
+  );
 
-  const handleDoubleClick = () => {
+  const handleMouseDown = useMemoizedFn(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (isHistoryJumpPending()) return;
+
+      mouse.handleItemMouseDown(item, index, event);
+    },
+  );
+
+  const handleAuxClick = useMemoizedFn(
+    (event: ReactMouseEvent<HTMLDivElement>) => {
+      if (isHistoryJumpPending()) return;
+
+      mouse.handleItemAuxClick(event);
+    },
+  );
+
+  const handleDoubleClick = useMemoizedFn(() => {
     if (isHistoryJumpPending()) return;
 
     mouse.handleItemDoubleClick(item);
-  };
+  });
 
-  const handleQuickPaste = () => {
+  const handleQuickPaste = useMemoizedFn(() => {
     // The card is out of sight under the overview.
     if (shelfOverviewState.isOpen) return;
 
     if (isHistoryJumpPending()) return;
 
     actions.paste(item.id, false, "quickPaste");
-  };
+  });
 
-  const holdSecret = () => {
+  const holdSecret = useMemoizedFn(() => {
     if (isHistoryJumpPending()) return;
 
     preview.closePreview("holdSecret");
     void secretReveal.reveal(item.id);
-  };
+  });
 
-  const showQr = () => {
+  const showQr = useMemoizedFn(() => {
     if (isHistoryJumpPending()) return;
 
     preview.closePreview("showQr");
     onShowQr(item);
-  };
+  });
 
   const { revealed } = secretReveal;
   const isActive = selection.isActiveIndex(index, item.id);
-  const secret =
-    item.isSensitive && redactSecrets
-      ? {
-          isDrifting: isShelfShown && isActive,
-          onHold: holdSecret,
-          text: revealed?.itemId === item.id ? revealed.text : null,
-        }
+  const isSecret = item.isSensitive && redactSecrets;
+  const isDrifting = isShelfShown && isActive;
+  const secretText = revealed?.itemId === item.id ? revealed.text : null;
+  const secret = useMemo(() => {
+    return isSecret
+      ? { isDrifting, onHold: holdSecret, text: secretText }
       : null;
+  }, [holdSecret, isDrifting, isSecret, secretText]);
 
   return (
     <div className={getSlotClass(index)}>
@@ -225,22 +259,23 @@ const ListItem: FC<ListItemProps> = (props) => {
         >
           <CardSheets count={sheetCount(item.useCount)} item={item} />
           <ShelfCard
-            availableActions={availableActions}
             flip={shownFlip}
+            getAvailableActions={getAvailableActions}
             hintKey={hintKey}
             isMultiSelected={selection.isMultiSelected(item.id)}
             isSelected={isActive}
             item={item}
+            now={now}
             onAuxClick={handleAuxClick}
             onDoubleClick={handleDoubleClick}
             onMouseDown={handleMouseDown}
             onPointerEnter={handlePointerEnter}
-            onPointerLeave={preview.handleItemPointerLeave}
+            onPointerLeave={handlePointerLeave}
             onPointerMove={handlePointerMove}
             onQuickPaste={hintKey ? handleQuickPaste : void 0}
             onShowQr={secret ? void 0 : showQr}
             pasteAsIds={pasteAsIds}
-            pinboards={getItemPinboards(item, customGroups)}
+            pinboards={pinboards}
             rootRef={rootRef}
             secret={secret}
           />
