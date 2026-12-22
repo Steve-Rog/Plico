@@ -1,6 +1,8 @@
 {
   "card": {
     "folder": "Cartella",
+    "formatPosition": "{{index}} di {{total}}",
+    "holdToRead": "Tieni premuto per leggere",
     "iban": "IBAN · {{country}}",
     "missing": "Non trovato",
     "sensitive": "Contenuto sensibile",

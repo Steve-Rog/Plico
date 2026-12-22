@@ -9,13 +9,16 @@ import {
 import type { ClipboardGroupRecord, ClipboardItem } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
 import { useCardMotion } from "../../hooks/useCardMotion";
+import { useCardTurn } from "../../hooks/useCardTurn";
 import type { useClipboardPreviewController } from "../../hooks/useClipboardPreviewController";
 import type { useItemActions } from "../../hooks/useItemActions";
 import type { useItemMenu } from "../../hooks/useItemMenu";
 import type { useItemMouse } from "../../hooks/useItemMouse";
 import type { CardMotionGate } from "../../hooks/useListMotion";
 import { useReceivedGlow } from "../../hooks/useReceivedGlow";
+import type { useSecretReveal } from "../../hooks/useSecretReveal";
 import type { useShelfSelection } from "../../hooks/useShelfSelection";
+import type { CardFlip } from "../../lib/cardFlip";
 import { getSlotClass } from "../../lib/cardLayout";
 import { cardTint } from "../../lib/cardTint";
 import { getItemPinboards } from "../../lib/itemActions";
@@ -29,6 +32,8 @@ interface ListItemProps {
   customGroups: ClipboardGroupRecord[];
   /** The protection rules let the item be deleted. */
   deletable: boolean;
+  /** The "paste as" format this card is turned to, or null. */
+  flip: CardFlip | null;
   index: number;
   isHistoryJumpPending: () => boolean;
   /** The shelf is on screen and settled: a received card glows only then. */
@@ -43,11 +48,16 @@ interface ListItemProps {
   mouse: ReturnType<typeof useItemMouse>;
   preview: Pick<
     ReturnType<typeof useClipboardPreviewController>,
+    | "closePreview"
     | "handleItemPointerEnter"
     | "handleItemPointerLeave"
     | "handleItemPointerMove"
   >;
+  /** The shelf masks sensitive cards. */
+  redactSecrets: boolean;
   rootRef: Ref<HTMLDivElement>;
+  /** The one sensitive card held to read it. */
+  secretReveal: ReturnType<typeof useSecretReveal>;
   selection: Pick<
     ReturnType<typeof useShelfSelection>,
     "firstVisibleIndex" | "isActiveIndex" | "isMultiSelected"
@@ -64,6 +74,7 @@ const ListItem: FC<ListItemProps> = (props) => {
     actions,
     customGroups,
     deletable,
+    flip,
     index,
     isHistoryJumpPending,
     isShelfShown,
@@ -72,12 +83,16 @@ const ListItem: FC<ListItemProps> = (props) => {
     motion,
     mouse,
     preview,
+    redactSecrets,
     rootRef,
+    secretReveal,
     selection,
     timelineLabel,
   } = props;
   const cardMotionRef = useRef<HTMLDivElement>(null);
   const glowRef = useRef<HTMLDivElement>(null);
+  const turnRef = useRef<HTMLDivElement>(null);
+  const shownFlip = useCardTurn({ flip, isShelfShown, turnRef });
   const relativeIndex = index - selection.firstVisibleIndex;
   const hintKey =
     relativeIndex >= 0 && relativeIndex < 10
@@ -121,6 +136,24 @@ const ListItem: FC<ListItemProps> = (props) => {
     actions.paste(item.id, false, "quickPaste");
   };
 
+  const holdSecret = () => {
+    if (isHistoryJumpPending()) return;
+
+    preview.closePreview("holdSecret");
+    void secretReveal.reveal(item.id);
+  };
+
+  const { revealed } = secretReveal;
+  const isActive = selection.isActiveIndex(index, item.id);
+  const secret =
+    item.isSensitive && redactSecrets
+      ? {
+          isDrifting: isShelfShown && isActive,
+          onHold: holdSecret,
+          text: revealed?.itemId === item.id ? revealed.text : null,
+        }
+      : null;
+
   return (
     <div className={getSlotClass(index)}>
       {timelineLabel && (
@@ -135,23 +168,27 @@ const ListItem: FC<ListItemProps> = (props) => {
         </span>
       )}
       <div className="relative size-full" ref={cardMotionRef}>
-        <ShelfCard
-          availableActions={availableActions}
-          hintKey={hintKey}
-          isMultiSelected={selection.isMultiSelected(item.id)}
-          isSelected={selection.isActiveIndex(index, item.id)}
-          item={item}
-          onAuxClick={handleAuxClick}
-          onDoubleClick={handleDoubleClick}
-          onMouseDown={handleMouseDown}
-          onPointerEnter={handlePointerEnter}
-          onPointerLeave={preview.handleItemPointerLeave}
-          onPointerMove={handlePointerMove}
-          onQuickPaste={hintKey ? handleQuickPaste : void 0}
-          pasteAsIds={pasteAsIds}
-          pinboards={getItemPinboards(item, customGroups)}
-          rootRef={rootRef}
-        />
+        <div className="size-full" ref={turnRef}>
+          <ShelfCard
+            availableActions={availableActions}
+            flip={shownFlip}
+            hintKey={hintKey}
+            isMultiSelected={selection.isMultiSelected(item.id)}
+            isSelected={isActive}
+            item={item}
+            onAuxClick={handleAuxClick}
+            onDoubleClick={handleDoubleClick}
+            onMouseDown={handleMouseDown}
+            onPointerEnter={handlePointerEnter}
+            onPointerLeave={preview.handleItemPointerLeave}
+            onPointerMove={handlePointerMove}
+            onQuickPaste={hintKey ? handleQuickPaste : void 0}
+            pasteAsIds={pasteAsIds}
+            pinboards={getItemPinboards(item, customGroups)}
+            rootRef={rootRef}
+            secret={secret}
+          />
+        </div>
         {item.sourceDeviceId && (
           // Next to the card, not in it: the card clips its own shadow. Never coral (selection).
           <div

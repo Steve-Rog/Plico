@@ -24,12 +24,14 @@ import {
   resolveListKey,
 } from "../lib/shelfKeymap";
 import type { PreviewSession } from "./previewController";
+import type { useCardFlip } from "./useCardFlip";
 import type { useItemActions } from "./useItemActions";
 import type { useShelfSelection } from "./useShelfSelection";
 
 interface UseShelfKeyboardOptions {
   actions: ReturnType<typeof useItemActions>;
   closePreview: (reason: string) => void;
+  flip: Pick<ReturnType<typeof useCardFlip>, "handleKey" | "open">;
   getItem: (index: number) => ClipboardItem | null;
   getItemIndexById: (id: string) => number | null;
   /** How many cards one PgUp / PgDn moves: about the cards in view. */
@@ -43,11 +45,18 @@ interface UseShelfKeyboardOptions {
   loadSelectAllIds: () => Promise<string[]>;
   /** Shift+F10 / the Menu key: the card's context menu, shown at the card. */
   openItemMenu: (item: ClipboardItem) => void;
-  /** ⌥ / Alt+Enter: a menu of the card's "paste as" formats, at the card. */
+  /**
+   * ⌥ / Alt+Enter where the card cannot turn (a multi-selection, a masked card): a menu of the
+   * "paste as" formats, at the card.
+   */
   openPasteAsMenu: (item: ClipboardItem) => void;
   /** Home / End / PgUp / PgDn: from the highlighted card's index to the target's. */
   onJump: (from: number, to: number) => void;
   previewSession: PreviewSession | null;
+  /** Sensitive cards are masked: their formats cannot be shown on the card. */
+  redactSecrets: boolean;
+  /** Space on a masked card: its text, on the card, while the key is held. */
+  revealSecret: (id: string) => Promise<void>;
   selection: ReturnType<typeof useShelfSelection>;
   total: number;
   virtuosoRef: RefObject<VirtuosoHandle | null>;
@@ -64,6 +73,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
   const {
     actions,
     closePreview,
+    flip,
     getItem,
     getItemIndexById,
     getPageSize,
@@ -77,6 +87,8 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     openItemMenu,
     openPasteAsMenu,
     previewSession,
+    redactSecrets,
+    revealSecret,
     selection,
     total,
     virtuosoRef,
@@ -303,6 +315,9 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
     setIsModifierPressed(hasCommandModifier(event, isMac));
 
+    // A turned card takes the keys first: arrows change its format, Enter pastes it.
+    if (flip.handleKey(event)) return;
+
     const action = resolveListKey(event, readKeyContext(event));
     if (!action) return;
 
@@ -324,6 +339,20 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     pendingJumpRef.current = null;
 
     if (action.id === "previewSelected") {
+      const activeItem = selection.getActiveItem();
+      if (
+        activeItem?.kind === "text" &&
+        activeItem.isSensitive &&
+        redactSecrets
+      ) {
+        event.preventDefault();
+        if (event.repeat) return;
+
+        closePreview("revealSecret");
+        void revealSecret(activeItem.id);
+        return;
+      }
+
       handlePreviewSpaceDown(event);
       return;
     }
@@ -427,7 +456,15 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
         }
 
         closePreview("shortcutPasteAs");
-        openPasteAsMenu(activeItem);
+        if (
+          selection.multiIds.length > 0 ||
+          (activeItem.isSensitive && redactSecrets)
+        ) {
+          openPasteAsMenu(activeItem);
+          return;
+        }
+
+        void flip.open(activeItem);
         return;
     }
   };

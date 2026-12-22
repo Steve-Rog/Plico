@@ -17,6 +17,7 @@ import type {
   ClipboardItemQuery,
   HistoryItemLocation,
   PasteFormat,
+  PasteFormatChoice,
   UpdateNoteResult,
 } from "@/types/clipboard";
 import { getMessageApi, getModalApi } from "@/utils/feedback";
@@ -535,6 +536,15 @@ export const getClipboardItemText = (id: string) => {
   return call<string>(
     TAURI_COMMAND.GET_CLIPBOARD_ITEM_TEXT,
     "commands:labels.loadText",
+    { id },
+  );
+};
+
+/** The "Paste as" forms that change something for one item, in menu order. */
+export const listClipboardItemFormats = (id: string) => {
+  return call<PasteFormatChoice[]>(
+    TAURI_COMMAND.LIST_CLIPBOARD_ITEM_FORMATS,
+    "commands:labels.pasteAs",
     { id },
   );
 };

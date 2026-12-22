@@ -1119,21 +1119,64 @@ async fn paste_format_entries(
     lang: Language,
     standalone: bool,
 ) -> Result<Vec<PasteFormatEntry>> {
+    let last = transform::last_format();
+
+    Ok(format_options(pool, ids)
+        .await?
+        .into_iter()
+        .map(|option| PasteFormatEntry::new(option, lang, standalone, last))
+        .collect())
+}
+
+/// The forms that change something for `ids`, in menu order.
+async fn format_options(pool: &sqlx::SqlitePool, ids: &[String]) -> Result<Vec<FormatOption>> {
     let mut items = Vec::with_capacity(ids.len());
     for id in ids {
         if let Some(item) = crate::db::items::find_item_by_id(pool, id).await? {
             items.push(item);
         }
     }
-    let last = transform::last_format();
-    // Up to 2 MB of text is checked for every form: too long for an async worker.
-    let options = tauri::async_runtime::spawn_blocking(move || transform::options_for(&items))
-        .await
-        .map_err(|err| AppError::Other(anyhow::anyhow!("paste as formats task: {err}")))?;
 
-    Ok(options
+    // Up to 2 MB of text is checked for every form: too long for an async worker.
+    tauri::async_runtime::spawn_blocking(move || transform::options_for(&items))
+        .await
+        .map_err(|err| AppError::Other(anyhow::anyhow!("paste as formats task: {err}")))
+}
+
+/// A "paste as" form a card can turn to. Matches the frontend's `PasteFormatChoice`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasteFormatChoice {
+    pub format: PasteFormat,
+    /// Same text as the menu's submenu, in the app language.
+    pub label: String,
+    /// The format pasted with last in this session: the card turns to it first.
+    pub is_last: bool,
+}
+
+/// The "paste as" forms of one item, for the card that turns to show them (⌥ / Alt+Enter).
+#[tauri::command]
+pub async fn list_clipboard_item_formats(
+    app: AppHandle,
+    db: State<'_, DatabaseState>,
+    id: String,
+) -> Result<Vec<PasteFormatChoice>> {
+    let pool = db.pool().await;
+    let lang = crate::i18n::current_language(&app);
+    let last = transform::last_format();
+
+    Ok(format_options(&pool, std::slice::from_ref(&id))
+        .await?
         .into_iter()
-        .map(|option| PasteFormatEntry::new(option, lang, standalone, last))
+        .map(|option| {
+            let PasteFormatEntry { label, is_last, .. } =
+                PasteFormatEntry::new(option, lang, false, last);
+            PasteFormatChoice {
+                format: option.format,
+                label,
+                is_last,
+            }
+        })
         .collect())
 }
 

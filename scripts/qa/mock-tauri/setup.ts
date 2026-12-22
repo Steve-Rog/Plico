@@ -485,12 +485,27 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
       return { itemId: "long", richText: false, sessionId: 1 };
     case "get_clipboard_item_text":
       return LONG_TEXT_FULL;
+    case TAURI_COMMAND.LIST_CLIPBOARD_ITEM_FORMATS:
+      return [
+        { format: "singleLine", isLast: false, label: "Una riga" },
+        { format: "uppercase", isLast: true, label: "MAIUSCOLO" },
+        { format: "lowercase", isLast: false, label: "minuscolo" },
+        { format: "codeBlock", isLast: false, label: "Blocco di codice" },
+      ];
     case TAURI_COMMAND.PREVIEW_CLIPBOARD_ITEM_AS: {
       const item = items[indexOfItem(args?.id)];
       if (!item || item.isSensitive)
         throw { kind: "Clipboard", message: "Mock: preview refused" };
 
-      return `[${args?.format}] ${item.summary ?? ""}`.slice(0, 256);
+      const summary = item.summary ?? "";
+      const converted: Record<string, string> = {
+        codeBlock: `\`\`\`\n${summary}\n\`\`\``,
+        lowercase: summary.toLowerCase(),
+        singleLine: summary.replace(/\s+/g, " "),
+        uppercase: summary.toUpperCase(),
+      };
+
+      return (converted[String(args?.format)] ?? summary).slice(0, 256);
     }
     case TAURI_COMMAND.READ_SENSITIVE_CLIPBOARD_ITEM: {
       const item = items[indexOfItem(args?.id)];

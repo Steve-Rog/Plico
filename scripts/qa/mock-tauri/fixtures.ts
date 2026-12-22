@@ -68,6 +68,7 @@ const base = (
     availableActions: [
       "paste",
       "pasteAsPlainText",
+      "pasteAs",
       "copy",
       "toggleFavorite",
       "togglePinned",

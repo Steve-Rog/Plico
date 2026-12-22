@@ -114,7 +114,7 @@ export function resolveListKey(
 
   if (!context.hasItems) return null;
 
-  // ⌥ / Alt+Enter alone opens the "paste as" menu (Markdown, code block, ...).
+  // ⌥ / Alt+Enter alone turns the card to its "paste as" formats, or opens their menu (Markdown, code block, ...).
   if (event.key === "Enter" && event.altKey && !command && !event.shiftKey) {
     return { id: "pasteAsMenu" };
   }

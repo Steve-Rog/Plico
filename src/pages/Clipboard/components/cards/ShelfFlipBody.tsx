@@ -1,0 +1,68 @@
+import type { FC } from "react";
+import { useTranslation } from "react-i18next";
+import { cn } from "@/utils/cn";
+import { type CardFlip, isMonoFormat } from "../../lib/cardFlip";
+import { getCardTextTier } from "../../lib/cardShape";
+
+interface ShelfFlipBodyProps {
+  flip: CardFlip;
+}
+
+/**
+ * The turned side of a card: the text "Paste as" would paste, always as plain text, then the
+ * format's name and its place among the card's formats.
+ */
+const ShelfFlipBody: FC<ShelfFlipBodyProps> = (props) => {
+  const { flip } = props;
+  const { t } = useTranslation("clipboard");
+  const { formats, index, problem, text } = flip;
+  const choice = formats[index];
+  if (!choice) return null;
+
+  const isMono = isMonoFormat(choice.format);
+  const tier = getCardTextTier(text ?? "");
+
+  return (
+    <div className="flex size-full flex-col">
+      <div className="min-h-0 flex-1 overflow-hidden p-3">
+        {problem ? (
+          <span className="text-ant-secondary text-sm">{problem}</span>
+        ) : (
+          <div
+            className={cn("whitespace-pre-wrap break-words", {
+              "font-medium text-2xl leading-8":
+                !isMono && (tier === "headline" || tier === "large"),
+              "font-mono text-xs leading-4.5": isMono,
+              "text-lg leading-7": !isMono && tier === "medium",
+              "text-sm leading-5": !isMono && tier === "long",
+            })}
+          >
+            {text}
+          </div>
+        )}
+      </div>
+      <div
+        aria-live="polite"
+        className="flex h-7 shrink-0 items-center gap-1.5 px-3 text-xs"
+      >
+        <i
+          aria-hidden="true"
+          className="i-lucide:clipboard-paste size-3 shrink-0"
+        />
+        <span className="truncate font-semibold">{choice.label}</span>
+        {formats.length > 1 && (
+          <span className="ml-auto flex shrink-0 items-center gap-0.5 text-ant-secondary tabular-nums">
+            <i aria-hidden="true" className="i-lucide:chevron-left size-3" />
+            {t("card.formatPosition", {
+              index: index + 1,
+              total: formats.length,
+            })}
+            <i aria-hidden="true" className="i-lucide:chevron-right size-3" />
+          </span>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default ShelfFlipBody;

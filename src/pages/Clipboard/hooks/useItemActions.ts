@@ -128,12 +128,10 @@ export const useItemActions = (options: UseItemActionsOptions) => {
   };
 
   /**
-   * "Paste as…" from the menu of `id`: converts the multi-selection the menu was opened for, or
-   * the item alone.
+   * "Paste as…": converts `ids` (one card, or a multi-selection in paste order).
    */
-  const pasteAs = (id: string, format: PasteFormat) => {
+  const pasteAs = (ids: string[], format: PasteFormat) => {
     closePreview("pasteAs");
-    const ids = getMenuPasteAsIds(id);
 
     return pasteWithLift(ids, () => {
       return pasteClipboardItemsAs(ids, format);
@@ -411,7 +409,8 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     // A multi-selection's menu may come from a card the list has not loaded (⌘ / Ctrl+A).
     const format = getPasteFormat(action);
     if (format) {
-      void pasteAs(itemId, format);
+      // The multi-selection the menu was opened for, or the item alone.
+      void pasteAs(getMenuPasteAsIds(itemId), format);
       return;
     }
 
@@ -486,6 +485,7 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     open,
     openNote,
     paste,
+    pasteAs,
     pasteMany,
     remove,
     toggleFavorite,

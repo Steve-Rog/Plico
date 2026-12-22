@@ -86,6 +86,17 @@ export type PasteFormat =
   | "lowercase"
   | "capitalized";
 
+/**
+ * A form one card can turn to, with its name in the app language. Matches Rust
+ * `PasteFormatChoice`.
+ */
+export interface PasteFormatChoice {
+  format: PasteFormat;
+  /** The format pasted with last in this session. */
+  isLast: boolean;
+  label: string;
+}
+
 export interface LinkPreview {
   title: string | null;
   siteName: string | null;

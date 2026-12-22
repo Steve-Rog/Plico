@@ -236,6 +236,7 @@ pub fn run() {
             commands::install_available_update,
             commands::get_update_progress,
             menu::clipboard_item::popup_clipboard_item_menu,
+            menu::clipboard_item::list_clipboard_item_formats,
         ])
         .on_menu_event(|app, event| {
             #[cfg(target_os = "macos")]
