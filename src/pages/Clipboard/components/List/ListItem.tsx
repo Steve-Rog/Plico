@@ -45,14 +45,14 @@ const CardSheets: FC<CardSheetsProps> = (props) => {
       {count > 1 && (
         <div
           aria-hidden="true"
-          className="shelf-sheet inset-x-5 -bottom-2"
+          className="shelf-sheet shelf-sheet-low inset-x-5"
           style={{ "--card-tint": cardTint(item) } as CSSProperties}
         />
       )}
       {count > 0 && (
         <div
           aria-hidden="true"
-          className="shelf-sheet inset-x-2.5 -bottom-1"
+          className="shelf-sheet inset-x-2.5"
           style={{ "--card-tint": cardTint(item) } as CSSProperties}
         />
       )}

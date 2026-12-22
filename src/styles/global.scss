@@ -150,13 +150,22 @@ html body {
   }
 }
 
-// A sheet under an often used card (`CardSheets`): only its bottom edge shows.
+// A sheet under an often used card (`CardSheets`): only its bottom edge shows. The card is
+// translucent, so the part of the sheet behind it is cut away.
 .shelf-sheet {
+  --sheet-peek: 4px;
+
   position: absolute;
+  bottom: calc(-1 * var(--sheet-peek));
   height: 28px;
+  clip-path: inset(calc(100% - var(--sheet-peek)) 0 0 0);
   background-color: color-mix(in srgb, var(--card-tint) 30%, var(--ant-color-bg-elevated));
   border: 1px solid color-mix(in srgb, var(--card-tint) 40%, transparent);
   border-radius: 14px;
+}
+
+.shelf-sheet-low {
+  --sheet-peek: 8px;
 }
 
 // The fan of selected cards: it slides across to the side the highlighted card leaves free.

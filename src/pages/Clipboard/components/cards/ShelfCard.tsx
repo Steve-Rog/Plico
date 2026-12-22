@@ -328,7 +328,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
       {!flip && shape.kind === "link" && onShowQr && !isMultiSelected && (
         <button
           aria-label={t("card.showQr")}
-          className="absolute right-2 bottom-1 flex size-6 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-ant-secondary hover:bg-ant-fill-secondary hover:text-ant-text"
+          className="absolute right-2 bottom-2 flex size-6 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-ant-secondary hover:bg-ant-fill-secondary hover:text-ant-text"
           onClick={onShowQr}
           onDoubleClick={stopCardMouse}
           onMouseDown={stopCardMouse}
@@ -536,6 +536,7 @@ const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
     );
   }
 
+  // The last line keeps clear (`pr-6`) of the QR button, which lies over the corner.
   if (shape.kind === "link") {
     const preview = item.linkPreview;
     const { host, path } = linkParts(summary);
@@ -555,7 +556,7 @@ const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
                 <Highlight keyword={keyword} text={preview.title} />
               </span>
             )}
-            <span className="mt-auto flex min-w-0 items-center gap-1.5 text-ant-secondary text-xs">
+            <span className="mt-auto flex min-w-0 items-center gap-1.5 pr-6 text-ant-secondary text-xs">
               {preview.iconPath && (
                 <AssetImage
                   className="size-3.5 shrink-0 rounded-0.5"
@@ -596,7 +597,7 @@ const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
           </span>
         )}
         {path && (
-          <span className="mt-auto truncate text-ant-secondary text-xs">
+          <span className="mt-auto truncate pr-6 text-ant-secondary text-xs">
             <Highlight keyword={keyword} text={path} />
           </span>
         )}

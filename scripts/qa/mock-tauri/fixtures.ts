@@ -211,11 +211,13 @@ export const ITEMS: ClipboardItem[] = [
   {
     ...base("receivedLink", "notes", 2),
     ...receivedFrom("Postazione dimostrativa del laboratorio al secondo piano"),
-    content: "https://example.com/docs/guida",
+    content:
+      "https://example.com/vendita-case/citta/centro/liberta-stazione-monumento",
     kind: "text",
     size: 30,
     subKind: "url",
-    summary: "https://example.com/docs/guida",
+    summary:
+      "https://example.com/vendita-case/citta/centro/liberta-stazione-monumento",
     useCount: 12,
   },
   {
@@ -315,7 +317,7 @@ export const ITEMS: ClipboardItem[] = [
     linkPreview: {
       iconPath: APPS.safari.icon,
       imagePath: LINK_IMAGE,
-      siteName: "Tauri",
+      siteName: "Un sito dal nome lungo che arriva in fondo alla scheda",
       title: "Tauri 2.0 Stable Release",
     },
     size: 35,

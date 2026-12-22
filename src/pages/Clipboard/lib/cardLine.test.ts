@@ -58,8 +58,19 @@ describe("cardLine", () => {
       },
     ],
     ["linkWithFavicon", { detail: "example.com", text: "Guida al progetto" }],
-    ["link", { detail: "Tauri", text: "Tauri 2.0 Stable Release" }],
-    ["receivedLink", { text: "example.com/docs/guida" }],
+    [
+      "link",
+      {
+        detail: "Un sito dal nome lungo che arriva in fondo alla scheda",
+        text: "Tauri 2.0 Stable Release",
+      },
+    ],
+    [
+      "receivedLink",
+      {
+        text: "example.com/vendita-case/citta/centro/liberta-stazione-monumento",
+      },
+    ],
     ["email", { detail: "marta.rossi@example.com", text: "Marta Rossi" }],
     ["folderPath", { detail: "~/Progetti", text: "plico" }],
     ["ticket", { text: "SK-2342" }],

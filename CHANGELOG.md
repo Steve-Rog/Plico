@@ -6,6 +6,13 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.6.1] - 2026-12-22
+
+### Fixed
+
+- The QR button of a link card no longer covers the end of a long address.
+- The sheets under an often used card no longer show through it.
+
 ## [1.6.0] - 2026-12-22
 
 ### Added
