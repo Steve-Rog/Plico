@@ -74,6 +74,9 @@ pub(super) async fn overwrite_import(
     if let Err(err) = crate::db::erase::clean_residue(&db.pool().await).await {
         log::warn!("erase the residue of the imported history failed: {err}");
     }
+    if let Err(err) = crate::db::recheck::uncover_false_tokens(&db.pool().await).await {
+        log::warn!("recheck the sensitive items of the imported history failed: {err}");
+    }
     refresh_apps_registry(app).await;
     emit_clipboard_imported(app);
     resources_result?;

@@ -112,7 +112,7 @@ pub fn spawn(app: AppHandle) {
 }
 
 /// At startup: erases what older versions left behind in the database (once), and what a crash right
-/// after a deletion left in the WAL.
+/// after a deletion left in the WAL; then uncovers the cards they masked by mistake (once).
 async fn clean_database(app: &AppHandle) {
     let Some(db) = app.try_state::<crate::db::DatabaseState>() else {
         return;
@@ -128,6 +128,15 @@ async fn clean_database(app: &AppHandle) {
             crate::db::erase::truncate_wal(&pool).await;
         }
         Err(err) => log::warn!("database: erasing the residue of old deletions failed: {err}"),
+    }
+
+    match crate::db::recheck::uncover_false_tokens(&pool).await {
+        Ok(0) => {}
+        Ok(uncovered) => {
+            log::info!("database: uncovered {uncovered} item(s) masked by mistake");
+            emit_updated(app, ClipboardUpdated::imported(false));
+        }
+        Err(err) => log::warn!("database: recheck of sensitive items failed: {err}"),
     }
 }
 

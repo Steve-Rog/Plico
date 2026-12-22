@@ -199,14 +199,24 @@ fn has_aws_access_key(text: &str) -> bool {
 
 /// Detects a JSON Web Token: three base64url parts, the first one a real token header.
 fn has_jwt(text: &str) -> bool {
-    static JWT_RE: OnceLock<Regex> = OnceLock::new();
-    JWT_RE
-        .get_or_init(|| {
-            Regex::new(r"\b(eyJ[A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
-                .expect("valid regex")
-        })
+    jwt_shape()
         .captures_iter(text)
         .any(|token| is_jwt_header(&token[1]))
+}
+
+/// Text in the shape of a token, real or not; the first group is the header.
+fn jwt_shape() -> &'static Regex {
+    static JWT_RE: OnceLock<Regex> = OnceLock::new();
+    JWT_RE.get_or_init(|| {
+        Regex::new(r"\b(eyJ[A-Za-z0-9_-]{8,})\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b")
+            .expect("valid regex")
+    })
+}
+
+/// Whether the text was taken for a secret only because Plico up to 1.7.0 did not check the header
+/// of a token: it has the shape of one, and nothing in it is a credential.
+pub(crate) fn is_false_token(text: &str) -> bool {
+    jwt_shape().is_match(text) && !contains_secret(text) && !has_credential_link(text)
 }
 
 /// Whether a base64url part is the header of a JSON Web Token: an object that names its `alg`, as
@@ -421,7 +431,7 @@ fn is_code_reference(value: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{contains_secret, has_credential_link};
+    use super::{contains_secret, has_credential_link, is_false_token};
 
     #[test]
     fn detects_known_prefixed_tokens() {
@@ -558,6 +568,8 @@ mod tests {
 
         assert!(!contains_secret(&link));
         assert!(!has_credential_link(&link));
+        assert!(is_false_token(&link));
+        assert!(!is_false_token("https://example.com/path"));
     }
 
     #[test]
