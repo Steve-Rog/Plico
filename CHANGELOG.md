@@ -6,6 +6,19 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- More credentials are recognized as sensitive: keys of about 30 more services (Google, Slack,
+  Telegram, Notion, Figma, Shopify…), names with a prefix such as `OPENAI_API_KEY=…`, passwords
+  inside addresses such as `postgres://user:password@host` or next to their name, `Authorization`
+  headers and webhook addresses.
+
+### Fixed
+
+- Shop links with tracking data, such as Amazon search results, are no longer taken for tokens.
+- Code and documentation that only name a key (`api_key = settings.api_key`, `your-api-key-here`)
+  are no longer taken for one.
+
 ## [1.7.0] - 2026-12-22
 
 ### Changed

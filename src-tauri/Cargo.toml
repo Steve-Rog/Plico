@@ -47,6 +47,7 @@ blake3 = "1"
 clipboard-rs = "0.3"
 uuid = { version = "1", features = ["v4"] }
 regex = "1"
+base64 = "0.22"
 tokio = { version = "1", features = ["time", "net", "sync", "io-util", "macros", "rt"] }
 # Link previews: HTTP client on rustls with the ring crypto provider.
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
