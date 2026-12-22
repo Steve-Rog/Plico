@@ -104,6 +104,7 @@ To check a download, run `codesign -dr- /Applications/Plico.app`: the requiremen
 - Multi-select several cards, gathered in a fan in paste order, and paste them, or collect them in a **Paste Stack** and
   paste one after the other.
 - Drag cards out into other apps.
+- See the whole history from above, grouped by day; open copied ticket numbers in Jira or Linear.
 
 ### Organize
 
@@ -134,6 +135,7 @@ Preferences.
 | Open the shelf | ⌥/Alt+Shift+V (on Windows, optionally Win+V) |
 | Search | just type |
 | Move between cards | ← → |
+| Overview of the whole history | ⌘/Ctrl+↑ or pinch |
 | Paste / paste as plain text | Enter / Shift+Enter |
 | Paste As… (turns the card) | ⌥/Alt+Enter or ⌥/Alt+←/→ |
 | Quick paste the nth card | ⌘/Ctrl+1…9 |

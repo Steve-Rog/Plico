@@ -8,6 +8,7 @@ import {
   getMenuPasteAsIds,
   openClipboardItemLink,
   openTextEditor,
+  openTicket,
   pasteClipboardItem,
   pasteClipboardItems,
   pasteClipboardItemsAs,
@@ -29,6 +30,7 @@ import type { TauriEventPayload } from "@/types/events";
 import { getItemGroupIds } from "@/utils/clipboardItem";
 import { getMessageApi } from "@/utils/feedback";
 import { getPasteFormat } from "../lib/itemActions";
+import { getTicket } from "../lib/ticket";
 import type { PreviewSession } from "./previewController";
 import { useSendToDevice } from "./useSendToDevice";
 
@@ -180,6 +182,17 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     return openClipboardItemLink(id, mailto);
   };
 
+  /**
+   * Opens the ticket the card names in Jira / Linear.
+   */
+  const openItemTicket = async (item: ClipboardItem, reason: string) => {
+    const ticket = getTicket(item);
+    if (!ticket) return;
+
+    closePreviewOf(item.id, reason);
+    await openTicket(`${ticket.project}-${ticket.number}`);
+  };
+
   const reveal = (id: string, reason: string) => {
     closePreviewOf(id, reason);
 
@@ -200,6 +213,9 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     switch (action) {
       case "openLink":
         await openLink(item.id, false, "shortcutOpen");
+        return;
+      case "openTicket":
+        await openItemTicket(item, "shortcutOpen");
         return;
       case "sendEmail":
         await openLink(item.id, true, "shortcutOpen");
@@ -437,6 +453,9 @@ export const useItemActions = (options: UseItemActionsOptions) => {
         return;
       case "openLink":
         openLink(target.id, false, "openLink");
+        return;
+      case "openTicket":
+        void openItemTicket(target, "openTicket");
         return;
       case "sendEmail":
         openLink(target.id, true, "sendEmail");

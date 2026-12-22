@@ -136,6 +136,20 @@ export const captureTab: PreferenceTab = {
       ],
     },
     {
+      id: "tickets",
+      settings: [
+        {
+          control: { type: "text" },
+          id: "tickets.address",
+          keywords: ["ticket", "jira", "linear", "issue", "address", "url"],
+          path: ["clipboard", "tickets", "address"],
+          value: (settings) => {
+            return settings.clipboard.tickets.address;
+          },
+        },
+      ],
+    },
+    {
       id: "source",
       settings: [
         {

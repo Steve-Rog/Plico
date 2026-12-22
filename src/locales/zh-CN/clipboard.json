@@ -134,6 +134,7 @@
     "historyJumpFailed": "无法在历史记录中显示此项目。",
     "moreActions": "更多操作",
     "openPreference": "偏好设置",
+    "overview": "总览",
     "pasteStack": "开始粘贴队列",
     "pin": "固定窗口",
     "searchPlaceholder": "搜索…",
@@ -206,6 +207,7 @@
     "previewSelected": "按住预览选中项",
     "selectAll": "全选",
     "switchView": "切换标签页",
+    "toggleOverview": "显示总览",
     "toggleRange": "切换全部 / 收藏",
     "turnCard": "翻转卡片查看其他格式",
     "undoDelete": "撤销上次删除"

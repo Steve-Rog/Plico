@@ -10,6 +10,7 @@ pub fn label(key: Key) -> &'static str {
         Key::CopyText => "复制文字",
         Key::SaveImage => "保存图片",
         Key::OpenLink => "打开链接",
+        Key::OpenTicket => "打开工单",
         Key::SendEmail => "发送邮件",
         Key::RevealInFinder => "在访达中显示",
         Key::RevealInExplorer => "在资源管理器中显示",

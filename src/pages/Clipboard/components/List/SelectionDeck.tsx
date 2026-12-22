@@ -6,16 +6,12 @@ import {
   useRef,
   useState,
 } from "react";
-import { useTranslation } from "react-i18next";
-import AssetImage from "@/components/AssetImage";
 import type { ClipboardItem } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
-import { isMac } from "@/utils/is";
 import { animationTiming, prefersReducedMotion } from "@/utils/motion";
-import { cardLine } from "../../lib/cardLine";
-import { getCardShape } from "../../lib/cardShape";
 import { cardTint } from "../../lib/cardTint";
 import { deckCards, deckSide, fanTransform } from "../../lib/deck";
+import MiniCardBody from "../cards/MiniCardBody";
 
 interface SelectionDeckProps {
   /** The highlighted card: the deck never stands over it. */
@@ -94,7 +90,6 @@ interface DeckMiniCardProps {
  */
 const DeckMiniCard: FC<DeckMiniCardProps> = (props) => {
   const { from, isLocked, item, order, transform } = props;
-  const { i18n, t } = useTranslation("clipboard");
   const rootRef = useRef<HTMLDivElement>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: flies in once, from where its card is then
@@ -118,12 +113,6 @@ const DeckMiniCard: FC<DeckMiniCardProps> = (props) => {
     );
   }, []);
 
-  const shape = item && getCardShape(item, i18n.language);
-  const line =
-    item && shape && !isLocked
-      ? cardLine(item, shape, t, i18n.language, isMac, new Date())
-      : null;
-  const image = isLocked ? void 0 : item?.imageThumbnailPath;
   const style = {
     "--card-tint": item ? cardTint(item) : "var(--ant-color-border)",
     transform,
@@ -138,26 +127,10 @@ const DeckMiniCard: FC<DeckMiniCardProps> = (props) => {
       <span className="flex h-5 min-w-5 shrink-0 items-center justify-center self-start rounded-full bg-ant-primary px-1 font-semibold text-ant-bg-base text-xs tabular-nums">
         {order}
       </span>
-      {isLocked && (
-        <i
-          aria-hidden="true"
-          className="i-lucide:lock m-auto size-6 text-ant-secondary"
-        />
-      )}
-      {image && (
-        <AssetImage
-          className="mt-1.5 min-h-0 w-full flex-1 rounded-1.5 object-cover"
-          src={image}
-        />
-      )}
-      {line && !image && (
-        <span
-          className={cn("mt-1.5 line-clamp-4 break-words text-xs leading-4", {
-            "font-mono": line.mono,
-          })}
-        >
-          {line.text}
-        </span>
+      {item && (
+        <div className="mt-1.5 flex min-h-0 w-full flex-1 flex-col">
+          <MiniCardBody isLocked={isLocked} item={item} lines={4} />
+        </div>
       )}
     </div>
   );

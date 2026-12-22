@@ -24,6 +24,7 @@ pub(crate) mod secrets;
 mod sound;
 mod source;
 mod storage;
+pub(crate) mod ticket;
 pub(crate) mod transform;
 pub mod trash;
 mod updated;

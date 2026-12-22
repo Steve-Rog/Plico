@@ -134,6 +134,7 @@
     "historyJumpFailed": "Impossibile mostrare l'elemento nella cronologia.",
     "moreActions": "Altre azioni",
     "openPreference": "Impostazioni",
+    "overview": "Panoramica",
     "pasteStack": "Avvia coda di incolla",
     "pin": "Mantieni aperta",
     "searchPlaceholder": "Cerca…",
@@ -206,6 +207,7 @@
     "previewSelected": "Tieni premuto per l'anteprima",
     "selectAll": "Seleziona tutti gli elementi",
     "switchView": "Cambia scheda",
+    "toggleOverview": "Mostra la panoramica",
     "toggleRange": "Alterna cronologia / preferiti",
     "turnCard": "Gira la scheda sugli altri formati",
     "undoDelete": "Annulla l'ultima eliminazione"

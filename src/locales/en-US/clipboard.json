@@ -134,6 +134,7 @@
     "historyJumpFailed": "Could not show the item in history.",
     "moreActions": "More actions",
     "openPreference": "Preferences",
+    "overview": "Overview",
     "pasteStack": "Start Paste Stack",
     "pin": "Pin window",
     "searchPlaceholder": "Search…",
@@ -206,6 +207,7 @@
     "previewSelected": "Hold to preview selected item",
     "selectAll": "Select all items",
     "switchView": "Switch tab",
+    "toggleOverview": "Show the overview",
     "toggleRange": "Toggle all / favorites",
     "turnCard": "Turn the card to its other formats",
     "undoDelete": "Undo last delete"

@@ -46,6 +46,7 @@ type PlainListKeyId =
   | "openMenu"
   | "previewSelected"
   | "selectAll"
+  | "toggleOverview"
   | "undoDelete";
 
 export type ListKeyAction =
@@ -128,6 +129,11 @@ export function resolveListKey(
       id: "pasteAsMenu",
       isArrow,
     };
+  }
+
+  // ⌘ / Ctrl+↑: seen from above, the whole view as mini cards.
+  if (command && event.key === "ArrowUp" && !event.shiftKey && !event.altKey) {
+    return { id: "toggleOverview" };
   }
 
   // Paste-style: Shift+Enter (or Ctrl/⌘+Enter) pastes as plain text.

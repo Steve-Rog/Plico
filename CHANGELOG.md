@@ -20,6 +20,10 @@ All notable changes to Plico are listed here. The format follows
 - Selecting several cards gathers them in a fan, in the order Enter pastes them.
 - Cards used often lie on a small pile of sheets, and cards close to being deleted by the "keep
   history" time fade.
+- Overview: pinch on the trackpad, press ⌘/Ctrl+↑ or use the grid button to see the whole history as
+  small cards grouped by day. Arrows move, Enter or a click goes to that card, Esc goes back.
+- Tickets open in Jira or Linear, from the card's menu or with ⌘/Ctrl+O, once their address is set in
+  Preferences → Capture.
 
 ### Changed
 
@@ -29,6 +33,7 @@ All notable changes to Plico are listed here. The format follows
 ### Fixed
 
 - Ticket numbers and branch names that start with `SK-` are no longer taken for secret keys.
+- The first card of a time group no longer sits a few pixels lower than the others.
 
 ## [1.5.4] - 2026-12-20
 

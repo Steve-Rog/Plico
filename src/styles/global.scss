@@ -168,6 +168,23 @@ html body {
     0 8px 20px rgba(20, 21, 25, 0.22);
 }
 
+// Virtuoso lays horizontal items out inline: on the baseline, a slot with a time label would hang
+// lower than its neighbours.
+.shelf-panel [data-item-index] {
+  vertical-align: top;
+}
+
+// A mini card of the overview (`Overview`).
+.shelf-mini-card {
+  background-color: color-mix(in srgb, var(--card-tint) 20%, var(--ant-color-bg-elevated));
+  border: 1px solid color-mix(in srgb, var(--card-tint) 35%, transparent);
+}
+
+.shelf-mini-card-active {
+  outline: 2px solid var(--ant-color-primary);
+  outline-offset: 1px;
+}
+
 // Arrival of a card from another device (`useReceivedGlow`): a rim and a soft halo in the card's
 // type color, played once as an opacity fade. Never coral, which marks the selection.
 .shelf-received-glow {

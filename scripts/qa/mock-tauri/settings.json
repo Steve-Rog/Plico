@@ -68,6 +68,9 @@
       "ignoreConcealed": true,
       "redactSecrets": true
     },
+    "tickets": {
+      "address": "https://example.atlassian.net"
+    },
     "window": {
       "idleDestroySeconds": 60,
       "lightweightMode": true,

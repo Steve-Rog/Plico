@@ -34,6 +34,7 @@ export const CLIPBOARD_SHORTCUTS: readonly ClipboardShortcut[] = [
     keys: ["Shift", "ArrowLeft", "/", "ArrowRight"],
   },
   { id: "jumpToEdge", keys: ["Home", "/", "End"] },
+  { id: "toggleOverview", keys: "CmdOrCtrl+ArrowUp" },
   { id: "pageCards", keys: ["PageUp", "/", "PageDown"] },
   { id: "selectAll", keys: "CmdOrCtrl+A" },
   { id: "copySelected", keys: "CmdOrCtrl+C" },

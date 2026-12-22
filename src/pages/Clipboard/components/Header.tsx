@@ -20,6 +20,7 @@ import { usePasteStackStatus } from "@/hooks/usePasteStackStatus";
 import { useShelfShortcuts } from "@/hooks/useShelfShortcuts";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
+import { shelfOverviewState } from "@/stores/shelfOverview";
 import { shelfSelectionState } from "@/stores/shelfSelection";
 import { shelfWindowState } from "@/stores/shelfWindow";
 import { cn } from "@/utils/cn";
@@ -52,6 +53,7 @@ const Header: FC = () => {
     pasteStack.active ? "header.endPasteStack" : "header.pasteStack",
   );
   const { pinned } = useSnapshot(shelfWindowState);
+  const { isOpen: isOverviewOpen } = useSnapshot(shelfOverviewState);
   const { handleSearchChange, inputRef, typedQuery } = useShelfSearch(
     isMacShelf,
     settings.clipboard.search,
@@ -108,6 +110,10 @@ const Header: FC = () => {
     }
   };
 
+  const handleToggleOverview = () => {
+    shelfOverviewState.isOpen = !isOverviewOpen;
+  };
+
   const moreMenuItems: DropdownMenuItems = [
     {
       extra: PREFERENCE_SHORTCUT,
@@ -162,6 +168,17 @@ const Header: FC = () => {
         >
           {multiCount > 0 && t("shelf.multiSelected", { count: multiCount })}
         </span>
+
+        <Tooltip title={t("header.overview")}>
+          <CustomIconButton
+            aria-label={t("header.overview")}
+            aria-pressed={isOverviewOpen}
+            icon={<i aria-hidden="true" className="i-lucide:grid-3x3 size-4" />}
+            onClick={handleToggleOverview}
+            size="small"
+            type={isOverviewOpen ? "primary" : "text"}
+          />
+        </Tooltip>
 
         <Tooltip title={pasteStackLabel}>
           <CustomIconButton

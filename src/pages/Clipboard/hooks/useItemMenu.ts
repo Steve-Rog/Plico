@@ -2,7 +2,7 @@ import type { RefObject } from "react";
 import { popupClipboardItemMenu } from "@/commands";
 import type { ClipboardAction, ClipboardItem } from "@/types/clipboard";
 import { getItemGroupIds } from "@/utils/clipboardItem";
-import { getAllowedClipboardActions } from "../lib/itemActions";
+import { getAllowedClipboardActions, getItemActions } from "../lib/itemActions";
 import type { useShelfSelection } from "./useShelfSelection";
 
 /** A keyboard-opened menu starts this far below the card's top edge (CSS px). */
@@ -17,6 +17,8 @@ interface UseItemMenuOptions {
     ReturnType<typeof useShelfSelection>,
     "isMultiSelected" | "multiIds"
   >;
+  /** Where tickets open, from the settings; "" for nowhere. */
+  ticketAddress: string;
 }
 
 /**
@@ -24,8 +26,13 @@ interface UseItemMenuOptions {
  * right click, and the two menus opened from the keyboard, at the card instead of the cursor.
  */
 export const useItemMenu = (options: UseItemMenuOptions) => {
-  const { canDeleteItem, itemElementMapRef, offersShowInHistory, selection } =
-    options;
+  const {
+    canDeleteItem,
+    itemElementMapRef,
+    offersShowInHistory,
+    selection,
+    ticketAddress,
+  } = options;
   const { isMultiSelected, multiIds } = selection;
 
   /**
@@ -45,7 +52,10 @@ export const useItemMenu = (options: UseItemMenuOptions) => {
     deletable: boolean,
   ): ClipboardAction[] => {
     const actions =
-      getAllowedClipboardActions(item.availableActions, deletable) ?? [];
+      getAllowedClipboardActions(
+        getItemActions(item, ticketAddress),
+        deletable,
+      ) ?? [];
     if (!offersShowInHistory || getPasteAsIds(item.id)) return actions;
 
     return [...actions, "showInHistory"];

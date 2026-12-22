@@ -8,6 +8,7 @@ pub fn label(key: Key) -> &'static str {
         Key::DragImageMissing => "图片文件已不存在",
         Key::DragTextEmpty => "文本内容为空",
         Key::ExternalUrlUnsupported => "只能打开 http 或 https 开头的链接",
+        Key::TicketAddressInvalid => "偏好设置中的工单地址不是有效的网址",
         Key::EditSensitiveMasked => {
             "此条目为敏感内容且已遮蔽：请在设置中关闭敏感数据遮蔽后再编辑"
         }

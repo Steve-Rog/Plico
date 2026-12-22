@@ -339,6 +339,7 @@ pub struct Clipboard {
     pub filters: Filters,
     pub link_preview: LinkPreview,
     pub ocr: Ocr,
+    pub tickets: Tickets,
 }
 
 /// Capture switches per content type. A type turned off is not stored by the watcher or a manual
@@ -775,6 +776,14 @@ impl Default for LinkPreview {
     fn default() -> Self {
         Self { enabled: true }
     }
+}
+
+/// Where copied ticket codes (`SK-2342`) open: the Jira or Linear address, or a template with
+/// `{ticket}` (`clipboard/ticket.rs`). Empty: tickets have no "open" action.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Tickets {
+    pub address: String,
 }
 
 /// Text recognition in copied images, on the device (macOS Vision / Windows.Media.Ocr). Turning

@@ -48,6 +48,7 @@ export type ClipboardAction =
   | "copyText"
   | "saveImage"
   | "openLink"
+  | "openTicket"
   | "sendEmail"
   | "revealInFinder"
   | "revealInExplorer"

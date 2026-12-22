@@ -332,6 +332,9 @@
       "startup": {
         "title": "Startup"
       },
+      "tickets": {
+        "title": "Tickets"
+      },
       "updates": {
         "title": "Updates"
       },
@@ -765,6 +768,13 @@
         "excludedApps": {
           "description": "Content copied from these apps will not be saved to history.",
           "title": "Ignored Apps"
+        }
+      },
+      "tickets": {
+        "address": {
+          "description": "The address of your Jira or Linear: when you copy a code such as SK-2342, open it from the card menu or with the same key as links. For other sites, write {ticket} where the code goes.",
+          "placeholder": "https://company.atlassian.net",
+          "title": "Ticket address"
         }
       },
       "window": {

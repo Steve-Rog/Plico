@@ -6,6 +6,7 @@ import {
   type Ref,
   useRef,
 } from "react";
+import { shelfOverviewState } from "@/stores/shelfOverview";
 import type { ClipboardGroupRecord, ClipboardItem } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
 import { useCardMotion } from "../../hooks/useCardMotion";
@@ -169,6 +170,9 @@ const ListItem: FC<ListItemProps> = (props) => {
   };
 
   const handleQuickPaste = () => {
+    // The card is out of sight under the overview.
+    if (shelfOverviewState.isOpen) return;
+
     if (isHistoryJumpPending()) return;
 
     actions.paste(item.id, false, "quickPaste");
