@@ -62,6 +62,7 @@
     "pasteAs": "Paste as…",
     "pinItem": "Pin item",
     "playCopySound": "Play sound",
+    "readSensitive": "Show hidden text",
     "removeStaleAdminTasks": "Remove administrator tasks",
     "resetSettings": "Reset preferences",
     "resetStorageLocation": "Reset data directory",

@@ -7,6 +7,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::clipboard::card_text;
 use crate::clipboard::transform::PasteFormat;
 use crate::clipboard::view::{self, ClipboardPreviewPayload, ListView};
 use crate::clipboard::{
@@ -702,6 +703,38 @@ async fn editable_text_item(
     }
 
     Ok(item)
+}
+
+/// What "Paste as" `format` would paste for one item, as a short plain-text excerpt for its card.
+/// Changes nothing; see [`card_text::paste_format_excerpt`].
+#[tauri::command]
+pub async fn preview_clipboard_item_as(
+    db: State<'_, DatabaseState>,
+    settings: State<'_, SettingsStore>,
+    id: String,
+    format: PasteFormat,
+) -> Result<String> {
+    let redact = settings.snapshot().clipboard.sensitive.redact_secrets;
+    let pool = db.pool().await;
+    card_text::paste_format_excerpt(&pool, &id, format, redact).await
+}
+
+/// The clear text of a sensitive card, cut like a summary, while the user holds it to read it: an
+/// explicit gesture, so it works with redaction on. Only the shelf may ask; see
+/// [`card_text::sensitive_excerpt`].
+#[tauri::command]
+pub async fn read_sensitive_clipboard_item(
+    webview: tauri::WebviewWindow,
+    db: State<'_, DatabaseState>,
+    id: String,
+) -> Result<String> {
+    if webview.label() != CLIPBOARD_WINDOW_LABEL {
+        log::warn!("read of a sensitive card refused: not the shelf window");
+        return Err(AppError::user(crate::i18n::commands::Key::ItemNotFound));
+    }
+
+    let pool = db.pool().await;
+    card_text::sensitive_excerpt(&pool, &id).await
 }
 
 /// Saves text the user edited and returns the refreshed card. Empty text is refused.

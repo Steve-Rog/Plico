@@ -114,6 +114,13 @@ returning payloads.
 React should display `isSensitive` and render the provided text. It should not
 try to run its own secret detector.
 
+`clipboard/card_text.rs` gives a card two short excerpts on demand:
+`preview_clipboard_item_as` (the result of a "Paste as" format; refused for a
+sensitive item while redaction is on) and `read_sensitive_clipboard_item` (the
+clear text of a sensitive card, for an explicit user gesture and from the shelf
+window only, also with redaction on). A preview has its own conversion slot, so
+it never makes a paste answer `Busy`.
+
 ## File Card Thumbnails
 
 A files item with exactly one image file shows a 300 px PNG thumbnail made by

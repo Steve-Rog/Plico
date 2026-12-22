@@ -485,6 +485,20 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
       return { itemId: "long", richText: false, sessionId: 1 };
     case "get_clipboard_item_text":
       return LONG_TEXT_FULL;
+    case TAURI_COMMAND.PREVIEW_CLIPBOARD_ITEM_AS: {
+      const item = items[indexOfItem(args?.id)];
+      if (!item || item.isSensitive)
+        throw { kind: "Clipboard", message: "Mock: preview refused" };
+
+      return `[${args?.format}] ${item.summary ?? ""}`.slice(0, 256);
+    }
+    case TAURI_COMMAND.READ_SENSITIVE_CLIPBOARD_ITEM: {
+      const item = items[indexOfItem(args?.id)];
+      if (item?.kind !== "text" || !item.isSensitive)
+        throw { kind: "Clipboard", message: "Mock: not a sensitive text" };
+
+      return "fake-secret-for-the-mock";
+    }
     case "get_context_menu_payload":
       return contextMenuPayload;
     case "get_context_submenu_payload":
