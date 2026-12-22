@@ -246,10 +246,8 @@ const List: FC = () => {
   const cardFlip = useCardFlip({
     activeItemId: getActiveItem()?.id ?? null,
     hasMultiSelection: multiIds.length > 1,
-    paste: (id) => {
-      return actions.paste(id, false, "qrPaste");
-    },
     pasteAs: actions.pasteAs,
+    pasteQr: actions.pasteQr,
   });
   const secretReveal = useSecretReveal({
     activeItemId: getActiveItem()?.id ?? null,

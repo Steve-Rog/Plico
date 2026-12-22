@@ -12,10 +12,11 @@ use sqlx::SqlitePool;
 use tauri::{AppHandle, Manager};
 
 use super::transform::{self, PasteFormat, TransformError};
+use super::write::write_png_image;
 use super::{write_html_text, write_plain_text, write_to_clipboard, ImageStore, WritebackGuard};
 use crate::core::{AppError, Result};
 use crate::db::items::{find_item_by_id, increment_item_use_count, require_item};
-use crate::db::models::{ClipboardItem, ClipboardKind};
+use crate::db::models::{ClipboardItem, ClipboardKind, ClipboardSubKind};
 use crate::i18n::commands::Key as CommandKey;
 use crate::settings::SettingsStore;
 use crate::window;
@@ -127,6 +128,42 @@ pub async fn paste_items_as(
     for (id, kind) in &used {
         mark_reused_if_enabled(app, pool, id, *kind).await?;
     }
+
+    let pinned = window::is_clipboard_window_pinned();
+    release_shelf(app, pinned).await;
+    crate::keystroke::simulate_paste()?;
+
+    if pinned {
+        restore_pinned_shelf(app).await;
+    }
+
+    Ok(())
+}
+
+/// Pastes the QR code of a link item as an image. The history keeps the link; the image is a
+/// writeback, so it is not stored, and the paste counts as a use of the link.
+pub async fn paste_item_qr(
+    app: &AppHandle,
+    pool: &SqlitePool,
+    guard: &WritebackGuard,
+    id: &str,
+) -> Result<()> {
+    if window::text_editor::is_open() {
+        return window::text_editor::focus(app);
+    }
+
+    let item = require_item(pool, id).await?;
+    if item.sub_kind != Some(ClipboardSubKind::Url) {
+        return Err(AppError::user(CommandKey::PasteAsUnavailable));
+    }
+    let png = super::qr::qr_png(&item.content)?;
+
+    if !crate::keystroke::wait_modifiers_released(PASTE_AS_MODIFIER_TIMEOUT).await {
+        return Err(AppError::user(CommandKey::PasteAsKeysHeld));
+    }
+
+    write_png_image(guard, png, item.is_sensitive)?;
+    mark_reused_if_enabled(app, pool, id, item.kind).await?;
 
     let pinned = window::is_clipboard_window_pinned();
     release_shelf(app, pinned).await;

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   getClipboardItemText,
+  getLinkQrSvg,
   listClipboardItemFormats,
   previewClipboardItemAs,
 } from "@/commands";
@@ -28,9 +29,9 @@ interface UseCardFlipOptions {
   /** The highlighted card; the turned card goes back when it is no longer this one. */
   activeItemId: string | null;
   hasMultiSelection: boolean;
-  /** Pastes the card as it is, from its QR code side. */
-  paste: (id: string) => unknown;
   pasteAs: (ids: string[], format: PasteFormat) => Promise<unknown>;
+  /** Pastes the QR code of a link as an image. */
+  pasteQr: (id: string) => Promise<unknown>;
 }
 
 /**
@@ -40,7 +41,7 @@ interface UseCardFlipOptions {
  * turned, or presses Space.
  */
 export const useCardFlip = (options: UseCardFlipOptions) => {
-  const { activeItemId, hasMultiSelection, pasteAs } = options;
+  const { activeItemId, hasMultiSelection, pasteAs, pasteQr } = options;
   const { t } = useTranslation("clipboard");
   const [flip, setFlip] = useState<CardFlip | null>(null);
   /** Same as `flip`, for keys that come before the next render. */
@@ -105,11 +106,18 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
             );
       if (request !== requestRef.current) return;
 
-      update(
-        choice.format === QR_SIDE && !fitsQrCode(text)
-          ? { ...next, problem: t("card.qrTooLong") }
-          : { ...next, text },
-      );
+      if (choice.format !== QR_SIDE) {
+        update({ ...next, text });
+        return;
+      }
+
+      if (!fitsQrCode(text)) {
+        update({ ...next, problem: t("card.qrTooLong") });
+        return;
+      }
+
+      const svg = await getLinkQrSvg(text);
+      if (request === requestRef.current) update({ ...next, text: svg });
     } catch (error) {
       if (request === requestRef.current)
         update({ ...next, problem: toAppError(error).message });
@@ -162,9 +170,11 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
     const current = flipRef.current;
     const choice = current?.formats[current.index];
     if (!current || !choice) return;
+    // No code on the card (the link is too long): nothing to paste, and the card says why.
+    if (choice.format === QR_SIDE && current.problem) return;
 
     try {
-      if (choice.format === QR_SIDE) await options.paste(current.itemId);
+      if (choice.format === QR_SIDE) await pasteQr(current.itemId);
       else await pasteAs([current.itemId], choice.format);
       if (shelfWindowState.pinned) close();
     } catch {

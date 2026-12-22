@@ -6,6 +6,12 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The QR code of a link has a softer look, with rounded shapes, on the card and when pasted.
+- Enter on the QR code side of a link card pastes the QR code as a large PNG image, no longer the link.
+  To paste the link, turn the card back first. The image is not added to the history.
+
 ## [1.6.1] - 2026-12-22
 
 ### Fixed

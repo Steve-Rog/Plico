@@ -100,7 +100,7 @@ To check a download, run `codesign -dr- /Applications/Plico.app`: the requiremen
 - **Paste As** (⌥/Alt+Enter or ⌥/Alt+←/→) turns the card to show the result before you paste it, ←/→ change
   the format: one line, clean text, upper / lower / sentence case, links without
   tracking, the text of an image, Markdown, formatted text, colored code, code blocks, indented
-  JSON / SQL / XML, code without terminal prompts. A link also shows its QR code.
+  JSON / SQL / XML, code without terminal prompts. A link also shows its QR code, which pastes as an image.
 - Multi-select several cards, gathered in a fan in paste order, and paste them, or collect them in a **Paste Stack** and
   paste one after the other.
 - Drag cards out into other apps.

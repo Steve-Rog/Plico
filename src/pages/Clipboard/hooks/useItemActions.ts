@@ -10,6 +10,7 @@ import {
   openTextEditor,
   openTicket,
   pasteClipboardItem,
+  pasteClipboardItemQr,
   pasteClipboardItems,
   pasteClipboardItemsAs,
   revealClipboardItem,
@@ -137,6 +138,17 @@ export const useItemActions = (options: UseItemActionsOptions) => {
 
     return pasteWithLift(ids, () => {
       return pasteClipboardItemsAs(ids, format);
+    });
+  };
+
+  /**
+   * Pastes the QR code of a link as an image.
+   */
+  const pasteQr = (id: string) => {
+    closePreview("qrPaste");
+
+    return pasteWithLift([id], () => {
+      return pasteClipboardItemQr(id);
     });
   };
 
@@ -506,6 +518,7 @@ export const useItemActions = (options: UseItemActionsOptions) => {
     paste,
     pasteAs,
     pasteMany,
+    pasteQr,
     remove,
     toggleFavorite,
     togglePinned,
