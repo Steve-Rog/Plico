@@ -48,5 +48,5 @@ own license. Crates that a single feature is built on:
 - **sqlformat** ("Paste As → Formatted SQL") — MIT OR Apache-2.0.
   https://github.com/shssoichiro/sqlformat-rs
 - **quick-xml** ("Paste As → Indented XML") — MIT License. https://github.com/tafia/quick-xml
-- **qrcodegen** (the QR code of a link, pasted as an image) — Copyright Project Nayuki — MIT License.
+- **qrcodegen** (the QR code of a link) — Copyright Project Nayuki — MIT License.
   https://github.com/nayuki/QR-Code-generator

@@ -88,7 +88,7 @@ htmd = "0.7"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 quick-xml = "0.42"
 sqlformat = "0.5"
-# The QR code of a link, pasted as an image.
+# The QR code of a link.
 qrcodegen = "1"
 # Code coloring: Sublime grammars on the pure-Rust regex engine (no onig C library); two-face adds
 # grammars syntect lacks (TypeScript, TOML, Dockerfile, Kotlin, Swift, PowerShell).

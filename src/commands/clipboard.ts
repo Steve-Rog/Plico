@@ -560,6 +560,14 @@ export const getClipboardItemText = (id: string) => {
   );
 };
 
+/**
+ * The QR code of a link as an SVG, the same drawing `pasteClipboardItemQr` pastes. No toast: the
+ * card shows the outcome.
+ */
+export const getLinkQrSvg = (text: string) => {
+  return invoke<string>(TAURI_COMMAND.GET_LINK_QR_SVG, { text });
+};
+
 /** The "Paste as" forms that change something for one item, in menu order. */
 export const listClipboardItemFormats = (id: string) => {
   return call<PasteFormatChoice[]>(

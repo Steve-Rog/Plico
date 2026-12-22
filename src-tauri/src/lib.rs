@@ -175,6 +175,7 @@ pub fn run() {
             commands::update_clipboard_item_note,
             commands::update_clipboard_item_text,
             commands::get_clipboard_item_text,
+            commands::get_link_qr_svg,
             commands::preview_clipboard_item_as,
             commands::read_sensitive_clipboard_item,
             commands::open_text_editor,

@@ -19,7 +19,7 @@ pub(crate) mod link_preview;
 pub(crate) mod ocr;
 pub(crate) mod paste;
 mod payload;
-mod qr;
+pub(crate) mod qr;
 mod read;
 pub(crate) mod secrets;
 mod sound;

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   getClipboardItemText,
+  getLinkQrSvg,
   listClipboardItemFormats,
   previewClipboardItemAs,
 } from "@/commands";
@@ -105,11 +106,18 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
             );
       if (request !== requestRef.current) return;
 
-      update(
-        choice.format === QR_SIDE && !fitsQrCode(text)
-          ? { ...next, problem: t("card.qrTooLong") }
-          : { ...next, text },
-      );
+      if (choice.format !== QR_SIDE) {
+        update({ ...next, text });
+        return;
+      }
+
+      if (!fitsQrCode(text)) {
+        update({ ...next, problem: t("card.qrTooLong") });
+        return;
+      }
+
+      const svg = await getLinkQrSvg(text);
+      if (request === requestRef.current) update({ ...next, text: svg });
     } catch (error) {
       if (request === requestRef.current)
         update({ ...next, problem: toAppError(error).message });

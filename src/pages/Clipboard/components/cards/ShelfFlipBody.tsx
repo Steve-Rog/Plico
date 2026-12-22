@@ -35,7 +35,7 @@ const ShelfFlipBody: FC<ShelfFlipBodyProps> = (props) => {
       >
         {isQr && text !== null && (
           <div className="shelf-fade-in size-full">
-            <LinkQrCode value={text} />
+            <LinkQrCode svg={text} />
           </div>
         )}
         {secret !== "none" && (

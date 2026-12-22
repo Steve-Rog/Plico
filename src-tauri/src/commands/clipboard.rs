@@ -667,6 +667,12 @@ pub async fn get_clipboard_item_text(
     Ok(view::preview_text(&item, false))
 }
 
+/// The QR code of a link as an SVG, for its card; see [`crate::clipboard::qr`].
+#[tauri::command]
+pub async fn get_link_qr_svg(text: String) -> Result<String> {
+    crate::clipboard::qr::card_svg(&text)
+}
+
 /// Opens the text editor window for a text item, with the same checks as
 /// [`get_clipboard_item_text`], so a refusal is shown in the shelf before any window opens.
 #[tauri::command]

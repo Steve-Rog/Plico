@@ -33,6 +33,7 @@ export const TAURI_COMMAND = {
   GET_CLIPBOARD_PREVIEW_STATE: "get_clipboard_preview_state",
   GET_CONTEXT_MENU_PAYLOAD: "get_context_menu_payload",
   GET_CONTEXT_SUBMENU_PAYLOAD: "get_context_submenu_payload",
+  GET_LINK_QR_SVG: "get_link_qr_svg",
   GET_PASTE_STACK: "get_paste_stack",
   GET_PASTE_STACK_STATUS: "get_paste_stack_status",
   GET_PENDING_SHELF_OPEN: "get_pending_shelf_open",

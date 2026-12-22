@@ -28,7 +28,7 @@ export interface CardFlip {
   secret: FlipSecret;
   /** Which way the card turns: 1 to the next format, -1 to the previous one. */
   direction: -1 | 1;
-  /** The converted text; null until it arrives. */
+  /** The converted text, or the SVG of the QR code; null until it arrives. */
   text: string | null;
   /** Why the format could not be shown. */
   problem: string | null;
