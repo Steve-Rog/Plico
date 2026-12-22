@@ -60,6 +60,8 @@ interface ShelfCardProps {
   flip?: CardFlip | null;
   /** Covers a sensitive text with dust; null shows the summary as it is. */
   secret?: CardSecret | null;
+  /** Turns a link's card to its QR code. */
+  onShowQr?: () => void;
   isSelected?: boolean;
   /** Part of the multi-selection (Ctrl/Shift+click) that Enter pastes together. */
   isMultiSelected?: boolean;
@@ -89,6 +91,7 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
     item,
     flip,
     secret,
+    onShowQr,
     isSelected,
     isMultiSelected,
     hintKey,
@@ -321,6 +324,20 @@ const ShelfCard: FC<ShelfCardProps> = (props) => {
             </button>
           )}
         </div>
+      )}
+      {!flip && shape.kind === "link" && onShowQr && !isMultiSelected && (
+        <button
+          aria-label={t("card.showQr")}
+          className="absolute right-2 bottom-1 flex size-6 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-ant-secondary hover:bg-ant-fill-secondary hover:text-ant-text"
+          onClick={onShowQr}
+          onDoubleClick={stopCardMouse}
+          onMouseDown={stopCardMouse}
+          tabIndex={-1}
+          title={t("card.showQr")}
+          type="button"
+        >
+          <i aria-hidden="true" className="i-lucide:qr-code size-3.5" />
+        </button>
       )}
       <span className="sr-only">
         {copyTime ? `${typeName} · ${copyTime}` : typeName}

@@ -21,11 +21,43 @@ import type { useShelfSelection } from "../../hooks/useShelfSelection";
 import type { CardFlip } from "../../lib/cardFlip";
 import { getSlotClass } from "../../lib/cardLayout";
 import { cardTint } from "../../lib/cardTint";
+import { sheetCount } from "../../lib/cardWear";
 import { getItemPinboards } from "../../lib/itemActions";
 import ShelfCard from "../cards/ShelfCard";
 
 /** Shortcut keys of the first 10 items: index 0-8 → 1-9, index 9 → 0 */
 const KEY_HINTS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
+
+interface CardSheetsProps {
+  count: number;
+  item: ClipboardItem;
+}
+
+/**
+ * The sheets that peek out under an often used card, as if it lay on a small pile.
+ */
+const CardSheets: FC<CardSheetsProps> = (props) => {
+  const { count, item } = props;
+
+  return (
+    <>
+      {count > 1 && (
+        <div
+          aria-hidden="true"
+          className="shelf-sheet inset-x-5 -bottom-2"
+          style={{ "--card-tint": cardTint(item) } as CSSProperties}
+        />
+      )}
+      {count > 0 && (
+        <div
+          aria-hidden="true"
+          className="shelf-sheet inset-x-2.5 -bottom-1"
+          style={{ "--card-tint": cardTint(item) } as CSSProperties}
+        />
+      )}
+    </>
+  );
+};
 
 interface ListItemProps {
   actions: Pick<ReturnType<typeof useItemActions>, "paste">;
@@ -46,6 +78,10 @@ interface ListItemProps {
   /** Whether list changes may move this card, from `useListMotion`. */
   motion: CardMotionGate;
   mouse: ReturnType<typeof useItemMouse>;
+  /** Opacity of a card close to being deleted, else 1. */
+  opacity: number;
+  /** Turns a link's card to its QR code. */
+  onShowQr: (item: ClipboardItem) => void;
   preview: Pick<
     ReturnType<typeof useClipboardPreviewController>,
     | "closePreview"
@@ -82,6 +118,8 @@ const ListItem: FC<ListItemProps> = (props) => {
     menu,
     motion,
     mouse,
+    onShowQr,
+    opacity,
     preview,
     redactSecrets,
     rootRef,
@@ -143,6 +181,13 @@ const ListItem: FC<ListItemProps> = (props) => {
     void secretReveal.reveal(item.id);
   };
 
+  const showQr = () => {
+    if (isHistoryJumpPending()) return;
+
+    preview.closePreview("showQr");
+    onShowQr(item);
+  };
+
   const { revealed } = secretReveal;
   const isActive = selection.isActiveIndex(index, item.id);
   const secret =
@@ -168,7 +213,13 @@ const ListItem: FC<ListItemProps> = (props) => {
         </span>
       )}
       <div className="relative size-full" ref={cardMotionRef}>
-        <div className="size-full" ref={turnRef}>
+        <div
+          className="relative size-full"
+          ref={turnRef}
+          // The highlighted card is always easy to read.
+          style={{ opacity: isActive ? 1 : opacity }}
+        >
+          <CardSheets count={sheetCount(item.useCount)} item={item} />
           <ShelfCard
             availableActions={availableActions}
             flip={shownFlip}
@@ -183,6 +234,7 @@ const ListItem: FC<ListItemProps> = (props) => {
             onPointerLeave={preview.handleItemPointerLeave}
             onPointerMove={handlePointerMove}
             onQuickPaste={hintKey ? handleQuickPaste : void 0}
+            onShowQr={secret ? void 0 : showQr}
             pasteAsIds={pasteAsIds}
             pinboards={getItemPinboards(item, customGroups)}
             rootRef={rootRef}

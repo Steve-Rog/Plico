@@ -443,6 +443,10 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
       return settings;
     case "list_clipboard_items":
       return listPage(args?.query as ClipboardItemQuery | undefined);
+    case TAURI_COMMAND.LIST_CLIPBOARD_ITEM_IDS:
+      return items.map((item) => {
+        return item.id;
+      });
     case "delete_clipboard_item": {
       const index = indexOfItem(args?.id);
       if (index < 0) return false;
@@ -483,8 +487,11 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
       return previewPayload(String(args?.itemId ?? previewItemId));
     case "get_text_editor_session":
       return { itemId: "long", richText: false, sessionId: 1 };
-    case "get_clipboard_item_text":
-      return LONG_TEXT_FULL;
+    case "get_clipboard_item_text": {
+      const item = items[indexOfItem(args?.id)];
+
+      return item?.subKind === "url" ? item.summary : LONG_TEXT_FULL;
+    }
     case TAURI_COMMAND.LIST_CLIPBOARD_ITEM_FORMATS:
       return [
         { format: "singleLine", isLast: false, label: "Una riga" },

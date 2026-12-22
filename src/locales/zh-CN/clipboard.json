@@ -5,7 +5,10 @@
     "holdToRead": "按住查看",
     "iban": "IBAN · {{country}}",
     "missing": "未找到",
+    "qr": "二维码",
+    "qrTooLong": "链接过长，无法生成二维码。",
     "sensitive": "敏感内容",
+    "showQr": "显示二维码",
     "tableColumns_one": "表格 · {{count}} 列",
     "tableColumns_other": "表格 · {{count}} 列"
   },

@@ -216,6 +216,7 @@ export const ITEMS: ClipboardItem[] = [
     size: 30,
     subKind: "url",
     summary: "https://example.com/docs/guida",
+    useCount: 12,
   },
   {
     ...base("linkWithFavicon", "safari", 2),
@@ -229,6 +230,7 @@ export const ITEMS: ClipboardItem[] = [
     },
     subKind: "url",
     summary: "https://example.com/guide/start?lang=it",
+    useCount: 40,
   },
   {
     ...base("noIcon", "notes", 5),
@@ -238,6 +240,8 @@ export const ITEMS: ClipboardItem[] = [
     size: 21,
     subKind: "path",
     summary: "/Users/me/Progetti/plico",
+    // Last used almost a month ago: the mock settings delete it soon, so it is faded.
+    updatedAt: daysAgo(29).toISOString(),
   },
   {
     ...base("brokenIcon", "notes", 2),

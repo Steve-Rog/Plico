@@ -5,7 +5,10 @@
     "holdToRead": "Hold to read",
     "iban": "IBAN · {{country}}",
     "missing": "Not found",
+    "qr": "QR code",
+    "qrTooLong": "This link is too long for a QR code.",
     "sensitive": "Sensitive content",
+    "showQr": "Show the QR code",
     "tableColumns_one": "Table · {{count}} column",
     "tableColumns_other": "Table · {{count}} columns"
   },
