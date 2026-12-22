@@ -60,6 +60,8 @@ pub enum ClipboardMenuAction {
     CopyText,
     SaveImage,
     OpenLink,
+    /// Offered by the frontend, which reads the ticket from the card.
+    OpenTicket,
     SendEmail,
     RevealInFinder,
     RevealInExplorer,
@@ -116,6 +118,7 @@ impl ClipboardMenuAction {
             Self::CopyText => Key::CopyText,
             Self::SaveImage => Key::SaveImage,
             Self::OpenLink => Key::OpenLink,
+            Self::OpenTicket => Key::OpenTicket,
             Self::SendEmail => Key::SendEmail,
             Self::RevealInFinder => Key::RevealInFinder,
             Self::RevealInExplorer => Key::RevealInExplorer,
@@ -186,9 +189,11 @@ impl ClipboardMenuAction {
             | Self::PasteAsUppercase
             | Self::PasteAsLowercase
             | Self::PasteAsCapitalized => None,
-            Self::OpenLink | Self::SendEmail | Self::RevealInFinder | Self::RevealInExplorer => {
-                letter(&shelf.open_selected)
-            }
+            Self::OpenLink
+            | Self::OpenTicket
+            | Self::SendEmail
+            | Self::RevealInFinder
+            | Self::RevealInExplorer => letter(&shelf.open_selected),
             Self::ToggleFavorite => letter(&shelf.favorite_selected),
             Self::TogglePinned => letter(&shelf.pin_selected),
             Self::MoveToGroup => None,
@@ -313,6 +318,7 @@ pub(super) const ACTION_GROUPS: &[&[ClipboardMenuAction]] = &[
     ],
     &[
         ClipboardMenuAction::OpenLink,
+        ClipboardMenuAction::OpenTicket,
         ClipboardMenuAction::SendEmail,
         ClipboardMenuAction::RevealInFinder,
         ClipboardMenuAction::RevealInExplorer,
@@ -465,6 +471,7 @@ mod native {
                 Self::CopyText => "cim::copyText",
                 Self::SaveImage => "cim::saveImage",
                 Self::OpenLink => "cim::openLink",
+                Self::OpenTicket => "cim::openTicket",
                 Self::SendEmail => "cim::sendEmail",
                 Self::RevealInFinder => "cim::revealInFinder",
                 Self::RevealInExplorer => "cim::revealInExplorer",
@@ -509,6 +516,7 @@ mod native {
                 ClipboardMenuAction::CopyText,
                 ClipboardMenuAction::SaveImage,
                 ClipboardMenuAction::OpenLink,
+                ClipboardMenuAction::OpenTicket,
                 ClipboardMenuAction::SendEmail,
                 ClipboardMenuAction::RevealInFinder,
                 ClipboardMenuAction::RevealInExplorer,
@@ -611,6 +619,7 @@ mod native {
                 CopyText,
                 SaveImage,
                 OpenLink,
+                OpenTicket,
                 SendEmail,
                 RevealInFinder,
                 RevealInExplorer,

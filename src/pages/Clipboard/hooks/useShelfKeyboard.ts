@@ -15,11 +15,14 @@ import {
   isCompositionKey,
   searchFieldHasSelection,
 } from "@/utils/typeToSearch";
-import { getOpenClipboardAction } from "../lib/itemActions";
+import type { OverviewHandle } from "../components/List/Overview";
+import { getItemActions, getOpenClipboardAction } from "../lib/itemActions";
+import type { OverviewMove } from "../lib/overview";
 import { getNextKeyboardIndex } from "../lib/selection";
 import {
   buildCommandLetterActions,
   hasCommandModifier,
+  type ListKeyAction,
   type ListKeyContext,
   resolveListKey,
 } from "../lib/shelfKeymap";
@@ -50,6 +53,8 @@ interface UseShelfKeyboardOptions {
    * card.
    */
   openPasteAsMenu: (item: ClipboardItem) => void;
+  /** Set while the overview is shown: it takes the keys. */
+  overviewRef: RefObject<OverviewHandle | null>;
   /** Home / End / PgUp / PgDn: from the highlighted card's index to the target's. */
   onJump: (from: number, to: number) => void;
   previewSession: PreviewSession | null;
@@ -58,6 +63,9 @@ interface UseShelfKeyboardOptions {
   /** Space on a masked card: its text, on the card, while the key is held. */
   revealSecret: (id: string) => Promise<void>;
   selection: ReturnType<typeof useShelfSelection>;
+  /** Where tickets open, from the settings; "" for nowhere. */
+  ticketAddress: string;
+  toggleOverview: () => void;
   total: number;
   virtuosoRef: RefObject<VirtuosoHandle | null>;
 }
@@ -86,10 +94,13 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     onJump,
     openItemMenu,
     openPasteAsMenu,
+    overviewRef,
     previewSession,
     redactSecrets,
     revealSecret,
     selection,
+    ticketAddress,
+    toggleOverview,
     total,
     virtuosoRef,
   } = options;
@@ -298,6 +309,38 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
   };
 
   /**
+   * The overview's keys: arrows move among the mini cards, Enter or Space goes to the card, Esc and
+   * the key that opened it close it. The others would act on a card that is out of sight.
+   */
+  const runOverviewKey = (
+    overview: OverviewHandle,
+    action: ListKeyAction,
+    event: KeyboardEvent,
+  ) => {
+    switch (action.id) {
+      case "navigate": {
+        const move = OVERVIEW_ARROWS[event.key];
+        if (move) overview.move(move);
+        return;
+      }
+      case "jump":
+        overview.move(action.to);
+        return;
+      case "page":
+        overview.move(action.direction === -1 ? "pageUp" : "pageDown");
+        return;
+      case "pasteSelected":
+      case "previewSelected":
+        if (!event.repeat) overview.pick();
+        return;
+      case "closePreviewFilterWindow":
+      case "toggleOverview":
+        if (!event.repeat) toggleOverview();
+        return;
+    }
+  };
+
+  /**
    * Order: composition keys belong to the search box, Shift only updates the held state, then the
    * key map decides; an open dialog already took every key in `useKeyboardEvent`. Every shortcut
    * calls `preventDefault` except Space (the preview controller decides) and ⌘O without an open
@@ -316,13 +359,19 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     setIsModifierPressed(hasCommandModifier(event, isMac));
 
     // A turned card takes the keys first: arrows change its format, Enter pastes it.
-    if (flip.handleKey(event)) return;
+    if (!overviewRef.current && flip.handleKey(event)) return;
 
     const action = resolveListKey(event, readKeyContext(event));
     if (!action) return;
 
     if (isHistoryJumpPending() && action.id !== "closePreviewFilterWindow") {
       event.preventDefault();
+      return;
+    }
+
+    if (overviewRef.current) {
+      event.preventDefault();
+      runOverviewKey(overviewRef.current, action, event);
       return;
     }
 
@@ -360,7 +409,7 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
     if (action.id === "openSelected") {
       const activeItem = selection.getActiveItem();
       const openAction = activeItem
-        ? getOpenClipboardAction(activeItem.availableActions)
+        ? getOpenClipboardAction(getItemActions(activeItem, ticketAddress))
         : void 0;
       if (!activeItem || !openAction) return;
 
@@ -373,6 +422,11 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
     if (action.id === "closePreviewFilterWindow") {
       closeTopEscapeLayer();
+      return;
+    }
+
+    if (action.id === "toggleOverview") {
+      if (!event.repeat) toggleOverview();
       return;
     }
 
@@ -491,7 +545,15 @@ export const useShelfKeyboard = (options: UseShelfKeyboardOptions) => {
 
   useKeyboardEvent("keyup", handleKeyUp);
 
-  return { isModifierPressed, isShiftPressed, resetModifiers };
+  return { isModifierPressed, isShiftPressed, jumpTo, resetModifiers };
+};
+
+/** Where each arrow moves in the overview. */
+const OVERVIEW_ARROWS: Partial<Record<string, OverviewMove>> = {
+  ArrowDown: "down",
+  ArrowLeft: "left",
+  ArrowRight: "right",
+  ArrowUp: "up",
 };
 
 interface PendingJump {

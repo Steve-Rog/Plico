@@ -247,6 +247,15 @@ export const openClipboardItemLink = (id: string, mailto: boolean) => {
 };
 
 /**
+ * Opens a ticket (`SK-2342`) at the Jira / Linear address in the settings.
+ */
+export const openTicket = (ticket: string) => {
+  return call<void>(TAURI_COMMAND.OPEN_TICKET, "commands:labels.openTicket", {
+    ticket,
+  });
+};
+
+/**
  * Shows the item's file in the system file manager; Rust picks the path by kind (files: the
  * first, text: the content).
  */

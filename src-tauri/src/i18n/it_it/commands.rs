@@ -8,6 +8,7 @@ pub fn label(key: Key) -> &'static str {
         Key::DragImageMissing => "Il file immagine non esiste più",
         Key::DragTextEmpty => "Il testo è vuoto",
         Key::ExternalUrlUnsupported => "Si possono aprire solo link che iniziano con http o https",
+        Key::TicketAddressInvalid => "L'indirizzo dei ticket nelle impostazioni non è un indirizzo web",
         Key::EditSensitiveMasked => {
             "Questo elemento è sensibile e mascherato: disattiva il mascheramento dei dati sensibili nelle impostazioni per modificarlo"
         }

@@ -191,6 +191,11 @@ export interface Onboarding {
   defaultPinboardCreated: boolean;
 }
 
+export interface TicketSettings {
+  /** Jira site, Linear workspace or template with `{ticket}`; "" for none. */
+  address: string;
+}
+
 export interface Clipboard {
   capture: Capture;
   content: Content;
@@ -204,6 +209,7 @@ export interface Clipboard {
   filters: Filters;
   linkPreview: LinkPreviewSettings;
   ocr: OcrSettings;
+  tickets: TicketSettings;
 }
 
 export interface Settings {

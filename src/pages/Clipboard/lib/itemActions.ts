@@ -5,6 +5,7 @@ import type {
   PasteFormat,
 } from "@/types/clipboard";
 import { getItemGroupIds } from "@/utils/clipboardItem";
+import { getTicket } from "./ticket";
 
 /** The delete protection switches from the settings, plus whether the favorites view is open. */
 export interface DeleteRules {
@@ -16,6 +17,7 @@ export interface DeleteRules {
 
 const OPEN_ACTIONS: ClipboardAction[] = [
   "openLink",
+  "openTicket",
   "sendEmail",
   "revealInFinder",
   "revealInExplorer",
@@ -78,6 +80,17 @@ export function getAllowedClipboardActions(
   return actions?.filter((action) => {
     return action !== "delete";
   });
+}
+
+/**
+ * The backend's actions of the item, plus "open ticket" for a ticket when the settings have an
+ * address for it: only the frontend reads tickets from the text.
+ */
+export function getItemActions(item: ClipboardItem, ticketAddress: string) {
+  const actions = item.availableActions;
+  if (!ticketAddress.trim() || !getTicket(item)) return actions;
+
+  return [...(actions ?? []), "openTicket" as const];
 }
 
 /**

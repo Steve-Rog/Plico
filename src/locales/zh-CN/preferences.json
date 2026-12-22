@@ -332,6 +332,9 @@
       "startup": {
         "title": "启动"
       },
+      "tickets": {
+        "title": "工单"
+      },
       "updates": {
         "title": "更新"
       },
@@ -765,6 +768,13 @@
         "excludedApps": {
           "description": "从这些应用复制的内容不会进入历史。",
           "title": "忽略应用"
+        }
+      },
+      "tickets": {
+        "address": {
+          "description": "你的 Jira 或 Linear 地址：复制 SK-2342 这样的编号后，可从卡片菜单打开，或使用与打开链接相同的快捷键。其他网站请在编号的位置写 {ticket}。",
+          "placeholder": "https://company.atlassian.net",
+          "title": "工单地址"
         }
       },
       "window": {

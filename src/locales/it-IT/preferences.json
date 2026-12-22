@@ -332,6 +332,9 @@
       "startup": {
         "title": "Avvio"
       },
+      "tickets": {
+        "title": "Ticket"
+      },
       "updates": {
         "title": "Aggiornamenti"
       },
@@ -765,6 +768,13 @@
         "excludedApps": {
           "description": "Ciò che copi da queste app non viene salvato nella cronologia.",
           "title": "App ignorate"
+        }
+      },
+      "tickets": {
+        "address": {
+          "description": "L'indirizzo del tuo Jira o Linear: quando copi un codice come SK-2342, lo apri dal menu della scheda o con lo stesso tasto dei link. Per altri siti scrivi {ticket} dove va il codice.",
+          "placeholder": "https://azienda.atlassian.net",
+          "title": "Indirizzo dei ticket"
         }
       },
       "window": {

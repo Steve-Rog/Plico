@@ -87,6 +87,7 @@ export const TAURI_COMMAND = {
   OPEN_PREFERENCE_DIRECTORY: "open_preference_directory",
   OPEN_PREFERENCE_WITH_HIGHLIGHT: "open_preference_with_highlight",
   OPEN_TEXT_EDITOR: "open_text_editor",
+  OPEN_TICKET: "open_ticket",
   PASTE_CLIPBOARD_ITEM: "paste_clipboard_item",
   PASTE_CLIPBOARD_ITEMS: "paste_clipboard_items",
   PASTE_CLIPBOARD_ITEMS_AS: "paste_clipboard_items_as",

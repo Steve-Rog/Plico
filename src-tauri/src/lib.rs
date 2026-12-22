@@ -182,6 +182,7 @@ pub fn run() {
             commands::get_text_editor_session,
             commands::toggle_clipboard_item_group,
             commands::open_clipboard_item_link,
+            commands::open_ticket,
             commands::reveal_clipboard_item,
             commands::show_window,
             commands::hide_window,

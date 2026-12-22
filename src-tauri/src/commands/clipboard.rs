@@ -828,6 +828,32 @@ pub async fn open_clipboard_item_link(
         .map_err(|err| AppError::Clipboard(err.to_string()))
 }
 
+/// Opens a copied ticket's page at the address in the settings.
+#[tauri::command]
+pub async fn open_ticket(app: AppHandle, ticket: String) -> Result<()> {
+    use tauri_plugin_opener::OpenerExt;
+
+    let address = app
+        .state::<SettingsStore>()
+        .snapshot()
+        .clipboard
+        .tickets
+        .address;
+    let Some(url) = crate::clipboard::ticket::ticket_url(&address, &ticket) else {
+        return Err(AppError::Clipboard(
+            crate::i18n::commands::label(
+                crate::i18n::current_language(&app),
+                crate::i18n::commands::Key::TicketAddressInvalid,
+            )
+            .to_owned(),
+        ));
+    };
+
+    app.opener()
+        .open_url(url, None::<&str>)
+        .map_err(|err| AppError::Clipboard(err.to_string()))
+}
+
 /// Links "open link" may hand to the system: web pages and e-mail addresses only.
 fn is_openable_link(url: &str) -> bool {
     let lower = url.trim_start().to_ascii_lowercase();

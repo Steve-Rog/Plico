@@ -402,6 +402,7 @@ describe("shortcut table", () => {
       "openMenu",
       "pasteAsMenu",
       "turnCard",
+      "toggleOverview",
       "toggleRange",
       "switchView",
     ];

@@ -1,4 +1,4 @@
-import { type FC, useCallback, useRef, useState } from "react";
+import { type FC, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
 import { useSnapshot } from "valtio";
@@ -13,7 +13,9 @@ import { useClipboardGroups } from "@/hooks/useClipboardGroups";
 import { useTauriListen } from "@/hooks/useTauriListen";
 import { clipboardViewState } from "@/stores/clipboardView";
 import { settingsState } from "@/stores/settings";
+import { shelfOverviewState } from "@/stores/shelfOverview";
 import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
+import { cn } from "@/utils/cn";
 import { useCardDrop } from "../../hooks/useCardDrop";
 import { useCardFlip } from "../../hooks/useCardFlip";
 import { useClipboardItems } from "../../hooks/useClipboardItems";
@@ -30,6 +32,7 @@ import { useItemMouse } from "../../hooks/useItemMouse";
 import { useLiftMotion } from "../../hooks/useLiftMotion";
 import { useListMotion } from "../../hooks/useListMotion";
 import { useListRefresh } from "../../hooks/useListRefresh";
+import { usePinch } from "../../hooks/usePinch";
 import { useSecretReveal } from "../../hooks/useSecretReveal";
 import { useShelfKeyboard } from "../../hooks/useShelfKeyboard";
 import { useShelfOpening } from "../../hooks/useShelfOpening";
@@ -49,12 +52,17 @@ import ListEmpty from "./ListEmpty";
 import ListItem from "./ListItem";
 import ListLoading from "./ListLoading";
 import ListPlaceholder from "./ListPlaceholder";
+import Overview, { type OverviewHandle } from "./Overview";
 import SelectionDeck from "./SelectionDeck";
 import ShelfOverlay from "./ShelfOverlay";
 import TimelineSticky from "./TimelineSticky";
 
 /** ⌘ / Ctrl+A asks for this many ids; Rust caps it at the same number (the Paste Stack size). */
 const SELECT_ALL_LIMIT = 500;
+
+function setOverviewOpen(isOpen: boolean) {
+  shelfOverviewState.isOpen = isOpen;
+}
 
 /**
  * The strip of history cards: virtual scrolling + paged loading of the visible range, searching
@@ -104,6 +112,7 @@ const List: FC = () => {
     display,
     history,
     sensitive,
+    tickets,
     window: windowSettings,
   } = settings.clipboard;
   /** About the cards in view, for PgUp / PgDn; set from Virtuoso's visible range. */
@@ -147,14 +156,20 @@ const List: FC = () => {
   const shownTimelineMode = getTimelineMode(loadedOrder);
   const locale = i18n.language;
 
+  const bucketOf = useCallback(
+    (item: ClipboardItem) => {
+      return timelineBucket(item, shownTimelineMode, timelineNow, locale, t);
+    },
+    [locale, shownTimelineMode, t, timelineNow],
+  );
+
   const getTimelineBucket = useCallback(
     (index: number) => {
       const item = shownGetItem(index);
-      if (!item) return null;
 
-      return timelineBucket(item, shownTimelineMode, timelineNow, locale, t);
+      return item ? bucketOf(item) : null;
     },
-    [locale, shownGetItem, shownTimelineMode, t, timelineNow],
+    [bucketOf, shownGetItem],
   );
 
   useViewFadeIn(
@@ -179,6 +194,8 @@ const List: FC = () => {
     total,
   });
   const { getActiveItem, multiIds } = selection;
+  const overviewRef = useRef<OverviewHandle>(null);
+  const isOverviewOpen = useSnapshot(shelfOverviewState).isOpen;
   const tickHaptic = useHoverHaptic();
   const preview = useClipboardPreviewController({
     getActiveItem,
@@ -223,6 +240,7 @@ const List: FC = () => {
     itemElementMapRef,
     offersShowInHistory: canShowInHistory(snapshot),
     selection,
+    ticketAddress: tickets.address,
   });
   const cardFlip = useCardFlip({
     activeItemId: getActiveItem()?.id ?? null,
@@ -235,7 +253,7 @@ const List: FC = () => {
   const secretReveal = useSecretReveal({
     activeItemId: getActiveItem()?.id ?? null,
   });
-  const { isModifierPressed, isShiftPressed, resetModifiers } =
+  const { isModifierPressed, isShiftPressed, jumpTo, resetModifiers } =
     useShelfKeyboard({
       actions,
       closePreview,
@@ -252,13 +270,21 @@ const List: FC = () => {
       onJump: handleJump,
       openItemMenu: menu.openItemMenu,
       openPasteAsMenu: menu.openPasteAsMenu,
+      overviewRef,
       previewSession: preview.previewSession,
       redactSecrets: sensitive.redactSecrets,
       revealSecret: secretReveal.reveal,
       selection,
+      ticketAddress: tickets.address,
+      toggleOverview,
       total,
       virtuosoRef,
     });
+  usePinch((target) => {
+    if (target === "overview") setOverviewOpen(true);
+    else overviewRef.current?.pick();
+  });
+
   const mouse = useItemMouse({
     actions: { copy: actions.copy, paste: pasteByMouse },
     autoPaste: content.autoPaste,
@@ -319,6 +345,15 @@ const List: FC = () => {
     selection,
     virtuosoRef,
   });
+
+  // Nothing to look at from above, and Esc must go on closing the filters.
+  useEffect(() => {
+    if (loadedInitial && total === 0) setOverviewOpen(false);
+  }, [loadedInitial, total]);
+
+  useEffect(() => {
+    if (isOverviewOpen) closePreview("overview");
+  }, [closePreview, isOverviewOpen]);
 
   /**
    * Keys cards by item id, so a card keeps its DOM node when its position changes; a card still
@@ -388,58 +423,80 @@ const List: FC = () => {
   }
 
   return (
-    <div
-      className="relative flex-1 overflow-hidden"
-      inert={isHeld}
-      onPointerLeave={preview.handlePreviewAreaPointerLeave}
-      ref={listRootRef}
-      role="listbox"
-    >
-      <VirtuosoScroller
-        hideScrollbar
-        // A new view starts from its first card.
-        key={viewEpoch}
-        onScrollerChange={setTimelineScroller}
-        overlay={
-          <ShelfOverlay
-            activeIndex={selection.activeIndex}
-            activeItemId={
-              selection.activeIndex === null
-                ? null
-                : (getItem(selection.activeIndex)?.id ?? null)
-            }
-            isAnimated={isSettled}
-            leavingLayerRef={listMotion.leavingLayerRef}
-          />
-        }
-        wheelToHorizontal
+    <div className="relative flex flex-1 overflow-hidden">
+      <div
+        className={cn(
+          "relative min-w-0 flex-1 transition-opacity duration-$motion-move ease-$motion-ease-out motion-reduce:transition-none",
+          {
+            // Hidden at once, faded back in: the overview's glass shows what is under it.
+            "invisible opacity-0": isOverviewOpen,
+          },
+        )}
+        inert={isHeld || isOverviewOpen}
+        onPointerLeave={preview.handlePreviewAreaPointerLeave}
+        ref={listRootRef}
+        role="listbox"
       >
-        {renderVirtuoso}
-      </VirtuosoScroller>
+        <VirtuosoScroller
+          hideScrollbar
+          // A new view starts from its first card.
+          key={viewEpoch}
+          onScrollerChange={setTimelineScroller}
+          overlay={
+            <ShelfOverlay
+              activeIndex={selection.activeIndex}
+              activeItemId={
+                selection.activeIndex === null
+                  ? null
+                  : (getItem(selection.activeIndex)?.id ?? null)
+              }
+              isAnimated={isSettled}
+              leavingLayerRef={listMotion.leavingLayerRef}
+            />
+          }
+          wheelToHorizontal
+        >
+          {renderVirtuoso}
+        </VirtuosoScroller>
 
-      {shownTimelineMode && (
-        <TimelineSticky
-          getBucket={getTimelineBucket}
-          onIndexChange={setTimelineStartIndex}
-          scroller={timelineScroller}
-        />
-      )}
+        {shownTimelineMode && (
+          <TimelineSticky
+            getBucket={getTimelineBucket}
+            onIndexChange={setTimelineStartIndex}
+            scroller={timelineScroller}
+          />
+        )}
 
-      {shownTimelineMode && (
-        <FastScrollPill
-          getBucket={getTimelineBucket}
-          jumpAt={pillJumpAt}
-          scroller={timelineScroller}
-        />
-      )}
+        {shownTimelineMode && (
+          <FastScrollPill
+            getBucket={getTimelineBucket}
+            jumpAt={pillJumpAt}
+            scroller={timelineScroller}
+          />
+        )}
 
-      {multiIds.length > 1 && (
-        <SelectionDeck
-          activeItemId={getActiveItem()?.id ?? null}
-          findItemById={findItemById}
-          ids={multiIds}
+        {multiIds.length > 1 && (
+          <SelectionDeck
+            activeItemId={getActiveItem()?.id ?? null}
+            findItemById={findItemById}
+            ids={multiIds}
+            itemElementMapRef={itemElementMapRef}
+            redactSecrets={sensitive.redactSecrets}
+          />
+        )}
+      </div>
+
+      {isOverviewOpen && (
+        <Overview
+          activeIndex={selection.activeIndex ?? selection.firstVisibleIndex}
+          bucketOf={bucketOf}
           itemElementMapRef={itemElementMapRef}
+          onClose={closeOverview}
+          onPick={goToCard}
+          query={itemQuery}
           redactSecrets={sensitive.redactSecrets}
+          ref={overviewRef}
+          total={total}
         />
       )}
 
@@ -539,6 +596,20 @@ const List: FC = () => {
     selection.clearMultiSelection();
     selection.setSelectedId(item.id);
     void cardFlip.open(item, 1, false, true);
+  }
+
+  function toggleOverview() {
+    setOverviewOpen(!shelfOverviewState.isOpen);
+  }
+
+  function closeOverview() {
+    setOverviewOpen(false);
+  }
+
+  /** Back to the shelf, on the card picked in the overview. */
+  function goToCard(index: number) {
+    setOverviewOpen(false);
+    jumpTo(index);
   }
 
   function getPageSize() {
