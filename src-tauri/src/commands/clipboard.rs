@@ -252,6 +252,18 @@ pub async fn paste_clipboard_items_as(
     crate::clipboard::paste::paste_items_as(&app, &pool, guard.inner(), &ids, format).await
 }
 
+/// Pastes the QR code of a link as an image; see [`crate::clipboard::paste::paste_item_qr`].
+#[tauri::command]
+pub async fn paste_clipboard_item_qr(
+    app: AppHandle,
+    db: State<'_, DatabaseState>,
+    guard: State<'_, Arc<WritebackGuard>>,
+    id: String,
+) -> Result<()> {
+    let pool = db.pool().await;
+    crate::clipboard::paste::paste_item_qr(&app, &pool, guard.inner(), &id).await
+}
+
 /// Pastes several items in the order given (multi-select); see [`crate::clipboard::paste`].
 #[tauri::command]
 pub async fn paste_clipboard_items(

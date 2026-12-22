@@ -84,6 +84,23 @@ pub fn write_html_text(
     )
 }
 
+/// Writes a PNG with no item behind it (the QR code of a link), kept out of the history like any
+/// writeback. `sensitive`: see [`write_plain_text`].
+pub(super) fn write_png_image(guard: &WritebackGuard, png: Vec<u8>, sensitive: bool) -> Result<()> {
+    let ctx = ClipboardContext::new().map_err(AppError::clipboard)?;
+    let hash = png_hash(&png);
+
+    write_png(&ctx, guard, &hash, sensitive, png)
+}
+
+/// The hash the watcher gives an image with these PNG bytes.
+fn png_hash(png: &[u8]) -> String {
+    content_hash(
+        ClipboardKind::Image,
+        &format!("{}.png", super::blob::blake3_hex(png)),
+    )
+}
+
 /// The formats that tell the system and other programs not to record this clipboard content,
 /// with their data. On Windows each holds a DWORD 0: "no" for the two `Can…` flags, ignored for
 /// the first, whose presence is enough. On macOS the type's presence is enough too.
@@ -224,7 +241,7 @@ fn write_image(
         AppError::Clipboard(err.to_string())
     })?;
 
-    write_png(ctx, guard, item, bytes)
+    write_png(ctx, guard, &item.content_hash, item.is_sensitive, bytes)
 }
 
 /// macOS: a stored PNG goes on the pasteboard as it is. Re-encoding it would give other bytes, a
@@ -235,21 +252,22 @@ fn write_image(
 fn write_png(
     ctx: &ClipboardContext,
     guard: &WritebackGuard,
-    item: &ClipboardItem,
+    hash: &str,
+    sensitive: bool,
     bytes: Vec<u8>,
 ) -> Result<()> {
     if super::read::png_dimensions(&bytes).is_none() {
-        return write_reencoded(ctx, guard, item, &bytes);
+        return write_reencoded(ctx, guard, hash, sensitive, &bytes);
     }
 
-    guard.suppress(item.content_hash.clone());
+    guard.suppress(hash.to_owned());
     set_formats(
         ctx,
         vec![ClipboardContent::Other(
             super::read::PNG_FORMAT.to_owned(),
             bytes,
         )],
-        item.is_sensitive,
+        sensitive,
     )
 }
 
@@ -258,10 +276,11 @@ fn write_png(
 fn write_png(
     ctx: &ClipboardContext,
     guard: &WritebackGuard,
-    item: &ClipboardItem,
+    hash: &str,
+    sensitive: bool,
     bytes: Vec<u8>,
 ) -> Result<()> {
-    write_reencoded(ctx, guard, item, &bytes)
+    write_reencoded(ctx, guard, hash, sensitive, &bytes)
 }
 
 /// Decodes the stored image and writes it with `set_image`, which encodes a PNG again; the
@@ -270,30 +289,28 @@ fn write_png(
 fn write_reencoded(
     ctx: &ClipboardContext,
     guard: &WritebackGuard,
-    item: &ClipboardItem,
+    hash: &str,
+    sensitive: bool,
     bytes: &[u8],
 ) -> Result<()> {
     use clipboard_rs::{common::RustImage, RustImageData};
 
     let image = RustImageData::from_bytes(bytes).map_err(AppError::clipboard)?;
     let encoded = image.to_png().map_err(AppError::clipboard)?;
-    let written = content_hash(
-        ClipboardKind::Image,
-        &format!("{}.png", super::blob::blake3_hex(encoded.get_bytes())),
-    );
+    let written = png_hash(encoded.get_bytes());
 
-    guard.suppress(item.content_hash.clone());
-    if written != item.content_hash {
+    guard.suppress(hash.to_owned());
+    if written != hash {
         guard.suppress(written);
     }
 
     #[cfg(target_os = "windows")]
-    if item.is_sensitive {
+    if sensitive {
         return set_private_image(&image, encoded.get_bytes());
     }
 
     #[cfg(target_os = "macos")]
-    if item.is_sensitive {
+    if sensitive {
         return set_formats(ctx, vec![ClipboardContent::Image(image)], true);
     }
 
@@ -595,6 +612,27 @@ mod tests {
         // again, whose hash the guard also holds. Either way the paste adds no card.
         #[cfg(target_os = "macos")]
         assert_eq!(read_item.content_hash, item.content_hash);
+        assert!(guard.should_skip(&read_item.content_hash));
+    }
+
+    // A pasted QR code reads back as an image and adds no card.
+    #[test]
+    #[ignore = "touches the real system clipboard; run with --ignored on a desktop session"]
+    fn a_qr_code_is_written_as_an_image_and_arms_guard() {
+        let _serial = crate::clipboard::test_lock::serial();
+        let (_dir, store) = temp_store();
+        let guard = WritebackGuard::new();
+
+        let png = crate::clipboard::qr::qr_png("https://example.com").unwrap();
+        write_png_image(&guard, png, false).unwrap();
+
+        let payload = ClipboardReader::new()
+            .unwrap()
+            .read_with_capture(&crate::settings::Capture::default())
+            .unwrap()
+            .expect("should read image");
+        let read_item = build_item(&store, &payload).unwrap().unwrap();
+        assert_eq!(read_item.kind, ClipboardKind::Image);
         assert!(guard.should_skip(&read_item.content_hash));
     }
 

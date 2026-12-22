@@ -89,6 +89,7 @@ export const TAURI_COMMAND = {
   OPEN_TEXT_EDITOR: "open_text_editor",
   OPEN_TICKET: "open_ticket",
   PASTE_CLIPBOARD_ITEM: "paste_clipboard_item",
+  PASTE_CLIPBOARD_ITEM_QR: "paste_clipboard_item_qr",
   PASTE_CLIPBOARD_ITEMS: "paste_clipboard_items",
   PASTE_CLIPBOARD_ITEMS_AS: "paste_clipboard_items_as",
   PLAY_COPY_SOUND: "play_copy_sound",

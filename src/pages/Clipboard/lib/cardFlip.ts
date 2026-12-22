@@ -1,7 +1,7 @@
 import type { PasteFormat, PasteFormatChoice } from "@/types/clipboard";
 import { isSpaceKey } from "./shelfKeymap";
 
-/** The side with the QR code of a link: shown, never pasted. */
+/** The side with the QR code of a link, pasted as an image: not one of Rust's `PasteFormat`s. */
 export const QR_SIDE = "qr";
 
 /** A side a card can turn to: a "paste as" form, or the QR code of a link. */

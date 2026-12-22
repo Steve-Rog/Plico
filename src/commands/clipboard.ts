@@ -329,6 +329,17 @@ export const pasteClipboardItem = (id: string, plain: boolean) => {
 };
 
 /**
+ * Pastes the QR code of a link as a PNG image, made in Rust; the history keeps only the link.
+ */
+export const pasteClipboardItemQr = (id: string) => {
+  return call<void>(
+    TAURI_COMMAND.PASTE_CLIPBOARD_ITEM_QR,
+    "commands:labels.paste",
+    { id },
+  );
+};
+
+/**
  * "Paste as…": converts text items (one card, or a multi-selection in paste order) to `format`
  * (Markdown, rich text, code block, ...) in Rust and pastes the result; the history keeps the
  * originals.
