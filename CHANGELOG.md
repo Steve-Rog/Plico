@@ -16,6 +16,7 @@ All notable changes to Plico are listed here. The format follows
 ### Fixed
 
 - Shop links with tracking data, such as Amazon search results, are no longer taken for tokens.
+  Cards already masked for this reason are uncovered once, at the first launch.
 - Code and documentation that only name a key (`api_key = settings.api_key`, `your-api-key-here`)
   are no longer taken for one.
 

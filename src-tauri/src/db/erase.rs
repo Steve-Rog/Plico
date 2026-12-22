@@ -16,9 +16,10 @@ use tokio::sync::Mutex;
 
 use crate::core::Result;
 
-/// `PRAGMA user_version` of a database whose old residue was cleaned. It lives in the file, so a
+/// `PRAGMA user_version` of a database whose old residue was cleaned; the next step is
+/// [`super::recheck`]. It lives in the file, so a
 /// restored old backup is cleaned too.
-const CLEANED_VERSION: i64 = 1;
+pub(super) const CLEANED_VERSION: i64 = 1;
 
 /// One clean-up at a time: startup, a backup export and an import can all ask for it.
 static CLEANING: Mutex<()> = Mutex::const_new(());
