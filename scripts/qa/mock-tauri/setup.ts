@@ -501,10 +501,12 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
       ];
     case TAURI_COMMAND.PREVIEW_CLIPBOARD_ITEM_AS: {
       const item = items[indexOfItem(args?.id)];
-      if (!item || item.isSensitive)
+      if (!item || (item.isSensitive && !args?.onPurpose))
         throw { kind: "Clipboard", message: "Mock: preview refused" };
 
-      const summary = item.summary ?? "";
+      const summary = item.isSensitive
+        ? "fake-secret-for-the-mock"
+        : (item.summary ?? "");
       const converted: Record<string, string> = {
         codeBlock: `\`\`\`\n${summary}\n\`\`\``,
         lowercase: summary.toLowerCase(),

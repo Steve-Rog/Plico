@@ -1,4 +1,5 @@
 import { useUnmount } from "ahooks";
+import { motion, useIsPresent } from "motion/react";
 import {
   type CSSProperties,
   type FC,
@@ -21,7 +22,8 @@ import { useTauriListen } from "@/hooks/useTauriListen";
 import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
 import { cn } from "@/utils/cn";
 import {
-  animationTiming,
+  cssEasing,
+  motionTransition,
   prefersReducedMotion,
   SHELF_CLEAR_AFTER_HIDE_MS,
 } from "@/utils/motion";
@@ -40,6 +42,12 @@ import MiniCardBody from "../cards/MiniCardBody";
 const COLUMN_STEP = 152;
 /** Mini cards drawn this long after the opening, ms, still fly in; later ones just scroll in. */
 const ENTRANCE_MS = 400;
+/** Flight of a mini card, and the wait for each column away from the highlighted card, ms. */
+const FLY_MS = 360;
+const FLY_STAGGER_MS = 16;
+const MAX_FLY_DELAY_MS = 130;
+/** Size the overview reaches as it closes: down through it, back to the cards. */
+const CLOSING_SCALE = 1.35;
 
 export interface OverviewHandle {
   move: (move: OverviewMove) => void;
@@ -57,7 +65,8 @@ interface OverviewProps {
   onPick: (index: number) => void;
   query: ClipboardItemQuery;
   redactSecrets: boolean;
-  ref: Ref<OverviewHandle>;
+  /** Null while the overview closes: the keys are the shelf's again. */
+  ref: Ref<OverviewHandle | null>;
   total: number;
 }
 
@@ -78,7 +87,9 @@ const Overview: FC<OverviewProps> = (props) => {
     total,
   } = props;
   const { t } = useTranslation("clipboard");
+  const rootRef = useRef<HTMLDivElement>(null);
   const virtuosoRef = useRef<VirtuosoHandle>(null);
+  const isPresent = useIsPresent();
   const hideTimerRef = useRef(0);
   const [openedAt] = useState(() => {
     return performance.now();
@@ -88,7 +99,9 @@ const Overview: FC<OverviewProps> = (props) => {
   const columns = overviewColumns(items, bucketOf);
   const index = Math.max(0, Math.min(wantedIndex, items.length - 1));
 
-  useImperativeHandle(ref, () => {
+  useImperativeHandle<OverviewHandle | null, OverviewHandle | null>(ref, () => {
+    if (!isPresent) return null;
+
     return {
       move: (move) => {
         const next = moveInOverview(columns, index, move);
@@ -103,6 +116,17 @@ const Overview: FC<OverviewProps> = (props) => {
       },
     };
   });
+
+  // The closing zoom goes toward the highlighted card.
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    const card = root?.querySelector("[aria-selected=true]");
+    if (isPresent || !root || !card) return;
+
+    const area = root.getBoundingClientRect();
+    const target = card.getBoundingClientRect();
+    root.style.transformOrigin = `${target.left + target.width / 2 - area.left}px ${target.top + target.height / 2 - area.top}px`;
+  }, [isPresent]);
 
   // A new search starts from its first card.
   const viewKey = JSON.stringify(query);
@@ -136,6 +160,8 @@ const Overview: FC<OverviewProps> = (props) => {
     window.clearTimeout(hideTimerRef.current);
   });
 
+  const activeColumn = columnOf(columns, index);
+
   const renderColumn = (columnIndex: number) => {
     const column = columns[columnIndex];
     if (!column) return null;
@@ -156,6 +182,10 @@ const Overview: FC<OverviewProps> = (props) => {
 
             return (
               <OverviewCard
+                delay={Math.min(
+                  MAX_FLY_DELAY_MS,
+                  Math.abs(columnIndex - activeColumn) * FLY_STAGGER_MS,
+                )}
                 from={itemElementMapRef.current.get(item.id)}
                 isActive={itemIndex === index}
                 isEntering={performance.now() - openedAt < ENTRANCE_MS}
@@ -200,21 +230,34 @@ const Overview: FC<OverviewProps> = (props) => {
   };
 
   return (
-    <div
+    <motion.div
+      // Also brings it back when it is opened again while still closing.
+      animate={{ opacity: 1, scale: 1 }}
       aria-label={t("header.overview")}
-      className="absolute inset-0 z-20"
+      className={cn("absolute inset-0 z-20", {
+        "pointer-events-none": !isPresent,
+      })}
+      exit={{
+        opacity: 0,
+        scale: prefersReducedMotion() ? 1 : CLOSING_SCALE,
+      }}
+      initial={false}
+      ref={rootRef}
       role="listbox"
+      transition={motionTransition("shift", "out")}
     >
       {columns.length > 0 && (
         <VirtuosoScroller hideScrollbar wheelToHorizontal>
           {renderVirtuoso}
         </VirtuosoScroller>
       )}
-    </div>
+    </motion.div>
   );
 };
 
 interface OverviewCardProps {
+  /** Ms to wait before coming in. */
+  delay: number;
   /** The shelf card it stands for, when on screen. */
   from: HTMLElement | undefined;
   isActive: boolean;
@@ -230,7 +273,8 @@ interface OverviewCardProps {
  * card is not on screen.
  */
 const OverviewCard: FC<OverviewCardProps> = (props) => {
-  const { from, isActive, isEntering, isLocked, item, onHover, onPick } = props;
+  const { delay, from, isActive, isEntering, isLocked, item, onHover, onPick } =
+    props;
   const rootRef = useRef<HTMLButtonElement>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: comes in once, from where its card is then
@@ -260,7 +304,12 @@ const OverviewCard: FC<OverviewCardProps> = (props) => {
             { opacity: 0, transform: "scale(1.2)" },
             { opacity: 1, transform: "none" },
           ],
-      { ...animationTiming("move", "out"), duration: 320 },
+      {
+        delay,
+        duration: FLY_MS,
+        easing: cssEasing("out"),
+        fill: "backwards",
+      },
     );
   }, []);
 

@@ -12,7 +12,8 @@ All notable changes to Plico are listed here. The format follows
   same, the number large, and the title or branch name they were copied with.
 - ⌥/Alt+Enter or ⌥/Alt+←/→ turns the selected card to show what "Paste As" would paste: ←/→ go
   through the formats, starting from the last one used, Enter pastes the one shown, and Esc turns the
-  card back. Masked sensitive cards stay covered while they turn.
+  card back. A masked sensitive card stays readable while it turns
+  if you were holding Space; otherwise Space uncovers it, until it turns back.
 - Masked sensitive cards are covered by drifting dust, the same for every secret, so it does not tell
   how long the text is. Hold Space or the card's eye button to read the text; let go to cover it.
 - A link card turns to its QR code, to open the link on a phone: it is the last side of the turned

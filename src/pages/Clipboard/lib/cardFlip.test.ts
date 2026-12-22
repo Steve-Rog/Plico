@@ -1,21 +1,26 @@
 import { describe, expect, it } from "vitest";
 import {
+  type FlipSecret,
   fitsQrCode,
   isMonoFormat,
   resolveFlipKey,
   stepFormat,
 } from "./cardFlip";
 
-const press = (key: string, fields = {}) => {
-  return resolveFlipKey({
-    altKey: false,
-    ctrlKey: false,
-    key,
-    metaKey: false,
-    repeat: false,
-    shiftKey: false,
-    ...fields,
-  });
+const press = (key: string, fields = {}, secret: FlipSecret = "none") => {
+  return resolveFlipKey(
+    {
+      altKey: false,
+      code: "",
+      ctrlKey: false,
+      key,
+      metaKey: false,
+      repeat: false,
+      shiftKey: false,
+      ...fields,
+    },
+    secret,
+  );
 };
 
 describe("resolveFlipKey", () => {
@@ -48,6 +53,13 @@ describe("resolveFlipKey", () => {
     expect(press("ArrowRight", { shiftKey: true })).toEqual({ id: "leave" });
     expect(press("a")).toEqual({ id: "leave" });
     expect(press(" ")).toEqual({ id: "leave" });
+  });
+
+  it("uncovers a secret with Space and keeps it so while Space is held", () => {
+    expect(press(" ", {}, "covered")).toEqual({ id: "reveal" });
+    expect(press(" ", { altKey: true }, "covered")).toEqual({ id: "reveal" });
+    expect(press(" ", { repeat: true }, "shown")).toEqual({ id: "ignore" });
+    expect(press(" ", {}, "shown")).toEqual({ id: "ignore" });
   });
 
   it.each(["Alt", "Control", "Meta", "Shift"])(

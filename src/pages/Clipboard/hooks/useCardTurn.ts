@@ -4,14 +4,30 @@ import { cssEasing, prefersReducedMotion } from "@/utils/motion";
 import type { CardFlip } from "../lib/cardFlip";
 
 /** Each half of the turn, ms: the card goes edge-on, its content changes, then it comes round. */
-const TURN_AWAY_MS = 90;
-const TURN_BACK_MS = 180;
+const TURN_AWAY_MS = 100;
+const TURN_BACK_MS = 260;
+/** Edge-on the card is a little farther away and in the shade, as a real one turned by hand. */
+const EDGE_SCALE = 0.93;
+const EDGE_BRIGHTNESS = 0.8;
 
 /**
  * The transform of a card turned by `degrees`. Far enough not to look distorted at 284 px wide.
  */
 const turnedBy = (degrees: number) => {
   return `perspective(1100px) rotateY(${degrees}deg)`;
+};
+
+/** The card edge-on, about to change side or just changed. */
+const edgeOn = (direction: -1 | 1): Keyframe => {
+  return {
+    filter: `brightness(${EDGE_BRIGHTNESS})`,
+    transform: `${turnedBy(90 * direction)} scale(${EDGE_SCALE})`,
+  };
+};
+
+const FACING: Keyframe = {
+  filter: "brightness(1)",
+  transform: `${turnedBy(0)} scale(1)`,
 };
 
 interface UseCardTurnOptions {
@@ -56,7 +72,7 @@ export const useCardTurn = (options: UseCardTurnOptions) => {
 
     // Going back to the card itself turns the other way.
     const direction = flip?.direction ?? -1;
-    const away = element.animate([{ transform: turnedBy(90 * direction) }], {
+    const away = element.animate([FACING, edgeOn(direction)], {
       duration: TURN_AWAY_MS,
       easing: "ease-in",
       fill: "forwards",
@@ -64,10 +80,10 @@ export const useCardTurn = (options: UseCardTurnOptions) => {
     awayRef.current = away;
     away.onfinish = () => {
       drawLatest();
-      element.animate(
-        [{ transform: turnedBy(-90 * direction) }, { transform: turnedBy(0) }],
-        { duration: TURN_BACK_MS, easing: cssEasing("out") },
-      );
+      element.animate([edgeOn(direction === 1 ? -1 : 1), FACING], {
+        duration: TURN_BACK_MS,
+        easing: cssEasing("out"),
+      });
       away.cancel();
     };
   }, [flip, isShelfShown, turnRef]);

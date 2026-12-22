@@ -1,4 +1,5 @@
 import type { PasteFormat, PasteFormatChoice } from "@/types/clipboard";
+import { isSpaceKey } from "./shelfKeymap";
 
 /** The side with the QR code of a link: shown, never pasted. */
 export const QR_SIDE = "qr";
@@ -7,6 +8,12 @@ export const QR_SIDE = "qr";
 export interface FlipSide extends Omit<PasteFormatChoice, "format"> {
   format: PasteFormat | typeof QR_SIDE;
 }
+
+/**
+ * What a turned card does with its text: an ordinary one just shows it; a secret the shelf masks is
+ * `covered` by dust until the user uncovers it, then `shown` in every format until it turns back.
+ */
+export type FlipSecret = "none" | "covered" | "shown";
 
 /** Bytes a QR code of the card's size can carry and still be read by a phone. */
 const MAX_QR_BYTES = 600;
@@ -18,8 +25,7 @@ export interface CardFlip {
   itemId: string;
   /** Goes up with every turn, so the same format shown twice still turns the card. */
   turn: number;
-  /** The text is a secret the shelf masks: the card shows dust instead. */
-  isMasked: boolean;
+  secret: FlipSecret;
   /** Which way the card turns: 1 to the next format, -1 to the previous one. */
   direction: -1 | 1;
   /** The converted text; null until it arrives. */
@@ -30,13 +36,15 @@ export interface CardFlip {
 
 type FlipKeyFields = Pick<
   KeyboardEvent,
-  "altKey" | "ctrlKey" | "key" | "metaKey" | "repeat" | "shiftKey"
+  "altKey" | "code" | "ctrlKey" | "key" | "metaKey" | "repeat" | "shiftKey"
 >;
 
 export type FlipKeyAction =
   | { id: "step"; direction: -1 | 1 }
   | { id: "paste" }
   | { id: "close" }
+  /** Uncovers the secret, in the format shown. */
+  | { id: "reveal" }
   /** The key belongs to the turned card but does nothing (auto-repeat). */
   | { id: "ignore" }
   /** The card turns back and the list handles the key as usual. */
@@ -72,10 +80,17 @@ export function fitsQrCode(text: string) {
 /**
  * What a key does while a card is turned; null for a modifier on its own, which changes nothing.
  */
-export function resolveFlipKey(event: FlipKeyFields): FlipKeyAction | null {
+export function resolveFlipKey(
+  event: FlipKeyFields,
+  secret: FlipSecret,
+): FlipKeyAction | null {
   const { altKey, ctrlKey, key, metaKey, repeat, shiftKey } = event;
   if (MODIFIER_KEYS.has(key)) return null;
   if (key === "Escape") return { id: "close" };
+
+  // Space may still be down from reading the card before it turned.
+  if (isSpaceKey(event) && secret !== "none")
+    return { id: secret === "covered" && !repeat ? "reveal" : "ignore" };
 
   const hasOtherModifier = ctrlKey || metaKey || shiftKey;
   if (hasOtherModifier) return { id: "leave" };

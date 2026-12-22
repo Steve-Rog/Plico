@@ -12,13 +12,12 @@ interface ShelfFlipBodyProps {
 
 /**
  * The turned side of a card: the text "Paste as" would paste, always as plain text (dust for a
- * masked secret), then the
- * format's name and its place among the card's formats.
+ * covered secret), then the format's name and its place among the card's formats.
  */
 const ShelfFlipBody: FC<ShelfFlipBodyProps> = (props) => {
   const { flip } = props;
   const { t } = useTranslation("clipboard");
-  const { formats, index, isMasked, problem, text } = flip;
+  const { formats, index, problem, secret, text } = flip;
   const choice = formats[index];
   if (!choice) return null;
 
@@ -34,14 +33,20 @@ const ShelfFlipBody: FC<ShelfFlipBodyProps> = (props) => {
           "p-3": !isQr || problem,
         })}
       >
-        {isQr && text !== null && <LinkQrCode value={text} />}
-        {isMasked && <SecretDust isDrifting={false} isScattered={false} />}
+        {isQr && text !== null && (
+          <div className="shelf-fade-in size-full">
+            <LinkQrCode value={text} />
+          </div>
+        )}
+        {secret !== "none" && (
+          <SecretDust isDrifting={false} isScattered={secret === "shown"} />
+        )}
         {problem && (
           <span className="text-ant-secondary text-sm">{problem}</span>
         )}
-        {!problem && !isQr && (
+        {!problem && !isQr && text !== null && (
           <div
-            className={cn("whitespace-pre-wrap break-words", {
+            className={cn("shelf-fade-in whitespace-pre-wrap break-words", {
               "font-medium text-2xl leading-8":
                 !isMono && (tier === "headline" || tier === "large"),
               "font-mono text-xs leading-4.5": isMono,

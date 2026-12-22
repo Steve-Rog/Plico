@@ -218,7 +218,7 @@ const ListItem: FC<ListItemProps> = (props) => {
       )}
       <div className="relative size-full" ref={cardMotionRef}>
         <div
-          className="relative size-full"
+          className="relative size-full transition-opacity duration-$motion-move motion-reduce:transition-none"
           ref={turnRef}
           // The highlighted card is always easy to read.
           style={{ opacity: isActive ? 1 : opacity }}

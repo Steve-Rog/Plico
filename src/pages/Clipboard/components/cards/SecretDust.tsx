@@ -1,17 +1,25 @@
 import { theme } from "antd";
 import { type FC, useEffect, useRef } from "react";
-import { cn } from "@/utils/cn";
 import { prefersReducedMotion } from "@/utils/motion";
-import { createDust, DUST_DRIFT_MS, dustTime, wrap } from "../../lib/dust";
+import {
+  createDust,
+  DUST_DRIFT_MS,
+  dustTime,
+  placeGrain,
+  scatterAt,
+} from "../../lib/dust";
 
 const DUST = createDust();
 /** About 30 frames per second are enough for grains this slow. */
 const FRAME_MS = 32;
+/** The dust blows away fast, so the text can be read at once, and gathers again more softly. */
+const SCATTER_MS = 240;
+const GATHER_MS = 420;
 
 interface SecretDustProps {
   /** The dust drifts; otherwise it lies still. */
   isDrifting: boolean;
-  /** The text is being read: the dust scatters and fades. */
+  /** The text is being read: the dust blows away. */
   isScattered: boolean;
 }
 
@@ -24,6 +32,8 @@ const SecretDust: FC<SecretDustProps> = (props) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   /** Seconds drifted so far: the dust goes on from where it stopped. */
   const driftedRef = useRef(0);
+  /** 0 gathered … 1 blown away, as last drawn. */
+  const scatterRef = useRef(isScattered ? 1 : 0);
   const color = token.colorText;
 
   useEffect(() => {
@@ -40,51 +50,82 @@ const SecretDust: FC<SecretDustProps> = (props) => {
     context.scale(window.devicePixelRatio, window.devicePixelRatio);
     context.fillStyle = color;
 
-    const draw = (seconds: number) => {
+    const draw = () => {
       context.clearRect(0, 0, width, height);
-      for (const grain of DUST) {
-        const x = wrap(grain.x * width + grain.driftX * seconds, width);
-        const y = wrap(grain.y * height + grain.driftY * seconds, height);
-        const twinkle = 0.7 + 0.3 * Math.sin(grain.phase + seconds * 2);
+      if (scatterRef.current >= 1) return;
 
-        context.globalAlpha = grain.alpha * twinkle;
+      for (const grain of DUST) {
+        const { alpha, x, y } = placeGrain(
+          grain,
+          driftedRef.current,
+          scatterRef.current,
+          width,
+          height,
+        );
+
+        context.globalAlpha = alpha;
         context.beginPath();
         context.arc(x, y, grain.radius, 0, Math.PI * 2);
         context.fill();
       }
     };
 
-    const startedFrom = driftedRef.current;
-    draw(startedFrom);
-    if (!isDrifting || prefersReducedMotion()) return;
+    const scatterTo = isScattered ? 1 : 0;
+    if (prefersReducedMotion()) {
+      scatterRef.current = scatterTo;
+      draw();
+      return;
+    }
 
+    draw();
+    const scatterFrom = scatterRef.current;
+    const scatterMs =
+      scatterFrom === scatterTo ? 0 : isScattered ? SCATTER_MS : GATHER_MS;
+    const driftMs = isDrifting ? DUST_DRIFT_MS : 0;
+    const totalMs = Math.max(driftMs, scatterMs);
+    if (totalMs === 0) return;
+
+    const driftedFrom = driftedRef.current;
     const startedAt = performance.now();
     let drawnAt = startedAt;
     let frame = 0;
 
-    const drift = (now: number) => {
-      const elapsed = now - startedAt;
-      if (now - drawnAt >= FRAME_MS || elapsed >= DUST_DRIFT_MS) {
+    const animate = (now: number) => {
+      // The first frame can carry a time earlier than `startedAt`.
+      const elapsed = Math.max(0, now - startedAt);
+      const isScattering = elapsed < scatterMs;
+      if (
+        isScattering ||
+        scatterRef.current !== scatterTo ||
+        now - drawnAt >= FRAME_MS ||
+        elapsed >= totalMs
+      ) {
+        scatterRef.current = scatterAt(
+          elapsed,
+          scatterMs,
+          scatterFrom,
+          scatterTo,
+        );
+        if (isDrifting) driftedRef.current = driftedFrom + dustTime(elapsed);
         drawnAt = now;
-        driftedRef.current = startedFrom + dustTime(elapsed);
-        draw(driftedRef.current);
+        draw();
       }
 
-      if (elapsed < DUST_DRIFT_MS) frame = window.requestAnimationFrame(drift);
+      // Once blown away there is nothing left to draw, unless it is gathering again.
+      const isGone = isScattered && scatterRef.current >= 1;
+      if (elapsed < totalMs && !isGone)
+        frame = window.requestAnimationFrame(animate);
     };
-    frame = window.requestAnimationFrame(drift);
+    frame = window.requestAnimationFrame(animate);
 
     return () => {
       window.cancelAnimationFrame(frame);
     };
-  }, [color, isDrifting]);
+  }, [color, isDrifting, isScattered]);
 
   return (
     <canvas
-      className={cn(
-        "pointer-events-none absolute inset-0 size-full transition-[opacity,scale] duration-200 ease-out motion-reduce:transition-none",
-        { "scale-115 opacity-0": isScattered },
-      )}
+      className="pointer-events-none absolute inset-0 size-full"
       ref={canvasRef}
     />
   );
