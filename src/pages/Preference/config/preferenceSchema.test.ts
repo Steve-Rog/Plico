@@ -107,6 +107,7 @@ const SETTING_IDS = [
   "shelfShortcuts.selectAll",
   "shelfShortcuts.switchView",
   "shelfShortcuts.toggleRange",
+  "shelfShortcuts.turnCard",
   "shelfShortcuts.undoDelete",
   "shortcuts.openClipboard",
   "shortcuts.openPreference",

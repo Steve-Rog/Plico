@@ -97,7 +97,7 @@ To check a download, run `codesign -dr- /Applications/Plico.app`: the requiremen
 ### Paste
 
 - **Enter** pastes, **Shift+Enter** pastes plain text, **⌘/Ctrl+1…9** pastes the nth card.
-- **Paste As** (⌥/Alt+Enter) turns the card to show the result before you paste it, ←/→ change
+- **Paste As** (⌥/Alt+Enter or ⌥/Alt+←/→) turns the card to show the result before you paste it, ←/→ change
   the format: one line, clean text, upper / lower / sentence case, links without
   tracking, the text of an image, Markdown, formatted text, colored code, code blocks, indented
   JSON / SQL / XML, code without terminal prompts.
@@ -135,7 +135,7 @@ Preferences.
 | Search | just type |
 | Move between cards | ← → |
 | Paste / paste as plain text | Enter / Shift+Enter |
-| Paste As… | ⌥/Alt+Enter |
+| Paste As… (turns the card) | ⌥/Alt+Enter or ⌥/Alt+←/→ |
 | Quick paste the nth card | ⌘/Ctrl+1…9 |
 | Preview | Space |
 | Multi-select | Shift+← → |

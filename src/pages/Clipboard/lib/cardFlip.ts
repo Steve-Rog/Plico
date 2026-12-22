@@ -7,6 +7,8 @@ export interface CardFlip {
   itemId: string;
   /** Goes up with every turn, so the same format shown twice still turns the card. */
   turn: number;
+  /** The text is a secret the shelf masks: the card shows dust instead. */
+  isMasked: boolean;
   /** Which way the card turns: 1 to the next format, -1 to the previous one. */
   direction: -1 | 1;
   /** The converted text; null until it arrives. */

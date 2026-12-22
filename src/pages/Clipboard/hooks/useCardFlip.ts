@@ -22,7 +22,7 @@ interface UseCardFlipOptions {
 }
 
 /**
- * ⌥ / Alt+Enter turns the highlighted card to show what "Paste as" would paste: ←/→ go through the
+ * ⌥ / Alt with Enter or ←/→ turns the highlighted card to show what "Paste as" would paste: ←/→ go through the
  * formats, Enter pastes the one shown, Esc goes back. One card at a time. Pasting never waits for
  * the text shown: Rust converts again.
  */
@@ -56,6 +56,7 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
     formats: PasteFormatChoice[],
     index: number,
     direction: -1 | 1,
+    isMasked: boolean,
   ) => {
     const choice = formats[index];
     if (!choice) return;
@@ -66,12 +67,14 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
       direction,
       formats,
       index,
+      isMasked,
       itemId,
       problem: null,
       text: null,
       turn: request,
     };
     update(next);
+    if (isMasked) return;
 
     try {
       const text = await previewClipboardItemAs(itemId, choice.format);
@@ -85,7 +88,11 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
   /**
    * Turns `item` to the format pasted with last, or its first one; nothing when none applies.
    */
-  const open = async (item: ClipboardItem) => {
+  const open = async (
+    item: ClipboardItem,
+    direction: -1 | 1,
+    isMasked: boolean,
+  ) => {
     requestRef.current += 1;
     const request = requestRef.current;
     targetIdRef.current = item.id;
@@ -102,7 +109,7 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
       const last = formats.findIndex((choice) => {
         return choice.isLast;
       });
-      await show(item.id, formats, Math.max(0, last), 1);
+      await show(item.id, formats, Math.max(0, last), direction, isMasked);
     } catch {
       // `call` already reported the reason.
       if (request === requestRef.current) close();
@@ -146,7 +153,7 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
     if (action.id === "close") close();
     if (action.id === "paste") void paste();
     if (action.id === "step" && current && current.formats.length > 1) {
-      const { formats, index, itemId } = current;
+      const { formats, index, isMasked, itemId } = current;
       const { direction } = action;
 
       void show(
@@ -154,6 +161,7 @@ export const useCardFlip = (options: UseCardFlipOptions) => {
         formats,
         stepFormat(index, direction, formats.length),
         direction,
+        isMasked,
       );
     }
 
