@@ -1,5 +1,6 @@
 import type { ClipboardItem } from "@/types/clipboard";
 import { evaluateCalc } from "./calc";
+import { getTicket, type Ticket } from "./ticket";
 import { localDay } from "./timeline";
 
 const HEADLINE_TEXT_CHARS = 24;
@@ -54,6 +55,7 @@ export type CardShape =
         | "path"
         | "emoji";
     }
+  | { kind: "ticket"; ticket: Ticket }
   | { kind: "number" | "phone"; formatted: string }
   | { kind: "iban"; countryCode: string; formatted: string }
   | { kind: "date"; date: Date; time: DateTimePrecision }
@@ -75,6 +77,9 @@ export function getCardShape(item: ClipboardItem, locale: string): CardShape {
   if (item.subKind === "url") return { kind: "link" };
   if (item.subKind === "email" || item.subKind === "path")
     return { kind: item.subKind };
+
+  const ticket = getTicket(item);
+  if (ticket) return { kind: "ticket", ticket };
 
   const summary = item.summary ?? "";
   // Browsers and mail apps copy an IBAN or a code as HTML / RTF; the card shows its plain text.

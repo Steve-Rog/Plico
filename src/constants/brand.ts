@@ -34,3 +34,19 @@ export const TYPE_HEADER_COLORS: Record<string, string> = {
   text: "#4F5BD5",
   url: "#1F8070",
 };
+
+/**
+ * Colors of ticket projects (`SK`, `OPS`): each project always gets the same one. Same rules as
+ * the type colors; the plain-text color is left out, so a ticket never looks like other text.
+ */
+export const PROJECT_COLORS = [
+  "#2563C9",
+  "#1F8070",
+  "#A8641A",
+  "#C0386B",
+  "#6D4FC2",
+  "#2F7D3A",
+  "#0E7499",
+  "#963FA8",
+  "#5C7414",
+] as const;

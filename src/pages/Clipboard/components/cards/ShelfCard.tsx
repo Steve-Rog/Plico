@@ -36,6 +36,7 @@ import { emailIdentity } from "../../lib/emailIdentity";
 import { linkParts } from "../../lib/linkPath";
 import { splitPath } from "../../lib/pathParts";
 import ShelfColorBody from "./ShelfColorBody";
+import ShelfTicketBody from "./ShelfTicketBody";
 import SourceIcon from "./SourceIcon";
 
 /** Most pinboard dots shown beside the card title. */
@@ -381,6 +382,16 @@ const ShelfCardBody: FC<ShelfCardBodyProps> = (props) => {
 
   if (shape.kind === "color" && item.colorPreview) {
     return <ShelfColorBody color={item.colorPreview} keyword={keyword} />;
+  }
+
+  if (shape.kind === "ticket") {
+    return (
+      <ShelfTicketBody
+        keyword={keyword}
+        summary={summary}
+        ticket={shape.ticket}
+      />
+    );
   }
 
   if (shape.kind === "email") {

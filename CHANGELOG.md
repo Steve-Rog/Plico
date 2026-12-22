@@ -6,6 +6,11 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Ticket numbers such as `SK-2342` get their own card: the project in a color that is always the
+  same, the number large, and the title or branch name they were copied with.
+
 ### Fixed
 
 - Ticket numbers and branch names that start with `SK-` are no longer taken for secret keys.

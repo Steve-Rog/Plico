@@ -79,6 +79,11 @@ export function cardLine(
 
       return { detail: parent, text: name };
     }
+    case "ticket": {
+      const { detail, number, project } = shape.ticket;
+
+      return { detail: detail ?? void 0, text: `${project}-${number}` };
+    }
     case "number":
     case "phone":
     case "iban":
