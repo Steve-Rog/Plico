@@ -44,15 +44,15 @@ html,
 html body {
   &:has(.shelf-panel),
   &:has(.text-editor-page),
-  &:has(.paste-stack-page) {
+  &:has(.floating-panel) {
     background: transparent;
   }
 }
 
-// Paste Stack panel: the shelf's tint over the macOS native material. Windows draws no material
+// Paste Stack and tray panels: the shelf's tint over the macOS native material. Windows draws no material
 // behind a window that is never active (docs/SHELF-GLASS.md), so it gets an opaque floor; the dark
 // selector is repeated so the opaque floor also wins over the dark tint.
-.paste-stack-page {
+.floating-panel {
   background: rgba(246, 243, 239, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.55);
 
@@ -61,10 +61,53 @@ html body {
     border-color: rgba(255, 255, 255, 0.14);
   }
 
-  &.paste-stack-page-opaque,
-  html.dark &.paste-stack-page-opaque {
+  &.floating-panel-opaque,
+  html.dark &.floating-panel-opaque {
     background: var(--ant-color-bg-elevated);
     border-color: var(--ant-color-border-secondary);
+  }
+}
+
+// A block of the tray panel: a lighter pane on the panel's tint, like the system's own panels.
+.tray-module {
+  background: rgba(255, 255, 255, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.5);
+  border-radius: 11px;
+  box-shadow: 0 1px 2px rgba(20, 21, 25, 0.06);
+
+  html.dark & {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.06);
+    box-shadow: none;
+  }
+
+  // Over the opaque floor of Windows the light pane would vanish.
+  .floating-panel-opaque & {
+    border-color: var(--ant-color-border-secondary);
+  }
+}
+
+.tray-module-button {
+  transition: background-color 0.15s, transform 0.1s;
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.8);
+
+    html.dark & {
+      background: rgba(255, 255, 255, 0.12);
+    }
+  }
+
+  &:active {
+    transform: scale(0.98);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
+    &:active {
+      transform: none;
+    }
   }
 }
 
@@ -556,4 +599,28 @@ html body {
 // window is; the text area itself keeps the full width, so it scrolls from the window's edge.
 .text-editor-page textarea {
   padding-inline: max(1rem, calc((100% - 72ch) / 2));
+}
+
+// Theme pictures in Preferences: each one shows its own theme, so its colors cannot follow the
+// current antd tokens. "Follow system" lays the dark picture over the right half of the light one.
+.theme-preview {
+  background: #efeae4;
+
+  .theme-preview-card {
+    background: #fff;
+    border-top: 5px solid #a8523c;
+  }
+
+  &[data-palette="dark"] {
+    background: #141519;
+
+    .theme-preview-card {
+      background: #33353c;
+      border-top-color: #d08360;
+    }
+
+    &:not(:only-child) {
+      clip-path: inset(0 0 0 50%);
+    }
+  }
 }

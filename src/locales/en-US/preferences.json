@@ -39,8 +39,20 @@
       "typePlain": "Unencrypted backup"
     }
   },
+  "clickAction": {
+    "action": "Action",
+    "actions": {
+      "copy": "Copy",
+      "nothing": "Nothing",
+      "paste": "Paste"
+    },
+    "gesture": "Click type",
+    "gestures": {
+      "double": "Double-click",
+      "single": "Click"
+    }
+  },
   "lanDevices": {
-    "active": "Active",
     "alerts": {
       "elevatedUnsupported": {
         "title": "Local network sharing is unavailable while Plico runs as administrator"
@@ -82,7 +94,7 @@
       }
     },
     "autoSend": "Send automatically",
-    "autoSendDescription": "With automatic sending on, each new text copy can also reach that device. To share keys, tokens and sign-in links, turn on “Allow sensitive content” on both devices.",
+    "autoSendHint": "New texts copied here go there too",
     "autoSendLabel": "Send automatically to {{name}}",
     "emptyBody": "Open \"Add device\" here and on the other PC or Mac.",
     "emptyTitle": "No paired devices.",
@@ -188,6 +200,7 @@
     },
     "pairedOn": "paired on {{date}}",
     "receive": "Receive",
+    "receiveHint": "What it sends arrives here",
     "receiveLabel": "Receive from {{name}}",
     "remove": "Remove",
     "removeBody": "You'll need to pair this device again to reconnect it. Cards you've already received stay in your history.",
@@ -208,7 +221,7 @@
       "pc": "This PC"
     },
     "unavailable": "Local network sharing is unavailable",
-    "visibleAs": "Other devices see it as {{name}}"
+    "visibleAs": "others see it as {{name}}"
   },
   "pinboardRules": {
     "add": "Add rule",
@@ -243,17 +256,12 @@
       "text": "Plain Text"
     },
     "numberSuffixes": {
+      "days": "days",
       "files": "files",
       "hours": "hours",
       "items": "items",
       "mb": "MB",
       "seconds": "seconds"
-    },
-    "retentionUnits": {
-      "days": "days",
-      "hours": "hours",
-      "months": "months",
-      "weeks": "weeks"
     },
     "sections": {
       "about": {
@@ -278,6 +286,9 @@
       "capture": {
         "title": "Content Types"
       },
+      "captureAdvanced": {
+        "title": "Advanced"
+      },
       "copy": {
         "title": "Copy from History"
       },
@@ -285,6 +296,7 @@
         "title": "Reset"
       },
       "globalShortcuts": {
+        "description": "Colored keys can be changed: click them and press the new ones. These work from any app.",
         "title": "Global Shortcuts"
       },
       "groups": {
@@ -292,6 +304,9 @@
       },
       "history": {
         "title": "Retention & Cleanup"
+      },
+      "historyAdvanced": {
+        "title": "Advanced"
       },
       "lanSharing": {
         "title": "Local network sharing"
@@ -309,7 +324,7 @@
         "title": "Paste"
       },
       "performance": {
-        "title": "Performance"
+        "title": "Advanced"
       },
       "permissions": {
         "title": "Permissions"
@@ -321,10 +336,19 @@
         "title": "Search"
       },
       "sensitive": {
-        "title": "Privacy"
+        "title": "Sensitive Content"
       },
-      "shelfShortcuts": {
-        "title": "In the Bottom Bar"
+      "shelfShortcutsItem": {
+        "title": "On the selected card"
+      },
+      "shelfShortcutsMove": {
+        "title": "Move around the shelf"
+      },
+      "shelfShortcutsPaste": {
+        "title": "Paste from the shelf"
+      },
+      "shelfShortcutsWindow": {
+        "title": "Window and preview"
       },
       "source": {
         "title": "Ignored Apps"
@@ -355,32 +379,35 @@
       },
       "actions": {
         "deleteConfirm": {
-          "description": "Ask before deleting regular history records. Favorited and pinned records use their own switches.",
-          "title": "Confirm Regular Deletes"
+          "options": {
+            "ask": "Ask first",
+            "direct": "Delete at once"
+          },
+          "title": "Regular Items"
         },
         "deleteFavoriteConfirm": {
-          "description": "Ask before deleting favorited records to prevent losing important items.",
-          "title": "Confirm Favorite Deletes"
-        },
-        "deleteFavoriteItems": {
-          "description": "Show the delete action on favorites and let shortcuts delete them.",
-          "title": "Allow Favorite Deletes"
+          "options": {
+            "ask": "Ask first",
+            "direct": "Delete at once",
+            "never": "Don't delete"
+          },
+          "title": "Favorites"
         },
         "deleteFavoriteItemsOnlyInFavoriteGroup": {
-          "title": "Delete Favorites Only in Favorites"
+          "title": "Delete Favorites Only in the Favorites View"
         },
         "deletePinnedConfirm": {
-          "description": "Ask before deleting pinned records to prevent losing important items.",
-          "title": "Confirm Pinned Deletes"
-        },
-        "deletePinnedItems": {
-          "description": "Show the delete action on pinned records and let shortcuts delete them.",
-          "title": "Allow Pinned Deletes"
+          "options": {
+            "ask": "Ask first",
+            "direct": "Delete at once",
+            "never": "Don't delete"
+          },
+          "title": "Pinned Items"
         }
       },
       "appearance": {
         "fileMaxCount": {
-          "description": "Limit how many files are shown in each file record card.",
+          "description": "In each file card.",
           "title": "Maximum Files Shown"
         },
         "language": {
@@ -403,12 +430,12 @@
       "backup": {
         "exportHistory": {
           "controlLabel": "Export",
-          "description": "Export a .plicobak backup, encrypted with a password by default.",
+          "description": "Creates a .plicobak file, protected by a password unless you choose otherwise.",
           "title": "Export Backup"
         },
         "importHistory": {
           "controlLabel": "Import",
-          "description": "Import a .plicobak backup, with merge or overwrite recovery.",
+          "description": "Merge a .plicobak file with your data, or replace it.",
           "title": "Import Backup"
         }
       },
@@ -417,26 +444,26 @@
           "title": "Files and Folders"
         },
         "html": {
-          "title": "HTML Content"
+          "title": "Formatted Text (HTML)"
         },
         "image": {
           "title": "Image"
         },
         "maxImageMb": {
-          "description": "Images larger than this are not saved to history. Set to 0 for no limit.",
+          "description": "Larger images are not saved. 0 = no limit.",
           "title": "Maximum Image Capture Size"
         },
         "maxTextMb": {
-          "description": "Text, HTML, or RTF larger than this is not saved to history. Set to 0 for no limit.",
+          "description": "Larger texts are not saved. 0 = no limit.",
           "title": "Maximum Text Capture Size"
         },
         "order": {
           "controlLabel": "Manage",
-          "description": "When the clipboard contains multiple formats, save the first matching type in this order.",
-          "title": "Capture Order"
+          "description": "When a copy has several formats, the first one in this list is saved.",
+          "title": "Preferred Format"
         },
         "rtf": {
-          "title": "RTF Content"
+          "title": "Formatted Text (RTF)"
         },
         "text": {
           "title": "Plain Text"
@@ -454,11 +481,11 @@
         },
         "checkNow": {
           "controlLabel": "Check",
-          "description": "Plico asks GitHub right away whether a new version is out, without waiting for the daily check.",
+          "description": "Without waiting for the daily check.",
           "title": "Check now"
         },
         "checkUpdates": {
-          "description": "Once a day Plico asks GitHub whether a new version exists and, if there is one, lets you know with a notification. It is installed only when you choose “Update and restart”. Nothing you copy is sent.",
+          "description": "Asks GitHub once a day and lets you know. It installs only when you choose to, and nothing you copy is sent.",
           "title": "Check for updates"
         },
         "dockIcon": {
@@ -472,7 +499,7 @@
         },
         "reopenOnboarding": {
           "controlLabel": "Open",
-          "description": "View the first-time onboarding again without resetting your current settings or history.",
+          "description": "Your settings and history stay as they are.",
           "title": "Reopen Onboarding"
         },
         "trayIcon": {
@@ -487,28 +514,28 @@
       },
       "copy": {
         "hideWindow": {
-          "description": "After copying a history record, automatically hide the clipboard window.",
+          "description": "Closes the bar when you copy a card.",
           "title": "Hide Window After Copy"
         },
         "linkPreview": {
-          "description": "For copied links, fetch the title, image and icon from the site. Never for sensitive items, local network addresses or links with tokens and codes (password reset, sign-in by email, unsubscribe).",
+          "description": "Gets the title, image and icon from the site. Never for sensitive items, local network addresses or links with tokens and codes.",
           "title": "Link previews"
         },
         "ocr": {
-          "description": "Recognize the text in copied images, so you can find them by typing a word and copy their text. Done only on this device, never for sensitive items. Turning it off keeps the text already found searchable.",
+          "description": "Find images by the words in them. Done only on this device, never for sensitive items. If you turn it off, the text already found stays.",
           "title": "Text in images"
         },
         "plainDefault": {
-          "description": "When copying text records, strip HTML/RTF formatting and copy plain text by default.",
+          "description": "Removes colors, fonts and other styles from text.",
           "title": "Copy as Plain Text by Default"
         },
         "sound": {
-          "description": "Play a sound when new clipboard content is saved to history.",
+          "description": "When a new copy is saved.",
           "preview": "Preview sound",
           "title": "Copy Sound"
         },
         "updateOnReuse": {
-          "description": "Refresh use time and usage count when copying or pasting a history record.",
+          "description": "Copying or pasting a card counts as a new use.",
           "title": "Update Record on Reuse"
         }
       },
@@ -517,7 +544,7 @@
           "confirmContent": "This restores every preference to its default value, but keeps clipboard history records.",
           "confirmTitle": "Reset all preferences?",
           "controlLabel": "Reset",
-          "description": "Restore all preference defaults while keeping history records.",
+          "description": "Your history stays.",
           "title": "Reset All Preferences"
         },
         "windowLifecycle": {
@@ -566,15 +593,33 @@
       },
       "history": {
         "cleanupIntervalHours": {
-          "description": "Check and clean history every specified number of hours. 0 disables periodic cleanup; startup cleanup still runs once.",
-          "title": "Auto Cleanup Interval"
+          "description": "How often, in hours, items over the limits are deleted. 0 = only at launch.",
+          "title": "Automatic Cleanup"
         },
         "maxCount": {
-          "description": "When the limit is exceeded, the regular records used least recently are cleaned automatically; favorites, pinned items and items in a pinboard are always kept. 0 means unlimited items.",
+          "description": "Over the limit, the items used least recently are deleted. Favorites, pinned items and pinboards always stay.",
+          "options": {
+            "count500": "500 items",
+            "count1000": "1,000 items",
+            "count5000": "5,000 items",
+            "count10000": "10,000 items",
+            "custom": "Custom…",
+            "unlimited": "No limit"
+          },
           "title": "Maximum Items"
         },
         "retention": {
-          "description": "Regular records not copied or pasted for this long are cleaned automatically; favorites, pinned items and items in a pinboard are always kept. 0 disables time-based cleanup.",
+          "description": "Items not used for this long are deleted. Favorites, pinned items and pinboards always stay.",
+          "options": {
+            "custom": "Custom…",
+            "day": "1 day",
+            "forever": "Forever",
+            "month": "1 month",
+            "sixMonths": "6 months",
+            "threeMonths": "3 months",
+            "week": "1 week",
+            "year": "1 year"
+          },
           "title": "Retention Period"
         }
       },
@@ -583,11 +628,11 @@
           "title": "Add device"
         },
         "allowSensitive": {
-          "description": "Send and receive keys, tokens and sign-in links. They also stay in the other device's history: turn it on on both, only if they are yours.",
+          "description": "Sends and receives keys, tokens and sign-in links, which stay in both histories. Turn it on on both devices, only if they are yours.",
           "title": "Allow sensitive content"
         },
         "enable": {
-          "description": "Send text cards to your paired PCs and Macs on the same network. No accounts or servers: text goes directly from one device to the other.",
+          "description": "Sends texts to your paired PCs and Macs on the same network, directly: no accounts or servers.",
           "title": "Share over the local network"
         }
       },
@@ -596,32 +641,32 @@
           "confirmContent": "This removes images, thumbnails, and icon cache files that are no longer referenced by history. Resources still in use are kept.",
           "confirmTitle": "Clean Resource Cache",
           "controlLabel": "Clean Cache",
-          "description": "Remove image, thumbnail, and icon cache files no longer referenced by history.",
+          "description": "Deletes images and icons your history no longer uses.",
           "title": "Clean Cache"
         },
         "dataDirectory": {
           "controlLabel": "Open",
-          "description": "Open the directory containing the history database, settings, and resource cache.",
+          "description": "History, settings and images.",
           "title": "Data Directory"
         },
         "logDirectory": {
           "controlLabel": "Open",
-          "description": "Open the runtime log directory used for troubleshooting.",
+          "description": "Useful to find out what went wrong.",
           "title": "Log Directory"
         }
       },
       "organizing": {
         "autoFavorite": {
-          "description": "When saving a non-empty note, automatically add that record to favorites.",
+          "description": "Giving a card a title adds it to favorites.",
           "title": "Auto-Favorite When Noted"
         },
         "automaticPinboards": {
-          "description": "Rules use the app in the foreground when Plico observes the copy. Matching copies also stay in History. If you remove a card from its pinboard, copying it again from the same app files it again. Cards in a pinboard survive retention and Clear History. Restored rules start off.",
+          "description": "What you copy from an app goes into a pinboard by itself, and stays in History too. The app in the foreground when you copy counts. After restoring a backup, rules start off.",
           "title": "Automatic Pinboards"
         },
         "customGroups": {
           "controlLabel": "Manage",
-          "description": "Adjust custom group order, visibility, names, and icons.",
+          "description": "Order, name, color, icon and visibility.",
           "title": "Custom Groups"
         }
       },
@@ -637,7 +682,7 @@
           "title": "Left Mouse Button"
         },
         "fileMode": {
-          "description": "When pasting file records, paste file paths by default instead of the files themselves.",
+          "description": "Pastes where the file is, instead of the file.",
           "title": "Paste File Paths by Default"
         },
         "middleClick": {
@@ -651,13 +696,13 @@
           "title": "Middle Mouse Button"
         },
         "plainDefault": {
-          "description": "When pasting text records, strip HTML/RTF formatting and paste plain text by default.",
+          "description": "Removes colors, fonts and other styles from text.",
           "title": "Paste as Plain Text by Default"
         }
       },
       "permissions": {
         "accessibility": {
-          "description": "Used for quick paste, window control, and more reliable system interactions.",
+          "description": "Needed to paste into other apps.",
           "title": "Accessibility Permission"
         },
         "adminPromptNote": "Plico is installed in a folder that apps without administrator rights can modify (for example, an install for the current user only), so Windows asks for confirmation (User Account Control) every time Plico starts as administrator. Reinstall Plico for all users to avoid this.",
@@ -672,11 +717,11 @@
           "removed": "Tasks removed"
         },
         "fullDiskAccess": {
-          "description": "Optional: Plico works without it. It only saves you the access prompts when you copy files from Desktop, Documents or Downloads, but it also gives access to Mail, Messages and Safari data.",
+          "description": "Optional: it avoids the prompts when you copy files from Desktop, Documents or Downloads, but also gives access to Mail, Messages and Safari data.",
           "title": "Full Disk Access Permission"
         },
         "runAsAdministrator": {
-          "description": "Used to restart Plico with administrator privileges and keep future launches elevated when needed.",
+          "description": "Needed to paste into apps running as administrator. Restarts Plico and applies to future launches too.",
           "title": "Run as Administrator"
         }
       },
@@ -698,11 +743,11 @@
       },
       "search": {
         "clearOnHide": {
-          "description": "Clear the search keyword and show the full list next time the clipboard window opens.",
+          "description": "You always start from the full history.",
           "title": "Clear Search on Next Open"
         },
         "defaultFocus": {
-          "description": "Select the search box when the clipboard window opens so you can type keywords right away.",
+          "description": "You can start typing to search either way.",
           "title": "Focus Search on Window Open"
         },
         "sort": {
@@ -716,15 +761,15 @@
       },
       "sensitive": {
         "collectSecrets": {
-          "description": "Choose whether high-confidence keys, tokens, and similar secrets are saved to history.",
+          "description": "Also saves keys, tokens and other secrets Plico recognizes.",
           "title": "Save Sensitive Content"
         },
         "ignoreConcealed": {
-          "description": "Skip anything copied from password managers and apps that ask clipboard tools not to record it (KeePass, 1Password, Bitwarden, …).",
+          "description": "Does not save what you copy from KeePass, 1Password, Bitwarden and other apps that ask for it.",
           "title": "Ignore Password Managers"
         },
         "redactSecrets": {
-          "description": "Cover saved sensitive content with *. Lines under 12 characters are fully hidden; longer ones show 1 to 4 characters at each end.",
+          "description": "Covers saved sensitive content with *. Longer lines show at most 4 characters at each end.",
           "title": "Redacted Display"
         }
       },
@@ -740,50 +785,49 @@
           "title": "Open Preferences Window"
         },
         "pasteStack": {
-          "description": "Start the stack: what you copy lines up, then you paste it one item at a time.",
+          "description": "Line up what you copy, then paste it one item at a time.",
           "placeholder": "Alt+Shift+C",
           "title": "Start or end the Paste Stack"
         },
         "pasteStackNext": {
-          "description": "Pastes the first stacked item into the app you are using and removes it. Only active while the stack is open.",
+          "description": "Works only while the stack is open.",
           "placeholder": "Alt+Shift+N",
           "title": "Paste next from the stack"
         },
         "winV": {
-          "description": "Press Win+V to summon Plico instead of the Windows clipboard history panel.",
+          "description": "Opens Plico instead of the Windows clipboard history.",
           "title": "Take Over Win+V"
         }
       },
       "source": {
         "appTransfer": {
           "addApp": "Add App",
-          "allTitle": "Available Apps",
           "appFileFilter": "Application files",
-          "ignoredTitle": "Ignored Apps",
-          "itemsUnit": "items",
-          "itemUnit": "item",
+          "empty": "No ignored apps: Plico saves from all of them.",
+          "pickFile": "Choose another app from this computer…",
           "refreshApps": "Refresh Available Apps",
-          "searchPlaceholder": "Search apps"
+          "removeApp": "Stop ignoring {{app}}",
+          "searchPlaceholder": "Add an app to ignore…"
         },
         "excludedApps": {
-          "description": "Content copied from these apps will not be saved to history.",
+          "description": "What you copy from these apps is not saved.",
           "title": "Ignored Apps"
         }
       },
       "tickets": {
         "address": {
-          "description": "The address of your Jira or Linear: when you copy a code such as SK-2342, open it from the card menu or with the same key as links. For other sites, write {ticket} where the code goes.",
+          "description": "Your Jira or Linear: copy a code such as SK-2342 and open it from the card menu. For other sites, write {ticket} in place of the code.",
           "placeholder": "https://company.atlassian.net",
           "title": "Ticket address"
         }
       },
       "window": {
         "idleDestroySeconds": {
-          "description": "Release secondary WebViews such as preferences, preview, and context menus after they have been hidden for this long; they rebuild automatically next time.",
-          "title": "Secondary Window Idle Release"
+          "description": "How long until hidden preferences, preview and menus free their memory.",
+          "title": "Free Memory After"
         },
         "lightweightMode": {
-          "description": "Pause unnecessary refresh work after the clipboard window hides, and release secondary rendering resources after they become idle.",
+          "description": "Uses less memory while Plico is hidden.",
           "title": "Lightweight Mode"
         },
         "scrollToTopOnOpen": {
@@ -835,6 +879,12 @@
       },
       "paste": {
         "title": "Copy & Paste"
+      },
+      "pinboards": {
+        "title": "Pinboards"
+      },
+      "privacy": {
+        "title": "Privacy"
       },
       "shelf": {
         "title": "Clipboard Bar"

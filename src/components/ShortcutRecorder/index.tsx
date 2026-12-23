@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { resumeGlobalShortcuts, suspendGlobalShortcuts } from "@/commands";
+import Keycaps from "@/components/Keycaps";
 import { cn } from "@/utils/cn";
 import { getMessageApi } from "@/utils/feedback";
 import { log } from "@/utils/log";
@@ -20,6 +21,7 @@ import {
   buildShortcutPreviewFromEvent,
   findShortcutConflict,
   formatRecordedShortcut,
+  getShortcutKeyDisplays,
   isRecordableShortcut,
   resolveShortcutEventKey,
   type ShortcutRecorderConflict,
@@ -37,7 +39,7 @@ interface ShortcutRecorderProps {
 }
 
 /**
- * Generic shortcut recorder that looks like a read-only Ant Design Input;
+ * Generic shortcut recorder: shows the keys, and a click turns it into a field waiting for new ones;
  * the outer container catches keyboard events, the Input only shows the result and the focus
  * state.
  */
@@ -90,6 +92,11 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
       ? placeholder
       : t("shortcutRecorder.click");
   const fieldText = displayValue || inputPlaceholder;
+  const content = draft ? (
+    <Keycaps editable keys={getShortcutKeyDisplays(draft)} large />
+  ) : (
+    <span className="px-2">{inputPlaceholder}</span>
+  );
   // The Input's own value is empty (the shortcut is drawn on top), so screen readers get it here.
   const valueId = useId();
 
@@ -307,7 +314,7 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
   return (
     <fieldset
       className={cn(
-        "group/shortcut-recorder relative w-fit min-w-32 border-0 p-0",
+        "group/shortcut-recorder relative w-fit border-0 p-0",
         className,
       )}
       disabled={disabled}
@@ -320,47 +327,54 @@ const ShortcutRecorder: FC<ShortcutRecorderProps> = (props) => {
       </span>
       <span
         aria-hidden
-        className="invisible block h-8 min-w-32 whitespace-pre px-3 text-center font-bold text-sm"
+        className="invisible flex h-10 min-w-10 items-center whitespace-pre px-1 text-sm"
       >
-        {displayValue}
+        {content}
       </span>
       <Input
         aria-describedby={valueId}
         aria-labelledby={labelId}
-        className="absolute inset-0 w-full min-w-0"
+        className="absolute inset-0 w-full min-w-0 cursor-pointer"
         classNames={{
-          input: "text-transparent caret-transparent",
+          input: "cursor-pointer text-transparent caret-transparent",
         }}
         disabled={disabled}
         onFocus={handleFocus}
         readOnly
         ref={inputRef}
+        variant={recording ? "outlined" : "borderless"}
       />
       <AnimatePresence initial={false} mode="wait">
         <motion.span
           animate={{ opacity: 1, scale: 1 }}
           className={cn(
-            "pointer-events-none absolute inset-0 flex items-center justify-center whitespace-pre px-3 text-center text-sm",
-            draft === "" ? "text-ant-tertiary" : "font-bold text-ant-primary",
+            "pointer-events-none absolute inset-0 flex items-center justify-center whitespace-pre rounded-1.5 px-1 text-sm",
+            {
+              "border border-ant-border border-dashed text-ant-secondary":
+                !draft && !recording,
+              "opacity-50": disabled,
+              "text-ant-primary": recording,
+            },
           )}
           exit={{ opacity: 0, scale: 0.98 }}
           initial={{ opacity: 0, scale: 0.98 }}
           key={fieldText}
           transition={motionTransition("press", "out")}
         >
-          {fieldText}
+          {content}
         </motion.span>
       </AnimatePresence>
       {showClearIcon && (
         <button
           aria-label={t("shortcutRecorder.clear")}
-          className="pointer-events-none absolute top-1/2 right-2 z-1 inline-flex size-4 -translate-y-1/2 cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-ant-tertiary opacity-0 transition hover:text-ant-error group-hover/shortcut-recorder:pointer-events-auto group-hover/shortcut-recorder:opacity-100"
+          className="pointer-events-none absolute top-1/2 right-full z-1 inline-flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-ant-tertiary opacity-0 transition hover:text-ant-error group-hover/shortcut-recorder:pointer-events-auto group-hover/shortcut-recorder:opacity-100"
           data-shortcut-recorder-clear
           onClick={handleClearClick}
           onMouseDown={preventClearMouseDown}
+          title={t("shortcutRecorder.clear")}
           type="button"
         >
-          <i className="i-lucide:circle-x size-3.5" />
+          <i className="i-lucide:circle-x size-4" />
         </button>
       )}
     </fieldset>

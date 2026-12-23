@@ -1,19 +1,15 @@
-import { type GetRef, Input, Tabs } from "antd";
+import { type GetRef, Input } from "antd";
 import type { ChangeEvent, FC, KeyboardEvent, Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/utils/cn";
 import { isCompositionKey } from "@/utils/typeToSearch";
-import { PREFERENCE_TAB_META } from "../constants";
-import type { PreferenceSection, PreferenceTab } from "../types/preferences";
-import {
-  translatePreferenceSection,
-  translatePreferenceTab,
-} from "../utils/preferenceI18n";
+import { PREFERENCE_TAB_ICONS } from "../constants";
+import type { PreferenceTab } from "../types/preferences";
+import { translatePreferenceTab } from "../utils/preferenceI18n";
 import type { PreferenceSearchResult } from "../utils/preferenceSearch";
 import PreferenceSearchResults from "./PreferenceSearchResults";
 
 interface PreferenceHeaderProps {
-  activeSectionId: string;
   activeTab: PreferenceTab;
   searchInputRef: Ref<GetRef<typeof Input>>;
   searchQuery: string;
@@ -22,16 +18,14 @@ interface PreferenceHeaderProps {
   onPickSearchResult: (result: PreferenceSearchResult) => void;
   onSearchChange: (event: ChangeEvent<HTMLInputElement>) => void;
   onSearchClear: () => void;
-  onSectionSelect: (sectionId: string) => void;
 }
 
 /**
- * Header of the Preferences main area: title, global search and section navigation.
+ * Header of the Preferences main area: page title and global search.
  */
 const PreferenceHeader: FC<PreferenceHeaderProps> = (props) => {
   const { t } = useTranslation(["preferences", "common"]);
   const {
-    activeSectionId,
     activeTab,
     searchInputRef,
     searchQuery,
@@ -40,7 +34,6 @@ const PreferenceHeader: FC<PreferenceHeaderProps> = (props) => {
     onPickSearchResult,
     onSearchChange,
     onSearchClear,
-    onSectionSelect,
   } = props;
 
   /**
@@ -71,7 +64,7 @@ const PreferenceHeader: FC<PreferenceHeaderProps> = (props) => {
 
   return (
     <header
-      className="shrink-0 border-ant-border-secondary border-b bg-ant-container px-6 pt-4 pb-2"
+      className="shrink-0 border-ant-border-secondary border-b bg-ant-container px-6 py-3"
       data-tauri-drag-region
     >
       <div
@@ -84,7 +77,7 @@ const PreferenceHeader: FC<PreferenceHeaderProps> = (props) => {
               aria-hidden="true"
               className={cn(
                 "text-ant-primary text-lg",
-                PREFERENCE_TAB_META[activeTab.id].icon,
+                PREFERENCE_TAB_ICONS[activeTab.id],
               )}
             />
             <span className="truncate">
@@ -123,48 +116,7 @@ const PreferenceHeader: FC<PreferenceHeaderProps> = (props) => {
           </div>
         </div>
       </div>
-
-      <SectionTabs
-        activeSectionId={activeSectionId}
-        onSectionSelect={onSectionSelect}
-        sections={activeTab.sections}
-      />
     </header>
-  );
-};
-
-interface SectionTabsProps {
-  activeSectionId: string;
-  sections: PreferenceSection[];
-  onSectionSelect: (sectionId: string) => void;
-}
-
-/**
- * Section navigation of Preferences, right under the title bar, to switch sections quickly.
- */
-const SectionTabs: FC<SectionTabsProps> = (props) => {
-  const { t } = useTranslation(["preferences", "common"]);
-  const { activeSectionId, sections, onSectionSelect } = props;
-
-  const items = sections.map((section) => {
-    return {
-      key: section.id,
-      label: translatePreferenceSection(t, section, "title"),
-    };
-  });
-
-  // antd Tabs moves the sections that do not fit into its "…" menu instead of cutting them off.
-  return (
-    <Tabs
-      activeKey={activeSectionId}
-      className="mt-1"
-      classNames={{ header: "before:!border-b-0", item: "font-medium" }}
-      items={items}
-      onChange={onSectionSelect}
-      size="small"
-      styles={{ header: { marginBottom: 0 } }}
-      tabBarGutter={20}
-    />
   );
 };
 

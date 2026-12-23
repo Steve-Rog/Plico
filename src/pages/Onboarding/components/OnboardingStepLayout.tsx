@@ -7,8 +7,6 @@ interface OnboardingStepLayoutProps {
   children: ReactNode;
   contentClassName?: string;
   description: ReactNode;
-  /** The content takes the free height and scrolls by itself, instead of the step scrolling it. */
-  fill?: boolean;
   icon: ReactNode;
   iconClassName?: string;
   title: ReactNode;
@@ -19,7 +17,6 @@ const OnboardingStepLayout: FC<OnboardingStepLayoutProps> = (props) => {
     children,
     contentClassName,
     description,
-    fill = false,
     icon,
     iconClassName,
     title,
@@ -34,16 +31,12 @@ const OnboardingStepLayout: FC<OnboardingStepLayoutProps> = (props) => {
         title={title}
       />
 
-      {fill ? (
-        <div className="mt-8 min-h-0 flex-1">{children}</div>
-      ) : (
-        <ScrollArea
-          className="-mx-4 mt-8 min-h-0 overscroll-contain"
-          contentClassName={cn("px-4", contentClassName)}
-        >
-          {children}
-        </ScrollArea>
-      )}
+      <ScrollArea
+        className="-mx-4 mt-8 min-h-0 overscroll-contain"
+        contentClassName={cn("px-4", contentClassName)}
+      >
+        {children}
+      </ScrollArea>
     </div>
   );
 };

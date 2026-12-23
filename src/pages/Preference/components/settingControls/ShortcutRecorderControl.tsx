@@ -38,6 +38,7 @@ const ShortcutRecorderControl: FC<ShortcutRecorderControlProps> = (props) => {
 
   return (
     <ShortcutRecorder
+      className="-mr-1"
       conflicts={conflicts}
       disabled={disabled}
       labelId={labelId}

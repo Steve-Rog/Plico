@@ -34,37 +34,31 @@ const PreferenceStorageUsagePanel: FC<PreferenceStorageUsagePanelProps> = (
 
   return (
     <div className="px-3 pb-3">
-      <div className="flex min-w-0 items-start gap-2.5 rounded-2 border border-ant-border-secondary bg-ant-fill-quaternary px-3 py-3">
-        <span
-          className={cn(
-            "flex size-7 shrink-0 items-center justify-center text-lg",
-            {
+      <div className="rounded-2 border border-ant-border-secondary bg-ant-fill-quaternary px-2.5 py-2 text-xs leading-tight">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <i
+            aria-hidden="true"
+            className={cn("i-lucide:hard-drive shrink-0 text-base", {
               "text-ant-error": isError || level === "veryLarge",
               "text-ant-primary": !isError && level === "normal",
               "text-ant-warning": !isError && level === "large",
-            },
-          )}
-        >
-          <i aria-hidden="true" className="i-lucide:hard-drive" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="truncate font-medium text-ant-text text-sm leading-tight">
+            })}
+          />
+          <span className="font-medium text-ant-text">
             {t("storage.title")}
-          </div>
-          <div
-            className={cn("mt-1 truncate font-medium text-xs leading-tight", {
+          </span>
+          <span
+            className={cn("ml-auto", {
               "text-ant-error": isError,
               "text-ant-secondary": !isError,
             })}
           >
             {sizeLabel}
-          </div>
-          {level !== "normal" && (
-            <div className="mt-1 text-ant-secondary text-xs leading-tight">
-              {t(`storage.${level}`)}
-            </div>
-          )}
+          </span>
         </div>
+        {level !== "normal" && (
+          <div className="mt-1 text-ant-secondary">{t(`storage.${level}`)}</div>
+        )}
       </div>
     </div>
   );

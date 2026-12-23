@@ -1,5 +1,5 @@
 /**
- * Resets the reading position when switching tab or section, so there is no vertical scroll jump.
+ * Resets the reading position when switching page, so there is no vertical scroll jump.
  */
 export function resetContentScroll(container: HTMLDivElement | null) {
   if (!container) return;
@@ -12,21 +12,24 @@ export function resetContentScroll(container: HTMLDivElement | null) {
 
 /**
  * After a search jump, scrolls the target setting into view so the user sees where it landed.
+ * Returns `false` while the setting's page is not mounted yet: the previous one fades out first.
+ * No smooth scroll: the page is still fading in, and the row pulses to show where it is.
  */
 export function scrollHighlightedSetting(
   container: HTMLDivElement | null,
   settingId: string,
-  reduceMotion: boolean,
-) {
-  if (!container) return;
+): boolean {
+  if (!container) return false;
 
   const target = container.querySelector<HTMLElement>(
     `[data-preference-setting-id="${settingId}"]`,
   );
-  if (!target) return;
+  if (!target) return false;
 
   target.scrollIntoView({
-    behavior: reduceMotion ? "auto" : "smooth",
+    behavior: "auto",
     block: "center",
   });
+
+  return true;
 }

@@ -4,7 +4,51 @@ import {
 } from "@/constants/clipboardShortcuts";
 import type { Settings } from "@/types/settings";
 import { isWin } from "@/utils/is";
-import type { PreferenceSetting, PreferenceTab } from "../../types/preferences";
+import type {
+  PreferenceSection,
+  PreferenceSetting,
+  PreferenceTab,
+} from "../../types/preferences";
+
+/** What each group of shelf keys is for, in Preferences order. */
+const SHELF_SHORTCUT_GROUPS = {
+  shelfShortcutsItem: [
+    "copySelected",
+    "openSelected",
+    "editSelected",
+    "noteSelected",
+    "favoriteSelected",
+    "pinSelected",
+    "deleteSelected",
+    "undoDelete",
+    "openMenu",
+    "turnCard",
+  ],
+  shelfShortcutsMove: [
+    "navigateCards",
+    "pageCards",
+    "jumpToEdge",
+    "switchView",
+    "toggleRange",
+    "focusSearch",
+    "multiSelect",
+    "selectAll",
+  ],
+  shelfShortcutsPaste: [
+    "pasteSelected",
+    "pasteSelectedPlain",
+    "pasteAsMenu",
+    "pasteNth",
+  ],
+  shelfShortcutsWindow: [
+    "previewSelected",
+    "toggleOverview",
+    "createGroup",
+    "pinWindow",
+    "openPreference",
+    "closePreviewFilterWindow",
+  ],
+} as const;
 
 /**
  * Rows for the keys bound inside the shelf: a key field for the editable ⌘ / Ctrl actions,
@@ -38,11 +82,33 @@ const SHELF_SHORTCUT_SETTINGS: PreferenceSetting[] = CLIPBOARD_SHORTCUTS.map(
   },
 );
 
+/**
+ * The section of one group. An id missing from `CLIPBOARD_SHORTCUTS` throws at startup; one
+ * missing from the groups fails the schema test, which lists every setting.
+ */
+function shelfShortcutSection(
+  id: keyof typeof SHELF_SHORTCUT_GROUPS,
+): PreferenceSection {
+  return {
+    grid: true,
+    id,
+    settings: SHELF_SHORTCUT_GROUPS[id].map((shortcutId) => {
+      const setting = SHELF_SHORTCUT_SETTINGS.find((item) => {
+        return item.id === `shelfShortcuts.${shortcutId}`;
+      });
+      if (!setting) throw new Error(`unknown shelf shortcut: ${shortcutId}`);
+
+      return setting;
+    }),
+  };
+}
+
 /** Preferences tab "shortcuts". */
 export const shortcutsTab: PreferenceTab = {
   id: "shortcuts",
   sections: [
     {
+      caption: true,
       id: "globalShortcuts",
       settings: [
         {
@@ -102,9 +168,9 @@ export const shortcutsTab: PreferenceTab = {
           : []),
       ],
     },
-    {
-      id: "shelfShortcuts",
-      settings: SHELF_SHORTCUT_SETTINGS,
-    },
+    shelfShortcutSection("shelfShortcutsPaste"),
+    shelfShortcutSection("shelfShortcutsMove"),
+    shelfShortcutSection("shelfShortcutsItem"),
+    shelfShortcutSection("shelfShortcutsWindow"),
   ],
 };

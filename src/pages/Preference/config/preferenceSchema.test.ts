@@ -138,7 +138,7 @@ function readRustAdminSettingId() {
 }
 
 describe("preferenceSchema", () => {
-  it("lists the 8 tabs in order", () => {
+  it("lists the 10 tabs in order", () => {
     expect(
       preferenceTabs.map((tab) => {
         return tab.id;
@@ -147,7 +147,9 @@ describe("preferenceSchema", () => {
       "general",
       "shelf",
       "capture",
+      "privacy",
       "history",
+      "pinboards",
       "paste",
       "shortcuts",
       "devices",

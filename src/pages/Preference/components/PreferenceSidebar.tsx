@@ -1,17 +1,17 @@
 import type { FC } from "react";
 import { useTranslation } from "react-i18next";
 import type { StorageUsage } from "@/commands";
+import UpdateCard from "@/components/UpdateCard";
 import { cn } from "@/utils/cn";
 import { isMac } from "@/utils/is";
 import { preferenceTabs } from "../config/preferenceSchema";
-import { APP_NAME_PLACEHOLDER, PREFERENCE_TAB_META } from "../constants";
+import { APP_NAME_PLACEHOLDER, PREFERENCE_TAB_ICONS } from "../constants";
 import type {
   PreferenceStorageState,
   PreferenceTabId,
 } from "../types/preferences";
 import { translatePreferenceTab } from "../utils/preferenceI18n";
 import PreferenceStorageUsagePanel from "./PreferenceStorageUsagePanel";
-import PreferenceUpdateCard from "./PreferenceUpdateCard";
 
 interface PreferenceSidebarProps {
   activeTabId: PreferenceTabId;
@@ -46,13 +46,13 @@ const PreferenceSidebar: FC<PreferenceSidebarProps> = (props) => {
       data-tauri-drag-region
     >
       <div
-        className={cn("flex items-center gap-2 px-4 py-4", {
+        className={cn("flex items-center gap-2 px-4 py-3", {
           "pt-10": isMac,
         })}
       >
         <img
           alt=""
-          className="size-10 shrink-0 object-contain"
+          className="size-8 shrink-0 object-contain"
           draggable={false}
           src="/logo.png"
         />
@@ -71,7 +71,6 @@ const PreferenceSidebar: FC<PreferenceSidebarProps> = (props) => {
         data-tauri-drag-region
       >
         {preferenceTabs.map((tab) => {
-          const meta = PREFERENCE_TAB_META[tab.id];
           const selected = tab.id === activeTabId;
           const handleClick = () => {
             onTabSelect(tab.id);
@@ -81,9 +80,9 @@ const PreferenceSidebar: FC<PreferenceSidebarProps> = (props) => {
             <button
               aria-current={selected ? "page" : void 0}
               className={cn(
-                "group relative flex h-10 w-full cursor-pointer items-center gap-2 rounded-1.75 border-0 bg-transparent px-2 text-left transition-colors motion-reduce:transition-none",
+                "group relative flex h-8 w-full shrink-0 cursor-pointer items-center gap-2 rounded-1.75 border-0 bg-transparent px-2 text-left transition-colors motion-reduce:transition-none",
                 selected
-                  ? meta.activeClass
+                  ? "bg-ant-fill-secondary text-ant-text"
                   : "text-ant-secondary hover:bg-ant-fill-tertiary hover:text-ant-text",
               )}
               key={tab.id}
@@ -92,13 +91,16 @@ const PreferenceSidebar: FC<PreferenceSidebarProps> = (props) => {
             >
               <span
                 className={cn(
-                  "flex size-7.5 shrink-0 items-center justify-center text-lg transition-colors motion-reduce:transition-none",
+                  "flex size-6 shrink-0 items-center justify-center text-base transition-colors motion-reduce:transition-none",
                   selected
                     ? "text-ant-primary"
                     : "text-ant-tertiary group-hover:text-ant-secondary",
                 )}
               >
-                <i aria-hidden="true" className={meta.icon} />
+                <i
+                  aria-hidden="true"
+                  className={PREFERENCE_TAB_ICONS[tab.id]}
+                />
               </span>
               <span className="min-w-0 flex-1 truncate font-medium text-sm leading-tight">
                 {translatePreferenceTab(t, tab)}
@@ -108,7 +110,9 @@ const PreferenceSidebar: FC<PreferenceSidebarProps> = (props) => {
         })}
       </nav>
 
-      <PreferenceUpdateCard />
+      <div className="px-3 pb-2 empty:hidden">
+        <UpdateCard />
+      </div>
 
       <PreferenceStorageUsagePanel
         state={storageState}

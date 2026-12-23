@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import Keycaps from "@/components/Keycaps";
 import Tooltip from "@/components/Tooltip";
 import {
   DEFAULT_SHELF_SHORTCUTS,
@@ -29,7 +30,8 @@ interface ShelfShortcutKeyControlProps extends ControlProps {
 /**
  * The key of one editable ⌘ / Ctrl action of the clipboard window: the modifier is fixed, the user
  * clicks the field (or tabs to it and presses Enter) and presses a letter; Backspace clears it. A reserved letter or one another action has is refused
- * with a message naming it; ✕ leaves the action without a key, ↺ gives back the default.
+ * with a message naming it. While recording, ✕ leaves the action without a key; on a changed key,
+ * ↺ gives back the default.
  */
 const ShelfShortcutKeyControl: FC<ShelfShortcutKeyControlProps> = (props) => {
   const { t } = useTranslation(["preferences", "clipboard"]);
@@ -138,6 +140,7 @@ const ShelfShortcutKeyControl: FC<ShelfShortcutKeyControlProps> = (props) => {
   };
 
   const clearKey = async () => {
+    finishRecording();
     await onChange(setting, "");
   };
 
@@ -148,18 +151,51 @@ const ShelfShortcutKeyControl: FC<ShelfShortcutKeyControlProps> = (props) => {
     await chooseLetter(defaultLetter);
   };
 
+  /** The field keeps the focus, so recording is still on when the click arrives. */
+  const keepFieldFocus = (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+  };
+
   return (
     <div className="flex items-center gap-1">
+      {value !== defaultLetter ? (
+        <Tooltip title={t("shelfShortcutKey.reset")}>
+          <Button
+            aria-label={t("shelfShortcutKey.reset")}
+            disabled={disabled}
+            icon={<i className="i-lucide:rotate-ccw text-sm" />}
+            onClick={resetKey}
+            size="small"
+            type="text"
+          />
+        </Tooltip>
+      ) : null}
+
+      {recording && value ? (
+        <Tooltip title={t("shelfShortcutKey.clear")}>
+          <Button
+            aria-label={t("shelfShortcutKey.clear")}
+            icon={<i className="i-lucide:x text-sm" />}
+            onClick={clearKey}
+            onMouseDown={keepFieldFocus}
+            size="small"
+            type="text"
+          />
+        </Tooltip>
+      ) : null}
+
       <Tooltip title={recording ? void 0 : t("shelfShortcutKey.hint")}>
         <button
           aria-describedby={valueId}
           aria-labelledby={labelId}
           className={cn(
-            "flex h-8 min-w-32 items-center justify-center rounded-1.5 border border-ant-border border-solid bg-ant-container px-2 font-mono text-sm outline-none transition-colors focus-visible:border-ant-primary",
+            "flex h-8 cursor-pointer items-center justify-center rounded-1.5 border border-transparent bg-transparent p-0 text-xs outline-none transition-colors focus-visible:border-ant-primary motion-reduce:transition-none",
             {
-              "border-ant-primary": recording,
+              "border-ant-border border-dashed px-2 text-ant-secondary":
+                !value && !recording,
+              "border-ant-primary px-2 text-ant-primary": recording,
               "cursor-not-allowed opacity-50": disabled,
-              "text-ant-secondary": recording || !value,
+              "hover:brightness-110": !recording,
             },
           )}
           disabled={disabled}
@@ -169,30 +205,16 @@ const ShelfShortcutKeyControl: FC<ShelfShortcutKeyControlProps> = (props) => {
           ref={fieldRef}
           type="button"
         >
-          <span id={valueId}>{fieldText}</span>
+          <span
+            className={cn({ "sr-only": value !== "" && !recording })}
+            id={valueId}
+          >
+            {fieldText}
+          </span>
+          {value && !recording ? (
+            <Keycaps editable keys={[modifier, value]} />
+          ) : null}
         </button>
-      </Tooltip>
-
-      <Tooltip title={t("shelfShortcutKey.clear")}>
-        <Button
-          aria-label={t("shelfShortcutKey.clear")}
-          disabled={disabled || !value}
-          icon={<i className="i-lucide:x text-sm" />}
-          onClick={clearKey}
-          size="small"
-          type="text"
-        />
-      </Tooltip>
-
-      <Tooltip title={t("shelfShortcutKey.reset")}>
-        <Button
-          aria-label={t("shelfShortcutKey.reset")}
-          disabled={disabled || value === defaultLetter}
-          icon={<i className="i-lucide:rotate-ccw text-sm" />}
-          onClick={resetKey}
-          size="small"
-          type="text"
-        />
       </Tooltip>
     </div>
   );

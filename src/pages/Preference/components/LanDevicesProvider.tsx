@@ -27,7 +27,7 @@ const LanDevicesContext = createContext<ReturnType<
   typeof useLanDevicesState
 > | null>(null);
 
-/** Snapshots, refusal state and the edit lock of the mounted Devices section. */
+/** Snapshots, refusal state and the edit lock of the mounted Devices page. */
 function useLanDevicesState() {
   const { t } = useTranslation("preferences");
   const [status, setStatus] = useState<LanStatus | null>(null);
@@ -229,21 +229,21 @@ function useLanDevicesState() {
 }
 
 /**
- * Reads the LAN snapshots and edit helpers of the enclosing Devices section; throws outside
+ * Reads the LAN snapshots and edit helpers of the enclosing Devices page; throws outside
  * `LanDevicesProvider`.
  */
 export function useLanDevices() {
   const state = useContext(LanDevicesContext);
   if (!state) {
-    throw new Error("Devices section rendered outside LanDevicesProvider");
+    throw new Error("Devices group rendered outside LanDevicesProvider");
   }
 
   return state;
 }
 
 /**
- * Loads LAN status and peers for one mounted Devices section and owns which dialog is open.
- * It lives inside the section, so the Preferences tree keeps its shape and an exiting section
+ * Loads LAN status and peers for the Devices page, once for all its groups (a second instance would
+ * compete for the pairing window), and owns which dialog is open. It lives inside the page, which
  * keeps its data until its fade-out ends.
  */
 export const LanDevicesProvider: FC<PropsWithChildren> = (props) => {

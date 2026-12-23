@@ -6,7 +6,9 @@ export type PreferenceTabId =
   | "general"
   | "shelf"
   | "capture"
+  | "privacy"
   | "history"
+  | "pinboards"
   | "paste"
   | "shortcuts"
   | "devices"
@@ -30,6 +32,11 @@ export interface PreferenceOption {
   value: string | number;
 }
 
+/** A ready-made limit; `amount` 0 means no limit. */
+export interface PreferencePreset extends PreferenceOption {
+  amount: number;
+}
+
 export type PreferenceControl =
   | { type: "switch" }
   | {
@@ -49,7 +56,21 @@ export type PreferenceControl =
       min?: number;
       suffixKey?: string;
     }
-  | { type: "retention" }
+  | { type: "theme"; options: PreferenceOption[] }
+  | {
+      type: "preset";
+      options: PreferencePreset[];
+      suffixKey: string;
+      /** The value is a retention, edited in days. */
+      retention?: boolean;
+    }
+  | { type: "clickAction"; options: PreferenceOption[] }
+  | {
+      type: "deletionRule";
+      options: PreferenceOption[];
+      /** The switch that lets this kind of card be deleted at all; none: always deletable. */
+      allowSettingId?: string;
+    }
   | { type: "text" }
   | { type: "shortcutRecorder" }
   | { type: "textarea" }
@@ -75,6 +96,8 @@ export interface PreferenceSetting {
   disabledWhen?: (settings: Settings) => boolean;
   id: string;
   keywords?: string[];
+  /** Id of the row that also edits this setting, which then has no row of its own. */
+  mergedInto?: string;
   parentId?: string;
   path?: readonly string[];
   status?: "comingSoon" | "alwaysOn" | "requiresBackend" | "experimental";
@@ -87,6 +110,12 @@ export type PreferenceSettingChangeHandler = (
 ) => Promise<void>;
 
 export interface PreferenceSection {
+  /** Technical settings: the group starts closed and opens on a click or a search jump. */
+  advanced?: boolean;
+  /** Shows the section description under its title. */
+  caption?: boolean;
+  /** Short rows with no description, two per line. */
+  grid?: boolean;
   id: string;
   settings: PreferenceSetting[];
 }

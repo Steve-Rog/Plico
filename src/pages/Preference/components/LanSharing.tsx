@@ -1,22 +1,35 @@
-import { Badge, Switch } from "antd";
-import { type FC, useRef } from "react";
+import { Switch } from "antd";
+import { type FC, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { lanSetAllowSensitive, lanSetEnabled } from "@/commands";
+import { cn } from "@/utils/cn";
+import { DeviceTile } from "./DeviceTile";
 import { LanAlert } from "./LanAlert";
 import { useLanDevices } from "./LanDevicesProvider";
 import { LanFirewallModal } from "./LanFirewallModal";
 
-/** The opt-in switches, this device's visible name and the one network alert. */
+/** This device on the network: the opt-in switches, its visible name and the one network alert. */
 export const LanSharing: FC = () => {
   const { t } = useTranslation("preferences");
-  const { status, alert, edit, pending } = useLanDevices();
+  const { status, alert, edit, pending, refused } = useLanDevices();
+  const alertRef = useRef<HTMLDivElement>(null);
   const switchRef = useRef<HTMLButtonElement>(null);
+
+  // The paired devices below share this alert: a refusal there brings it into view.
+  useEffect(() => {
+    if (!refused) return;
+
+    alertRef.current?.scrollIntoView({ block: "nearest" });
+  }, [refused]);
+
   if (!status) return null;
 
   const enabled = status.enabled;
   const ruleMissing = status.problem === "firewallRuleMissing";
   const allowing = pending === "firewall";
   const kind = status.deviceKind;
+  const active =
+    enabled && status.listening && (!alert || alert.type === "info");
   const enableLabel = t("schema.settings.lan.enable.title");
   const enableDescription = t("schema.settings.lan.enable.description");
   const sensitiveLabel = t("schema.settings.lan.allowSensitive.title");
@@ -39,17 +52,34 @@ export const LanSharing: FC = () => {
   }
 
   return (
-    <div className="p-4">
-      <LanAlert />
-      <div className="flex items-center gap-4">
+    <>
+      <div className={cn({ "px-4 pt-4": alert !== null })} ref={alertRef}>
+        <LanAlert />
+      </div>
+      <div className="flex items-center gap-4 p-4">
+        <DeviceTile
+          active={active}
+          icon={kind === "mac" ? "i-lucide:laptop" : "i-lucide:monitor"}
+        />
         <div className="min-w-0 flex-1">
           <div className="font-medium">{enableLabel}</div>
           <p
-            className="m-0 text-ant-secondary text-sm"
+            className="m-0 text-ant-secondary text-xs"
             id="lan-enable-description"
           >
             {enableDescription}
           </p>
+          {enabled ? (
+            <div className="mt-1 break-all text-xs">
+              <span className={cn({ "text-ant-text": active })}>
+                {t(`lanDevices.thisDevice.${kind}`)}
+              </span>
+              <span className="text-ant-secondary">
+                {" · "}
+                {t("lanDevices.visibleAs", { name: status.deviceName })}
+              </span>
+            </div>
+          ) : null}
         </div>
         <Switch
           aria-describedby="lan-enable-description"
@@ -64,26 +94,17 @@ export const LanSharing: FC = () => {
         />
       </div>
       {enabled ? (
-        <div className="mt-4 flex items-center justify-between gap-4 border-ant-border-secondary border-t pt-4">
-          <div className="min-w-0">
-            <div className="font-medium">
-              {t(`lanDevices.thisDevice.${kind}`)}
-            </div>
-            <div className="break-all text-ant-secondary text-sm">
-              {t("lanDevices.visibleAs", { name: status.deviceName })}
-            </div>
-          </div>
-          {status.listening && (!alert || alert.type === "info") ? (
-            <Badge status="success" text={t("lanDevices.active")} />
-          ) : null}
-        </div>
-      ) : null}
-      {enabled ? (
-        <div className="mt-4 flex items-center gap-4 border-ant-border-secondary border-t pt-4">
+        <div className="flex items-center gap-4 border-ant-border-secondary border-t p-4">
+          <span
+            aria-hidden="true"
+            className="flex w-11 shrink-0 justify-center text-ant-tertiary"
+          >
+            <i className="i-lucide:key-round text-lg" />
+          </span>
           <div className="min-w-0 flex-1">
             <div className="font-medium">{sensitiveLabel}</div>
             <p
-              className="m-0 text-ant-secondary text-sm"
+              className="m-0 text-ant-secondary text-xs"
               id="lan-sensitive-description"
             >
               {t("schema.settings.lan.allowSensitive.description")}
@@ -100,6 +121,6 @@ export const LanSharing: FC = () => {
         </div>
       ) : null}
       <LanFirewallModal onClosed={focusSwitch} />
-    </div>
+    </>
   );
 };

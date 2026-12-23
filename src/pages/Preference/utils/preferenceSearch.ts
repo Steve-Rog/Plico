@@ -24,6 +24,9 @@ export function searchPreferenceSettings(
 
   return allPreferenceSettings
     .filter(({ section, setting, tab }) => {
+      // Its row is another setting's, which is found with the same words.
+      if (setting.mergedInto) return false;
+
       const haystack = [
         translatePreferenceTab(t, tab),
         translatePreferenceSection(t, section, "title"),

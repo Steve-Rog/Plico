@@ -25,16 +25,20 @@ import { useTauriListen } from "@/hooks/useTauriListen";
 import { settingsState } from "@/stores/settings";
 import { preloadSourceApps, reloadSourceApps } from "@/stores/sourceApps";
 import type { Settings } from "@/types/settings";
-import { cn } from "@/utils/cn";
 import { isMac } from "@/utils/is";
 import { log } from "@/utils/log";
 import { INSTANT, motionTransition } from "@/utils/motion";
 import BackupImportModal from "./components/BackupImportModal";
+import { LanDevicesProvider } from "./components/LanDevicesProvider";
+import { LanResetModal } from "./components/LanResetModal";
 import PreferenceHeader from "./components/PreferenceHeader";
 import PreferenceSection from "./components/PreferenceSection";
 import PreferenceSidebar from "./components/PreferenceSidebar";
 import { preferenceTabs } from "./config/preferenceSchema";
-import { STORAGE_FOCUS_COOLDOWN_MS } from "./constants";
+import {
+  HIGHLIGHT_SCROLL_RETRY_MS,
+  STORAGE_FOCUS_COOLDOWN_MS,
+} from "./constants";
 import {
   commitSettingChange,
   settingValuesEqual,
@@ -80,9 +84,6 @@ const Preference: FC = () => {
   const [activeTabId, setActiveTabId] = useState<PreferenceTabId>(
     preferenceTabs[0].id,
   );
-  const [activeSectionId, setActiveSectionId] = useState(
-    preferenceTabs[0].sections[0]?.id ?? "",
-  );
   const searchInputRef = useRef<GetRef<typeof Input>>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [highlightTarget, setHighlightTarget] =
@@ -106,11 +107,7 @@ const Preference: FC = () => {
   const searchResults = useMemo(() => {
     return searchPreferenceSettings(searchQuery, t);
   }, [searchQuery, t]);
-  const activeSection =
-    activeTab.sections.find((section) => {
-      return section.id === activeSectionId;
-    }) ?? activeTab.sections[0];
-  const isSourceSection = activeSection?.id === "source";
+  const showsSourceApps = activeTabId === "privacy";
 
   const handleSearchChange = (event: ChangeEvent<HTMLInputElement>) => {
     setSearchQuery(event.target.value);
@@ -141,26 +138,11 @@ const Preference: FC = () => {
   useEventListener("keydown", handleWindowKeyDown);
 
   const handleTabSelect = (nextTabId: PreferenceTabId) => {
-    const nextTab =
-      preferenceTabs.find((tab) => {
-        return tab.id === nextTabId;
-      }) ?? preferenceTabs[0];
-    const nextSectionId = nextTab.sections[0]?.id ?? "";
-
     setActiveTabId(nextTabId);
-    setActiveSectionId(nextSectionId);
-    resetContentScroll(contentRef.current);
-  };
-
-  const handleSectionSelect = (sectionId: string) => {
-    setActiveSectionId(sectionId);
     resetContentScroll(contentRef.current);
   };
 
   const handlePickSearchResult = (result: PreferenceSearchResult) => {
-    setActiveTabId(result.tab.id);
-    setActiveSectionId(result.section.id);
-    setSearchQuery("");
     highlightSetting(result.setting.id);
   };
 
@@ -172,11 +154,10 @@ const Preference: FC = () => {
     if (!target) return;
 
     setActiveTabId(target.tab.id);
-    setActiveSectionId(target.section.id);
     setSearchQuery("");
     setHighlightTarget((currentTarget) => {
       return {
-        settingId,
+        settingId: target.setting.mergedInto ?? settingId,
         token: (currentTarget?.token ?? 0) + 1,
       };
     });
@@ -204,19 +185,8 @@ const Preference: FC = () => {
     }
   };
 
-  const highlightBackupImport = () => {
-    setActiveTabId("data");
-    setActiveSectionId("backup");
-    setHighlightTarget((currentTarget) => {
-      return {
-        settingId: "backup.importHistory",
-        token: (currentTarget?.token ?? 0) + 1,
-      };
-    });
-  };
-
   const handleBackupReceived = (payload: BackupReceivedPayload) => {
-    highlightBackupImport();
+    highlightSetting("backup.importHistory");
     setBackupImportTarget(payload);
   };
 
@@ -359,16 +329,14 @@ const Preference: FC = () => {
   useEffect(() => {
     if (!highlightTarget) return;
 
-    const scrollTimer = window.setTimeout(
-      () => {
-        scrollHighlightedSetting(
-          contentRef.current,
-          highlightTarget.settingId,
-          reduceMotion,
-        );
-      },
-      reduceMotion ? 0 : 140,
-    );
+    const scrollTimer = window.setInterval(() => {
+      const scrolled = scrollHighlightedSetting(
+        contentRef.current,
+        highlightTarget.settingId,
+      );
+
+      if (scrolled) window.clearInterval(scrollTimer);
+    }, HIGHLIGHT_SCROLL_RETRY_MS);
     const clearTimer = window.setTimeout(
       () => {
         setHighlightTarget((currentTarget) => {
@@ -384,18 +352,36 @@ const Preference: FC = () => {
     );
 
     return () => {
-      window.clearTimeout(scrollTimer);
+      window.clearInterval(scrollTimer);
       window.clearTimeout(clearTimer);
     };
   }, [highlightTarget, reduceMotion]);
 
   useEffect(() => {
-    if (!isSourceSection) return;
+    if (!showsSourceApps) return;
 
     void reloadSourceApps();
-  }, [isSourceSection]);
+  }, [showsSourceApps]);
 
   if (!activeTab) return null;
+
+  const sections = activeTab.sections.map((section) => {
+    return (
+      <PreferenceSection
+        highlightedSettingId={highlightTarget?.settingId ?? null}
+        highlightToken={highlightTarget?.token ?? 0}
+        key={section.id}
+        onActionComplete={handleActionComplete}
+        onChange={handleSettingChange}
+        onCheckLan={checkLan}
+        scrollParent={contentRef}
+        section={section}
+        settings={settings}
+        shouldReduceMotion={reduceMotion}
+        storageLocation={storageLocation}
+      />
+    );
+  });
 
   return (
     <div className="h-screen overflow-hidden bg-ant-layout text-ant-text">
@@ -417,12 +403,10 @@ const Preference: FC = () => {
 
         <main className="flex min-w-0 flex-1 flex-col overflow-hidden bg-ant-layout">
           <PreferenceHeader
-            activeSectionId={activeSectionId}
             activeTab={activeTab}
             onPickSearchResult={handlePickSearchResult}
             onSearchChange={handleSearchChange}
             onSearchClear={clearSearch}
-            onSectionSelect={handleSectionSelect}
             searchInputRef={searchInputRef}
             searchQuery={searchQuery}
             searchResults={searchResults}
@@ -436,34 +420,25 @@ const Preference: FC = () => {
             ref={contentRef}
           >
             <AnimatePresence mode="wait">
-              {activeSection ? (
-                <motion.div
-                  animate={{ opacity: 1 }}
-                  className={cn(
-                    "flex flex-col",
-                    isSourceSection ? "h-full max-w-none" : "max-w-228",
-                  )}
-                  exit={{ opacity: 0 }}
-                  initial={{ opacity: 0 }}
-                  key={`${activeTabId}-${activeSection.id}`}
-                  transition={
-                    reduceMotion ? INSTANT : motionTransition("press", "linear")
-                  }
-                >
-                  <PreferenceSection
-                    highlightedSettingId={highlightTarget?.settingId ?? null}
-                    highlightToken={highlightTarget?.token ?? 0}
-                    onActionComplete={handleActionComplete}
-                    onChange={handleSettingChange}
-                    onCheckLan={checkLan}
-                    scrollParent={contentRef}
-                    section={activeSection}
-                    settings={settings}
-                    shouldReduceMotion={reduceMotion}
-                    storageLocation={storageLocation}
-                  />
-                </motion.div>
-              ) : null}
+              <motion.div
+                animate={{ opacity: 1 }}
+                className="flex max-w-228 flex-col gap-6"
+                exit={{ opacity: 0 }}
+                initial={{ opacity: 0 }}
+                key={activeTabId}
+                transition={
+                  reduceMotion ? INSTANT : motionTransition("press", "linear")
+                }
+              >
+                {activeTabId === "devices" ? (
+                  <LanDevicesProvider>
+                    {sections}
+                    <LanResetModal />
+                  </LanDevicesProvider>
+                ) : (
+                  sections
+                )}
+              </motion.div>
             </AnimatePresence>
           </ScrollArea>
         </main>
@@ -490,7 +465,7 @@ function findPreferenceSetting(settingId: string) {
       });
       if (!setting) continue;
 
-      return { section, setting, tab };
+      return { setting, tab };
     }
   }
 
