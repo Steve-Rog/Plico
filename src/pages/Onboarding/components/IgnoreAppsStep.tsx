@@ -2,7 +2,7 @@ import { useMount } from "ahooks";
 import type { FC } from "react";
 import { useTranslation } from "react-i18next";
 import { useSnapshot } from "valtio";
-import SourceAppsTransfer from "@/pages/Preference/components/SourceAppsTransfer";
+import IgnoredApps from "@/pages/Preference/components/IgnoredApps";
 import { requirePreferenceSetting } from "@/pages/Preference/config/preferenceSchema";
 import { commitSettingChange } from "@/pages/Preference/services/preferenceSettings";
 import type {
@@ -34,11 +34,10 @@ const IgnoreAppsStep: FC = () => {
   return (
     <OnboardingStepLayout
       description={t("ignoreApps.description")}
-      fill
       icon={<i aria-hidden="true" className="i-lucide:ban" />}
       title={t("ignoreApps.title")}
     >
-      <SourceAppsTransfer
+      <IgnoredApps
         excludedAppsSetting={EXCLUDED_APPS_SETTING}
         onChange={handleExcludedAppsChange}
         settings={settings}

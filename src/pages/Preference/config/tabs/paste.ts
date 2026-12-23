@@ -29,7 +29,7 @@ export const pasteTab: PreferenceTab = {
         {
           control: {
             options: CLICK_ACTION_OPTIONS,
-            type: "segmented",
+            type: "clickAction",
           },
           id: "paste.autoPaste",
           keywords: ["paste", "click", "auto", ...ACTIONS],

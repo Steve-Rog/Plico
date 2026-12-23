@@ -71,6 +71,14 @@ const PAGE_ROUTES = [
     },
     path: "/text-editor",
   },
+  {
+    lazy: async () => {
+      const { default: Component } = await import("@/pages/TrayPanel");
+
+      return { Component };
+    },
+    path: "/tray-panel",
+  },
 ];
 
 export const router = createHashRouter([

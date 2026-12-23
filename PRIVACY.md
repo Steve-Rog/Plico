@@ -72,7 +72,7 @@ sensitive content.
 
 **Sensitive content.** Keys, tokens and sign-in links are refused, unless you turn on **Allow
 sensitive content** on both devices; the one that receives must also have **Save Sensitive Content**
-on (Preferences → Capture). It then keeps them in its history, marked as sensitive, and in the
+on (Preferences → Privacy). It then keeps them in its history, marked as sensitive, and in the
 backups made there. Plico recognizes common formats only: an ordinary password that nothing marks as
 private looks like any other text, and can be sent.
 

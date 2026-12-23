@@ -39,8 +39,20 @@
       "typePlain": "Backup non cifrato"
     }
   },
+  "clickAction": {
+    "action": "Azione",
+    "actions": {
+      "copy": "Copia",
+      "nothing": "Nulla",
+      "paste": "Incolla"
+    },
+    "gesture": "Tipo di clic",
+    "gestures": {
+      "double": "Doppio clic",
+      "single": "Clic"
+    }
+  },
   "lanDevices": {
-    "active": "Attiva",
     "alerts": {
       "elevatedUnsupported": {
         "title": "La condivisione in rete locale non è disponibile quando Plico è avviato come amministratore"
@@ -82,7 +94,7 @@
       }
     },
     "autoSend": "Invia automaticamente",
-    "autoSendDescription": "Con l’invio automatico attivo, ogni nuovo testo copiato qui può arrivare su quel dispositivo. Per condividere chiavi, token e link di accesso, attiva «Consenti contenuti sensibili» su entrambi.",
+    "autoSendHint": "I nuovi testi copiati qui vanno anche là",
     "autoSendLabel": "Invia automaticamente a {{name}}",
     "emptyBody": "Apri \"Aggiungi dispositivo\" qui e sull'altro PC o Mac.",
     "emptyTitle": "Nessun dispositivo abbinato.",
@@ -188,6 +200,7 @@
     },
     "pairedOn": "abbinato il {{date}}",
     "receive": "Ricevi",
+    "receiveHint": "Quello che manda arriva qui",
     "receiveLabel": "Ricevi da {{name}}",
     "remove": "Rimuovi",
     "removeBody": "Per ricollegarlo servirà un nuovo abbinamento. Le card già ricevute restano nella cronologia.",
@@ -208,7 +221,7 @@
       "pc": "Questo PC"
     },
     "unavailable": "La condivisione in rete locale non è disponibile",
-    "visibleAs": "Gli altri lo vedono come {{name}}"
+    "visibleAs": "gli altri lo vedono come {{name}}"
   },
   "pinboardRules": {
     "add": "Aggiungi regola",
@@ -243,17 +256,12 @@
       "text": "Testo semplice"
     },
     "numberSuffixes": {
+      "days": "giorni",
       "files": "file",
       "hours": "ore",
       "items": "elementi",
       "mb": "MB",
       "seconds": "secondi"
-    },
-    "retentionUnits": {
-      "days": "giorni",
-      "hours": "ore",
-      "months": "mesi",
-      "weeks": "settimane"
     },
     "sections": {
       "about": {
@@ -278,6 +286,9 @@
       "capture": {
         "title": "Tipi di contenuto"
       },
+      "captureAdvanced": {
+        "title": "Avanzate"
+      },
       "copy": {
         "title": "Copia dalla cronologia"
       },
@@ -285,6 +296,7 @@
         "title": "Ripristino"
       },
       "globalShortcuts": {
+        "description": "I tasti colorati si possono cambiare: fai clic e premi quelli nuovi. Queste funzionano da qualsiasi app.",
         "title": "Scorciatoie globali"
       },
       "groups": {
@@ -292,6 +304,9 @@
       },
       "history": {
         "title": "Conservazione"
+      },
+      "historyAdvanced": {
+        "title": "Avanzate"
       },
       "lanSharing": {
         "title": "Condivisione in rete locale"
@@ -309,7 +324,7 @@
         "title": "Incolla"
       },
       "performance": {
-        "title": "Prestazioni"
+        "title": "Avanzate"
       },
       "permissions": {
         "title": "Permessi"
@@ -321,10 +336,19 @@
         "title": "Ricerca"
       },
       "sensitive": {
-        "title": "Privacy"
+        "title": "Contenuti sensibili"
       },
-      "shelfShortcuts": {
-        "title": "Nella barra in basso"
+      "shelfShortcutsItem": {
+        "title": "Sulla card selezionata"
+      },
+      "shelfShortcutsMove": {
+        "title": "Muoversi nella barra"
+      },
+      "shelfShortcutsPaste": {
+        "title": "Incollare dalla barra"
+      },
+      "shelfShortcutsWindow": {
+        "title": "Finestra e anteprima"
       },
       "source": {
         "title": "App ignorate"
@@ -355,32 +379,35 @@
       },
       "actions": {
         "deleteConfirm": {
-          "description": "Chiedi conferma prima di eliminare gli elementi normali. Preferiti e fissati hanno impostazioni proprie.",
-          "title": "Conferma eliminazione"
+          "options": {
+            "ask": "Chiedi conferma",
+            "direct": "Elimina subito"
+          },
+          "title": "Elementi normali"
         },
         "deleteFavoriteConfirm": {
-          "description": "Chiedi conferma prima di eliminare i preferiti, per non perdere elementi importanti.",
-          "title": "Conferma eliminazione preferiti"
-        },
-        "deleteFavoriteItems": {
-          "description": "Mostra l'azione Elimina sui preferiti e permette di eliminarli con le scorciatoie.",
-          "title": "Consenti eliminazione preferiti"
+          "options": {
+            "ask": "Chiedi conferma",
+            "direct": "Elimina subito",
+            "never": "Non eliminare"
+          },
+          "title": "Preferiti"
         },
         "deleteFavoriteItemsOnlyInFavoriteGroup": {
-          "title": "Elimina preferiti solo da Preferiti"
+          "title": "Elimina i preferiti solo dalla vista Preferiti"
         },
         "deletePinnedConfirm": {
-          "description": "Chiedi conferma prima di eliminare gli elementi fissati, per non perdere elementi importanti.",
-          "title": "Conferma eliminazione fissati"
-        },
-        "deletePinnedItems": {
-          "description": "Mostra l'azione Elimina sugli elementi fissati e permette di eliminarli con le scorciatoie.",
-          "title": "Consenti eliminazione fissati"
+          "options": {
+            "ask": "Chiedi conferma",
+            "direct": "Elimina subito",
+            "never": "Non eliminare"
+          },
+          "title": "Elementi fissati"
         }
       },
       "appearance": {
         "fileMaxCount": {
-          "description": "Numero massimo di file mostrati in ogni card di tipo file.",
+          "description": "Per ogni card di file.",
           "title": "File mostrati al massimo"
         },
         "language": {
@@ -403,12 +430,12 @@
       "backup": {
         "exportHistory": {
           "controlLabel": "Esporta",
-          "description": "Esporta un backup .plicobak, cifrato con password per impostazione predefinita.",
+          "description": "Crea un file .plicobak, protetto da password se non scegli altrimenti.",
           "title": "Esporta backup"
         },
         "importHistory": {
           "controlLabel": "Importa",
-          "description": "Importa un backup .plicobak unendolo ai dati attuali o sovrascrivendoli.",
+          "description": "Unisci un file .plicobak ai dati attuali o sostituiscili.",
           "title": "Importa backup"
         }
       },
@@ -417,26 +444,26 @@
           "title": "File e cartelle"
         },
         "html": {
-          "title": "Contenuto HTML"
+          "title": "Testo formattato (HTML)"
         },
         "image": {
           "title": "Immagini"
         },
         "maxImageMb": {
-          "description": "Le immagini più grandi di questo valore non vengono salvate. 0 = nessun limite.",
+          "description": "Le immagini più grandi non vengono salvate. 0 = nessun limite.",
           "title": "Dimensione massima immagini"
         },
         "maxTextMb": {
-          "description": "Testo, HTML o RTF più grandi di questo valore non vengono salvati. 0 = nessun limite.",
+          "description": "I testi più grandi non vengono salvati. 0 = nessun limite.",
           "title": "Dimensione massima testo"
         },
         "order": {
           "controlLabel": "Gestisci",
-          "description": "Se gli appunti contengono più formati, viene salvato il primo tipo corrispondente in questo ordine.",
-          "title": "Ordine di cattura"
+          "description": "Se una copia ha più formati, viene salvato il primo di questo elenco.",
+          "title": "Formato preferito"
         },
         "rtf": {
-          "title": "Contenuto RTF"
+          "title": "Testo formattato (RTF)"
         },
         "text": {
           "title": "Testo semplice"
@@ -454,11 +481,11 @@
         },
         "checkNow": {
           "controlLabel": "Controlla",
-          "description": "Plico chiede subito a GitHub se c'è una versione nuova, senza aspettare il controllo giornaliero.",
+          "description": "Senza aspettare il controllo giornaliero.",
           "title": "Controlla ora"
         },
         "checkUpdates": {
-          "description": "Una volta al giorno Plico chiede a GitHub se c'è una versione nuova e, se la trova, te lo segnala con una notifica. Si installa solo quando scegli “Aggiorna e riavvia”. Non invia nulla di ciò che copi.",
+          "description": "Una volta al giorno chiede a GitHub e ti avvisa. Installa solo quando lo scegli tu e non invia nulla di ciò che copi.",
           "title": "Controlla aggiornamenti"
         },
         "dockIcon": {
@@ -472,7 +499,7 @@
         },
         "reopenOnboarding": {
           "controlLabel": "Apri",
-          "description": "Rivedi la configurazione iniziale senza azzerare impostazioni o cronologia.",
+          "description": "Impostazioni e cronologia restano come sono.",
           "title": "Riapri la configurazione iniziale"
         },
         "trayIcon": {
@@ -487,28 +514,28 @@
       },
       "copy": {
         "hideWindow": {
-          "description": "Dopo aver copiato un elemento dalla cronologia, nascondi automaticamente la finestra.",
+          "description": "Chiude la barra quando copi una card.",
           "title": "Nascondi dopo la copia"
         },
         "linkPreview": {
-          "description": "Per i link copiati scarica dal sito titolo, immagine e icona. Mai per elementi sensibili, indirizzi della rete locale o link con token e codici (reset password, accesso via email, disiscrizione).",
+          "description": "Scarica titolo, immagine e icona dal sito. Mai per elementi sensibili, indirizzi di rete locale o link con token e codici.",
           "title": "Anteprima dei link"
         },
         "ocr": {
-          "description": "Riconosci il testo nelle immagini copiate, così puoi trovarle cercando una parola e copiarne il testo. Il riconoscimento avviene solo su questo dispositivo e mai per gli elementi sensibili. Se lo disattivi, il testo già trovato resta cercabile.",
+          "description": "Trovi le immagini cercando le parole che contengono. Avviene solo su questo dispositivo, mai per gli elementi sensibili. Se lo spegni, il testo già trovato resta.",
           "title": "Testo nelle immagini"
         },
         "plainDefault": {
-          "description": "Copiando elementi di testo, rimuovi la formattazione HTML/RTF e copia testo semplice.",
+          "description": "Toglie colori, caratteri e altri stili dal testo.",
           "title": "Copia come testo semplice"
         },
         "sound": {
-          "description": "Riproduci un suono quando un nuovo contenuto viene salvato nella cronologia.",
+          "description": "Quando una nuova copia viene salvata.",
           "preview": "Ascolta",
           "title": "Suono di copia"
         },
         "updateOnReuse": {
-          "description": "Aggiorna data di utilizzo e numero di usi quando copi o incolli un elemento dalla cronologia.",
+          "description": "Copiare o incollare una card conta come un nuovo utilizzo.",
           "title": "Aggiorna l'elemento quando lo riusi"
         }
       },
@@ -517,7 +544,7 @@
           "confirmContent": "Tutte le impostazioni torneranno ai valori predefiniti; la cronologia degli appunti viene conservata.",
           "confirmTitle": "Ripristinare tutte le impostazioni?",
           "controlLabel": "Ripristina",
-          "description": "Riporta tutte le impostazioni ai valori predefiniti, conservando la cronologia.",
+          "description": "La cronologia resta.",
           "title": "Ripristina tutte le impostazioni"
         },
         "windowLifecycle": {
@@ -566,15 +593,33 @@
       },
       "history": {
         "cleanupIntervalHours": {
-          "description": "Ogni quante ore controllare e pulire la cronologia. 0 disattiva la pulizia periodica; all'avvio viene comunque eseguita una volta.",
-          "title": "Intervallo di pulizia automatica"
+          "description": "Ogni quante ore eliminare gli elementi oltre i limiti. 0 = solo all'avvio.",
+          "title": "Pulizia automatica"
         },
         "maxCount": {
-          "description": "Oltre questo numero vengono eliminati gli elementi normali usati meno di recente; preferiti, fissati ed elementi nelle raccolte restano sempre. 0 = nessun limite.",
+          "description": "Oltre il limite si eliminano gli elementi usati meno di recente. Preferiti, fissati e raccolte restano sempre.",
+          "options": {
+            "count500": "500 elementi",
+            "count1000": "1.000 elementi",
+            "count5000": "5.000 elementi",
+            "count10000": "10.000 elementi",
+            "custom": "Personalizzato…",
+            "unlimited": "Nessun limite"
+          },
           "title": "Numero massimo di elementi"
         },
         "retention": {
-          "description": "Gli elementi normali non copiati né incollati da questo periodo vengono eliminati; preferiti, fissati ed elementi nelle raccolte restano sempre. 0 disattiva la pulizia per età.",
+          "description": "Si eliminano gli elementi non usati da questo tempo. Preferiti, fissati e raccolte restano sempre.",
+          "options": {
+            "custom": "Personalizzata…",
+            "day": "1 giorno",
+            "forever": "Sempre",
+            "month": "1 mese",
+            "sixMonths": "6 mesi",
+            "threeMonths": "3 mesi",
+            "week": "1 settimana",
+            "year": "1 anno"
+          },
           "title": "Conserva la cronologia per"
         }
       },
@@ -583,11 +628,11 @@
           "title": "Aggiungi dispositivo"
         },
         "allowSensitive": {
-          "description": "Invia e ricevi chiavi, token e link di accesso. Resteranno anche nella cronologia dell'altro dispositivo: attivala su entrambi, solo se sono tuoi.",
+          "description": "Invia e riceve chiavi, token e link di accesso, che restano nella cronologia di entrambi. Attivala su tutti e due, solo se sono tuoi.",
           "title": "Consenti contenuti sensibili"
         },
         "enable": {
-          "description": "Invia card di testo ai tuoi PC e Mac abbinati sulla stessa rete. Niente account né server: il testo va direttamente da un dispositivo all'altro.",
+          "description": "Invia testi ai tuoi PC e Mac abbinati sulla stessa rete, direttamente: niente account né server.",
           "title": "Condividi sulla rete locale"
         }
       },
@@ -596,32 +641,32 @@
           "confirmContent": "Verranno rimossi immagini, miniature e icone in cache non più usati dalla cronologia. Le risorse ancora in uso vengono conservate.",
           "confirmTitle": "Pulisci la cache delle risorse",
           "controlLabel": "Pulisci cache",
-          "description": "Rimuovi immagini, miniature e icone in cache non più usati dalla cronologia.",
+          "description": "Elimina immagini e icone che la cronologia non usa più.",
           "title": "Pulisci cache"
         },
         "dataDirectory": {
           "controlLabel": "Apri",
-          "description": "Apri la cartella con il database della cronologia, le impostazioni e la cache delle risorse.",
+          "description": "Cronologia, impostazioni e immagini.",
           "title": "Cartella dati"
         },
         "logDirectory": {
           "controlLabel": "Apri",
-          "description": "Apri la cartella dei log, utile per la diagnosi dei problemi.",
+          "description": "Utile per capire un problema.",
           "title": "Cartella log"
         }
       },
       "organizing": {
         "autoFavorite": {
-          "description": "Quando dai un titolo a un elemento, aggiungilo automaticamente ai preferiti.",
+          "description": "Dare un titolo a una card la aggiunge ai preferiti.",
           "title": "Preferito automatico con titolo"
         },
         "automaticPinboards": {
-          "description": "Le regole usano l’app in primo piano quando Plico rileva la copia. Le copie che corrispondono alla regola restano anche nella cronologia. Se rimuovi una scheda dalla raccolta, ricopiarla dalla stessa app la aggiunge di nuovo. Le schede nelle raccolte restano dopo la pulizia automatica o lo svuotamento della cronologia. Il ripristino disattiva le regole del backup.",
+          "description": "Ciò che copi da un'app va da solo in una raccolta, e resta anche nella cronologia. Vale l'app in primo piano al momento della copia. Dopo il ripristino di un backup le regole sono spente.",
           "title": "Raccolte automatiche"
         },
         "customGroups": {
           "controlLabel": "Gestisci",
-          "description": "Ordine, visibilità, nome, colore e icona delle raccolte.",
+          "description": "Ordine, nome, colore, icona e visibilità.",
           "title": "Raccolte"
         }
       },
@@ -637,7 +682,7 @@
           "title": "Tasto sinistro del mouse"
         },
         "fileMode": {
-          "description": "Incollando elementi di tipo file, incolla il percorso invece dei file.",
+          "description": "Incolla l'indirizzo del file invece del file.",
           "title": "Incolla i percorsi dei file"
         },
         "middleClick": {
@@ -651,13 +696,13 @@
           "title": "Tasto centrale del mouse"
         },
         "plainDefault": {
-          "description": "Incollando elementi di testo, rimuovi la formattazione HTML/RTF e incolla testo semplice.",
+          "description": "Toglie colori, caratteri e altri stili dal testo.",
           "title": "Incolla sempre come testo semplice"
         }
       },
       "permissions": {
         "accessibility": {
-          "description": "Serve per l'incolla rapido, il controllo delle finestre e interazioni di sistema più affidabili.",
+          "description": "Serve per incollare nelle altre app.",
           "title": "Permesso di Accessibilità"
         },
         "adminPromptNote": "Plico è installato in una cartella che anche le app senza privilegi di amministratore possono modificare (per esempio un'installazione solo per questo utente), quindi Windows chiede conferma (Controllo account utente) a ogni avvio di Plico come amministratore. Reinstalla Plico per tutti gli utenti per evitarlo.",
@@ -672,11 +717,11 @@
           "removed": "Attività rimosse"
         },
         "fullDiskAccess": {
-          "description": "Facoltativo: Plico funziona anche senza. Serve solo a evitare le richieste di accesso quando copi file da Scrivania, Documenti o Download, ma concede anche l'accesso ai dati di Mail, Messaggi e Safari.",
+          "description": "Facoltativo: evita le richieste quando copi file da Scrivania, Documenti o Download, ma dà accesso anche ai dati di Mail, Messaggi e Safari.",
           "title": "Accesso completo al disco"
         },
         "runAsAdministrator": {
-          "description": "Riavvia l'app con privilegi di amministratore e mantienili agli avvii successivi. Serve per incollare in app aperte come amministratore.",
+          "description": "Serve per incollare nelle app aperte come amministratore. Riavvia Plico e vale anche per i prossimi avvii.",
           "title": "Esegui come amministratore"
         }
       },
@@ -698,11 +743,11 @@
       },
       "search": {
         "clearOnHide": {
-          "description": "Alla prossima apertura svuota la ricerca e mostra tutta la cronologia.",
+          "description": "Riparti sempre da tutta la cronologia.",
           "title": "Svuota la ricerca alla riapertura"
         },
         "defaultFocus": {
-          "description": "Seleziona la casella di ricerca all'apertura. Con la barra in basso puoi comunque iniziare a scrivere subito per cercare.",
+          "description": "Puoi comunque iniziare a scrivere subito per cercare.",
           "title": "Seleziona la ricerca all'apertura"
         },
         "sort": {
@@ -716,15 +761,15 @@
       },
       "sensitive": {
         "collectSecrets": {
-          "description": "Salva nella cronologia anche chiavi, token e segreti simili riconosciuti con alta affidabilità.",
+          "description": "Salva anche chiavi, token e altri segreti che Plico riconosce.",
           "title": "Salva contenuti sensibili"
         },
         "ignoreConcealed": {
-          "description": "Non registrare ciò che copi da password manager e da app che chiedono di non essere registrate (KeePass, 1Password, Bitwarden…).",
+          "description": "Non salva ciò che copi da KeePass, 1Password, Bitwarden e altre app che lo chiedono.",
           "title": "Ignora i password manager"
         },
         "redactSecrets": {
-          "description": "Copre con * i contenuti sensibili salvati. Le righe con meno di 12 caratteri sono nascoste del tutto, le altre mostrano da 1 a 4 caratteri all'inizio e alla fine.",
+          "description": "Copre con * i contenuti sensibili salvati. Delle righe più lunghe restano visibili al massimo 4 caratteri per lato.",
           "title": "Oscura i contenuti sensibili"
         }
       },
@@ -740,50 +785,49 @@
           "title": "Apri le impostazioni"
         },
         "pasteStack": {
-          "description": "Avvia la coda: quello che copi si mette in fila, poi lo incolli un elemento alla volta.",
+          "description": "Metti in fila quello che copi, poi incollalo un elemento alla volta.",
           "placeholder": "Alt+Shift+C",
           "title": "Avvia o chiudi la coda di incolla"
         },
         "pasteStackNext": {
-          "description": "Incolla nell’app in uso il primo elemento della coda e lo toglie. Attiva solo mentre la coda è aperta.",
+          "description": "Funziona solo mentre la coda è aperta.",
           "placeholder": "Alt+Shift+N",
           "title": "Incolla il prossimo della coda"
         },
         "winV": {
-          "description": "Con Win+V apri questa app invece della cronologia appunti di Windows.",
+          "description": "Apre Plico invece della cronologia appunti di Windows.",
           "title": "Usa Win+V"
         }
       },
       "source": {
         "appTransfer": {
           "addApp": "Aggiungi app",
-          "allTitle": "App disponibili",
           "appFileFilter": "File eseguibili",
-          "ignoredTitle": "App ignorate",
-          "itemsUnit": "elementi",
-          "itemUnit": "elemento",
+          "empty": "Nessuna app ignorata: Plico salva da tutte.",
+          "pickFile": "Scegli un'altra app dal computer…",
           "refreshApps": "Aggiorna app disponibili",
-          "searchPlaceholder": "Cerca app"
+          "removeApp": "Non ignorare più {{app}}",
+          "searchPlaceholder": "Aggiungi un'app da ignorare…"
         },
         "excludedApps": {
-          "description": "Ciò che copi da queste app non viene salvato nella cronologia.",
+          "description": "Ciò che copi da queste app non viene salvato.",
           "title": "App ignorate"
         }
       },
       "tickets": {
         "address": {
-          "description": "L'indirizzo del tuo Jira o Linear: quando copi un codice come SK-2342, lo apri dal menu della scheda o con lo stesso tasto dei link. Per altri siti scrivi {ticket} dove va il codice.",
+          "description": "Il tuo Jira o Linear: copi un codice come SK-2342 e lo apri dal menu della card. Per altri siti scrivi {ticket} al posto del codice.",
           "placeholder": "https://azienda.atlassian.net",
           "title": "Indirizzo dei ticket"
         }
       },
       "window": {
         "idleDestroySeconds": {
-          "description": "Le finestre secondarie (impostazioni, anteprima, menu) nascoste da più di questo tempo vengono rilasciate e ricreate al bisogno.",
-          "title": "Rilascio finestre secondarie inattive"
+          "description": "Dopo quanto tempo impostazioni, anteprima e menu nascosti liberano memoria.",
+          "title": "Libera memoria dopo"
         },
         "lightweightMode": {
-          "description": "Quando la finestra degli appunti è nascosta, sospende gli aggiornamenti non necessari e rilascia le risorse di rendering secondarie inattive.",
+          "description": "Usa meno memoria quando Plico è nascosto.",
           "title": "Modalità leggera"
         },
         "scrollToTopOnOpen": {
@@ -835,6 +879,12 @@
       },
       "paste": {
         "title": "Copia e incolla"
+      },
+      "pinboards": {
+        "title": "Raccolte"
+      },
+      "privacy": {
+        "title": "Privacy"
       },
       "shelf": {
         "title": "Barra degli appunti"

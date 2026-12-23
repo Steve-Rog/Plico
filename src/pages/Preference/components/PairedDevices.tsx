@@ -1,10 +1,9 @@
-import { Alert, Button, Empty } from "antd";
+import { Alert, Button } from "antd";
 import { type FC, type RefObject, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Virtuoso } from "react-virtuoso";
 import type { PairedDevice } from "@/types/lan";
 import { cn } from "@/utils/cn";
-import { LanAlert } from "./LanAlert";
 import { useLanDevices } from "./LanDevicesProvider";
 import { PeerRow } from "./PeerRow";
 
@@ -19,8 +18,8 @@ const ResetFooter: FC = () => {
   const { confirmReset, pending, status } = useLanDevices();
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
-      <span className="text-ant-secondary text-sm">
+    <div className="flex flex-wrap items-center justify-center gap-x-1 px-1 pt-3">
+      <span className="text-ant-secondary text-xs">
         {t("lanDevices.resetHint")}
       </span>
       <Button
@@ -36,14 +35,13 @@ const ResetFooter: FC = () => {
   );
 };
 
-/** Saved pairings: dimmed hint while LAN is off, empty state, virtual list and reset footer. */
+/** Saved pairings: dimmed hint while LAN is off, empty state, device cards, pairing and reset. */
 export const PairedDevices: FC<{
   scrollParent: RefObject<HTMLDivElement | null>;
 }> = (props) => {
   const { scrollParent } = props;
   const { i18n, t } = useTranslation("preferences");
-  const { pairingTrigger, pairingUnavailable, peers, refused, status } =
-    useLanDevices();
+  const { pairingTrigger, pairingUnavailable, peers, status } = useLanDevices();
   const enabled = status?.enabled ?? false;
   const addLabel = t("schema.settings.lan.add.title");
   const locale = i18n.resolvedLanguage ?? i18n.language;
@@ -67,53 +65,44 @@ export const PairedDevices: FC<{
 
   return (
     <>
-      {refused ? (
-        <div className="px-4 pt-4">
-          <LanAlert />
-        </div>
-      ) : null}
       {enabled && pairingUnavailable ? (
         <Alert
-          className="mx-4 mt-4"
+          className="mb-3"
           showIcon
           title={t("lanDevices.pair.unavailable")}
           type="error"
         />
       ) : null}
       {!enabled ? (
-        <p className="m-0 px-4 pt-4 text-ant-secondary text-sm">
+        <p className="m-0 px-1 pb-3 text-ant-secondary text-sm">
           {t("lanDevices.offHint")}
         </p>
       ) : null}
       <div className={cn({ "opacity-65": !enabled })}>
         {orderedPeers.length === 0 ? (
-          <Empty
-            className="mx-4 my-6"
-            description={
-              <div>
-                <div>{t("lanDevices.emptyTitle")}</div>
-                {enabled ? <div>{t("lanDevices.emptyBody")}</div> : null}
-              </div>
-            }
-            image={
-              <i
-                aria-hidden="true"
-                className="i-lucide:monitor-smartphone text-ant-secondary text-lg"
-              />
-            }
-            styles={{ image: { height: "auto" } }}
-          >
+          <div className="flex flex-col items-center gap-3 rounded-2 border border-ant-border border-dashed px-4 py-8 text-center">
+            <div
+              aria-hidden="true"
+              className="flex items-center gap-3 text-2xl text-ant-secondary"
+            >
+              <i className="i-lucide:laptop" />
+              <i className="i-lucide:arrow-left-right text-ant-primary text-base" />
+              <i className="i-lucide:monitor" />
+            </div>
+            <div>
+              <div className="font-medium">{t("lanDevices.emptyTitle")}</div>
+              {enabled ? (
+                <div className="text-ant-secondary text-sm">
+                  {t("lanDevices.emptyBody")}
+                </div>
+              ) : null}
+            </div>
             <Button {...pairingTrigger} type="primary">
               {addLabel}
             </Button>
-          </Empty>
+          </div>
         ) : (
           <>
-            <div className="flex justify-end border-ant-border-secondary border-b px-4 py-3">
-              <Button {...pairingTrigger} size="small">
-                {addLabel}
-              </Button>
-            </div>
             <Virtuoso
               computeItemKey={deviceKey}
               customScrollParent={scrollParent.current ?? void 0}
@@ -121,9 +110,15 @@ export const PairedDevices: FC<{
               initialItemCount={1}
               itemContent={renderPeer}
             />
-            <p className="m-0 px-4 py-3 text-ant-secondary text-sm">
-              {t("lanDevices.autoSendDescription")}
-            </p>
+            <Button
+              {...pairingTrigger}
+              block
+              className="h-11"
+              icon={<i className="i-lucide:plus text-base" />}
+              type="dashed"
+            >
+              {addLabel}
+            </Button>
           </>
         )}
         {/* On Windows it also removes the firewall rule, with or without pairings. */}

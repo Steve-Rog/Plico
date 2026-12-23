@@ -22,24 +22,6 @@ export const captureTab: PreferenceTab = {
         },
         {
           control: { type: "switch" },
-          id: "capture.html",
-          keywords: ["html", "rich text", "format"],
-          path: ["clipboard", "capture", "html"],
-          value: (settings) => {
-            return settings.clipboard.capture.html;
-          },
-        },
-        {
-          control: { type: "switch" },
-          id: "capture.rtf",
-          keywords: ["rtf", "rich text", "format"],
-          path: ["clipboard", "capture", "rtf"],
-          value: (settings) => {
-            return settings.clipboard.capture.rtf;
-          },
-        },
-        {
-          control: { type: "switch" },
           id: "capture.image",
           keywords: ["image", "picture", "thumbnail"],
           path: ["clipboard", "capture", "image"],
@@ -54,36 +36,6 @@ export const captureTab: PreferenceTab = {
           path: ["clipboard", "capture", "files"],
           value: (settings) => {
             return settings.clipboard.capture.files;
-          },
-        },
-        {
-          control: { min: 0, suffixKey: "mb", type: "number" },
-          id: "capture.maxTextMb",
-          keywords: ["text", "size", "limit", "mb"],
-          path: ["clipboard", "capture", "maxTextMb"],
-          value: (settings) => {
-            return settings.clipboard.capture.maxTextMb;
-          },
-        },
-        {
-          control: { min: 0, suffixKey: "mb", type: "number" },
-          id: "capture.maxImageMb",
-          keywords: ["image", "picture", "size", "limit", "mb"],
-          path: ["clipboard", "capture", "maxImageMb"],
-          value: (settings) => {
-            return settings.clipboard.capture.maxImageMb;
-          },
-        },
-        {
-          control: {
-            options: CAPTURE_KIND_OPTIONS,
-            type: "sortableTree",
-          },
-          id: "capture.order",
-          keywords: ["priority", "order", "format", "rich text"],
-          path: ["clipboard", "capture", "order"],
-          value: (settings) => {
-            return settings.clipboard.capture.order;
           },
         },
       ],
@@ -150,54 +102,55 @@ export const captureTab: PreferenceTab = {
       ],
     },
     {
-      id: "source",
-      settings: [
-        {
-          control: { type: "appExclusion" },
-          id: "source.excludedApps",
-          keywords: ["exclude", "ignore", "app", "source"],
-          path: ["clipboard", "filters", "excludedAppIds"],
-          value: (settings) => {
-            return settings.clipboard.filters.excludedAppIds;
-          },
-        },
-      ],
-    },
-    {
-      id: "sensitive",
+      advanced: true,
+      id: "captureAdvanced",
       settings: [
         {
           control: { type: "switch" },
-          id: "sensitive.ignoreConcealed",
-          keywords: [
-            "password",
-            "manager",
-            "keepass",
-            "1password",
-            "bitwarden",
-            "privacy",
-          ],
-          path: ["clipboard", "sensitive", "ignoreConcealed"],
+          id: "capture.html",
+          keywords: ["html", "rich text", "format"],
+          path: ["clipboard", "capture", "html"],
           value: (settings) => {
-            return settings.clipboard.sensitive.ignoreConcealed;
+            return settings.clipboard.capture.html;
           },
         },
         {
           control: { type: "switch" },
-          id: "sensitive.collectSecrets",
-          keywords: ["token", "key", "secret", "code"],
-          path: ["clipboard", "sensitive", "collectSecrets"],
+          id: "capture.rtf",
+          keywords: ["rtf", "rich text", "format"],
+          path: ["clipboard", "capture", "rtf"],
           value: (settings) => {
-            return settings.clipboard.sensitive.collectSecrets;
+            return settings.clipboard.capture.rtf;
           },
         },
         {
-          control: { type: "switch" },
-          id: "sensitive.redactSecrets",
-          keywords: ["token", "key", "secret", "redact", "mask"],
-          path: ["clipboard", "sensitive", "redactSecrets"],
+          control: {
+            options: CAPTURE_KIND_OPTIONS,
+            type: "sortableTree",
+          },
+          id: "capture.order",
+          keywords: ["priority", "order", "format", "rich text"],
+          path: ["clipboard", "capture", "order"],
           value: (settings) => {
-            return settings.clipboard.sensitive.redactSecrets;
+            return settings.clipboard.capture.order;
+          },
+        },
+        {
+          control: { min: 0, suffixKey: "mb", type: "number" },
+          id: "capture.maxTextMb",
+          keywords: ["text", "size", "limit", "mb"],
+          path: ["clipboard", "capture", "maxTextMb"],
+          value: (settings) => {
+            return settings.clipboard.capture.maxTextMb;
+          },
+        },
+        {
+          control: { min: 0, suffixKey: "mb", type: "number" },
+          id: "capture.maxImageMb",
+          keywords: ["image", "picture", "size", "limit", "mb"],
+          path: ["clipboard", "capture", "maxImageMb"],
+          value: (settings) => {
+            return settings.clipboard.capture.maxImageMb;
           },
         },
       ],

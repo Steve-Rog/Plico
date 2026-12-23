@@ -6,6 +6,39 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-23
+
+### Added
+
+- A panel under the menu bar icon (on Windows, right-click the tray icon): pause saving for 15
+  minutes, an hour, until tomorrow or without a limit; switch the Paste Stack, pasting without
+  styles, the copy sound and automatic sending to your paired devices; install an update. The old
+  menu is still there on the Mac with a right click.
+
+### Changed
+
+- Preferences: each page now shows all its settings in titled groups, without tabs inside the page.
+  Privacy (sensitive content, ignored apps) and Pinboards have their own pages, and the side bar is
+  more compact.
+- Preferences: the theme is picked from small pictures; how long and how many items to keep have
+  ready-made choices ("1 month", "Forever", "No limit") instead of `0`; the left click is set in two
+  steps (click or double-click, paste or copy); deleting has one choice per kind of card: don't
+  delete, ask first, delete at once.
+- Preferences: technical settings (formatted text, size limits, cleanup interval, memory) are in an
+  "Advanced" group, closed until you open it or search for one; descriptions are shorter.
+- Preferences, Shortcuts: keys look like keys, the long list is split by use in two columns, and
+  the keys you can change are colored.
+- Preferences, Devices: each paired device has its own card, with who it is and what goes in each
+  direction.
+- Preferences, Privacy: ignored apps are a plain list; a search field adds one, ✕ removes it.
+
+### Fixed
+
+- Ignored apps that Plico had not seen yet, such as Keychain Access and Passwords, which it ignores
+  from the start, were missing from the list, and changing the list removed them.
+- A history length saved in weeks or months showed as days in Preferences, and leaving the field
+  shortened it to that many days.
+
 ## [1.7.1] - 2026-12-22
 
 ### Changed

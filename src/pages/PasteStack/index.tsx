@@ -324,8 +324,8 @@ const PasteStack: FC = () => {
   return (
     <div
       className={cn(
-        "paste-stack-page flex h-screen flex-col overflow-hidden rounded-3.5",
-        { "paste-stack-page-opaque": isWin },
+        "floating-panel flex h-screen flex-col overflow-hidden rounded-3.5",
+        { "floating-panel-opaque": isWin },
       )}
     >
       <header className="flex shrink-0 items-center gap-2 py-2 pr-2 pl-3.5">

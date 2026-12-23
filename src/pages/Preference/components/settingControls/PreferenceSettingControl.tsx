@@ -14,10 +14,12 @@ import type {
 } from "../../types/preferences";
 import ActionControl from "./ActionControl";
 import CaptureOrderControl from "./CaptureOrderControl";
+import ClickActionControl from "./ClickActionControl";
 import ClipboardGroupSelectControl from "./ClipboardGroupSelectControl";
+import DeletionRuleControl from "./DeletionRuleControl";
 import NumberControl from "./NumberControl";
 import PermissionControl from "./PermissionControl";
-import RetentionControl, { resolveRetentionValue } from "./RetentionControl";
+import PresetNumberControl from "./PresetNumberControl";
 import { SegmentedSelectControl, SelectControl } from "./SelectControls";
 import ShelfShortcutKeyControl from "./ShelfShortcutKeyControl";
 import ShortcutRecorderControl from "./ShortcutRecorderControl";
@@ -26,6 +28,7 @@ import StatusControl from "./StatusControl";
 import SwitchControl from "./SwitchControl";
 import TextareaControl from "./TextareaControl";
 import TextControl from "./TextControl";
+import ThemeControl from "./ThemeControl";
 
 interface PreferenceSettingControlProps {
   disabled: boolean;
@@ -138,14 +141,42 @@ const PreferenceSettingControl: FC<PreferenceSettingControlProps> = (props) => {
           value={typeof value === "number" ? value : 0}
         />
       );
-    case "retention":
+    case "theme":
       return (
-        <RetentionControl
+        <ThemeControl
           disabled={disabled}
           labelId={labelId}
           onChange={onChange}
           setting={setting}
-          value={resolveRetentionValue(value)}
+          value={settings.appearance.theme}
+        />
+      );
+    case "preset":
+      return (
+        <PresetNumberControl
+          disabled={disabled}
+          labelId={labelId}
+          onChange={onChange}
+          setting={setting}
+          value={value}
+        />
+      );
+    case "clickAction":
+      return (
+        <ClickActionControl
+          disabled={disabled}
+          onChange={onChange}
+          setting={setting}
+          value={settings.clipboard.content.autoPaste}
+        />
+      );
+    case "deletionRule":
+      return (
+        <DeletionRuleControl
+          disabled={disabled}
+          onChange={onChange}
+          setting={setting}
+          settings={settings}
         />
       );
     case "text":

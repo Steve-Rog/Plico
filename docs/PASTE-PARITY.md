@@ -2,7 +2,7 @@
 
 Goal: on Windows 11, the closest possible equivalent of Paste for macOS, in looks and behavior.
 Sources: Paste features as publicly documented; OpenPaste (`openwarelabs/open-paste` @ `164115e`) and
-EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-22 (turning
+EcoPaste (`upstream` @ `5139d30`) verified in code. Last updated: 2026-12-23 (turning
 cards, QR codes, dust, tickets, fan of selected cards, overview). This file is the only place for per-feature status: ROADMAP points here.
 
 Legend: ✅ done in the shelf · 🟡 exists in the backend but not yet in the shelf / partial · ❌ missing.
@@ -73,9 +73,9 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 | Paste feature | Status | Notes | Prio |
 |---|---|---|---|
 | Retention (day/week/month/year/forever) | ✅ | `history.retention` + `max_count` + periodic cleanup; favorite, pinned and pinboard items are kept | — |
-| Pause capture | ✅ | tray | — |
+| Pause capture | ✅ | tray panel: 15 minutes, 1 hour, until tomorrow at 8, or until resumed | — |
 | Exclude apps | ✅ | `filters.excluded_app_ids` | — |
-| Ignore password managers (clipboard markers) | ✅ | Windows + macOS markers, switch in Preferences → Capture → Privacy (`sensitive.ignoreConcealed`, on by default) | — |
+| Ignore password managers (clipboard markers) | ✅ | Windows + macOS markers, switch in Preferences → Privacy (`sensitive.ignoreConcealed`, on by default) | — |
 | Secret detection / redaction | ✅ | EcoPaste `secrets.rs` (beyond Paste); masked cards are covered by the same dust whatever their length, Space or the eye button held shows the text on the card (`useSecretReveal.ts`) | — |
 | Clear history (keep pinboards) | ✅ | | — |
 | Backup / restore | ✅ | encrypted backups (beyond Paste) | — |
@@ -87,6 +87,6 @@ Priority: **P0** first iteration · **P1** next · **P2** later.
 |---|---|---|---|
 | Italian localization | ✅ | it-IT frontend + Rust (tray, menus, errors); default language, system locale `it*` detected | — |
 | macOS build verified | ✅ | every release since 1.2.1 ships a universal `.dmg` from `release.yml`, signed with a stable self-signed certificate, not notarized; local builds with `scripts/build-mac-app.sh` use the same identity, so Accessibility is granted once. macOS checks per feature are in the rows above | — |
-| Launch at login, tray | ✅ | | — |
+| Launch at login, tray | ✅ | tray panel (macOS click, Windows right click): pause, quick switches, update | — |
 | Updater pointing to our own releases (or off) | ✅ | own releases since 1.2.2: daily check (setting "Controlla aggiornamenti") and on demand from Preferences or the tray, signed with Plico's own minisign key (`updater.json`); "Update and restart" in the notification, tray and Preferences installs it (`update_notice/`) | — |
 | Signed installer | ❌ | Defender false positives upstream (#1380) | P1 |

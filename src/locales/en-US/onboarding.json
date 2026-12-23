@@ -28,7 +28,7 @@
     "updateNote": "Once a day Plico checks GitHub for a new version, without sending anything you copy, and lets you know with a notification if there is one: it is installed only when you choose to. You can turn this off in Preferences → General → Updates."
   },
   "ignoreApps": {
-    "description": "Choose source apps that should not be recorded. Password managers, key tools, or temporary windows are good candidates; apps on the right will not be written to clipboard history.",
+    "description": "Choose source apps that should not be recorded. Password managers, key tools, or temporary windows are good candidates; the listed apps will not be written to clipboard history.",
     "title": "Set Ignored Apps"
   },
   "legacyImport": {

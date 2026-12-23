@@ -46,8 +46,8 @@ export const generalTab: PreferenceTab = {
       settings: [
         {
           control: {
-            options: [{ value: "auto" }, { value: "light" }, { value: "dark" }],
-            type: "segmented",
+            options: [{ value: "light" }, { value: "dark" }, { value: "auto" }],
+            type: "theme",
           },
           id: "appearance.theme",
           keywords: ["theme", "dark", "light", ...INTERFACE],
@@ -168,12 +168,41 @@ export const generalTab: PreferenceTab = {
         ]
       : []),
     {
+      id: "about",
+      settings: [
+        {
+          control: { type: "action" },
+          id: "about.github",
+          keywords: ["github", "source", "repository", "info", "about"],
+        },
+        {
+          control: { type: "action" },
+          id: "about.website",
+          keywords: ["website", "site", "web", "sito", "info", "about"],
+        },
+        {
+          control: { type: "action" },
+          id: "control.reopenOnboarding",
+          keywords: ["onboarding", "guide", "welcome", "help", ...INTERFACE],
+        },
+      ],
+    },
+    {
+      advanced: true,
       id: "performance",
       settings: [
         {
           control: { type: "switch" },
           id: "window.lightweightMode",
-          keywords: ["system", "performance", "memory", "idle", ...INTERFACE],
+          keywords: [
+            "system",
+            "performance",
+            "prestazioni",
+            "性能",
+            "memory",
+            "idle",
+            ...INTERFACE,
+          ],
           path: ["clipboard", "window", "lightweightMode"],
           value: (settings) => {
             return settings.clipboard.window.lightweightMode;
@@ -196,26 +225,6 @@ export const generalTab: PreferenceTab = {
           value: (settings) => {
             return settings.clipboard.window.idleDestroySeconds;
           },
-        },
-      ],
-    },
-    {
-      id: "about",
-      settings: [
-        {
-          control: { type: "action" },
-          id: "about.github",
-          keywords: ["github", "source", "repository", "info", "about"],
-        },
-        {
-          control: { type: "action" },
-          id: "about.website",
-          keywords: ["website", "site", "web", "sito", "info", "about"],
-        },
-        {
-          control: { type: "action" },
-          id: "control.reopenOnboarding",
-          keywords: ["onboarding", "guide", "welcome", "help", ...INTERFACE],
         },
       ],
     },

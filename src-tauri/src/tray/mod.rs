@@ -8,6 +8,9 @@
 //!   names the new version; both follow [`crate::update_notice::available`] on every menu refresh.
 //! - With no update found and checks on, "Check for updates" asks GitHub at once; the answer
 //!   comes as a system notification.
+//! - A left click (macOS) or a right click (Windows) opens the panel of
+//!   [`crate::window::tray_panel`]. The menu stays on the macOS right click; on Windows it opens
+//!   only when the panel cannot.
 //! - Visibility follows `General.tray_icon`; after a language, visibility or update check change
 //!   `commands/settings.rs` calls [`apply`].
 
@@ -25,19 +28,17 @@ use tauri::menu::{Menu, MenuBuilder, MenuItem, PredefinedMenuItem};
 #[cfg(target_os = "macos")]
 use tauri::path::BaseDirectory;
 use tauri::tray::TrayIconBuilder;
-#[cfg(target_os = "windows")]
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconEvent};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize};
 use tauri_plugin_opener::OpenerExt;
 
+use crate::clipboard::pause::{self, PauseLength};
 use crate::clipboard::WatcherPause;
 use crate::core::Result;
 use crate::i18n::tray as tray_i18n;
 use crate::i18n::tray::Key;
 use crate::settings::{Language, Settings};
-#[cfg(target_os = "windows")]
-use crate::window::CLIPBOARD_WINDOW_LABEL;
-use crate::window::{self, PREFERENCE_WINDOW_LABEL};
+use crate::window::{self, tray_panel, CLIPBOARD_WINDOW_LABEL, PREFERENCE_WINDOW_LABEL};
 
 const TRAY_ID: &str = "app-tray";
 const GITHUB_URL: &str = "https://github.com/Steve-Rog/Plico";
@@ -72,14 +73,14 @@ pub fn init(app: &AppHandle, settings: &Settings) -> Result<()> {
     let tray = TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
         .icon_as_template(cfg!(target_os = "macos"))
-        .show_menu_on_left_click(cfg!(target_os = "macos"))
+        .show_menu_on_left_click(false)
         .tooltip(tooltip(lang, &version, None))
         .menu(&menu)
         .on_menu_event(|app, event| handle_menu_event(app, event.id().as_ref()))
         .on_tray_icon_event(|tray, event| {
-            // On macOS a left click already shows the menu (show_menu_on_left_click), not handled
-            // here;
-            // on Windows a left click shows the shelf.
+            handle_panel_click(tray.app_handle(), &event);
+
+            // On Windows a left click shows the shelf.
             #[cfg(target_os = "windows")]
             if let TrayIconEvent::Click {
                 button: MouseButton::Left,
@@ -92,11 +93,14 @@ pub fn init(app: &AppHandle, settings: &Settings) -> Result<()> {
                     log::error!("tray left-click show main failed: {err:?}");
                 }
             }
-            #[cfg(not(target_os = "windows"))]
-            let _ = (tray, event);
         })
         .build(app)
         .context("build tray icon failed")?;
+
+    #[cfg(target_os = "windows")]
+    if let Err(err) = tray.with_inner_tray_icon(|inner| inner.set_show_menu_on_right_click(false)) {
+        log::warn!("detach the tray menu from the right click failed: {err}");
+    }
 
     if let Err(err) = tray.set_visible(settings.general.tray_icon) {
         log::warn!("tray set_visible on init failed: {err}");
@@ -417,6 +421,98 @@ fn open_url(app: &AppHandle, url: &str) {
     }
 }
 
+/// The mouse button that opens the panel: on Windows the left one shows the shelf.
+const PANEL_BUTTON: MouseButton = if cfg!(target_os = "macos") {
+    MouseButton::Left
+} else {
+    MouseButton::Right
+};
+
+/// Opens or closes the panel with its button; the press is noted first, because it hides an open
+/// panel before the click completes.
+fn handle_panel_click(app: &AppHandle, event: &TrayIconEvent) {
+    let TrayIconEvent::Click {
+        button,
+        button_state,
+        rect,
+        ..
+    } = event
+    else {
+        return;
+    };
+    if *button != PANEL_BUTTON {
+        return;
+    }
+    if *button_state == MouseButtonState::Down {
+        tray_panel::note_icon_press();
+        return;
+    }
+
+    // Already physical px on both platforms: the scale is not used.
+    let position: PhysicalPosition<f64> = rect.position.to_physical(1.0);
+    let size: PhysicalSize<f64> = rect.size.to_physical(1.0);
+    let icon = tray_panel::Rect {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+    };
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if let Err(err) = tray_panel::toggle(&app, icon) {
+            log::error!("open tray panel failed: {err:?}");
+            show_menu(&app);
+        }
+    });
+}
+
+/// The menu, for a panel that cannot open.
+fn show_menu(app: &AppHandle) {
+    let Some(tray) = app.tray_by_id(TRAY_ID) else {
+        return;
+    };
+    if let Err(err) = tray.with_inner_tray_icon(|inner| inner.show_menu()) {
+        log::error!("open the tray menu failed: {err}");
+    }
+}
+
+/// What the panel's buttons do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TrayAction {
+    Close,
+    OpenShelf,
+    OpenPreferences,
+    CheckUpdate,
+    InstallUpdate,
+    Website,
+    SourceCode,
+    Relaunch,
+    Quit,
+}
+
+/// Runs a panel button like the menu entry of the same name. The panel stays for the update ones:
+/// it shows their result and progress.
+pub fn run_panel_action(app: &AppHandle, action: TrayAction) -> Result<()> {
+    if !matches!(action, TrayAction::CheckUpdate | TrayAction::InstallUpdate) {
+        tray_panel::hide(app)?;
+    }
+
+    let id = match action {
+        TrayAction::Close => return Ok(()),
+        TrayAction::OpenShelf => return window::show_window(app, CLIPBOARD_WINDOW_LABEL),
+        TrayAction::OpenPreferences => MENU_PREFERENCE,
+        TrayAction::CheckUpdate => MENU_CHECK_UPDATE,
+        TrayAction::InstallUpdate => MENU_INSTALL_UPDATE,
+        TrayAction::Website => MENU_WEBSITE,
+        TrayAction::SourceCode => MENU_OPEN_SOURCE,
+        TrayAction::Relaunch => MENU_RELAUNCH,
+        TrayAction::Quit => MENU_EXIT,
+    };
+    handle_menu_event(app, id);
+    Ok(())
+}
+
 fn handle_menu_event(app: &AppHandle, id: &str) {
     match id {
         MENU_PASTE_STACK => {
@@ -434,22 +530,19 @@ fn handle_menu_event(app: &AppHandle, id: &str) {
             }
         }
         MENU_TOGGLE_LISTEN => {
-            if let Some(pause) = app.try_state::<WatcherPause>() {
-                let next = !pause.is_user_paused();
-                pause.set_paused(next);
-                log::info!("clipboard watcher paused = {next}");
-                if let Err(err) = rebuild_menu(app) {
-                    log::warn!("rebuild tray menu after toggle failed: {err}");
-                }
+            if pause::status(app).paused {
+                pause::resume(app);
+            } else {
+                pause::pause(app, PauseLength::UntilResumed);
             }
         }
         MENU_WEBSITE => open_url(app, website_url(current_language(app))),
         MENU_OPEN_SOURCE => open_url(app, GITHUB_URL),
         MENU_INSTALL_UPDATE => crate::update_notice::install_from_tray(app),
         MENU_CHECK_UPDATE => crate::update_notice::check_from_tray(app),
-        MENU_RELAUNCH => app.restart(),
+        MENU_RELAUNCH => app.request_restart(),
         MENU_EXIT => {
-            log::info!("quit chosen from the tray menu");
+            log::info!("quit chosen from the tray");
             app.exit(0);
         }
         _ => {}

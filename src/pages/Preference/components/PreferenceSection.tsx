@@ -1,5 +1,4 @@
-import { motion } from "motion/react";
-import type { FC, RefObject } from "react";
+import { type FC, type RefObject, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   ChangeStorageLocationResult,
@@ -9,7 +8,6 @@ import type {
 } from "@/commands";
 import type { Settings } from "@/types/settings";
 import { cn } from "@/utils/cn";
-import { INSTANT, motionTransition } from "@/utils/motion";
 import { AUTOMATIC_PINBOARDS_SETTING_ID } from "../constants";
 import type {
   PreferenceSection as PreferenceSectionModel,
@@ -18,9 +16,9 @@ import type {
 } from "../types/preferences";
 import { translatePreferenceSection } from "../utils/preferenceI18n";
 import AutomaticPinboards from "./AutomaticPinboards";
+import IgnoredApps from "./IgnoredApps";
 import LanDevices from "./LanDevices";
 import PreferenceSettingRow from "./PreferenceSettingRow";
-import SourceAppsTransfer from "./SourceAppsTransfer";
 
 interface PreferenceSectionProps {
   highlightedSettingId: string | null;
@@ -42,7 +40,7 @@ interface PreferenceSectionProps {
 }
 
 /**
- * One section of the Preferences main content.
+ * One titled group of settings in a Preferences page.
  */
 const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
   const { t } = useTranslation(["preferences", "common"]);
@@ -58,85 +56,130 @@ const PreferenceSection: FC<PreferenceSectionProps> = (props) => {
     onCheckLan,
     onChange,
   } = props;
+  const sectionRef = useRef<HTMLElement>(null);
+  const [open, setOpen] = useState(section.advanced !== true);
+  const highlighted = section.settings.some((setting) => {
+    return setting.id === highlightedSettingId;
+  });
+  const title = translatePreferenceSection(t, section, "title");
   const devices = section.id === "lanSharing" || section.id === "pairedDevices";
   const automaticPinboards = section.id === "automaticPinboards";
   const sourceAppsSettings = resolveSourceAppsSettings(section.settings);
+  /** These sections draw their own content, so the whole card carries the search highlight. */
+  const ownLayout =
+    devices || automaticPinboards || sourceAppsSettings !== null;
 
-  if (sourceAppsSettings) {
-    return (
-      <motion.section
-        animate={{ opacity: 1 }}
-        className="relative flex min-h-0 flex-1 scroll-mt-5 flex-col rounded-2 border border-ant-border-secondary bg-ant-container p-4"
-        id={section.id}
-        initial={{ opacity: 0 }}
-        transition={
-          shouldReduceMotion ? INSTANT : motionTransition("press", "linear")
-        }
-      >
-        <SourceAppsTransfer
-          excludedAppsSetting={sourceAppsSettings.excludedApps}
-          onChange={onChange}
-          settings={settings}
-        />
-      </motion.section>
-    );
-  }
+  useEffect(() => {
+    if (highlighted) setOpen(true);
+  }, [highlighted]);
 
-  return (
-    <motion.section
-      animate={{ opacity: 1 }}
-      className={cn(
-        "relative scroll-mt-5 overflow-hidden rounded-2 border border-ant-border-secondary bg-ant-container",
-        {
-          "ring-1 ring-ant-primary":
-            (devices && section.settings[0]?.id === highlightedSettingId) ||
-            (automaticPinboards &&
-              highlightedSettingId === AUTOMATIC_PINBOARDS_SETTING_ID),
-        },
-      )}
-      data-preference-setting-id={devices ? section.settings[0]?.id : void 0}
-      id={section.id}
-      initial={{ opacity: 0 }}
-      transition={
-        shouldReduceMotion ? INSTANT : motionTransition("press", "linear")
-      }
-    >
-      {devices ? (
+  // The group is at the end of its page, so what it opens would stay below the edge.
+  useEffect(() => {
+    if (!section.advanced || !open) return;
+
+    sectionRef.current?.scrollIntoView({ block: "nearest" });
+  }, [open, section.advanced]);
+
+  const toggle = () => {
+    setOpen(!open);
+  };
+
+  function renderContent() {
+    if (devices) {
+      return (
         <LanDevices
           onCheckNetwork={onCheckLan}
           scrollParent={scrollParent}
           shouldReduceMotion={shouldReduceMotion}
           showPeers={section.id === "pairedDevices"}
         />
-      ) : automaticPinboards ? (
-        <AutomaticPinboards settingId={AUTOMATIC_PINBOARDS_SETTING_ID} />
-      ) : (
-        <>
-          {/* The tab bar above already names the section; the heading stays for screen readers. */}
-          <h2 className="sr-only">
-            {translatePreferenceSection(t, section, "title")}
-          </h2>
+      );
+    }
 
-          <div>
-            {section.settings.map((setting) => {
-              return (
-                <PreferenceSettingRow
-                  highlighted={setting.id === highlightedSettingId}
-                  highlightToken={highlightToken}
-                  key={setting.id}
-                  onActionComplete={onActionComplete}
-                  onChange={onChange}
-                  setting={setting}
-                  settings={settings}
-                  shouldReduceMotion={shouldReduceMotion}
-                  storageLocation={storageLocation}
-                />
-              );
-            })}
-          </div>
-        </>
-      )}
-    </motion.section>
+    if (automaticPinboards) {
+      return <AutomaticPinboards settingId={AUTOMATIC_PINBOARDS_SETTING_ID} />;
+    }
+
+    if (sourceAppsSettings) {
+      return (
+        <div className="p-4">
+          <IgnoredApps
+            excludedAppsSetting={sourceAppsSettings.excludedApps}
+            onChange={onChange}
+            settings={settings}
+          />
+        </div>
+      );
+    }
+
+    return section.settings.map((setting) => {
+      if (setting.mergedInto) return null;
+
+      return (
+        <PreferenceSettingRow
+          cell={section.grid}
+          highlighted={setting.id === highlightedSettingId}
+          highlightToken={highlightToken}
+          key={setting.id}
+          onActionComplete={onActionComplete}
+          onChange={onChange}
+          setting={setting}
+          settings={settings}
+          shouldReduceMotion={shouldReduceMotion}
+          storageLocation={storageLocation}
+        />
+      );
+    });
+  }
+
+  return (
+    <section
+      data-preference-setting-id={devices ? section.settings[0]?.id : void 0}
+      id={section.id}
+      ref={sectionRef}
+    >
+      <h2 className="mt-0 mb-2 px-1 font-semibold text-ant-secondary text-sm">
+        {section.advanced ? (
+          <button
+            aria-expanded={open}
+            className="flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-semibold text-ant-secondary text-sm transition-colors hover:text-ant-text motion-reduce:transition-none"
+            onClick={toggle}
+            type="button"
+          >
+            <i
+              aria-hidden="true"
+              className={cn(
+                "i-lucide:chevron-right text-base transition-transform motion-reduce:transition-none",
+                { "rotate-90": open },
+              )}
+            />
+            {title}
+          </button>
+        ) : (
+          title
+        )}
+      </h2>
+
+      {section.caption ? (
+        <p className="mt-0 mb-2 px-1 text-ant-secondary text-xs">
+          {translatePreferenceSection(t, section, "description")}
+        </p>
+      ) : null}
+
+      {open ? (
+        <div
+          className={cn("relative rounded-2", {
+            "grid grid-cols-2 py-1.5": section.grid,
+            "overflow-hidden border border-ant-border-secondary bg-ant-container":
+              section.id !== "pairedDevices",
+            "ring-1 ring-ant-primary":
+              ownLayout && section.settings[0]?.id === highlightedSettingId,
+          })}
+        >
+          {renderContent()}
+        </div>
+      ) : null}
+    </section>
   );
 };
 

@@ -34,4 +34,8 @@ export const WINDOW_LABEL = {
    * Text editor window above the shelf.
    */
   TEXT_EDITOR: "text-editor",
+  /**
+   * Panel under the tray icon.
+   */
+  TRAY_PANEL: "tray-panel",
 } as const;

@@ -20,6 +20,8 @@ import PreferenceStatusBadge from "./PreferenceStatusBadge";
 import PreferenceSettingControl from "./settingControls/PreferenceSettingControl";
 
 interface PreferenceSettingRowProps {
+  /** A cell of a two-column section: no line below, and a long title wraps. */
+  cell?: boolean;
   highlighted: boolean;
   highlightToken: number;
   setting: PreferenceSetting;
@@ -42,6 +44,7 @@ interface PreferenceSettingRowProps {
 const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
   const { t } = useTranslation("preferences");
   const {
+    cell = false,
     highlighted,
     highlightToken,
     setting,
@@ -71,7 +74,7 @@ const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
   return (
     <motion.div
       animate={{
-        borderBottomWidth: collapsed ? 0 : 1,
+        borderBottomWidth: collapsed || cell ? 0 : 1,
         height: collapsed ? 0 : "auto",
         minHeight: collapsed ? 0 : rowMinHeight,
         opacity: collapsed ? 0 : 1,
@@ -79,8 +82,13 @@ const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
         paddingTop: collapsed ? 0 : rowPadding,
       }}
       className={cn(
-        "group relative flex items-center gap-5 overflow-hidden border-ant-split border-b px-4 transition-colors last:border-b-0 hover:bg-ant-fill-quaternary motion-reduce:transition-none",
-        { "pl-12": childSetting, "pointer-events-none": collapsed },
+        "group relative flex items-center overflow-hidden border-ant-split border-b px-4 transition-colors last:border-b-transparent motion-reduce:transition-none",
+        {
+          "gap-3": cell,
+          "gap-5 hover:bg-ant-fill-quaternary": !cell,
+          "pl-12": childSetting,
+          "pointer-events-none": collapsed,
+        },
       )}
       data-preference-setting-id={setting.id}
       initial={false}
@@ -114,7 +122,8 @@ const PreferenceSettingRow: FC<PreferenceSettingRowProps> = (props) => {
         >
           <span
             className={cn(
-              "truncate font-medium text-sm leading-snug",
+              "text-sm leading-snug",
+              cell ? "text-pretty" : "truncate font-medium",
               disabled ? "text-ant-secondary" : "text-ant-text",
             )}
             id={labelId}

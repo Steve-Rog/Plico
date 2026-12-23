@@ -1,3 +1,4 @@
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { useMount } from "ahooks";
 import { Button, Switch } from "antd";
 import type { FC } from "react";
@@ -17,6 +18,8 @@ import {
 } from "@/commands";
 import CustomIconButton from "@/components/CustomIconButton";
 import Tooltip from "@/components/Tooltip";
+import { TAURI_EVENT } from "@/constants/events";
+import { useTauriListen } from "@/hooks/useTauriListen";
 import { getMessageApi, getModalApi } from "@/utils/feedback";
 import { log } from "@/utils/log";
 import type { PreferenceSetting } from "../../types/preferences";
@@ -57,6 +60,7 @@ const PermissionControl: FC<PermissionControlProps> = (props) => {
     status: "unknown",
   });
   const [authorizing, setAuthorizing] = useState(false);
+  const [windowVisible, setWindowVisible] = useState(true);
   const checkingRef = useRef(false);
   const isPermissionControl = setting.control.type === "permission";
   const kind = resolvePermissionKind(setting.control);
@@ -182,12 +186,21 @@ const PermissionControl: FC<PermissionControlProps> = (props) => {
     void checkPermission();
   });
 
+  useTauriListen(TAURI_EVENT.WINDOW_VISIBILITY, ({ payload }) => {
+    if (payload.label !== getCurrentWebviewWindow().label) return;
+
+    setWindowVisible(payload.visible);
+    if (payload.visible) void checkPermission();
+  });
+
+  // Hidden windows stay loaded, so they must not keep asking the system.
   // The administrator state changes only by a restart or by this control's own actions, which
   // refresh it; polling would also race the refresh after removing the stale tasks.
   useEffect(() => {
     if (!isPermissionControl) return;
     if (kind === "runAsAdministrator") return;
     if (permissionState.status === "granted") return;
+    if (!windowVisible) return;
 
     const timer = window.setInterval(() => {
       void checkPermission();
@@ -196,7 +209,13 @@ const PermissionControl: FC<PermissionControlProps> = (props) => {
     return () => {
       window.clearInterval(timer);
     };
-  }, [checkPermission, isPermissionControl, kind, permissionState.status]);
+  }, [
+    checkPermission,
+    isPermissionControl,
+    kind,
+    permissionState.status,
+    windowVisible,
+  ]);
 
   if (!isPermissionControl) return null;
 

@@ -6,6 +6,8 @@ import { devicesTab } from "./tabs/devices";
 import { generalTab } from "./tabs/general";
 import { historyTab } from "./tabs/history";
 import { pasteTab } from "./tabs/paste";
+import { pinboardsTab } from "./tabs/pinboards";
+import { privacyTab } from "./tabs/privacy";
 import { shelfTab } from "./tabs/shelf";
 import { shortcutsTab } from "./tabs/shortcuts";
 
@@ -14,7 +16,9 @@ const PREFERENCE_TABS: PreferenceTab[] = [
   generalTab,
   shelfTab,
   captureTab,
+  privacyTab,
   historyTab,
+  pinboardsTab,
   pasteTab,
   shortcutsTab,
   devicesTab,
