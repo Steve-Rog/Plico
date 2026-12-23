@@ -21,7 +21,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ todo · ⛔ blocked on the maintaine
   result or a link's QR code, dust over masked secrets, ticket cards that open in Jira or Linear, the
   fan of selected cards, worn cards and the overview. Live checks on Windows are still to do.
 - 1.7.2 redesigns Preferences (one page per entry, plainer controls, a card per paired device, keys
-  drawn as keys) and adds the panel under the tray icon.
+  drawn as keys) and adds the panel under the tray icon; 1.7.3 gives that panel native glass on Windows.
 - M7 (release): Plico ships for Windows (unsigned NSIS installer) and macOS (universal
   `.dmg`, self-signed, not notarized). Installs from 1.2.2 on update themselves in the app; a
   check can also be started by hand from Preferences or the tray, and the update notification
