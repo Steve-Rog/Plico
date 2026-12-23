@@ -232,35 +232,17 @@ pub fn show_taskbar_icon(app_handle: &AppHandle, visible: bool) -> Result<()> {
 /// (`window/windows_slide.rs`), and after the close slide the hidden window goes back to its
 /// resting top, where DWM's fade-out would otherwise play again.
 pub fn apply_shelf_backdrop(app_handle: &AppHandle) -> Result<()> {
-    use tauri::utils::config::WindowEffectsConfig;
-    use tauri::window::{Effect, EffectsBuilder};
     use windows::Win32::Foundation::BOOL;
-    use windows::Win32::Graphics::Dwm::{
-        DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_WINDOW_CORNER_PREFERENCE,
-        DWMWCP_ROUND,
-    };
+    use windows::Win32::Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED};
 
     let window = get_window(app_handle, CLIPBOARD_WINDOW_LABEL)?;
-    let effects: WindowEffectsConfig = EffectsBuilder::new().effect(Effect::Acrylic).build();
-    if let Err(err) = window.set_effects(effects) {
-        log::warn!("apply shelf acrylic failed: {err:?}");
-    } else {
+    if apply_rounded_acrylic(&window)? {
         SHELF_BACKDROP_APPLIED.store(true, Ordering::Relaxed);
         install_backdrop_subclass(&window);
     }
 
     let raw = window.hwnd().map_err(|e| anyhow::anyhow!(e))?;
     let hwnd = HWND(raw.0 as isize);
-    let preference = DWMWCP_ROUND;
-    unsafe {
-        let _ = DwmSetWindowAttribute(
-            hwnd,
-            DWMWA_WINDOW_CORNER_PREFERENCE,
-            &preference as *const _ as *const core::ffi::c_void,
-            std::mem::size_of_val(&preference) as u32,
-        );
-    }
-
     let disabled = BOOL(1);
     // SAFETY: valid window handle and a BOOL, as DWMWA_TRANSITIONS_FORCEDISABLED expects.
     let transitions = unsafe {
@@ -276,6 +258,46 @@ pub fn apply_shelf_backdrop(app_handle: &AppHandle) -> Result<()> {
     }
 
     Ok(())
+}
+
+/// Native acrylic behind a transparent WebView, plus the Windows 11 rounded corners and shadow
+/// that borderless windows do not get by default. Says whether the acrylic was requested.
+///
+/// DWM blurs the acrylic only while the window is active: a window that never takes focus also
+/// needs [`install_backdrop_subclass`].
+pub fn apply_rounded_acrylic(window: &WebviewWindow) -> Result<bool> {
+    use tauri::utils::config::WindowEffectsConfig;
+    use tauri::window::{Effect, EffectsBuilder};
+    use windows::Win32::Graphics::Dwm::{
+        DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    };
+
+    let effects: WindowEffectsConfig = EffectsBuilder::new().effect(Effect::Acrylic).build();
+    let requested = match window.set_effects(effects) {
+        Ok(()) => true,
+        Err(err) => {
+            log::warn!("apply acrylic to {} failed: {err:?}", window.label());
+            false
+        }
+    };
+
+    let raw = window.hwnd().map_err(|e| anyhow::anyhow!(e))?;
+    let preference = DWMWCP_ROUND;
+    // SAFETY: valid window handle and a corner preference, as DWMWA_WINDOW_CORNER_PREFERENCE
+    // expects.
+    let corners = unsafe {
+        DwmSetWindowAttribute(
+            HWND(raw.0 as isize),
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &preference as *const _ as *const core::ffi::c_void,
+            std::mem::size_of_val(&preference) as u32,
+        )
+    };
+    if let Err(err) = corners {
+        log::warn!("round the corners of {} failed: {err}", window.label());
+    }
+
+    Ok(requested)
 }
 
 /// Id of the shelf's backdrop subclass ([`backdrop_subclass_proc`]).

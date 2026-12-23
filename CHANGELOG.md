@@ -6,6 +6,11 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Windows: the panel under the tray icon no longer shows a scrollbar and square corners on the right,
+  and has the same blurred glass, rounded corners and shadow as the shelf.
+
 ## [1.7.2] - 2026-12-23
 
 ### Added

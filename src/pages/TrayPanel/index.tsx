@@ -55,6 +55,7 @@ const TrayPanel: FC = () => {
   const settings = useSnapshot(settingsState);
   const [pause, setPause] = useState<CapturePause>();
   const [stackActive, setStackActive] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const observerRef = useRef<ResizeObserver>(void 0);
 
@@ -73,11 +74,15 @@ const TrayPanel: FC = () => {
   );
 
   useMount(() => {
+    const panel = panelRef.current;
     const content = contentRef.current;
-    if (!content) return;
+    if (!panel || !content) return;
 
     observerRef.current = new ResizeObserver(() => {
-      void setTrayPanelHeight(content.offsetHeight);
+      const borders = panel.offsetHeight - panel.clientHeight;
+      const { height } = content.getBoundingClientRect();
+
+      void setTrayPanelHeight(Math.ceil(height) + borders);
     });
     observerRef.current.observe(content);
   });
@@ -166,9 +171,11 @@ const TrayPanel: FC = () => {
 
   return (
     <div
-      className={cn("floating-panel h-screen overflow-y-auto rounded-3.5", {
-        "floating-panel-opaque": isWin,
+      className={cn("floating-panel tray-panel h-screen overflow-y-auto", {
+        "rounded-3.5": !isWin,
+        "tray-panel-flush rounded-2": isWin,
       })}
+      ref={panelRef}
     >
       <div className="flex flex-col gap-2 p-2.5" ref={contentRef}>
         <section
