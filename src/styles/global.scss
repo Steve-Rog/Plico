@@ -49,9 +49,9 @@ html body {
   }
 }
 
-// Paste Stack and tray panels: the shelf's tint over the macOS native material. Windows draws no material
-// behind a window that is never active (docs/SHELF-GLASS.md), so it gets an opaque floor; the dark
-// selector is repeated so the opaque floor also wins over the dark tint.
+// Paste Stack and tray panels: the shelf's tint over the window's native material. The Paste Stack on
+// Windows is never active, so DWM would draw its material flat (docs/SHELF-GLASS.md): it gets an
+// opaque floor instead; the dark selector is repeated so the opaque floor also wins over the dark tint.
 .floating-panel {
   background: rgba(246, 243, 239, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.55);
@@ -68,6 +68,23 @@ html body {
   }
 }
 
+// The window is as tall as the content, so the panel scrolls only on a very short screen: no
+// scrollbar, which on Windows would take room from the content.
+.tray-panel {
+  scrollbar-width: none;
+
+  // Windows: the window draws the frame, the corners and the shadow, as for the shelf.
+  &.tray-panel-flush {
+    border: 0;
+
+    // Dark acrylic lets a white page through more than the macOS material: a denser tint keeps the
+    // secondary text readable.
+    html.dark & {
+      background: rgba(20, 21, 25, 0.75);
+    }
+  }
+}
+
 // A block of the tray panel: a lighter pane on the panel's tint, like the system's own panels.
 .tray-module {
   background: rgba(255, 255, 255, 0.55);
@@ -79,11 +96,6 @@ html body {
     background: rgba(255, 255, 255, 0.07);
     border-color: rgba(255, 255, 255, 0.06);
     box-shadow: none;
-  }
-
-  // Over the opaque floor of Windows the light pane would vanish.
-  .floating-panel-opaque & {
-    border-color: var(--ant-color-border-secondary);
   }
 }
 

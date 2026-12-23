@@ -3,7 +3,8 @@
 //!
 //! macOS: a non-activating NSPanel that can become key, so Esc and Tab work while the app in use
 //! stays active; it hides when it stops being key. Windows: an ordinary topmost window that takes
-//! focus, like the system's own flyouts, and hides on blur (`lib.rs`).
+//! focus, like the system's own flyouts, and hides on blur (`lib.rs`); the window itself draws the
+//! acrylic, the rounded corners and the shadow.
 //!
 //! The page measures itself: a window just built stays hidden until its first
 //! [`set_content_height`], then every change of height places it again next to the icon.
@@ -124,8 +125,10 @@ pub fn build_tray_panel_window(app: &AppHandle) -> Result<()> {
 
     #[cfg(target_os = "macos")]
     super::macos::apply_hud_material(&window, PANEL_CORNER_RADIUS);
-    #[cfg(not(target_os = "macos"))]
-    let _ = window;
+    #[cfg(target_os = "windows")]
+    if let Err(err) = super::windows::apply_rounded_acrylic(&window) {
+        log::warn!("tray panel backdrop failed: {err}");
+    }
 
     Ok(())
 }
@@ -345,9 +348,10 @@ fn place(app: &AppHandle, window: &WebviewWindow) -> Result<()> {
 fn panel_rect(icon: Rect, work: Rect, scale: f64, height: f64) -> Rect {
     let gap = PANEL_GAP * scale;
     let width = (PANEL_WIDTH * scale).min(work.width - gap * 2.0).round();
+    // Rounded up: a fraction of a pixel less than the content would make the page scroll.
     let height = (height.max(MIN_HEIGHT) * scale)
-        .min(work.height - gap * 2.0)
-        .round();
+        .ceil()
+        .min((work.height - gap * 2.0).floor());
 
     let below = icon.y + icon.height / 2.0 < work.y + work.height / 2.0;
     let y = if below {
@@ -411,6 +415,18 @@ mod tests {
         );
 
         assert_eq!(panel, rect(1574.0, 526.0, 340.0, 500.0));
+    }
+
+    #[test]
+    fn never_shorter_than_the_content() {
+        let panel = panel_rect(
+            rect(1880.0, 1045.0, 24.0, 24.0),
+            rect(0.0, 0.0, 1920.0, 1032.0),
+            1.25,
+            473.0,
+        );
+
+        assert_eq!(panel.height, 592.0);
     }
 
     #[test]
