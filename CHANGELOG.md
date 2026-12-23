@@ -6,7 +6,7 @@ All notable changes to Plico are listed here. The format follows
 
 ## [Unreleased]
 
-## [1.8.0] - 2026-12-23
+## [1.7.2] - 2026-12-23
 
 ### Added
 
