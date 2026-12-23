@@ -5,6 +5,7 @@ pub mod preview;
 mod slide;
 mod state;
 pub mod text_editor;
+pub mod tray_panel;
 
 #[cfg(target_os = "macos")]
 pub mod macos;

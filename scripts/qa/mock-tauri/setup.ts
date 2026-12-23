@@ -11,6 +11,7 @@
  *   with stale tasks left to remove.
  * - `confirm=0`: deleting an ordinary card asks no confirmation.
  * - `lan=off`: paired devices remain listed while sharing is off.
+ * - `peers=none` | `unrecognized`: no paired device, or one that must be paired again.
  * - `copies=N`: the fixture cards repeated N times (fresh ids), for paging and scrolling.
  *
  * The list keeps state: delete, pin and favorite change it, and `window.__mockShelf` (`copy()`,
@@ -23,6 +24,7 @@
 import type { InvokeArgs } from "@tauri-apps/api/core";
 import { emit } from "@tauri-apps/api/event";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import type { CapturePause } from "@/commands/types";
 import { TAURI_COMMAND } from "@/constants/commands";
 import { TAURI_EVENT } from "@/constants/events";
 import type { ClipboardItem, ClipboardItemQuery } from "@/types/clipboard";
@@ -57,6 +59,7 @@ const ROUTE_LABELS: Record<string, string> = {
   "/preference": "preference",
   "/preview": "clipboard-preview",
   "/text-editor": "text-editor",
+  "/tray-panel": "tray-panel",
 };
 const label = params.get("label") ?? ROUTE_LABELS[route] ?? "clipboard";
 const lanEnabled = params.get("lan") !== "off";
@@ -89,7 +92,29 @@ let lanPeers: PairedDevice[] = [
   },
 ];
 
+if (params.get("peers") === "none") lanPeers = [];
+if (params.get("peers") === "unrecognized") lanPeers[0].recognized = false;
+
 const settings = structuredClone(SETTINGS) as typeof SETTINGS;
+
+/** Applies a settings patch like Rust `update_settings`: objects merge, anything else replaces. */
+function mergeSettings(target: object, patch: Record<string, unknown>) {
+  const fields = target as Record<string, unknown>;
+
+  for (const [key, value] of Object.entries(patch)) {
+    const current = fields[key];
+    if (isObject(current) && isObject(value)) {
+      mergeSettings(current, value);
+      continue;
+    }
+
+    fields[key] = value;
+  }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 settings.appearance.theme = theme;
 settings.appearance.language = lang;
 const sort = params.get("sort");
@@ -134,6 +159,8 @@ let previewRequest = 1;
 /** The last deleted card and its index, for `__mockShelf.restore()`. */
 let lastDeleted: { index: number; item: ClipboardItem } | null = null;
 let copyCount = 0;
+let capturePause: CapturePause = { paused: false, until: null };
+let stackActive = false;
 
 /**
  * Index of the card `id` in the mocked history, or -1.
@@ -438,9 +465,13 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
         state: "open",
       };
     case "get_settings":
-    case "update_settings":
     case "reset_settings":
-      return settings;
+      // A copy: the page keeps what it gets in its own store.
+      return structuredClone(settings);
+    case "update_settings":
+      mergeSettings(settings, (args?.patch ?? {}) as Record<string, unknown>);
+      void emit(TAURI_EVENT.SETTINGS_UPDATED, structuredClone(settings));
+      return structuredClone(settings);
     case "list_clipboard_items":
       return listPage(args?.query as ClipboardItemQuery | undefined);
     case TAURI_COMMAND.LIST_CLIPBOARD_ITEM_IDS:
@@ -548,7 +579,26 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
     case "get_update_progress":
       return null;
     case "get_paste_stack_status":
-      return { active: false, count: 0 };
+      return { active: stackActive, count: 0 };
+    case TAURI_COMMAND.TOGGLE_PASTE_STACK:
+      stackActive = !stackActive;
+      return emit(TAURI_EVENT.PASTE_STACK_UPDATED, {
+        active: stackActive,
+        count: 0,
+      });
+    case TAURI_COMMAND.GET_CAPTURE_PAUSE:
+      return capturePause;
+    case TAURI_COMMAND.SET_CAPTURE_PAUSE: {
+      const minutes = args?.length === "quarterHour" ? 15 : 60;
+      const timed = args?.length && args.length !== "untilResumed";
+      capturePause = {
+        paused: Boolean(args?.length),
+        until: timed
+          ? new Date(Date.now() + minutes * 60_000).toISOString()
+          : null,
+      };
+      return emit(TAURI_EVENT.CLIPBOARD_PAUSE, capturePause);
+    }
     case "get_paste_stack":
       return { active: true, items: pasteStack };
     case "remove_from_paste_stack":
@@ -585,7 +635,7 @@ const handle = (cmd: string, args: Record<string, unknown> | undefined) => {
     case "plugin:os|locale":
       return lang;
     case "plugin:app|version":
-      return "1.7.1";
+      return "1.8.0";
     case "plugin:app|name":
       return "Plico";
     case "plugin:app|tauri_version":

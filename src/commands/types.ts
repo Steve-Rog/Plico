@@ -312,3 +312,24 @@ export interface UpdateProgress {
   /** Downloaded and verified: the installer runs and Plico restarts. */
   installing: boolean;
 }
+
+/** How long a capture pause picked in the tray panel lasts. */
+export type PauseLength = "quarterHour" | "hour" | "tomorrow" | "untilResumed";
+
+export interface CapturePause {
+  paused: boolean;
+  /** When a timed pause ends (ISO date); null lasts until the user resumes. */
+  until: string | null;
+}
+
+/** Buttons of the tray panel that run a tray menu entry in Rust. */
+export type TrayAction =
+  | "close"
+  | "openShelf"
+  | "openPreferences"
+  | "checkUpdate"
+  | "installUpdate"
+  | "website"
+  | "sourceCode"
+  | "relaunch"
+  | "quit";

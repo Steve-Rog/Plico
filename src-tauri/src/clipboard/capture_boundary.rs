@@ -1,16 +1,35 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use chrono::{DateTime, Local};
+
 use crate::core::sync::LockExt;
 
+use super::pause::PauseStatus;
 use super::read::ClipboardReader;
 
 #[derive(Debug, Default)]
 struct CaptureState {
     paused: bool,
+    /// When a timed user pause ends.
+    paused_until: Option<DateTime<Local>>,
     data_changes: usize,
     filing_pauses: usize,
     generation: u64,
     ignored_sequence: Option<i64>,
+}
+
+impl CaptureState {
+    fn set_user_pause(&mut self, next: PauseStatus) {
+        self.paused_until = next.until;
+        if self.paused == next.paused {
+            return;
+        }
+        self.paused = next.paused;
+        self.generation = self.generation.wrapping_add(1);
+        if !next.paused && self.filing_pauses == 0 {
+            self.ignored_sequence = Some(ClipboardReader::change_count());
+        }
+    }
 }
 
 /// Gates new callbacks and invalidates queued automatic filing across pause and database changes.
@@ -27,16 +46,28 @@ impl WatcherPause {
         self.state().paused
     }
 
-    /// Changes the tray pause without affecting an in-progress database change.
-    pub fn set_paused(&self, paused: bool) {
-        let mut state = self.state();
-        if state.paused != paused {
-            state.paused = paused;
-            state.generation = state.generation.wrapping_add(1);
-            if !paused && state.filing_pauses == 0 {
-                state.ignored_sequence = Some(ClipboardReader::change_count());
-            }
+    /// The user's pause and its end, for the tray panel.
+    pub(super) fn user_pause(&self) -> PauseStatus {
+        let state = self.state();
+        PauseStatus {
+            paused: state.paused,
+            until: state.paused_until,
         }
+    }
+
+    /// Changes the user's pause without affecting an in-progress database change.
+    pub(super) fn set_user_pause(&self, next: PauseStatus) {
+        self.state().set_user_pause(next);
+    }
+
+    /// Ends the timed pause that finishes at `until`; `false` when it was ended or replaced.
+    pub(super) fn end_user_pause(&self, until: DateTime<Local>) -> bool {
+        let mut state = self.state();
+        if state.paused_until != Some(until) {
+            return false;
+        }
+        state.set_user_pause(PauseStatus::default());
+        true
     }
 
     pub(super) fn set_startup_sequence(&self, sequence: i64) {
@@ -115,6 +146,26 @@ impl Drop for DataChangePause {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_timed_pause_ends_only_itself() {
+        let pause = WatcherPause::default();
+        let first = Local::now();
+        let second = first + chrono::TimeDelta::hours(1);
+        let timed = |until| PauseStatus {
+            paused: true,
+            until: Some(until),
+        };
+
+        pause.set_user_pause(timed(first));
+        assert!(pause.active_generation().is_none());
+        pause.set_user_pause(timed(second));
+        assert!(!pause.end_user_pause(first));
+        assert!(pause.is_user_paused());
+        assert!(pause.end_user_pause(second));
+        assert!(pause.active_generation().is_some());
+        assert_eq!(pause.user_pause(), PauseStatus::default());
+    }
 
     #[test]
     fn only_a_new_stable_sequence_can_file() {

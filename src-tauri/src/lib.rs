@@ -238,6 +238,10 @@ pub fn run() {
             commands::open_available_update,
             commands::install_available_update,
             commands::get_update_progress,
+            commands::get_capture_pause,
+            commands::set_capture_pause,
+            commands::set_tray_panel_height,
+            commands::run_tray_action,
             menu::clipboard_item::popup_clipboard_item_menu,
             menu::clipboard_item::list_clipboard_item_formats,
         ])
@@ -399,6 +403,15 @@ pub fn run() {
                 && matches!(event, WindowEvent::Focused(true))
             {
                 lan::preferences_focused(window.app_handle());
+            }
+
+            #[cfg(target_os = "windows")]
+            if window.label() == window::tray_panel::TRAY_PANEL_WINDOW_LABEL
+                && matches!(event, WindowEvent::Focused(false))
+            {
+                if let Err(err) = window::tray_panel::hide(window.app_handle()) {
+                    log::warn!("hide tray panel on blur failed: {err}");
+                }
             }
 
             if let WindowEvent::CloseRequested { api, .. } = event {

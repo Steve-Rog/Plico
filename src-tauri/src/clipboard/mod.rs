@@ -18,6 +18,7 @@ pub(crate) mod ingest;
 pub(crate) mod link_preview;
 pub(crate) mod ocr;
 pub(crate) mod paste;
+pub mod pause;
 mod payload;
 pub(crate) mod qr;
 mod read;

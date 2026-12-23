@@ -15,6 +15,7 @@ mod paste_stack;
 mod pinboard_rules;
 mod settings;
 mod storage;
+mod tray_panel;
 mod update_notice;
 mod window;
 
@@ -34,5 +35,6 @@ pub use paste_stack::*;
 pub use pinboard_rules::*;
 pub use settings::*;
 pub use storage::*;
+pub use tray_panel::*;
 pub use update_notice::*;
 pub use window::*;

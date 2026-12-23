@@ -1,6 +1,7 @@
 import type {
   AvailableUpdate,
   BackupReceivedPayload,
+  CapturePause,
   ClipboardPreviewState,
   ContextMenuShowPayload,
   ShowContextSubmenuInput,
@@ -64,6 +65,7 @@ export interface TauriEventPayloads {
     availableActions: ClipboardAction[];
     id: string;
   };
+  [TAURI_EVENT.CLIPBOARD_PAUSE]: CapturePause;
   [TAURI_EVENT.CLIPBOARD_TEXT_EDITED]: ClipboardItem;
   [TAURI_EVENT.CLIPBOARD_UPDATED]: ClipboardUpdatedPayload;
   [TAURI_EVENT.CONTEXT_MENU_SHOW]: ContextMenuShowPayload;
