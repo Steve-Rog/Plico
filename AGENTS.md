@@ -48,6 +48,12 @@ Rust-first Tauri architecture. It is a fork of EcoPaste 1.1 (Apache-2.0).
   **When to wait for green:** only when the PR changes Rust or frontend code (CI is the only check
   of the other platform). Docs, version bumps and config merge right after the local gates; if
   CI fails later, fix it then. Batch small changes into one PR instead of opening many.
+  **No free macOS runner:** GitHub is short of Apple silicon runners (a job without one is
+  cancelled after 15 minutes, with no steps). When `pnpm check:rust` passed on an Apple silicon
+  Mac on the commit to merge, wait for `CI Windows` only; if `CI macOS` fails later on a real
+  step, fix it then. Work done on Windows still waits for `CI macOS`. A release starts on
+  `macos-latest`; if its `.dmg` job has no runner after 6 minutes, ask the user before cancelling
+  the run and starting it again with `macos_runner=macos-26-intel`.
   Dependabot opens monthly grouped minor / patch PRs (majors are ignored and upgraded by hand):
   merge them once their CI and the local gates pass.
 - **Always keep everything clean**: clean up as you go, never wait for a full disk. Every
